@@ -9,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import {
+  assertDeliveredGainMapJpeg,
   assertGainMapJpeg,
   createGainMapContainer,
   verifyGainMapJpeg,
@@ -95,23 +96,24 @@ function app2Segments(bytes: Uint8Array) {
   return segments
 }
 
+function mpfTiff(bytes: Uint8Array) {
+  const mpf = app2Segments(bytes).find(
+    (segment) => String.fromCharCode(...segment.subarray(0, 4)) === 'MPF\0',
+  )
+  if (!mpf) throw new Error('no MPF segment')
+  return new DataView(mpf.buffer, mpf.byteOffset + 4, mpf.byteLength - 4)
+}
+
 function readMpf(delivered: Uint8Array) {
-  let offset = 2
-  while (delivered[offset] === 0xFF && delivered[offset + 1] >= 0xE0) {
-    const length = (delivered[offset + 2] << 8) | delivered[offset + 3]
-    const payload = delivered.subarray(offset + 4, offset + 2 + length)
-    if (String.fromCharCode(...payload.subarray(0, 3)) === 'MPF') {
-      const view = new DataView(payload.buffer, payload.byteOffset)
-      const tiff = offset + 8
-      return {
-        primarySize: view.getUint32(4 + 50 + 4),
-        gainMapSize: view.getUint32(4 + 50 + 16 + 4),
-        gainMapStart: tiff + view.getUint32(4 + 50 + 16 + 8),
-      }
-    }
-    offset += 2 + length
+  const view = mpfTiff(delivered)
+  const ifd = view.getUint32(4)
+  const primary = view.getUint32(ifd + 2 + 2 * 12 + 8)
+  return {
+    primarySize: view.getUint32(primary + 4),
+    gainMapSize: view.getUint32(primary + 16 + 4),
+    gainMapStart:
+      view.byteOffset - delivered.byteOffset + view.getUint32(primary + 16 + 8),
   }
-  throw new Error('no MPF segment')
 }
 
 describe('createIccProfile', () => {
@@ -243,6 +245,28 @@ describe('gain-map JPEG delivery', () => {
     ).resolves.toBeUndefined()
   })
 
+  it('verifies the delivered layout in place from the stored bytes and plan', () => {
+    const plan = planJpegMetadataInjection({
+      header: stored,
+      fullSize: stored.length,
+      metadata,
+      width: 4,
+      height: 2,
+      gainMap: layout,
+    })!
+    expect(() => assertDeliveredGainMapJpeg(stored, plan)).not.toThrow()
+    const exifOnly = planJpegMetadataInjection({
+      header: stored,
+      fullSize: stored.length,
+      metadata,
+      width: 4,
+      height: 2,
+    })!
+    expect(() => assertDeliveredGainMapJpeg(stored, exifOnly)).toThrow(
+      'JPEG_GAIN_MAP_VERIFICATION_FAILED',
+    )
+  })
+
   it('refuses bytes a decoder would show only as SDR', () => {
     const withoutIndex = preserveJpegMetadataBytes({
       jpeg: stored,
@@ -266,6 +290,108 @@ describe('gain-map JPEG delivery', () => {
         'JPEG_GAIN_MAP_VERIFICATION_FAILED',
       )
     }
+  })
+
+  describe('mP Index TIFF validation', () => {
+    // The canonical big-endian fixture has three tags and two MP entries.
+    const version = 10
+    const imageCount = version + 12
+    const entryTag = imageCount + 12
+    const first = entryTag + 12 + 4
+    const second = first + 16
+
+    function verifiers(edit: (tiff: DataView) => void) {
+      const bytes = deliver(true)
+      edit(mpfTiff(bytes))
+      const insertionOffset = 2 + APP0_JFIF.length
+      const segment = bytes.subarray(
+        insertionOffset,
+        insertionOffset + bytes.length - stored.length,
+      )
+      return [
+        () => assertGainMapJpeg(bytes),
+        () => assertDeliveredGainMapJpeg(stored, { insertionOffset, segment }),
+        () =>
+          verifyGainMapJpeg({
+            byteLength: bytes.length,
+            read: async (start, end) => bytes.subarray(start, end),
+          }),
+      ]
+    }
+
+    const invalid: [string, (tiff: DataView) => void][] = [
+      ['unknown byte order', (v) => v.setUint16(0, 0)],
+      ['bad TIFF magic', (v) => v.setUint16(2, 41)],
+      ['IFD inside the header', (v) => v.setUint32(4, 4)],
+      ['truncated IFD', (v) => v.setUint32(4, v.byteLength - 2)],
+      ['missing IFD entry', (v) => v.setUint16(8, 2)],
+      ['unknown MPF version', (v) => v.setUint8(version + 8, 0x31)],
+      ['duplicate tag', (v) => v.setUint16(imageCount, 0xB000)],
+      ['wrong entry type', (v) => v.setUint16(imageCount + 2, 3)],
+      ['two image-count values', (v) => v.setUint32(imageCount + 4, 2)],
+      ['one image', (v) => v.setUint32(imageCount + 8, 1)],
+      ['short MP entry table', (v) => v.setUint32(entryTag + 4, 16)],
+      [
+        'table offset past the end',
+        (v) => v.setUint32(entryTag + 8, v.byteLength + 8),
+      ],
+      ['table overlapping the IFD', (v) => v.setUint32(entryTag + 8, 10)],
+      ['unexpected next IFD', (v) => v.setUint32(entryTag + 12, 8)],
+      [
+        'wrong primary size',
+        (v) => v.setUint32(first + 4, v.getUint32(first + 4) - 1),
+      ],
+      ['nonzero primary offset', (v) => v.setUint32(first + 8, 1)],
+      ['wrong gain-map size', (v) => v.setUint32(second + 4, 1)],
+      ['gain map past EOF', (v) => v.setUint32(second + 8, 0xFFFFFFFF)],
+    ]
+    it.each(invalid)(
+      'refuses %s on every delivery path',
+      async (_name, edit) => {
+        for (const verify of verifiers(edit)) {
+          await expect(Promise.resolve().then(verify)).rejects.toThrow(
+            'JPEG_GAIN_MAP_VERIFICATION_FAILED',
+          )
+        }
+      },
+    )
+
+    it('follows a little-endian IFD and table at their declared offsets on every delivery path', async () => {
+      const variants = verifiers((view) => {
+        // Move the MP entries ahead of the directory and change byte order.
+        const bytes = new Uint8Array(
+          view.buffer,
+          view.byteOffset,
+          view.byteLength,
+        )
+        const original = new DataView(bytes.slice().buffer)
+        const ifd = 8 + 2 * 16
+        view.setUint16(0, 0x4949)
+        view.setUint16(2, 42, true)
+        view.setUint32(4, ifd, true)
+        for (let i = 0; i < 2 * 16; i += 4) {
+          view.setUint32(8 + i, original.getUint32(first + i), true)
+        }
+        view.setUint16(ifd, 3, true)
+        for (const [index, entry] of [
+          version,
+          imageCount,
+          entryTag,
+        ].entries()) {
+          const at = ifd + 2 + index * 12
+          view.setUint16(at, original.getUint16(entry), true)
+          view.setUint16(at + 2, original.getUint16(entry + 2), true)
+          view.setUint32(at + 4, original.getUint32(entry + 4), true)
+          if (entry === version)
+            view.setUint32(at + 8, original.getUint32(entry + 8))
+          else view.setUint32(at + 8, entry === entryTag ? 8 : 2, true)
+        }
+        view.setUint32(ifd + 2 + 3 * 12, 0, true)
+      })
+      for (const verify of variants) {
+        await expect(Promise.resolve().then(verify)).resolves.toBeUndefined()
+      }
+    })
   })
 
   it('throws when a stored gain-map export has no place for its segments', () => {

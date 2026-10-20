@@ -159,6 +159,10 @@ const MPF_SEGMENT_BYTES = 4 + MPF_PAYLOAD_BYTES
 /** From the TIFF header to the MP entries: header, IFD, next-IFD offset. */
 const MPF_ENTRIES_OFFSET = 8 + 2 + 3 * 12 + 4
 const MP_TYPE_BASELINE_PRIMARY = 0x03_00_00
+const MPF_VERSION = ascii('0100')
+const MPF_VERSION_TAG = 0xB0_00
+const MPF_IMAGE_COUNT_TAG = 0xB0_01
+const MPF_ENTRY_TAG = 0xB0_02
 const TIFF_TYPE_LONG = 4
 const TIFF_TYPE_UNDEFINED = 7
 
@@ -186,17 +190,17 @@ function mpfSegment(input: {
   u32(8)
   u16(3)
   // MPFVersion "0100"
-  u16(0xB0_00)
+  u16(MPF_VERSION_TAG)
   u16(TIFF_TYPE_UNDEFINED)
   u32(4)
-  for (const value of ascii('0100')) u8(value)
+  for (const value of MPF_VERSION) u8(value)
   // NumberOfImages
-  u16(0xB0_01)
+  u16(MPF_IMAGE_COUNT_TAG)
   u16(TIFF_TYPE_LONG)
   u32(1)
   u32(2)
   // MPEntry
-  u16(0xB0_02)
+  u16(MPF_ENTRY_TAG)
   u16(TIFF_TYPE_UNDEFINED)
   u32(2 * 16)
   u32(MPF_ENTRIES_OFFSET)
@@ -289,6 +293,7 @@ export function createGainMapPrimarySegments(input: {
 function readSegmentAt(bytes: Uint8Array, offset: number) {
   if (offset + 4 > bytes.length || bytes[offset] !== 0xFF) return null
   const length = (bytes[offset + 2] << 8) | bytes[offset + 3]
+  if (length < 2 || offset + 2 + length > bytes.length) return null
   return {
     marker: bytes[offset + 1],
     payload: bytes.subarray(offset + 4, offset + 2 + length),
@@ -334,27 +339,72 @@ function verifyPrimaryHead(head: Uint8Array, byteLength: number) {
     offset = segment.end
     segment = readSegmentAt(head, offset) ?? verificationFailed()
   }
-  const mpf = segment.payload
-  if (
-    segment.marker !== JPEG_APP2 ||
-    mpf.length !== MPF_PAYLOAD_BYTES ||
-    !equalBytes(mpf.subarray(0, 4), MPF_IDENTIFIER)
-  ) {
+  if (segment.marker !== JPEG_APP2) verificationFailed()
+  return readMpfPrimarySize(segment.payload, offset + 8, byteLength)
+}
+
+/** Read the two-image MP Index. TIFF offsets are relative to its byte order mark. */
+function readMpfPrimarySize(
+  payload: Uint8Array,
+  tiffPosition: number,
+  fileSize: number,
+) {
+  if (!equalBytes(payload.subarray(0, 4), MPF_IDENTIFIER)) verificationFailed()
+  const bytes = payload.subarray(4)
+  if (bytes.length < 8) verificationFailed()
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const order = view.getUint16(0)
+  const little = order === 0x4949
+  if (!little && order !== 0x4D4D) verificationFailed()
+  const u16 = (at: number) => view.getUint16(at, little)
+  const u32 = (at: number) => view.getUint32(at, little)
+  if (u16(2) !== 42) verificationFailed()
+
+  const ifd = u32(4)
+  const tagCount = 3
+  const nextIfd = ifd + 2 + tagCount * 12
+  if (ifd < 8 || ifd % 2 !== 0 || nextIfd + 4 > bytes.length)
     verificationFailed()
+  if (u16(ifd) !== tagCount || u32(nextIfd) !== 0) verificationFailed()
+  // TIFF sorts IFD entries by tag. Each value field holds four inline bytes
+  // or the offset of the tag's data.
+  function valueAt(index: number, tag: number, type: number, count: number) {
+    const at = ifd + 2 + index * 12
+    if (u16(at) !== tag || u16(at + 2) !== type || u32(at + 4) !== count)
+      verificationFailed()
+    return at + 8
   }
-  const view = new DataView(mpf.buffer, mpf.byteOffset, mpf.byteLength)
-  const entries = MPF_IDENTIFIER.length + MPF_ENTRIES_OFFSET
-  const primaryByteLength = view.getUint32(entries + 4)
-  const gainMapByteLength = view.getUint32(entries + 16 + 4)
-  const gainMapStart = offset + 8 + view.getUint32(entries + 16 + 8)
-  if (
-    view.getUint32(entries) !== MP_TYPE_BASELINE_PRIMARY ||
-    primaryByteLength <= segment.end ||
-    gainMapStart !== primaryByteLength ||
-    primaryByteLength + gainMapByteLength !== byteLength
-  ) {
+  const version = valueAt(0, MPF_VERSION_TAG, TIFF_TYPE_UNDEFINED, 4)
+  if (!equalBytes(bytes.subarray(version, version + 4), MPF_VERSION))
     verificationFailed()
-  }
+  if (u32(valueAt(1, MPF_IMAGE_COUNT_TAG, TIFF_TYPE_LONG, 1)) !== 2)
+    verificationFailed()
+  const entryBytes = 16
+  const primary = u32(
+    valueAt(2, MPF_ENTRY_TAG, TIFF_TYPE_UNDEFINED, 2 * entryBytes),
+  )
+  const gainMap = primary + entryBytes
+  const entriesEnd = gainMap + entryBytes
+  if (
+    primary < 8 ||
+    primary % 2 !== 0 ||
+    entriesEnd > bytes.length ||
+    (primary < nextIfd + 4 && entriesEnd > ifd)
+  )
+    verificationFailed()
+
+  const primaryByteLength = u32(primary + 4)
+  if (
+    u32(primary) !== MP_TYPE_BASELINE_PRIMARY ||
+    u32(primary + 8) !== 0 ||
+    u32(primary + 12) !== 0 ||
+    u32(gainMap) !== 0 ||
+    u32(gainMap + 12) !== 0 ||
+    primaryByteLength <= tiffPosition + bytes.length ||
+    tiffPosition + u32(gainMap + 8) !== primaryByteLength ||
+    primaryByteLength + u32(gainMap + 4) !== fileSize
+  )
+    verificationFailed()
   return primaryByteLength
 }
 
@@ -382,15 +432,59 @@ function verifyGainMapHead(head: Uint8Array) {
  * as an HDR export.
  */
 export function assertGainMapJpeg(bytes: Uint8Array): void {
+  verifyRanges(bytes.length, (start, end) => bytes.subarray(start, end))
+}
+
+function verifyRanges(
+  byteLength: number,
+  read: (start: number, end: number) => Uint8Array,
+) {
   const primaryByteLength = verifyPrimaryHead(
-    bytes.subarray(0, VERIFIED_HEAD_BYTES),
-    bytes.length,
+    read(0, Math.min(byteLength, VERIFIED_HEAD_BYTES)),
+    byteLength,
   )
-  verifyEndOfImage(bytes.subarray(primaryByteLength - 2, primaryByteLength))
-  verifyEndOfImage(bytes.subarray(bytes.length - 2))
+  verifyEndOfImage(read(primaryByteLength - 2, primaryByteLength))
+  verifyEndOfImage(read(byteLength - 2, byteLength))
   verifyGainMapHead(
-    bytes.subarray(primaryByteLength, primaryByteLength + VERIFIED_HEAD_BYTES),
+    read(
+      primaryByteLength,
+      Math.min(byteLength, primaryByteLength + VERIFIED_HEAD_BYTES),
+    ),
   )
+}
+
+/**
+ * `assertGainMapJpeg` over the bytes `stored` delivers once `plan` inserts
+ * its block, read in place: a producer checks what it will hand over
+ * without building a second copy of the file.
+ */
+export function assertDeliveredGainMapJpeg(
+  stored: Uint8Array,
+  plan: { insertionOffset: number; segment: Uint8Array },
+): void {
+  const { insertionOffset, segment } = plan
+  const parts = [
+    { start: 0, bytes: stored.subarray(0, insertionOffset) },
+    { start: insertionOffset, bytes: segment },
+    {
+      start: insertionOffset + segment.length,
+      bytes: stored.subarray(insertionOffset),
+    },
+  ]
+  verifyRanges(stored.length + segment.length, (start, end) => {
+    const out = new Uint8Array(Math.max(0, end - start))
+    for (const part of parts) {
+      const from = Math.max(start, part.start)
+      const to = Math.min(end, part.start + part.bytes.length)
+      if (from < to) {
+        out.set(
+          part.bytes.subarray(from - part.start, to - part.start),
+          from - start,
+        )
+      }
+    }
+    return out
+  })
 }
 
 /** Delivered bytes read by range, so a large file is never loaded whole. */
