@@ -48,7 +48,12 @@ export * from './lut-contract'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'
 export { resolveLUTProfile } from './lut-profile-resolution'
 export type { Mat3 } from './matrix'
-export { getGamutMatrix, mat3Identity, mat3ToColumnMajor } from './matrix'
+export {
+  getGamutMatrix,
+  getRgbToXyzTransform,
+  mat3Identity,
+  mat3ToColumnMajor,
+} from './matrix'
 export type { OklabVec3 } from './oklab'
 export {
   linearProPhotoToOklab,

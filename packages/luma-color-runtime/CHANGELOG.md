@@ -90,6 +90,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `getRgbToXyzTransform` returns a linear RGB-to-XYZ matrix at the requested
+  white and its Bradford adaptation matrix for profile writers.
+
 - `RAW_RENDER_EXPOSURE_SOURCES`, the provenance values
   `RawRenderExposureSource` names, for readers that validate a recorded one.
 - `contrastScaleFromLuminance(luminance, factor, pivot)` and

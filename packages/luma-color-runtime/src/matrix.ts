@@ -123,12 +123,9 @@ const BRADFORD_MA_INV = mat3Invert(BRADFORD_MA)
  * Computes chromatic adaptation matrix using Bradford transform
  */
 function chromaticAdaptationMatrix(
-  srcWhite: [number, number],
-  dstWhite: [number, number],
+  [srcX, srcY, srcZ]: readonly [number, number, number],
+  [dstX, dstY, dstZ]: readonly [number, number, number],
 ): Mat3 {
-  const [srcX, srcY, srcZ] = xyToXYZ(srcWhite[0], srcWhite[1])
-  const [dstX, dstY, dstZ] = xyToXYZ(dstWhite[0], dstWhite[1])
-
   // Transform to cone response domain
   const srcCone = [
     BRADFORD_MA[0] * srcX + BRADFORD_MA[1] * srcY + BRADFORD_MA[2] * srcZ,
@@ -160,6 +157,27 @@ function chromaticAdaptationMatrix(
   return mat3Multiply(BRADFORD_MA_INV, temp)
 }
 
+function lookupColorSpace(gamut: ColorGamutId): ColorSpaceDef | undefined {
+  return Object.hasOwn(COLOR_SPACES, gamut) ? COLOR_SPACES[gamut] : undefined
+}
+
+/** Linear RGB to XYZ at the given white, with its Bradford adaptation. */
+export function getRgbToXyzTransform(
+  gamut: ColorGamutId,
+  destinationWhiteXyz: readonly [number, number, number],
+): { rgbToXyz: Mat3; chromaticAdaptation: Mat3 } {
+  const space = lookupColorSpace(gamut)
+  if (!space) throw new Error(`Unknown color gamut: ${gamut}`)
+  const chromaticAdaptation = chromaticAdaptationMatrix(
+    xyToXYZ(...space.whitePoint),
+    destinationWhiteXyz,
+  )
+  return {
+    rgbToXyz: mat3Multiply(chromaticAdaptation, computeRGBtoXYZMatrix(space)),
+    chromaticAdaptation,
+  }
+}
+
 // Cache computed matrices
 const matrixCache = new Map<string, Mat3>()
 
@@ -172,12 +190,8 @@ export function getGamutMatrix(
   srcGamut: ColorGamutId,
   dstGamut: ColorGamutId,
 ): Mat3 {
-  const src = Object.hasOwn(COLOR_SPACES, srcGamut)
-    ? COLOR_SPACES[srcGamut]
-    : undefined
-  const dst = Object.hasOwn(COLOR_SPACES, dstGamut)
-    ? COLOR_SPACES[dstGamut]
-    : undefined
+  const src = lookupColorSpace(srcGamut)
+  const dst = lookupColorSpace(dstGamut)
   if (!src || !dst) {
     throw new Error(`Unknown color gamut: ${srcGamut} or ${dstGamut}`)
   }
@@ -203,7 +217,10 @@ export function getGamutMatrix(
     Math.abs(srcWhite[1] - dstWhite[1]) > 0.001
   ) {
     // Apply Bradford chromatic adaptation
-    const adapt = chromaticAdaptationMatrix(srcWhite, dstWhite)
+    const adapt = chromaticAdaptationMatrix(
+      xyToXYZ(...srcWhite),
+      xyToXYZ(...dstWhite),
+    )
     const temp = mat3Multiply(adapt, srcToXYZ)
     result = mat3Multiply(XYZtoDst, temp)
   } else {
