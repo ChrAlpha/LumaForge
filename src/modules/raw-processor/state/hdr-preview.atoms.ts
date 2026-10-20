@@ -5,6 +5,7 @@ import { createAtomHooks } from '~/lib/jotai'
 
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import { hasHdrRendition } from '../services/preview/hdr-preview-output'
+import { getHdrExport } from './export-options.atoms'
 import { effectiveColorIntentAtom, lutAtom } from './workflow.atoms'
 
 /**
@@ -22,6 +23,11 @@ export const [
   getHdrPreviewChoice,
   setHdrPreviewChoice,
 ] = createAtomHooks(baseHdrPreviewChoiceAtom)
+
+/** Leave an active HDR view on SDR. Before the first opt-in the display chooses the default. */
+export function resetActiveHdrPreview(): void {
+  if (getHdrExport()) setHdrPreviewChoice('sdr')
+}
 
 /**
  * Whether the processed WebGPU preview's canvas shows values above SDR

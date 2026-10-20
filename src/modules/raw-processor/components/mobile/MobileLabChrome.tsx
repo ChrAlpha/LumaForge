@@ -8,6 +8,7 @@ import type { RawTransformFeature } from '../../hooks/useRawTransformFeature'
 import type { ExportResultKind } from '../../model/export-result'
 import { DOCK_SPRING } from '../../motion'
 import type { ToolAvailability } from '../../services/surface/derive-tool-availability'
+import { resetActiveHdrPreview } from '../../state/hdr-preview.atoms'
 import type { CpuPreviewNotice } from '../CpuPreviewBanner'
 import { CpuPreviewBanner } from '../CpuPreviewBanner'
 import type { RawRuntimeReadinessState } from '../raw-runtime-readiness'
@@ -181,6 +182,9 @@ export function MobileLabChrome(props: {
     panelVisibleWhileDisabled: exportPanelHeld,
   })
   const exportPanelVisible = exportOpen && deckVisible
+  useEffect(() => {
+    if (exportPanelVisible) return resetActiveHdrPreview
+  }, [exportPanelVisible])
 
   // The Look strip lists every online look, so its first time on screen is
   // the first use of the catalogs. On screen means a RAW that is ready, the

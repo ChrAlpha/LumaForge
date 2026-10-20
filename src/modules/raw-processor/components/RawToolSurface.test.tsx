@@ -17,9 +17,14 @@ import { stubResizeObserver } from '~/test/resize-observer'
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import { createMockExportResultIdentity } from '../model/export-result.fixture'
 import {
+  getHdrPreviewChoice,
+  setHdrPreviewChoice,
+} from '../state/hdr-preview.atoms'
+import {
   DEFAULT_OPEN_TOOL_CARDS,
   toolCardOpenAtom,
 } from '../state/tool-card.atoms'
+import { enableExtendedHdrSurface } from '../test-support/workflow-store'
 import { LutDropzone } from './Dropzone'
 import { renderRawToolSurface } from './raw-tool-surface.fixture'
 import { toolAvailabilityFixture } from './tool-availability.fixture'
@@ -462,5 +467,41 @@ describe('rawToolSurface', () => {
     for (const command of Object.values(delivery)) {
       expect(command).toHaveBeenCalledOnce()
     }
+  })
+
+  it('puts the mobile HDR preview back to SDR when the export panel that chose it closes', async () => {
+    const user = userEvent.setup()
+    showMobile()
+    renderRawToolSurface({
+      hasImage: true,
+      canExport: true,
+      hdrExport: true,
+      onHdrPreviewChange: setHdrPreviewChoice,
+    })
+    enableExtendedHdrSurface()
+
+    await user.click(
+      screen.getByRole('button', { name: 'Export ready: open options' }),
+    )
+    const views = await screen.findByRole('group', { name: 'HDR preview' })
+    expect(within(views).getByRole('button', { name: 'HDR' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await user.click(within(views).getByRole('button', { name: 'Above SDR' }))
+    expect(getHdrPreviewChoice()).toBe('above-sdr')
+
+    await user.click(screen.getByRole('button', { name: 'Close export' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: 'HDR preview' })).toBeNull()
+    })
+    expect(getHdrPreviewChoice()).toBe('sdr')
+    await user.click(
+      screen.getByRole('button', { name: 'Export ready: open options' }),
+    )
+    const reopened = await screen.findByRole('group', { name: 'HDR preview' })
+    expect(
+      within(reopened).getByRole('button', { name: 'SDR' }),
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 })

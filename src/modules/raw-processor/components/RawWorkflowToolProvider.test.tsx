@@ -25,6 +25,7 @@ import { jotaiStore } from '~/lib/jotai'
 import { NEUTRAL_TRANSFORM } from '~/lib/transform/transform-types'
 import { stubResizeObserver } from '~/test/resize-observer'
 
+import { useHdrPreview } from '../hooks/preview/useHdrPreview'
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow.types'
@@ -36,6 +37,7 @@ import type {
   ToolSurface,
 } from '../services/surface/derive-tool-availability'
 import { getHdrExport } from '../state/export-options.atoms'
+import { getHdrPreviewChoice } from '../state/hdr-preview.atoms'
 import { previewHistogramStateAtom } from '../state/histogram.atoms'
 import { setCurrentSession } from '../state/session.atoms'
 import { toolCardOpenAtom } from '../state/tool-card.atoms'
@@ -47,7 +49,10 @@ import {
   setProcessingStatus,
   setProgress,
 } from '../state/workflow.atoms'
-import { resetToDefaults } from '../test-support/workflow-store'
+import {
+  enableExtendedHdrSurface,
+  resetToDefaults,
+} from '../test-support/workflow-store'
 import { RawToolSurface } from './RawToolSurface'
 import type { RawToolCommands } from './RawWorkflowContext'
 import {
@@ -683,6 +688,45 @@ describe('rawWorkflowToolProvider tool commands', () => {
     ).toEqual({ available: false, reason: 'export-running' })
     held.onHdrExportChange(false)
     expect(getHdrExport()).toBe(true)
+  })
+
+  it('opens on HDR on an extended-range surface and resets to SDR on option-off and either export', () => {
+    onTestFinished(resetToDefaults)
+    enableExtendedHdrSurface()
+    const view = renderProvider()
+    const held = view.result.current.commands
+    const preview = renderHook(() => useHdrPreview())
+    act(() => held.onHdrExportChange(true))
+    expect(preview.result.current.choice).toBe('hdr')
+
+    act(() => held.onHdrPreviewChange('above-sdr'))
+    expect(preview.result.current.choice).toBe('above-sdr')
+    act(() => held.onHdrExportChange(false))
+    expect(preview.result.current.choice).toBe('sdr')
+
+    act(() => held.onHdrExportChange(true))
+    expect(preview.result.current.choice).toBe('sdr')
+    act(() => held.onHdrPreviewChange('stop-down'))
+    act(() => held.onExport())
+    expect(view.props.onExport).toHaveBeenCalledOnce()
+    expect(preview.result.current.choice).toBe('sdr')
+
+    act(() => held.onHdrPreviewChange('stop-down'))
+    act(() => {
+      void held.onPreviewExport()
+    })
+    expect(view.props.workflow.exportPreviewImage).toHaveBeenCalledOnce()
+    expect(preview.result.current.choice).toBe('sdr')
+
+    // A Transform overlay over the photo refuses the views.
+    view.update({
+      transform: transformFeatureFixture({ hasImage: true, showOverlay: true }),
+    })
+    expect(
+      view.result.current.surface.toolAvailability.desktop.hdrPreview,
+    ).toEqual({ available: false, reason: 'transform-hdr-preview' })
+    held.onHdrPreviewChange('above-sdr')
+    expect(getHdrPreviewChoice()).toBe('sdr')
   })
 
   it('refuses every edit while the preview is released, through what a surface held before, and keeps delivery, Export and catalog listing', async () => {

@@ -154,6 +154,9 @@ function MobileExportPanelSlot({
       hdrExport={hdrExport}
       hdrExportDisabled={!props.toolAvailability.mobile.hdrExport.available}
       onHdrExportChange={commands.onHdrExportChange}
+      hasImage={props.hasImage}
+      hdrPreview={props.toolAvailability.mobile.hdrPreview}
+      onHdrPreviewChange={commands.onHdrPreviewChange}
     />
   )
 }
