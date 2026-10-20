@@ -16,6 +16,11 @@ follows Keep a Changelog; versions follow semver.
   3 and refuse version 2. Render the affected previews, candidates or exports
   again before using them with these tools.
 
+### Added
+
+- `lmfg_render_export` takes `hdr` (`render export --hdr`): also write an
+  ISO 21496-1 gain map to the HDR rendition.
+
 ## 0.1.0 - 2026-10-12
 
 First release. Requires `@lumaforge/lmfg-cli` 0.2.0 and
