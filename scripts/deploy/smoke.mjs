@@ -1,15 +1,13 @@
 import process from 'node:process'
 
-const REQUIRED_ISOLATION_HEADERS = {
-  'cross-origin-opener-policy': 'same-origin',
-  'cross-origin-embedder-policy': 'require-corp',
-}
+import { createDeployConfig } from './config.mjs'
 
-const WASM_ASSETS = [
-  'native/desktop/luma_raw.wasm',
-  'native/low-memory/luma_raw.wasm',
-  'native/luma_jpeg.wasm',
-]
+/** Header values by lowercased name, the way `Headers.get` matches names. */
+function headersByName(headers) {
+  return new Map(
+    Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
+  )
+}
 
 function normalizeDeployUrl(url) {
   const value = url?.trim()
@@ -62,10 +60,10 @@ async function head(fetchImpl, url, env) {
   return response.headers
 }
 
-async function assertIsolationHeaders(fetchImpl, url, label, env) {
+async function assertIsolationHeaders(fetchImpl, url, label, env, required) {
   const headers = await head(fetchImpl, url, env)
 
-  for (const [header, expected] of Object.entries(REQUIRED_ISOLATION_HEADERS)) {
+  for (const [header, expected] of required) {
     const actual = headers.get(header)
     if (actual !== expected) {
       throw new Error(
@@ -75,20 +73,26 @@ async function assertIsolationHeaders(fetchImpl, url, label, env) {
   }
 }
 
-async function assertWasmContentType(fetchImpl, url, env) {
+async function assertWasmContentType(fetchImpl, url, env, expected) {
   const headers = await head(fetchImpl, url, env)
   const contentType = headers.get('content-type') ?? ''
-  if (!contentType.toLowerCase().includes('application/wasm')) {
+  if (!contentType.toLowerCase().includes(expected.toLowerCase())) {
     throw new Error(
-      `${url} must be served as application/wasm, received ${contentType || 'null'}.`,
+      `${url} must be served as ${expected}, received ${contentType || 'null'}.`,
     )
   }
 }
 
+/**
+ * Checks a deployment against the deploy config: the isolation headers on
+ * the root and the RAW route, and the wasm content type on every native
+ * `.wasm` asset a build ships.
+ */
 export async function smokeDeployUrl(
   url,
   fetchImpl = globalThis.fetch,
   env = process.env,
+  config = createDeployConfig(),
 ) {
   if (typeof fetchImpl !== 'function') {
     throw new TypeError(
@@ -97,21 +101,31 @@ export async function smokeDeployUrl(
   }
 
   const baseUrl = normalizeDeployUrl(url)
+  const isolation = headersByName(config.crossOriginIsolationHeaders)
   await assertIsolationHeaders(
     fetchImpl,
     joinDeployUrl(baseUrl, '/'),
     'Root',
     env,
+    isolation,
   )
   await assertIsolationHeaders(
     fetchImpl,
     joinDeployUrl(baseUrl, '/raw'),
     'Raw route',
     env,
+    isolation,
   )
 
-  for (const asset of WASM_ASSETS) {
-    await assertWasmContentType(fetchImpl, joinDeployUrl(baseUrl, asset), env)
+  const wasmType = headersByName(config.wasmHeaders).get('content-type')
+  for (const asset of config.nativeAssets) {
+    if (!asset.endsWith('.wasm')) continue
+    await assertWasmContentType(
+      fetchImpl,
+      joinDeployUrl(baseUrl, asset),
+      env,
+      wasmType,
+    )
   }
 }
 

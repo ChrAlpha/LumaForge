@@ -459,6 +459,45 @@ describe('deployed artifact smoke checks', () => {
     )
   })
 
+  it('checks the headers and wasm assets the deploy config names', async () => {
+    const config = {
+      ...createDeployConfig(),
+      crossOriginIsolationHeaders: { 'X-Isolation': 'on' },
+      wasmHeaders: { 'Content-Type': 'application/x-wasm' },
+      nativeAssets: ['native/a.js', 'native/a.wasm'],
+    }
+    const fetch = vi.fn(async (url) => {
+      const headers = new Headers({ 'x-isolation': 'on' })
+      if (String(url).endsWith('.wasm')) {
+        headers.set('Content-Type', 'application/x-wasm')
+      }
+      return { ok: true, status: 200, headers }
+    })
+
+    await expect(
+      smokeDeployUrl('https://preview.example.com', fetch, {}, config),
+    ).resolves.toBeUndefined()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://preview.example.com/',
+      'https://preview.example.com/raw',
+      'https://preview.example.com/native/a.wasm',
+    ])
+
+    await expect(
+      smokeDeployUrl(
+        'https://preview.example.com',
+        fetch,
+        {},
+        {
+          ...config,
+          crossOriginIsolationHeaders: { 'X-Isolation': 'strict' },
+        },
+      ),
+    ).rejects.toThrow(
+      'Root is missing x-isolation: expected strict, received on.',
+    )
+  })
+
   it('sends the Vercel automation bypass header when configured', async () => {
     const fetch = vi.fn(async (url) => {
       const headers = new Headers()
