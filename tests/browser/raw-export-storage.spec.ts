@@ -17,6 +17,7 @@ import {
   openTool,
   prepareLab,
 } from './support/lab'
+import type { ExportDebugEvent } from './support/trace'
 import { eventPayload, readTrace } from './support/trace'
 
 // Export storage across page lifetimes. Two pages of one origin share OPFS
@@ -50,11 +51,6 @@ const OLD_OUTPUT_AGE_MS = 30 * DAY_MS
 /** Pre-tab entries this spec seeds; the collector must leave both. */
 const UNDATABLE_LEGACY_DIRECTORY = 'lifecycle-undatable-legacy'
 const RECOVERY_JOURNAL_DIRECTORY = 'lifecycle-recovery-journal'
-
-type ExportDebugEvent = {
-  type: string
-  payload: Record<string, unknown>
-}
 
 type CollectionReport = {
   scannedEntries: number
