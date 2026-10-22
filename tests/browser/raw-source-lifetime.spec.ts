@@ -1141,7 +1141,7 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
     await waitForLoaded(page, first.name)
     // Marks the surface that drew the first RAW.
     await gpuCanvas(page).evaluate((element) => {
-      element.setAttribute('data-p3-first-surface', '')
+      element.setAttribute('data-first-surface', '')
     })
   } else {
     await setTrace(page, { holdCpuFrames: true })
@@ -1220,7 +1220,7 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
     // It draws on a surface of its own: the canvas that drew the first RAW,
     // with the frame and readiness it held, has left the stage.
     await expect(gpuCanvas(page)).toHaveCount(1)
-    await expect(page.locator('canvas[data-p3-first-surface]')).toHaveCount(0)
+    await expect(page.locator('canvas[data-first-surface]')).toHaveCount(0)
     // Before anything counts as ready, the new surface already holds the
     // replacement's own pixels, not the first RAW's.
     expectHalfTurnOf(
