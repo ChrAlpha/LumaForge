@@ -6,9 +6,9 @@ import {
   injectRawRouteResourceHints,
   resolveRawRouteHtmlOutputPaths,
   selectRawRouteAssets,
-} from './scripts/build/raw-route-html'
+} from './raw-route-html'
 
-describe('vite config', () => {
+describe('raw route html', () => {
   it('selects only raw route assets for first-screen resource hints', () => {
     expect(
       selectRawRouteAssets([
