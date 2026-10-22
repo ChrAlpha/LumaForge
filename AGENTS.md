@@ -601,10 +601,19 @@ These are owner decisions. They override cleanup advice that says otherwise.
     `pnpm test:runtime` does not run the render-engine tests; for engine
     changes run `pnpm cli:build:deps` (the engine tests resolve the built
     runtime packages), then `pnpm --filter @lumaforge/render-engine test`.
-  - Native/runtime artifact changes under
-    `packages/luma-raw-runtime/native/`, `packages/luma-jpeg-runtime/native/`,
-    or `packages/luma-native-artifacts`: run relevant `build:native`,
-    `native:verify`, and native smoke commands.
+  - Native source changes under `packages/luma-raw-runtime/native/` or
+    `packages/luma-jpeg-runtime/native/`: run relevant `build:native`,
+    `native:verify`, and native smoke commands; CI runs them in the
+    `native` job.
+  - Changes under `packages/luma-native-artifacts`: its version names the
+    prebuilt artifacts `pnpm native:prepare` fetches, and
+    `packages/luma-native-artifacts/load-for-node.mjs` loads them in Node.
+    Run `LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare`,
+    `pnpm --filter @lumaforge/luma-native-artifacts test`, the prebuilt
+    build with `pnpm run deploy:check`, and
+    `LMFG_REQUIRE_FIXTURE=1 pnpm test:cli`; CI checks them in the `app` and
+    `cli` jobs. The `native` job builds the runtimes from source and never
+    reads the prebuilt artifacts.
   - CLI or MCP changes under `packages/lmfg-cli` or `packages/lmfg-mcp`: run
     `pnpm cli:build` once, then the touched package's typecheck
     (`pnpm --filter @lumaforge/lmfg-cli typecheck`,
@@ -657,7 +666,10 @@ These are owner decisions. They override cleanup advice that says otherwise.
   of hand-writing literals. Cover a contract once, at the lowest layer that
   owns it.
 - CI (`.github/workflows/build.yml`) follows the same split; every job except
-  `quality` is path-selected. `quality` runs on every change, docs-only ones
+  `quality` is path-selected. A change to the workflow, its setup action, the
+  root `package.json`, `pnpm-lock.yaml`, or `pnpm-workspace.yaml` runs every
+  job, and `scripts/quality/build-paths.test.mjs` pins the jobs that
+  representative paths select. `quality` runs on every change, docs-only ones
   included: the path check above, `scripts/quality/check-test-projects.mjs`
   (each test file runs in exactly one Vitest project), `pnpm lint:check`
   (with the module ownership rule in `plugins/eslint-import-boundaries.mjs`),

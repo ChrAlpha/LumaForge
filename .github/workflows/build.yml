@@ -53,11 +53,11 @@ jobs:
             printf '%s\n' "$changed_files" | grep -E -q "$1"
           }
 
-          force_all='^(\.github/workflows/build\.yml|\.github/actions/|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$'
-          app_paths='^(src/|tests/browser/|scripts/(build|ci|deploy|native-runtime|quality)/|plugins/|packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|public/|index\.html|vite\.config\.ts|vitest.*\.config\.ts|tsconfig.*|eslint.*)'
+          force_all='^(\.github/workflows/build\.yml|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/actions/'
+          app_paths='^(src/|tests/browser/|scripts/(build|deploy|native-runtime|quality|webgpu)/|plugins/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|packages/render-engine/|public/|index\.html|deploy\.config\.mjs|playwright\.config\.ts|vite\.config\.ts|vitest.*\.config\.ts|tsconfig.*|eslint.*)'
           runtime_paths='^(packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
-          webgpu_paths='^(src/lib/webgpu/|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/)'
+          webgpu_paths='^(src/lib/webgpu/|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
           cli_paths='^(packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/)'
 
           app=false
