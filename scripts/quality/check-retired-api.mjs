@@ -9,8 +9,9 @@ import ts from 'typescript'
 /**
  * Keeps retired public API retired. Three checks:
  * - no entry a checked package publishes exports a retired name, and no
- *   exported type regains a retired member (read with the TypeScript
- *   checker over the entry sources, so re-export chains count);
+ *   exported type, or exported value's type, regains a retired member or an
+ *   index signature that would admit one under any name (read with the
+ *   TypeScript checker over the entry sources, so re-export chains count);
  * - no repository code or document outside a test names a retired
  *   identifier, and no code outside a test carries a `@deprecated` tag;
  * - the readers of data the deployed build writes to users' devices are
@@ -22,9 +23,10 @@ import ts from 'typescript'
  * generic export name (`OutputSink`) is retired from its package's surface
  * without being banned elsewhere.
  *
- * A listed type or reader that no longer exists, a published subpath missing
- * from `PACKAGE_ENTRIES`, and a re-export that does not resolve are errors,
- * so a rename never turns the check into a silent pass.
+ * A listed type or reader that no longer exists, a listed type the checker
+ * reads as `any` or `unknown`, a published subpath missing from
+ * `PACKAGE_ENTRIES`, and a re-export that does not resolve are errors, so a
+ * rename never turns the check into a silent pass.
  */
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -67,6 +69,40 @@ const RETIRED_EXPORTS = Object.freeze({
     // Policy copy and inputs for a source reselection and a streaming sink.
     'ExportOrchestrationCopy',
     'ExportRuntimeResourcesInput',
+    // Internal steps of the full-resolution export, which no consumer called.
+    'ExportStrip',
+    'LinearProPhotoTile',
+    'MAX_EXPORT_STRIP_ROWS',
+    'TypedBufferPool',
+    'createExportMetricCollector',
+    'expandRectWithHalo',
+    'formatExportMetricJsonl',
+    'nowMs',
+    'planExportStrips',
+    'preimageRect',
+    'processedWindowToLinearProPhotoTile',
+    'processedWindowToSourceWindow',
+    'reduceStripRows',
+    'runOrderedConcurrent',
+    // The processed-window bracket no native RAW build implemented.
+    'ProcessedWindowExportLifecycleInput',
+    'runProcessedWindowExportLifecycle',
+    // The device budget and the large-export threshold behind the policies.
+    'LARGE_EXPORT_MEGAPIXEL_THRESHOLD',
+    'deriveRuntimeResourceBudget',
+    // The manifest params projection no production reader used.
+    'ManifestRenderParamsIntent',
+    'invertManifestRenderParams',
+    // The one-call candidate render and its types.
+    'CandidateParams',
+    'CandidateRenderOptions',
+    'CandidateRenderSource',
+    'CandidateResult',
+    'candidateRender',
+    // The bounded-HQ decision the preview plan returns.
+    'decideBoundedHqPreview',
+    // The color runtime, which defines it, exports it.
+    'RawRenderExposureSource',
   ]),
   '@lumaforge/luma-color-runtime': Object.freeze([
     // The duplicate color graph intent.
@@ -93,9 +129,20 @@ const RETIRED_EXPORTS = Object.freeze({
     'LumaRawExportLevelFacts',
     'LumaRawMemoryTier',
   ]),
+  '@lumaforge/lmfg-cli': Object.freeze([
+    // Hosts read errors, exit codes and schemas through the CLI protocol.
+    'EXIT_CODES',
+    'LmfgError',
+    'LmfgErrorCode',
+    'listSchemas',
+    'showSchema',
+  ]),
 })
 
-/** Members an exported type of the package may not regain. */
+/**
+ * Members an exported type of the package, or the type of an exported value,
+ * may not regain.
+ */
 const RETIRED_MEMBERS = Object.freeze({
   '@lumaforge/luma-color-runtime': Object.freeze({
     // View state is not color.
@@ -118,6 +165,8 @@ const RETIRED_MEMBERS = Object.freeze({
     ExportIntent: Object.freeze(['previousUserInterrupted']),
     ExportRuntimeResources: Object.freeze(['streamingSinkAvailable']),
     InteractivePolicy: Object.freeze(['allowConcurrentDecodeAndLutParse']),
+    // The source's bounded-HQ cap replaced its preview GPU budget.
+    InteractivePolicyOptions: Object.freeze(['previewGpuBudget']),
     RunFullResolutionJpegExportInput: Object.freeze(['onCheckpoint']),
   }),
   '@lumaforge/luma-raw-runtime': Object.freeze({
@@ -135,7 +184,10 @@ const RETIRED_MEMBERS = Object.freeze({
     ]),
     // Facts and timings nothing read or wrote.
     LumaRawExportCapability: Object.freeze(['cfa', 'levels', 'diagnostics']),
-    LumaRawExportSensorFacts: Object.freeze(['colorCount', 'phaseIsWindowLocal']),
+    LumaRawExportSensorFacts: Object.freeze([
+      'colorCount',
+      'phaseIsWindowLocal',
+    ]),
     LumaRawRuntimeInfo: Object.freeze([
       'simd',
       'pthreads',
@@ -150,6 +202,15 @@ const RETIRED_MEMBERS = Object.freeze({
       'transfer',
     ]),
   }),
+  '@lumaforge/lmfg-cli': Object.freeze({
+    // LUT caches and replays are addressed by file, not by directory.
+    workspacePaths: Object.freeze([
+      'luts',
+      'replay',
+      'replays',
+      'workspaceReplay',
+    ]),
+  }),
 })
 
 /**
@@ -159,6 +220,8 @@ const RETIRED_MEMBERS = Object.freeze({
 const RETIRED_IDENTIFIERS = Object.freeze([
   'BytesJpegEncoder',
   'BytesJpegRuntime',
+  'CandidateRenderOptions',
+  'CandidateRenderSource',
   'ColorGraphIntentSource',
   'ExportCheckpointManifest',
   'ExportFidelity',
@@ -166,21 +229,30 @@ const RETIRED_IDENTIFIERS = Object.freeze([
   'ExportRuntimeResourcesInput',
   'JpegResumeState',
   'LUTInputProfile',
+  'LinearProPhotoTile',
   'LumaRenderContext',
+  'ManifestRenderParamsIntent',
   'NODE_DEFAULT_CAPABILITY',
+  'ProcessedWindowExportLifecycleInput',
   'ProcessingParams',
   'RawDynamicRangeInfo',
   'RenderBudget',
   'ResumeFingerprint',
   'SourceReacquisitionMode',
+  'TypedBufferPool',
   'UserColorIntentSource',
   'VerifiedManifestRenderParamsFailure',
   'VerifiedManifestRenderParamsResult',
   '__TEST_ONLY__',
   'analyzeRawDynamicRange',
+  'candidateRender',
   'createNodeJpegRowSink',
+  'formatExportMetricJsonl',
   'inferLUTInputProfile',
+  'invertManifestRenderParams',
+  'processedWindowToLinearProPhotoTile',
   'readVerifiedManifestRenderParams',
+  'runProcessedWindowExportLifecycle',
   'sourceContentIdFromFile',
   'toCompatInputProfile',
 ])
@@ -224,6 +296,9 @@ const PACKAGE_ENTRIES = Object.freeze({
   '@lumaforge/luma-raw-runtime': {
     '.': 'packages/luma-raw-runtime/src/index.ts',
     './node': 'packages/luma-raw-runtime/src/runtime-node.ts',
+  },
+  '@lumaforge/lmfg-cli': {
+    '.': 'packages/lmfg-cli/src/index.ts',
   },
   '@lumaforge/render-engine': {
     './export': 'packages/render-engine/src/export/index.ts',
@@ -336,9 +411,12 @@ export function checkPublicSurface({
   const repoPath = (file) => relative(root, file).split(sep).join('/')
 
   // A re-export the checker cannot follow would hide the names behind it.
+  // Built declarations a `/node` import reaches are not sources, and a local
+  // build may be stale or absent, so only sources are held to this.
   for (const source of program.getSourceFiles()) {
     const file = repoPath(source.fileName)
-    if (file.startsWith('../') || file.includes('node_modules/')) continue
+    if (file.startsWith('../') || /(?:^|\/)(?:node_modules|dist)\//.test(file))
+      continue
     for (const statement of source.statements) {
       const specifier = ts.isExportDeclaration(statement)
         ? statement.moduleSpecifier
@@ -359,11 +437,24 @@ export function checkPublicSurface({
   }
 
   // A union's own properties are only those every branch shares, so each
-  // part of a union or intersection is read on its own.
-  const membersOf = (type) =>
-    type.isUnionOrIntersection()
-      ? type.types.flatMap(membersOf)
-      : checker.getPropertiesOfType(type).map((property) => property.name)
+  // part of a union or intersection is read on its own. An index signature
+  // on an object part would admit a retired member under any name; a
+  // primitive part has no members of its own.
+  const shapeOf = (type) => {
+    if (type.isUnionOrIntersection()) {
+      const parts = type.types.map(shapeOf)
+      return {
+        members: parts.flatMap((part) => part.members),
+        indexed: parts.some((part) => part.indexed),
+      }
+    }
+    return {
+      members: checker.getPropertiesOfType(type).map(({ name }) => name),
+      indexed:
+        Boolean(type.flags & ts.TypeFlags.Object) &&
+        checker.getIndexInfosOfType(type).length > 0,
+    }
+  }
 
   for (const [name, subpaths] of Object.entries(entries)) {
     const typesFound = new Set()
@@ -392,7 +483,23 @@ export function checkPublicSurface({
         if (exported.flags & ts.SymbolFlags.Alias) {
           exported = checker.getAliasedSymbol(exported)
         }
-        const found = membersOf(checker.getDeclaredTypeOfSymbol(exported))
+        // A type is read as declared, a value (a paths object) as its type.
+        const type =
+          exported.flags & ts.SymbolFlags.Type
+            ? checker.getDeclaredTypeOfSymbol(exported)
+            : checker.getTypeOfSymbol(exported)
+        if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
+          problems.push(
+            `${specifier} ${typeName} has no type the check can read`,
+          )
+          continue
+        }
+        const { members: found, indexed } = shapeOf(type)
+        if (indexed) {
+          problems.push(
+            `${specifier} ${typeName} has an index signature, so a retired member could return unseen`,
+          )
+        }
         for (const member of members) {
           if (found.includes(member)) {
             problems.push(

@@ -56,6 +56,18 @@ describe('check-retired-api', () => {
         "export { Gone } from './gone'\nexport * from './missing'\n",
       'engine/gone.ts': 'export const Gone = 1\n',
       'color/index.ts': 'export interface Intent { tone: number }\n',
+      'loose/index.ts': [
+        'export const paths = { keep: 1, gone: () => 2 }',
+        'export interface Loose { tone: number; [key: string]: unknown }',
+        'export type Mixed = { tone: number } | Record<string, number>',
+        'export type Branded = (string & { brand: 1 }) | { tone: number }',
+        'export const opaque: any = 1',
+        "export type { Built } from './dist/built'",
+        '',
+      ].join('\n'),
+      // A local build's declarations, which the check does not read.
+      'loose/dist/built.d.ts':
+        "export * from './stale'\nexport type Built = 1\n",
     }
     for (const [path, text] of Object.entries(files)) {
       mkdirSync(dirname(join(root, path)), { recursive: true })
@@ -84,6 +96,30 @@ describe('check-retired-api', () => {
         '@x/engine Intent has retired member tone',
         '@x/engine/policy exports retired Gone',
         '@x/engine exports no Lost; update its retired members',
+      ])
+    })
+
+    it('reads the members of an exported value and fails index signatures', () => {
+      expect(
+        checkPublicSurface({
+          root,
+          entries: { '@x/loose': { '.': 'loose/index.ts' } },
+          retiredExports: {},
+          retiredMembers: {
+            '@x/loose': {
+              paths: ['gone'],
+              Loose: ['viewMode'],
+              Mixed: ['viewMode'],
+              Branded: ['viewMode'],
+              opaque: ['viewMode'],
+            },
+          },
+        }),
+      ).toEqual([
+        '@x/loose paths has retired member gone',
+        '@x/loose Loose has an index signature, so a retired member could return unseen',
+        '@x/loose Mixed has an index signature, so a retired member could return unseen',
+        '@x/loose opaque has no type the check can read',
       ])
     })
   })
