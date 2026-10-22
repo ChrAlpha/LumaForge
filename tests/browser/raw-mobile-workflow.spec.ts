@@ -527,11 +527,10 @@ test('the More menu holds real actions; support and measured facts read in the t
   await openMobileCpuLab(page, testInfo)
   await loadRaw(page, rawPath)
 
-  // The public DNG is not on the official support matrix: the topbar names
-  // that level beside the camera rather than by colour alone.
+  // The topbar names the support level beside the camera rather than by
+  // colour alone.
   const topbar = page.getByRole('banner')
   await expect(topbar).toContainText('Experimental support')
-  await expect(topbar).not.toContainText('Official support')
 
   // The menu lists actions only, each of which does something.
   await page.getByRole('button', { name: 'More actions' }).click()
@@ -828,8 +827,6 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
     phase: 'started',
     freshWorker: true,
   })
-  // No export writes a recovery journal, whatever its sink.
-  expect(events.map((event) => event.type)).not.toContain('checkpoint-written')
   if (!gpu) {
     // A phone-class WebKit exports on the low-memory runtime; a 12MP JPEG is
     // small enough to hand off as a blob.

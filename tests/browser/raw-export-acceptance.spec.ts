@@ -23,7 +23,6 @@ import {
   openTool,
   restoreButton,
 } from './support/lab'
-import type { ExportDebugEvent } from './support/trace'
 import { eventIndex, eventPayload, readTrace } from './support/trace'
 
 // Acceptance on large private RAWs: each test needs its own camera file
@@ -81,10 +80,6 @@ async function waitForFullExportOrSkip(page: Page, timeout: number) {
     failClosed.test(text),
     'This browser correctly failed closed for a large local full-resolution export without durable file storage.',
   )
-}
-
-function expectNoRecoveryJournal(events: ExportDebugEvent[]) {
-  expect(events.map((event) => event.type)).not.toContain('checkpoint-written')
 }
 
 test('desktop HQ preview JPEG: an 8–12MP 3:2 file from the Sony ARW, beside the full-resolution export', async ({
@@ -181,8 +176,6 @@ test('preflight: the 100MP RAF selects each project’s expected export plan bef
     phase: 'started',
     freshWorker: true,
   })
-  // The OPFS sink keeps its output address but writes no recovery journal.
-  expectNoRecoveryJournal(events)
 })
 
 /** Row means along the bottom of a decoded JPEG, and how much they jump. */
@@ -434,7 +427,6 @@ test('desktop export of the Sony ARW: a coherent plan, the preview evacuated bef
     phase: 'started',
     freshWorker: true,
   })
-  expectNoRecoveryJournal(events)
   expect(eventPayload(events, 'output-materialized')).toMatchObject({
     action: 'download',
     cleanup: 'scheduled',

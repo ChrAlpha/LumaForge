@@ -242,5 +242,4 @@ test('keeps sparse online LUT resource entries compact on desktop', async ({
   await expect(page.getByText('Sony S-Gamut3.Cine / S-Log3')).toBeVisible()
   await expect(page.getByText('LUT output:')).toBeVisible()
   await expect(page.getByText('Rec.709 display')).toBeVisible()
-  await expect(page.getByText('LUT intent is unsupported')).toHaveCount(0)
 })

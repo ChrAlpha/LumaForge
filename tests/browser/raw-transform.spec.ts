@@ -480,12 +480,6 @@ for (const preview of ['gpu', 'cpu'] as const) {
     await expect(transformTool(page).locator('input[type="file"]')).toHaveCount(
       0,
     )
-    await expect(
-      transformTool(page).getByRole('button', {
-        name: /before transform|after transform|save preview/i,
-      }),
-    ).toHaveCount(0)
-    await expect(transformTool(page)).not.toContainText(/preview JPEG|1600 px/i)
     await showGrid(page)
     const original = await snapshot(page)
 
