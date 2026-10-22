@@ -1,12 +1,7 @@
-import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import {
-  fixtureCachePath,
-  readFixtureLock,
-} from '../../../packages/luma-raw-runtime/fixtures/scripts/fixture-registry.mjs'
 import {
   gateRawFixture,
   PUBLIC_RAW_FIXTURE_ENV,
@@ -16,13 +11,12 @@ import {
   resolvePublicRawFixture,
 } from './fixtures'
 
-const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
-const fixturesDir = join(repoRoot, 'packages/luma-raw-runtime/fixtures')
-const defaultPath = join(fixturesDir, '.cache/public/raw-pixls-iphone-se.dng')
 const only =
   (...paths: string[]) =>
   (path: string) =>
     paths.includes(path)
+/** The default: the lock's CI smoke DNG, where the fetch script caches it. */
+const defaultPath = resolvePublicRawFixture({ env: {}, exists: only() }).path!
 
 /** A Playwright `testInfo` whose skip throws, as Playwright's does. */
 function fakeTestInfo() {
@@ -37,24 +31,16 @@ function fakeTestInfo() {
 }
 
 describe('public RAW fixture', () => {
-  it('defaults to the locked CI smoke DNG the fetch script caches', async () => {
-    const fixture = resolvePublicRawFixture({
-      env: {},
-      exists: only(defaultPath),
-    })
-    expect(fixture).toEqual({
+  it('is ready and optional when the cached default exists', () => {
+    expect(
+      resolvePublicRawFixture({ env: {}, exists: only(defaultPath) }),
+    ).toEqual({
       coverage: 'public',
       path: defaultPath,
       ready: true,
       required: false,
       reason: '',
     })
-    const lock = await readFixtureLock(join(fixturesDir, 'public.lock.json'))
-    const fixtures = lock.fixtures as Array<{ purpose: string; file: string }>
-    const smoke = fixtures.filter((fixture) => fixture.purpose === 'ci-smoke')
-    expect(
-      smoke.map((fixture) => fixtureCachePath(fixturesDir, fixture)),
-    ).toContain(defaultPath)
   })
 
   it('skips a missing default unless its flag requires it', () => {

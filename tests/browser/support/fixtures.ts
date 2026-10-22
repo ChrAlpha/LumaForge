@@ -1,9 +1,15 @@
 import { Buffer } from 'node:buffer'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+
+import {
+  fixtureCachePath,
+  selectFixtures,
+  validateFixtureLock,
+} from '../../../packages/luma-raw-runtime/fixtures/scripts/fixture-registry.mjs'
 
 /**
  * RAW fixture resolution for the browser specs.
@@ -28,12 +34,32 @@ import { fileURLToPath } from 'node:url'
  */
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
+const FIXTURES_DIR = 'packages/luma-raw-runtime/fixtures'
 
 export const PUBLIC_RAW_FIXTURE_ENV = 'LUMAFORGE_RAW_FIXTURE'
 export const REQUIRE_PUBLIC_FIXTURE_ENV = 'LUMAFORGE_REQUIRE_PUBLIC_FIXTURE'
 export const REQUIRE_PRIVATE_FIXTURES_ENV = 'LUMAFORGE_REQUIRE_PRIVATE_FIXTURES'
-const PUBLIC_RAW_FIXTURE =
-  'packages/luma-raw-runtime/fixtures/.cache/public/raw-pixls-iphone-se.dng'
+
+/**
+ * The lock's one CI smoke fixture, relative to the repository root, where the
+ * fetch script caches it.
+ */
+function lockedSmokeFixture() {
+  const lockPath = resolve(REPO_ROOT, FIXTURES_DIR, 'public.lock.json')
+  const lock = validateFixtureLock(
+    JSON.parse(readFileSync(lockPath, 'utf8')),
+    lockPath,
+  )
+  const [smoke, ...others] = selectFixtures(lock.fixtures, {
+    purpose: 'ci-smoke',
+  })
+  if (!smoke || others.length > 0) {
+    throw new Error(`${lockPath} must lock exactly one ci-smoke fixture.`)
+  }
+  return fixtureCachePath(FIXTURES_DIR, smoke)
+}
+
+const PUBLIC_RAW_FIXTURE = lockedSmokeFixture()
 const FETCH_PUBLIC_FIXTURES =
   'pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-public'
 
