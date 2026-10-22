@@ -80,9 +80,7 @@ function selectManualChunk(moduleId: string) {
     return 'vendor-motion'
   }
   if (id.includes('/lucide-react/')) return 'vendor-icons'
-  if (id.includes('/jotai/') || id.includes('/@tanstack/')) {
-    return 'vendor-state'
-  }
+  if (id.includes('/jotai/')) return 'vendor-state'
   if (id.includes('/react') || id.includes('/scheduler/')) {
     return 'vendor-react'
   }
