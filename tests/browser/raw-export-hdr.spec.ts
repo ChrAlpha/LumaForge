@@ -202,7 +202,7 @@ test('HDR gain map export: the SDR JPEG unchanged, its gain map indexed beside i
   await hdrOption(page).check()
   await expect(hdrOption(page)).toBeChecked()
   await expect(
-    exportSurface(page).getByText(/HDR screens show highlights/),
+    exportSurface(page).getByText(/nominal peak of 1000 nits/),
   ).toBeVisible()
   await exportFullResolution(page)
   const hdr = await downloadJpeg(page)

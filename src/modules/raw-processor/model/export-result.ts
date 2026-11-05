@@ -27,6 +27,7 @@ export const FULL_RES_EXPORT_REASON_CODES = [
   'lut-output-refused',
   'look-unsupported',
   'hdr-look-unsupported',
+  'hdr-log-output-role',
   'geometry-unplannable',
   'exposure-pending',
   'cannot-safely-complete',
@@ -99,10 +100,7 @@ export type ExportCopyCapability =
 export type ExportResultKind = 'full-resolution' | 'hq-preview'
 
 export type ExportManifestUnavailableReason =
-  | 'lut-unconfirmed'
-  | 'lut-unhashed'
-  | 'output-unhashed'
-  | 'internal'
+  'lut-unconfirmed' | 'lut-unhashed' | 'output-unhashed' | 'internal'
 
 /** Lifecycle of the sealed manifest for a full-resolution result. */
 export type ExportManifestState =
@@ -179,8 +177,7 @@ export type ExportResultIdentity = Readonly<{
 
 /** Whether a result can be shared, and why not by code. */
 export type ExportShareCapability =
-  | { available: true }
-  | { available: false; reasonCode: ExportShareReasonCode }
+  { available: true } | { available: false; reasonCode: ExportShareReasonCode }
 
 export type ExportResult = {
   kind: ExportResultKind

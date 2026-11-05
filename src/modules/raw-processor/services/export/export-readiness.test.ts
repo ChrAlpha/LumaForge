@@ -115,6 +115,16 @@ const INVALID_GEOMETRIES: ReadonlyArray<
   ],
 ]
 
+const lutStyle = (
+  profileResolution: LUTContractResolution,
+): ImageSession['activeStyle'] => ({
+  kind: 'custom',
+  name: 'LUT',
+  defaultIntensity: 0.7,
+  currentIntensity: 0.7,
+  lutAsset: { format: 'cube', dimension: 33, profileResolution },
+})
+
 describe('export readiness helpers', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -368,15 +378,6 @@ describe('export readiness helpers', () => {
   })
 
   it('names each LUT contract refusal by code, keeping the color runtime text as data', () => {
-    const lutStyle = (
-      profileResolution: LUTContractResolution,
-    ): ImageSession['activeStyle'] => ({
-      kind: 'custom',
-      name: 'LUT',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-      lutAsset: { format: 'cube', dimension: 33, profileResolution },
-    })
     const vlog = getLUTColorProfile('panasonic-vgamut-vlog')!
     const linear: LUTColorProfile = {
       ...vlog,
@@ -431,6 +432,34 @@ describe('export readiness helpers', () => {
         }),
       ),
     ).toBeUndefined()
+  })
+
+  it('identifies a log output with a non-creative role only for full-resolution HDR', () => {
+    const input = {
+      sourceFile: new File(['raw'], 'frame.ARW'),
+      session: {
+        ...createSession(),
+        activeStyle: lutStyle({
+          kind: 'confirmed',
+          confidence: 'metadata',
+          profile: {
+            ...getLUTColorProfile('arri-awg3-logc3')!,
+            role: 'technical-output',
+            outputGamut: 'arri-wide-gamut-3',
+            outputTransfer: 'logc3',
+            outputRange: 'full',
+          },
+        }),
+      },
+      rawRenderExposure: IDENTITY_EXPOSURE,
+    }
+    expect(deriveFullResExportReadiness(input).canExport).toBe(true)
+    expect(
+      deriveFullResExportReadiness({ ...input, hdrGainMap: true }),
+    ).toEqual({
+      canExport: false,
+      refusal: { code: 'hdr-log-output-role' },
+    })
   })
 
   it('refuses an HDR export of a display LUT look after the session refusals', () => {

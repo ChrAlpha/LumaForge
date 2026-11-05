@@ -17,9 +17,9 @@ import {
 import { HdrPreviewControl } from './HdrPreviewControl'
 
 const SDR_HINT =
-  'Full resolution only. HDR screens show highlights up to 1000 nits; other viewers and this preview show the SDR picture.'
+  'Full resolution only. The HDR rendition has a nominal peak of 1000 nits. This preview shows the SDR picture.'
 const ABOVE_SDR_HINT =
-  'Gray is at or below SDR white; amber to magenta rises toward the 1000-nit peak.'
+  'Gray marks SDR white and below. Highlights run from amber to magenta toward the nominal 1000-nit peak.'
 const AVAILABLE = { available: true, reason: null } as const
 
 function renderControl(

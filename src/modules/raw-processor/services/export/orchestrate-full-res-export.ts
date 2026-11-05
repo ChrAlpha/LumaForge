@@ -23,6 +23,7 @@ import {
 import type { ResourceRegistry } from '~/lib/export/resource-registry'
 import type { DecodedImage, ImageMetadata } from '~/lib/raw/decoder'
 
+import { hdrExportRefusal } from '../../model/derive-session'
 import type {
   ExportResult,
   FullResExportReason,
@@ -321,9 +322,12 @@ export async function orchestrateFullResExport(
     return
   }
   // The color runtime decides which looks have an HDR rendition.
-  if (hdrGainMap && !resolveHdrGainMapSupport(graph).supported) {
-    refuse({ code: 'hdr-look-unsupported' })
-    return
+  if (hdrGainMap) {
+    const refusal = hdrExportRefusal(resolveHdrGainMapSupport(graph))
+    if (refusal) {
+      refuse(refusal)
+      return
+    }
   }
   // The request the result will answer, fixed from the same reads the graph
   // took; the result and its manifest carry it whatever moves meanwhile.

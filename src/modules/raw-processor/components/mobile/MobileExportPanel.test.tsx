@@ -707,7 +707,7 @@ describe('mobileExportPanel', () => {
 
 describe('mobileExportPanel HDR gain map', () => {
   const HDR_HINT =
-    'Full resolution only. HDR screens show highlights up to 1000 nits; other viewers and this preview show the SDR picture.'
+    'Full resolution only. The HDR rendition has a nominal peak of 1000 nits. This preview shows the SDR picture.'
 
   it('offers the option with the actions, above the export button, and explains it once on', async () => {
     const user = userEvent.setup()

@@ -617,7 +617,7 @@ describe('exportTool in progress', () => {
 
 describe('exportTool HDR gain map', () => {
   const HDR_HINT =
-    'Full resolution only. HDR screens show highlights up to 1000 nits; other viewers and this preview show the SDR picture.'
+    'Full resolution only. The HDR rendition has a nominal peak of 1000 nits. This preview shows the SDR picture.'
   const props: ExportToolProps = {
     canExport: true,
     canPreviewExport: true,

@@ -2,6 +2,7 @@
 import type {
   ColorGraphIntentInput,
   ExportColorGraphStep,
+  LUTColorProfile,
   LUTData,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -71,6 +72,12 @@ const declaredNumbers: Record<ExportColorGraphStep['kind'], readonly string[]> =
     'encode-lut-transfer': [],
     lut3d: ['size', ...triple('domainMin'), ...triple('domainMax')],
     'lut-output-to-srgb': ['intensity'],
+    'lut-hdr-output-to-srgb': [
+      'intensity',
+      'referenceWhiteNits',
+      'nominalPeakNits',
+      'hlgSystemGamma',
+    ],
     'builtin-style': ['intensity'],
     'output-srgb': [],
   }
@@ -118,20 +125,20 @@ function* numericFields(
   }
 }
 
-const logLut: LUTData = {
-  ...toLUTData(generateIdentityLUT(17)),
-  profileResolution: {
-    kind: 'confirmed',
-    confidence: 'user',
-    profile: {
-      ...getLUTColorProfile('panasonic-vgamut-vlog')!,
-      role: 'technical-output',
-      outputGamut: 'display-p3',
-      outputTransfer: 'srgb',
-      outputRange: 'full',
-    },
-  },
+function lutWith(profile: LUTColorProfile): LUTData {
+  return {
+    ...toLUTData(generateIdentityLUT(17)),
+    profileResolution: { kind: 'confirmed', confidence: 'user', profile },
+  }
 }
+
+const logLut = lutWith({
+  ...getLUTColorProfile('panasonic-vgamut-vlog')!,
+  role: 'technical-output',
+  outputGamut: 'display-p3',
+  outputTransfer: 'srgb',
+  outputRange: 'full',
+})
 
 const cases: {
   name: string
@@ -165,6 +172,27 @@ const cases: {
     lut: logLut,
     intent: { intensity: 0.37 },
   },
+  {
+    name: 'a scene-creative log LUT with an HDR rendition',
+    lut: lutWith({
+      ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+      role: 'scene-creative',
+      outputGamut: 's-gamut3-cine',
+      outputTransfer: 's-log3',
+      outputRange: 'full',
+    }),
+  },
+  ...(['pq', 'hlg'] as const).map((transfer) => ({
+    name: `a LUT with a ${transfer.toUpperCase()} output`,
+    lut: lutWith({
+      ...getLUTColorProfile('panasonic-vgamut-vlog')!,
+      role: 'combined-look-output',
+      outputGamut: 'rec2020',
+      outputTransfer: transfer,
+      outputRange: 'full',
+    }),
+    intent: { intensity: 0.37 },
+  })),
   { name: 'a nonzero recorded RAW exposure', rawEv: -0.25 },
 ]
 

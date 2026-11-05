@@ -1667,25 +1667,38 @@ describe('orchestrateFullResExport refusals', () => {
     expect(mocks.sampleExportPlanFacts).not.toHaveBeenCalled()
   })
 
-  it('refuses an HDR export of a stored LUT look the gain map cannot render', async () => {
-    const lut = tealLut({
-      kind: 'confirmed',
-      confidence: 'metadata',
-      profile: getLUTColorProfile('display-srgb')!,
-    })
-    const h = createHarness({
-      params: { ...DEFAULT_PARAMS, styleKind: 'custom' },
-      lut,
-    })
+  it.each([
+    [getLUTColorProfile('display-srgb')!, 'hdr-look-unsupported'],
+    [
+      {
+        ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+        role: 'technical-output',
+        outputGamut: 's-gamut3-cine',
+        outputTransfer: 's-log3',
+        outputRange: 'full',
+      },
+      'hdr-log-output-role',
+    ],
+  ] as const)(
+    'reports the HDR refusal for the stored LUT contract',
+    async (profile, code) => {
+      const lut = tealLut({
+        kind: 'confirmed',
+        confidence: 'metadata',
+        profile,
+      })
+      const h = createHarness({
+        params: { ...DEFAULT_PARAMS, styleKind: 'custom' },
+        lut,
+      })
 
-    await orchestrateFullResExport({ ...OPTIONS, hdrGainMap: true }, h.ctx)
+      await orchestrateFullResExport({ ...OPTIONS, hdrGainMap: true }, h.ctx)
 
-    expect(h.notifications).toEqual([
-      { kind: 'refused', refusal: { code: 'hdr-look-unsupported' } },
-    ])
-    expect(mocks.runFullResolutionExportJob).not.toHaveBeenCalled()
-    expect(mocks.sampleExportPlanFacts).not.toHaveBeenCalled()
-  })
+      expect(h.notifications).toEqual([{ kind: 'refused', refusal: { code } }])
+      expect(mocks.runFullResolutionExportJob).not.toHaveBeenCalled()
+      expect(mocks.sampleExportPlanFacts).not.toHaveBeenCalled()
+    },
+  )
 
   it('fails closed when the run-time plan cannot safely complete after readiness passed', async () => {
     // Readiness assumes OPFS has room; the run-time quota says it does not.

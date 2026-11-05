@@ -1,5 +1,6 @@
+import type { HdrGainMapSupport } from '@lumaforge/luma-color-runtime'
 import {
-  lutHasHdrRendition,
+  resolveLutHdrGainMapSupport,
   resolveUnsupportedLUTOutputReason,
 } from '@lumaforge/luma-color-runtime'
 
@@ -65,22 +66,31 @@ export function deriveLutContractExportRefusal(
   return { code: 'lut-input-unconfirmed' }
 }
 
-/**
- * Whether the session's look has the HDR rendition a gain map stores: no
- * look, or a LUT whose confirmed contract keeps the scene (the color
- * runtime's `lutHasHdrRendition`). The export resolves its graph and asks
- * the color runtime again before any work.
- */
-export function styleHasHdrRendition(
+/** The workflow refusal for the color runtime's HDR decision. */
+export function hdrExportRefusal(
+  support: HdrGainMapSupport,
+): FullResExportReason | undefined {
+  if (support.supported) return undefined
+  switch (support.reason) {
+    case 'lut-log-output-role':
+      return { code: 'hdr-log-output-role' }
+    case 'lut-display-output':
+      return { code: 'hdr-look-unsupported' }
+    case 'unsupported-pipeline':
+      return { code: 'look-unsupported' }
+  }
+}
+
+export function deriveStyleHdrExportRefusal(
   activeStyle: StyleAsset | null | undefined,
-): boolean {
-  if (!activeStyle) return true
-  if (activeStyle.kind !== 'custom') return false
-  const profileResolution = activeStyle.lutAsset?.profileResolution
-  return (
-    profileResolution?.kind === 'confirmed' &&
-    lutHasHdrRendition(profileResolution.profile)
-  )
+): FullResExportReason | undefined {
+  if (!activeStyle) return undefined
+  const resolution =
+    activeStyle.kind === 'custom'
+      ? activeStyle.lutAsset?.profileResolution
+      : undefined
+  if (resolution?.kind !== 'confirmed') return { code: 'look-unsupported' }
+  return hdrExportRefusal(resolveLutHdrGainMapSupport(resolution.profile))
 }
 
 /**

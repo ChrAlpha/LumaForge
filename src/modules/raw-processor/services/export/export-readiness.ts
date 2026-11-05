@@ -18,7 +18,7 @@ import {
 
 import {
   deriveExportRefusal,
-  styleHasHdrRendition,
+  deriveStyleHdrExportRefusal,
 } from '../../model/derive-session'
 import type {
   ExportResultKind,
@@ -185,8 +185,7 @@ export type DeliveredExportSize = { width: number; height: number }
  */
 export function resolveDeliveredExportSize(
   fullResCapability:
-    | ImageSession['exportState']['fullResCapability']
-    | undefined,
+    ImageSession['exportState']['fullResCapability'] | undefined,
   exportGeometry: ExportGeometry | null | undefined,
 ): DeliveredExportSize | null {
   if (fullResCapability?.status !== 'supported') return null
@@ -219,8 +218,9 @@ export function deriveFullResExportReadiness(input: {
     return refuseFullResExport(sessionRefusal)
   }
 
-  if (input.hdrGainMap && !styleHasHdrRendition(input.session.activeStyle)) {
-    return refuseFullResExport({ code: 'hdr-look-unsupported' })
+  if (input.hdrGainMap) {
+    const refusal = deriveStyleHdrExportRefusal(input.session.activeStyle)
+    if (refusal) return refuseFullResExport(refusal)
   }
 
   const fullResCapability = input.session.exportState.fullResCapability
