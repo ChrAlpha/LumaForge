@@ -247,6 +247,57 @@ async function expectInvalidBeforeExport(issuePath: string) {
   expect(await readFile(sessionFile, 'utf8')).toBe(sessionBefore)
 }
 
+describe('hDR export contract preflight', () => {
+  it.each([
+    ['display output', undefined, 'lut-display-output', /SDR display signal/],
+    [
+      'technical log output',
+      {
+        role: 'technical-output',
+        input_profile: 'sony-sgamut3cine-slog3',
+        output_gamut: 's-gamut3-cine',
+        output_transfer: 's-log3',
+        output_range: 'full',
+      },
+      'lut-log-output-role',
+      /scene-creative/,
+    ],
+  ] as const)(
+    'refuses a %s before opening a RAW session',
+    async (_name, contract, reason, message) => {
+      const openSession = vi.fn(() => {
+        throw new Error('unexpected RAW session')
+      })
+      vi.mocked(createLumaRawRuntimeForNode).mockResolvedValue({
+        init: async () => undefined,
+        openSession,
+        dispose: () => undefined,
+      } as never)
+      // A file without embedded metadata lets the params declare the log contract.
+      if (contract) await writeFile(join(cwd, 'look.cube'), identityCube([]))
+      const args = [
+        'render',
+        'export',
+        '--session',
+        sessionId,
+        '--hdr',
+        '--params-json',
+        JSON.stringify({ lut: { path: 'look.cube', contract } }),
+      ]
+      for (const flags of [[], ['--dry-run']]) {
+        const result = await cli.run(...args, ...flags)
+        expect(result.code, result.stdout).toBe(8)
+        expect(result.envelope.error).toMatchObject({
+          code: 'export.refused',
+          details: { stage: 'hdr', reason },
+          message: expect.stringMatching(message),
+        })
+        expect(openSession).not.toHaveBeenCalled()
+      }
+    },
+  )
+})
+
 describe('candidate export input integrity', () => {
   it('reconstructs the selected look despite edited sidecar params and LUT contract', async () => {
     await writeJsonAtomic(

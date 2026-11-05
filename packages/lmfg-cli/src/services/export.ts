@@ -4,7 +4,7 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import {
   exposureMultiplierFromEv,
-  resolveHdrGainMapSupport,
+  resolveLutHdrGainMapSupport,
 } from '@lumaforge/luma-color-runtime'
 import type { LumaRawExportCapability } from '@lumaforge/luma-raw-runtime'
 import type {
@@ -94,18 +94,20 @@ function requireExportCapability(
   })
 }
 
-/**
- * Refuses an HDR export before any window is read when the graph has no HDR
- * rendition, the same check the executor runs first.
- */
-function requireHdrRendition(graph: SupportedExportColorGraphDescriptor) {
-  const support = resolveHdrGainMapSupport(graph)
+/** HDR eligibility is known from the resolved LUT before RAW initialization. */
+export function requireHdrRendition(lut: ResolvedLut | null): void {
+  if (!lut) return
+  const support = resolveLutHdrGainMapSupport(lut.profile)
   if (support.supported) return
+  const messages = {
+    'lut-display-output':
+      'This LUT outputs an SDR display signal. Export without --hdr to render its SDR picture.',
+    'lut-log-output-role':
+      'This LUT outputs scene-referred log. Only the scene-creative role defines an HDR rendition for a log output.',
+    'unsupported-pipeline': 'This color graph has no HDR rendition.',
+  }
   throw new LmfgError('export.refused', {
-    message:
-      support.reason === 'lut-display-output'
-        ? 'HDR export needs a look without a LUT or a scene-creative LUT that outputs camera log: this LUT outputs an SDR display signal, which has no HDR rendition.'
-        : 'This color graph has no HDR rendition.',
+    message: messages[support.reason],
     details: { stage: 'hdr', reason: support.reason },
     suggestedNextActions: ['lmfg render export without --hdr'],
   })
@@ -205,6 +207,8 @@ export async function runFullResolutionExport(
 ): Promise<ExportRunResult> {
   const timings: Record<string, number> = {}
   const total = performance.now()
+  const hdrGainMap = input.hdr === true
+  if (hdrGainMap) requireHdrRendition(input.lut)
   const raw = await input.runtime.raw()
   // Resolve the raw-render exposure from a throwaway quick decode first: a
   // quick decode must never share the session used for processed-window
@@ -243,8 +247,6 @@ export async function runFullResolutionExport(
     const graph = requireSupportedGraph(
       buildColorGraph(input.params, input.lut?.lutData ?? null, exposure),
     )
-    const hdrGainMap = input.hdr === true
-    if (hdrGainMap) requireHdrRendition(graph)
 
     const policy: PolicyChoice = {
       kind: 'export-full',
