@@ -136,6 +136,18 @@ function describeStep(step: ExportColorGraphStep): object {
         role: step.role,
         intensity: step.intensity,
       }
+    case 'lut-hdr-output-to-srgb':
+      return {
+        kind,
+        transfer: step.transfer,
+        range: step.range,
+        role: step.role,
+        intensity: step.intensity,
+        referenceWhiteNits: step.referenceWhiteNits,
+        nominalPeakNits: step.nominalPeakNits,
+        hlgSystemGamma: step.hlgSystemGamma,
+        toneMap: step.toneMap,
+      }
     case 'builtin-style':
       return { kind, preset: step.preset, intensity: step.intensity }
   }
