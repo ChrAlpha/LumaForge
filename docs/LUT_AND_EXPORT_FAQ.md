@@ -50,9 +50,15 @@ family. For example:
 | `REDLog3G10`, `RED`         | RED Log3G10                |
 | `HLG`, `PQ`, `Rec2100`      | Rec.2100 HLG or PQ         |
 
-A LUT that outputs an HDR signal (PQ or HLG, for example `SLog3_to_HLG`) cannot
-feed a JPEG export, so LumaForge refuses it and says why rather than guessing a
-tone mapping. An HLG or PQ _input_ is fine when the LUT outputs Rec.709 or sRGB.
+A LUT may also output an HDR signal (PQ or HLG, for example `SLog3_to_HLG`).
+LumaForge shows that signal the way BT.2100 defines it on a 1000-nit reference
+display (HLG with its system gamma of 1.2), with the 203-nit reference white
+as SDR white. The JPEG is SDR, so LumaForge rolls the highlights off with the
+ITU-R BT.2390 tone curve: light up to about 88 nits is unchanged, reference
+white lands a little below SDR white (about 78% of it in linear light), and
+1000 nits reaches SDR white. The curve scales all three channels together, so
+a bright color keeps its hue instead of drifting toward yellow or white. PQ
+light above 1000 nits clips there.
 
 When two choices both seem possible, compare skin tones, skies, neutral walls,
 and deep shadows. The better contract usually looks normal before you start
@@ -88,8 +94,8 @@ Export may be disabled when:
 - the export worker cannot prove that it can reproduce the previewed graph;
 - a Transform is still preparing on the preview, leaves too little usable
   image, or cannot be reproduced at full resolution.
-- the HDR gain map is on and the look uses a LUT graded for an SDR display,
-  which has no HDR picture to store.
+- the requested full-resolution HDR export uses a LUT with an SDR display
+  output, or a log output with a role other than scene-creative.
 
 This is a guardrail. LumaForge should not silently save a lower-quality preview
 or change the color path just to make a download button appear.
@@ -108,12 +114,14 @@ one, which a viewer on an HDR screen can apply.
 The HDR picture follows the BT.2100 conventions for HDR stills: BT.2020
 primaries, SDR white placed at the 203-nit reference white, and a nominal
 peak of 1000 nits. It is rendered from the scene the look produces: the
-adjusted scene without a LUT, or with a creative LUT whose input and output
-are camera log (log to log), that LUT's output decoded back to scene light
-and mixed in at the look strength. A LUT that outputs Rec.709 or sRGB is
-graded for an SDR display and has no HDR picture behind it, so the option
-refuses it. A LUT whose output is HDR (PQ or HLG) is still refused, because
-the JPEG it would feed is SDR.
+adjusted scene without a LUT; with a creative LUT whose output is camera log,
+that LUT's output decoded back to scene light and mixed in at the look
+strength; with a LUT whose output is PQ or HLG, that signal's light on the
+reference display, mixed in the same way, while the SDR JPEG carries the
+same light rolled off as described above. Rec.709 and sRGB outputs have no
+HDR rendition. For log outputs, only the scene-creative role defines one. These restrictions
+apply only to full-resolution HDR export. Turn off the gain map for a
+full-resolution SDR JPEG. An otherwise-ready HQ preview JPEG remains available.
 
 You do not need an HDR screen to make one. On an HDR screen in a browser
 with WebGPU, the preview can show the HDR picture; on any screen, it can show
