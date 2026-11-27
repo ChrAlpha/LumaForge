@@ -263,7 +263,9 @@ export function toLUTData(parsed: ParsedLUT): LUTData {
   }
 }
 
-export function validateLUT(lut: ParsedLUT): {
+export function validateLUT(
+  lut: Pick<ParsedLUT, 'size' | 'data' | 'domainMin' | 'domainMax'>,
+): {
   valid: boolean
   errors: string[]
 } {
@@ -272,6 +274,21 @@ export function validateLUT(lut: ParsedLUT): {
   if (![17, 33, 65].includes(lut.size)) {
     errors.push(
       `Unsupported LUT size: ${lut.size}. Only 17, 33, and 65 are allowed in phase 1.`,
+    )
+  }
+
+  if (
+    lut.domainMin.length !== 3 ||
+    lut.domainMax.length !== 3 ||
+    [0, 1, 2].some(
+      (channel) =>
+        !Number.isFinite(lut.domainMin[channel]) ||
+        !Number.isFinite(lut.domainMax[channel]) ||
+        lut.domainMin[channel] >= lut.domainMax[channel],
+    )
+  ) {
+    errors.push(
+      'Every LUT domain minimum must be finite and below its finite maximum.',
     )
   }
 

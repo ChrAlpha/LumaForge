@@ -9,6 +9,10 @@ import {
 } from './hdr-reference'
 import type { HdrTransferFunctionId, TransferFunctionId } from './log-encoding'
 import { isHdrTransfer } from './log-encoding'
+import {
+  resolveEffectiveLUTOutputTransfer,
+  resolveUnsupportedLUTOutputReason,
+} from './look'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
 import type { RawRenderExposure } from './raw-render-exposure'
@@ -188,78 +192,6 @@ const IDENTITY_RAW_RENDER_EXPOSURE: RawRenderExposure = {
   ev: 0,
   multiplier: 1,
   source: 'identity',
-}
-
-/** A LUT's output transfer: the declared one, or a display look's input. */
-export function resolveEffectiveLUTOutputTransfer(
-  profile: LUTColorProfile,
-): TransferFunctionId | undefined {
-  if (profile.outputTransfer) return profile.outputTransfer
-
-  if (profile.role === 'display-look') return profile.inputTransfer
-
-  return undefined
-}
-
-/** The contract gap behind an `UnsupportedLUTOutputReason`. */
-export type UnsupportedLUTOutputCause =
-  'output-range-unknown' | 'output-profile-missing' | 'output-transfer-linear'
-
-/**
- * Why a confirmed LUT profile cannot feed full-resolution JPEG export:
- * `incomplete-output` while its output still has to be stated, and
- * `unsupported-output` when the output it states cannot be encoded. `cause`
- * names the gap, so previews and protocol adapters report it without
- * restating these rules.
- */
-export interface UnsupportedLUTOutputReason {
-  code: 'incomplete-output' | 'unsupported-output'
-  cause: UnsupportedLUTOutputCause
-  message: string
-}
-
-export function resolveUnsupportedLUTOutputReason(
-  profile: LUTColorProfile,
-): UnsupportedLUTOutputReason | undefined {
-  if (profile.outputRange === 'unknown') {
-    return {
-      code: 'incomplete-output',
-      cause: 'output-range-unknown',
-      message:
-        'This LUT output range must be explicit before full-resolution JPEG export.',
-    }
-  }
-
-  if (
-    profile.role !== 'display-look' &&
-    (!profile.outputGamut || !profile.outputTransfer || !profile.outputRange)
-  ) {
-    return {
-      code: 'incomplete-output',
-      cause: 'output-profile-missing',
-      message: 'Choose a LUT output profile before full-resolution export.',
-    }
-  }
-
-  const effectiveOutputTransfer = resolveEffectiveLUTOutputTransfer(profile)
-  if (!effectiveOutputTransfer) {
-    return {
-      code: 'incomplete-output',
-      cause: 'output-profile-missing',
-      message: 'Choose a LUT output profile before full-resolution export.',
-    }
-  }
-
-  if (effectiveOutputTransfer === 'linear') {
-    return {
-      code: 'unsupported-output',
-      cause: 'output-transfer-linear',
-      message:
-        'This LUT output transfer is not supported by full-resolution JPEG export.',
-    }
-  }
-
-  return undefined
 }
 
 /**

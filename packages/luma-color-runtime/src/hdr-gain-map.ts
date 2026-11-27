@@ -6,10 +6,10 @@ import {
   EXPORT_HDR_LUT_STEP_KINDS,
   EXPORT_LUT_STEP_KINDS,
   EXPORT_PLAIN_STEP_KINDS,
-  resolveEffectiveLUTOutputTransfer,
 } from './color-graph'
 import { HDR_NOMINAL_PEAK_LINEAR } from './hdr-reference'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
+import { resolveEffectiveLUTOutputTransfer } from './look'
 import { getGamutMatrix } from './matrix'
 import type { LUTColorProfile } from './registry'
 
