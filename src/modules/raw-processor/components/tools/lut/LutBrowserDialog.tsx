@@ -1,6 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { m } from 'motion/react'
+import { m, useIsPresent } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useRef } from 'react'
 
@@ -15,7 +15,6 @@ import {
 } from './lut-browser-layout'
 
 export function LutBrowserDialog({
-  open,
   layout,
   id,
   kind,
@@ -24,14 +23,12 @@ export function LutBrowserDialog({
   title,
   description,
   closeLabel,
-  restoreFocus,
   triggerElement,
   passthroughElements,
   fillHeight = true,
   onOpenChange,
   children,
 }: {
-  open: boolean
   layout: OnlineLutBrowserLayout | null
   id: string
   kind: 'source' | 'contract'
@@ -40,14 +37,16 @@ export function LutBrowserDialog({
   title: ReactNode
   description: ReactNode
   closeLabel: string
-  restoreFocus: () => void
   triggerElement?: HTMLElement | null
   passthroughElements?: () => Iterable<HTMLElement | null | undefined>
   fillHeight?: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
-  const portalContainer = useRawLabPortalContainer(open)
+  // An exiting card can keep painting beside the next one. Only the present
+  // card owns a Radix dialog layer, its keyboard events, and pointer input.
+  const present = useIsPresent()
+  const portalContainer = useRawLabPortalContainer(present)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const overlayStyle =
     layout?.placement === 'sidecar' && layout.overlayRight != null
@@ -80,7 +79,7 @@ export function LutBrowserDialog({
   }
 
   useEffect(() => {
-    if (!open) return
+    if (!present) return
 
     const handlePointerDown = (event: globalThis.PointerEvent) => {
       if (event.button !== 0) return
@@ -121,14 +120,48 @@ export function LutBrowserDialog({
 
   if (!layout) return null
 
+  const card = (
+    <div
+      data-raw-lut-browser-dialog={kind}
+      data-lut-source-placement={layout.placement}
+      className={clsxm(
+        'grid min-h-0 min-w-0 gap-2.5 overflow-hidden rounded-lg border border-border-secondary bg-lf-surface-raised p-3 shadow-lf-lift',
+        className,
+      )}
+    >
+      <DialogTitle className="sr-only">{dialogLabel}</DialogTitle>
+      <DialogDescription className="sr-only">{description}</DialogDescription>
+      <div className="flex min-w-0 items-start justify-between gap-2.5 px-1 pt-0.5">
+        <div aria-hidden="true" className="min-w-0">
+          <p className="m-0 min-w-0 truncate text-[0.82rem] font-semibold text-lf-on-surface/90">
+            {title}
+          </p>
+          <p className="mt-0.5 min-w-0 truncate text-[0.7rem] tracking-tight text-lf-on-surface/50">
+            {description}
+          </p>
+        </div>
+        <DialogPrimitive.Close
+          type="button"
+          aria-label={closeLabel}
+          title={closeLabel}
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-transparent text-lf-on-surface/55 transition-colors duration-150 hover:bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] hover:text-lf-on-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-lf-green [&_svg]:size-[15px] [&_svg]:stroke-[1.75]"
+        >
+          <X aria-hidden="true" />
+        </DialogPrimitive.Close>
+      </div>
+      {children}
+    </div>
+  )
+
   return (
-    <Dialog modal={false} open={open} onOpenChange={onOpenChange}>
+    <Dialog modal={false} open={present} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal
         container={portalContainer ?? undefined}
         forceMount
       >
         <m.div
           key={`${id}-overlay`}
+          inert={!present}
           data-raw-lut-browser-overlay=""
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -137,77 +170,55 @@ export function LutBrowserDialog({
           style={overlayStyle}
           className="fixed inset-y-0 left-0 right-[var(--raw-lut-browser-overlay-right,0px)] z-[59] bg-[oklch(0.18_0.018_76/0.32)] backdrop-blur-[2px]"
         />
-        <DialogPrimitive.Content
-          id={id}
-          ref={contentRef}
-          forceMount
-          asChild
-          data-raw-lut-browser-dialog={kind}
-          data-lut-source-placement={layout.placement}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            queueMicrotask(restoreFocus)
+        <m.div
+          key={`${id}-card`}
+          initial={{ opacity: 0, y: 6, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 4, scale: 0.99 }}
+          transition={{
+            type: 'spring',
+            stiffness: 420,
+            damping: 34,
+            mass: 0.7,
           }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-          }}
-          onPointerDownOutside={(event) => {
-            if (isPassthroughElement(event.target)) {
-              event.preventDefault()
-            }
-          }}
-          onInteractOutside={(event) => {
-            if (isPassthroughElement(event.target)) {
-              event.preventDefault()
-            }
-          }}
-          onFocusOutside={(event) => {
-            event.preventDefault()
-          }}
+          inert={!present}
+          className={clsxm(
+            'fixed left-[var(--raw-lut-source-browser-left,12px)] top-[var(--raw-lut-source-browser-top,12px)] z-[60] grid w-[min(var(--raw-lut-source-browser-width,360px),calc(100svw-24px))] max-h-[min(var(--raw-lut-source-browser-max-height,calc(100svh-24px)),calc(100svh-24px))] min-h-[min(184px,calc(100svh-24px))]',
+            'max-[720px]:inset-x-2.5 max-[720px]:bottom-[calc(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)] max-[720px]:left-auto max-[720px]:top-auto max-[720px]:h-auto max-[720px]:w-auto max-[720px]:max-h-[min(50svh,420px,calc(100svh-(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)-10px))] max-[720px]:min-h-[min(220px,calc(100svh-(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)-10px))]',
+          )}
+          style={toBrowserStyle(layout, { fillHeight })}
         >
-          <m.div
-            key={`${id}-card`}
-            initial={{ opacity: 0, y: 6, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.99 }}
-            transition={{
-              type: 'spring',
-              stiffness: 420,
-              damping: 34,
-              mass: 0.7,
-            }}
-            className={clsxm(
-              'fixed left-[var(--raw-lut-source-browser-left,12px)] top-[var(--raw-lut-source-browser-top,12px)] z-[60] grid w-[min(var(--raw-lut-source-browser-width,360px),calc(100svw-24px))] max-h-[min(var(--raw-lut-source-browser-max-height,calc(100svh-24px)),calc(100svh-24px))] min-h-[min(184px,calc(100svh-24px))] gap-2.5 overflow-hidden rounded-lg border border-border-secondary bg-lf-surface-raised p-3 shadow-lf-lift',
-              'max-[720px]:inset-x-2.5 max-[720px]:bottom-[calc(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)] max-[720px]:left-auto max-[720px]:top-auto max-[720px]:h-auto max-[720px]:w-auto max-[720px]:max-h-[min(50svh,420px,calc(100svh-(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)-10px))] max-[720px]:min-h-[min(220px,calc(100svh-(62px+max(8px,env(safe-area-inset-bottom))+min(56svh,430px)+8px)-10px))]',
-              className,
-            )}
-            style={toBrowserStyle(layout, { fillHeight })}
-          >
-            <DialogTitle className="sr-only">{dialogLabel}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {description}
-            </DialogDescription>
-            <div className="flex min-w-0 items-start justify-between gap-2.5 px-1 pt-0.5">
-              <div aria-hidden="true" className="min-w-0">
-                <p className="m-0 min-w-0 truncate text-[0.82rem] font-semibold text-lf-on-surface/90">
-                  {title}
-                </p>
-                <p className="mt-0.5 min-w-0 truncate text-[0.7rem] tracking-tight text-lf-on-surface/50">
-                  {description}
-                </p>
-              </div>
-              <DialogPrimitive.Close
-                type="button"
-                aria-label={closeLabel}
-                title={closeLabel}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-transparent text-lf-on-surface/55 transition-colors duration-150 hover:bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] hover:text-lf-on-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-lf-green [&_svg]:size-[15px] [&_svg]:stroke-[1.75]"
-              >
-                <X aria-hidden="true" />
-              </DialogPrimitive.Close>
-            </div>
-            {children}
-          </m.div>
-        </DialogPrimitive.Content>
+          {present ? (
+            <DialogPrimitive.Content
+              id={id}
+              ref={contentRef}
+              asChild
+              onCloseAutoFocus={(event) => {
+                event.preventDefault()
+              }}
+              onOpenAutoFocus={(event) => {
+                event.preventDefault()
+              }}
+              onPointerDownOutside={(event) => {
+                if (isPassthroughElement(event.target)) {
+                  event.preventDefault()
+                }
+              }}
+              onInteractOutside={(event) => {
+                if (isPassthroughElement(event.target)) {
+                  event.preventDefault()
+                }
+              }}
+              onFocusOutside={(event) => {
+                event.preventDefault()
+              }}
+            >
+              {card}
+            </DialogPrimitive.Content>
+          ) : (
+            card
+          )}
+        </m.div>
       </DialogPrimitive.Portal>
     </Dialog>
   )
