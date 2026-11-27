@@ -672,13 +672,17 @@ These are owner decisions. They override cleanup advice that says otherwise.
   `src/modules/raw-processor/test-support/web-locks.ts`; extend them instead
   of hand-writing literals. Cover a contract once, at the lowest layer that
   owns it.
-- CI (`.github/workflows/build.yml`) runs every job on manual dispatch or a
-  push without a comparison base. For pushes and pull requests with a base,
-  a change to the workflow, its setup action, `.node-version`, `package.json`,
-  `pnpm-lock.yaml`, or `pnpm-workspace.yaml` runs every job.
-  `scripts/quality/build-paths.test.mjs` pins the job selection.
-  `quality` runs on every change, docs-only ones
-  included: the path check above, `scripts/quality/check-test-projects.mjs`
+- CI (`.github/workflows/build.yml`) runs every job on manual dispatch or
+  whenever it cannot compare the event's base commit with the checked-out
+  head. This includes an empty or zero base SHA and a base commit missing
+  from the checkout after a force push. When the comparison succeeds, a
+  change to the workflow, its setup action, `.node-version`, `package.json`,
+  `pnpm-lock.yaml`, or `pnpm-workspace.yaml` runs every job. The aggregate
+  `build` job requires `changes` and `quality` to succeed. Each path-selected
+  job must succeed or be skipped. `scripts/quality/build-paths.test.mjs`
+  covers the selection and the aggregate gate.
+  `quality` runs on every change, including docs-only updates. It runs
+  the path check above, `scripts/quality/check-test-projects.mjs`
   (each test file runs in exactly one Vitest project), `pnpm lint:check`
   (with the module ownership rule in `plugins/eslint-import-boundaries.mjs`),
   `pnpm typecheck:tooling`, `pnpm check:structure` (knip, then import

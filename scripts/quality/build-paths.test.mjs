@@ -1,9 +1,9 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 // The change detection of the build workflow, read from the workflow: each
 // filter is a `grep -E` pattern, which these filters write in syntax that
@@ -22,31 +22,94 @@ const jobs = Array.from(
   ([, name, job]) => ({ job, pattern: filter(name) }),
 )
 
-it.each([
-  ['workflow_dispatch', ''],
-  ['push', '0'.repeat(40)],
-])('selects every job for %s without a comparison base', (event, before) => {
-  const [, detect] = /id: detect\n[\s\S]*?run: \|\n([\s\S]*?)\n {2}\S/.exec(workflow)
-  const dir = mkdtempSync(join(tmpdir(), 'lf-build-paths-'))
-  try {
-    execFileSync('bash', ['-c', detect], {
+function workflowStep(name) {
+  const block = workflow
+    .split(`      - name: ${name}\n`)[1]
+    .split(/\n(?= {0,6}\S)/, 1)[0]
+  const [settings, script] = block.split('        run: |\n')
+  return { settings, script }
+}
+
+describe('change detection with a docs-only tip', () => {
+  let dir
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lf-build-paths-'))
+    const git = (...args) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Build test',
+          '-c',
+          'user.email=build@example.invalid',
+          '-c',
+          'commit.gpgSign=false',
+          '-c',
+          'core.hooksPath=.git/no-hooks',
+          ...args,
+        ],
+        { cwd: dir },
+      )
+    git('init', '--quiet')
+    git('commit', '--quiet', '--allow-empty', '-m', 'Base')
+    writeFileSync(join(dir, 'README.md'), 'Documentation\n')
+    git('add', 'README.md')
+    git('commit', '--quiet', '-m', 'Docs only')
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it.each([
+    ['workflow_dispatch', 'HEAD^', true],
+    ['push', '', true],
+    ['push', '0'.repeat(40), true],
+    ['push', 'f'.repeat(40), true],
+    ['push', 'HEAD^', false],
+    ['pull_request', 'f'.repeat(40), true],
+    ['pull_request', 'HEAD^', false],
+  ])('selects jobs on %s with base "%s"', (event, base, fullBuild) => {
+    const output = `outputs-${event}-${base}`
+    execFileSync('bash', ['-c', workflowStep('Detect changed paths').script], {
       cwd: dir,
+      stdio: 'pipe',
       env: {
         EVENT_NAME: event,
         GITHUB_SHA: 'HEAD',
-        PR_BASE_SHA: '',
-        PUSH_BEFORE_SHA: before,
-        GITHUB_OUTPUT: 'outputs',
+        PR_BASE_SHA: event === 'pull_request' ? base : '',
+        PUSH_BEFORE_SHA: event === 'pull_request' ? '' : base,
+        GITHUB_OUTPUT: output,
       },
     })
-    const outputs = readFileSync(join(dir, 'outputs'), 'utf8')
+    const outputs = readFileSync(join(dir, output), 'utf8')
     expect(outputs.trim().split(/\r?\n/).sort()).toEqual(
-      jobs.map(({ job }) => `${job}=true`).sort(),
+      jobs.map(({ job }) => `${job}=${fullBuild}`).sort(),
     )
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
+  })
 })
+
+it.each([
+  ['success', 0],
+  ['failure', 1],
+  ['cancelled', 1],
+  ['skipped', 1],
+])(
+  'checks the aggregate gate when changes reports %s and all split jobs skip',
+  (changes, exitCode) => {
+    const { settings, script } = workflowStep('Check split build results')
+    const needs = {
+      ...Object.fromEntries(jobs.map(({ job }) => [job, 'skipped'])),
+      changes,
+      quality: 'success',
+    }
+    const env = Object.fromEntries(
+      Array.from(
+        settings.matchAll(/^ +(\w+): \$\{\{ needs\.(\w+)\.result \}\}$/gm),
+        ([, variable, job]) => [variable, needs[job]],
+      ),
+    )
+    const result = spawnSync('bash', ['-c', script], { env, encoding: 'utf8' })
+    expect(result.status, result.stderr || result.stdout).toBe(exitCode)
+  },
+)
 
 /** The path-selected jobs a change to `file` runs. */
 const jobsFor = (file) =>
