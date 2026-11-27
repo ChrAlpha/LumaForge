@@ -2,16 +2,16 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises'
 import type { Server } from 'node:http'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { sealRenderManifest } from '@lumaforge/render-engine/manifest'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
+import { createTempDir } from '../test-support/files'
 import {
   createCliHarness,
   describeWithFixture,
@@ -50,7 +50,7 @@ beforeAll(async () => {
   // dates follow the host timezone; the goldens are recorded under UTC.
   vi.stubEnv('TZ', 'UTC')
   expect(new Date(0).getTimezoneOffset()).toBe(0)
-  cwd = await mkdtemp(join(tmpdir(), 'lmfg-e2e-'))
+  cwd = await createTempDir('lmfg-e2e-')
   cli = createCliHarness(cwd)
   await writeFile(join(cwd, 'display.cube'), DISPLAY_CUBE)
   await writeFile(

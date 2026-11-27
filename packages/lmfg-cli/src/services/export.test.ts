@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { readdir, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { createLumaJpegRuntimeForNode } from '@lumaforge/luma-jpeg-runtime/node'
 import type {
@@ -34,6 +33,7 @@ import {
   describeWithFixture,
   FIXTURE_PATH,
 } from '../test-support/describe-with-fixture'
+import { createTempDir, listFiles } from '../test-support/files'
 import type { ExportRunInput } from './export'
 import { runFullResolutionExport } from './export'
 
@@ -57,8 +57,9 @@ const actualRm = (
 
 /** Makes every `rm` of a `.tmp` path fail like a locked file would. */
 function failTempRemoval(): Error {
+  const tempPath = join(dir, 'exports', 'x.tmp')
   const failure = Object.assign(
-    new Error(`EACCES: permission denied, unlink '${dir}/exports/x.tmp'`),
+    new Error(`EACCES: permission denied, unlink '${tempPath}'`),
     { code: 'EACCES', syscall: 'unlink' },
   )
   vi.mocked(rm).mockImplementation(async (path, options) => {
@@ -190,7 +191,7 @@ beforeAll(() => {
   vi.stubEnv('TZ', 'UTC')
 })
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'lmfg-export-'))
+  dir = await createTempDir('lmfg-export-')
   vi.mocked(rm).mockImplementation(actualRm)
 })
 afterEach(async () => {
@@ -354,14 +355,6 @@ function makeFakeSession(options: FakeSessionOptions = {}) {
     ),
     dispose: vi.fn(),
   }
-}
-
-async function listFiles(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true, recursive: true })
-  return entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
-    .sort()
 }
 
 function runWithSession(

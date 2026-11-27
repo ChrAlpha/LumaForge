@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  realpath,
   rename,
   rm,
   symlink,
@@ -465,7 +466,7 @@ describe('session image delivery from the documented CLI layout', () => {
   let cwd: string
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), 'lmfg-image-layout-'))
+    cwd = await realpath(await mkdtemp(join(tmpdir(), 'lmfg-image-layout-')))
   })
 
   afterEach(async () => {

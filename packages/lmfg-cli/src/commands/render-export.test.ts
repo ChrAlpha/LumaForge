@@ -1,14 +1,6 @@
 // @vitest-environment node
 import { Buffer } from 'node:buffer'
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -40,6 +32,7 @@ import {
 import { exposureFromManifest } from '../services/export'
 import { resolveLutForParams } from '../services/lut'
 import { buildRenderManifest, toSourceIdentity } from '../services/manifest'
+import { createTempDir } from '../test-support/files'
 import { fileExists, readJson, writeJsonAtomic } from '../workspace/atomic-fs'
 import { createIterationStore } from '../workspace/iteration-store'
 import { workspacePaths } from '../workspace/paths'
@@ -84,7 +77,7 @@ let paths: ReturnType<ReturnType<typeof createIterationStore>['candidatePaths']>
 let manifest: RenderManifest
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), 'lmfg-export-inputs-'))
+  cwd = await createTempDir('lmfg-export-inputs-')
   cli = createCliHarness(cwd)
   await writeFile(join(cwd, 'source.dng'), 'source identity test bytes')
   const source = await loadSourceFile('source.dng', cwd)

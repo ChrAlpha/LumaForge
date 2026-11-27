@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -11,6 +10,7 @@ import {
   FIXTURE_PATH,
 } from '../e2e/fixture'
 import { parseRenderParams } from '../schemas/params'
+import { createTempDir } from '../test-support/files'
 import { fileExists, writeJsonAtomic } from '../workspace/atomic-fs'
 import { workspacePaths } from '../workspace/paths'
 
@@ -35,7 +35,7 @@ function iterationPlan(id: string, candidateId: string) {
 }
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), 'lmfg-selectors-'))
+  cwd = await createTempDir('lmfg-selectors-')
   cli = createCliHarness(cwd)
   await writeFile(join(cwd, 'source.dng'), 'source identity bytes')
   const initialized = await cli.run('session', 'init', '--source', 'source.dng')

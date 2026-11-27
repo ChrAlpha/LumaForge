@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,13 +14,14 @@ import {
 import { buildColorGraph, requireSupportedGraph } from '../services/color-graph'
 import { buildRenderManifest } from '../services/manifest'
 import { computeImageMetrics } from '../services/metrics'
+import { createTempDir } from '../test-support/files'
 import { createIterationStore } from './iteration-store'
 import { workspacePaths } from './paths'
 import { createSessionStore } from './session-store'
 
 let root: string
 beforeEach(async () => {
-  root = join(await mkdtemp(join(tmpdir(), 'lmfg-it-')), '.lmfg')
+  root = join(await createTempDir('lmfg-it-'), '.lmfg')
 })
 afterEach(async () => {
   await rm(root, { recursive: true, force: true })

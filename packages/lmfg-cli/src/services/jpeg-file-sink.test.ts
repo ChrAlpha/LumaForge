@@ -1,14 +1,18 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto'
 import type { FileHandle } from 'node:fs/promises'
-import { mkdtemp, open, readdir, readFile, rename, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { open, readFile, rename, rm } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import { createLumaJpegRuntimeForNode } from '@lumaforge/luma-jpeg-runtime/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LmfgError, toLmfgError } from '../protocol/errors'
+import {
+  createTempDir,
+  listFiles,
+  relativeFilePath,
+} from '../test-support/files'
 import { createFileJpegRowSink } from './jpeg-file-sink'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -73,7 +77,7 @@ function faultyHandle(handle: FileHandle, flags: unknown): FileHandle {
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'lmfg-jpeg-sink-'))
+  dir = await createTempDir('lmfg-jpeg-sink-')
   faults.write = null
   faults.closeWritten = null
   faults.closeRead = null
@@ -99,14 +103,6 @@ afterEach(async () => {
 })
 
 const JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x02, 0xFF, 0xD9])
-
-async function listFiles(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true, recursive: true })
-  return entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
-    .sort()
-}
 
 /** A chunk-mode JPEG runtime that emits `JPEG` on finish unless told to fail. */
 function fakeRuntime(
@@ -174,7 +170,9 @@ describe('createFileJpegRowSink', () => {
     await session.close()
     const streamed = sink.result()
     expect(streamed?.path).toBe(path)
-    expect(await listFiles(dir)).toEqual([relative(dir, streamed!.tmpPath)])
+    expect(await listFiles(dir)).toEqual([
+      relativeFilePath(dir, streamed!.tmpPath),
+    ])
 
     await streamed!.discard()
     expect(await listFiles(dir)).toEqual([])
@@ -419,7 +417,9 @@ describe('createFileJpegRowSink cleanup failures', () => {
         ],
       },
     })
-    expect(await listFiles(dir)).toEqual([relative(dir, streamed.tmpPath)])
+    expect(await listFiles(dir)).toEqual([
+      relativeFilePath(dir, streamed.tmpPath),
+    ])
   })
 
   it('rejects a discard that cannot remove the temp file and lets it retry', async () => {
@@ -428,7 +428,9 @@ describe('createFileJpegRowSink cleanup failures', () => {
     faults.unlink = unlinkFault
 
     expect(await rejectionOf(streamed.discard())).toBe(unlinkFault)
-    expect(await listFiles(dir)).toEqual([relative(dir, streamed.tmpPath)])
+    expect(await listFiles(dir)).toEqual([
+      relativeFilePath(dir, streamed.tmpPath),
+    ])
 
     faults.unlink = null
     await streamed.discard()

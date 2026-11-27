@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import type { Server, ServerResponse } from 'node:http'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
@@ -17,6 +16,7 @@ import {
   vi,
 } from 'vitest'
 
+import { createTempDir } from '../test-support/files'
 import { fetchLutFile, isNetworkAllowed } from './lut-fetch'
 
 const CUBE =
@@ -92,7 +92,7 @@ beforeAll(async () => {
 
 let dir: string
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'lmfg-lut-fetch-'))
+  dir = await createTempDir('lmfg-lut-fetch-')
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
