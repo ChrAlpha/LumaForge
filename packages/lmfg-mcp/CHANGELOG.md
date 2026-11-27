@@ -8,6 +8,10 @@ follows Keep a Changelog; versions follow semver.
 ### Breaking
 
 - Requires Node.js 22.12.0 or newer.
+- The sharp decoder used by `lmfg_export_detail` adds a FreeBSD WebAssembly
+  build and deprecates its 32-bit Windows binaries. On platforms without a
+  prebuilt decoder, install the WebAssembly package or build sharp from source.
+  [sharp 0.35 release notes](https://sharp.pixelplumbing.com/changelog/v0.35.0/)
 - Tools that read render manifests require color-graph descriptor version
   3 and refuse version 2. Render the affected previews, candidates or exports
   again before using them with these tools.
