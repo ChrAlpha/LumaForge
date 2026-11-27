@@ -117,14 +117,27 @@ const RESOURCE_FAILURE = {
 const SUCCESS = { output: OUTPUT }
 
 describe('export naming and sizing', () => {
-  it('names full-resolution and HQ preview files apart', () => {
-    expect(buildExportFilename('frame.ARW', 'Neutral')).toBe(
-      'frame_Neutral_fullres.jpg',
-    )
-    expect(buildPreviewExportFilename('frame.ARW', 'Neutral')).toBe(
-      'frame_Neutral_hq-preview.jpg',
-    )
-  })
+  it.each([
+    ['frame.ARW', 'Neutral', 'frame_Neutral'],
+    [
+      'raw-pixls-iphone-se.dng',
+      'Display sRGB',
+      'raw-pixls-iphone-se_Display_sRGB',
+    ],
+    [
+      'Trip.2__A-1  /雪\\?B.DNG',
+      'Look.A__2-3\t:🌙/ C',
+      'Trip.2__A-1_B_Look.A__2-3_C',
+    ],
+  ])(
+    'names full-resolution and HQ exports for %s and %s',
+    (source, style, stem) => {
+      expect(buildExportFilename(source, style)).toBe(`${stem}_fullres.jpg`)
+      expect(buildPreviewExportFilename(source, style)).toBe(
+        `${stem}_hq-preview.jpg`,
+      )
+    },
+  )
 
   it('caps an HQ preview export at 12MP, keeping its aspect ratio', () => {
     const size = resolveHqPreviewExportSize({ width: 6000, height: 4000 })
