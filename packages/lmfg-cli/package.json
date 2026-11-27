@@ -22,7 +22,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "build": "vite build --config vite.config.ts && tsc -p tsconfig.build.json",

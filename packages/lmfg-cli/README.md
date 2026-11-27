@@ -10,7 +10,7 @@ color pipeline, and the authoritative full-resolution JPEG export. The browser
 bridge tier (WebGPU via Playwright) is not included; `lmfg capabilities` reports
 it as unavailable and `--tier browser` exits with code 3.
 
-Requirements: Node.js 20 or newer. The RAW and JPEG WebAssembly modules come
+Requires Node.js 22.12.0 or newer. The RAW and JPEG WebAssembly modules come
 from `@lumaforge/luma-native-artifacts`, which installs as a dependency.
 
 ## Install
