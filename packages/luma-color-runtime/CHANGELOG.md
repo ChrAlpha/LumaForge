@@ -131,7 +131,7 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   `createRowBandProcessor` writes, plus one gain map code per sample that
   lifts them to the scene the look renders in linear BT.2020 (1.0 is HDR
   Reference White, clipped at the nominal peak). Every gain map shares one fixed range
-  (`HDR_GAIN_MAP_LOG2_MIN`, `HDR_GAIN_MAP_LOG2_MAX`, with zero gain at
+  (`HDR_GAIN_MAP_LOG2_MIN`, `HDR_GAIN_MAP_LOG2_MAX`, with a log2 gain of zero at
   `HDR_GAIN_MAP_NEUTRAL_CODE`), primaries `HDR_GAIN_MAP_GAMUT`, offsets
   `HDR_GAIN_MAP_OFFSET`, gamma `HDR_GAIN_MAP_GAMMA`, and headrooms `HDR_GAIN_MAP_BASE_HEADROOM` and
   `HDR_GAIN_MAP_ALTERNATE_HEADROOM`; `hdrGainMapLog2FromCode` reads a code as

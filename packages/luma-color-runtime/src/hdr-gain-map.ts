@@ -27,15 +27,15 @@ import type { LUTColorProfile } from './registry'
  * clips to [0, the nominal peak].
  *
  * Without a LUT, a color inside the sRGB gamut and at or below SDR white is
- * the same in both renditions, so its gain is zero. A LUT look can differ
- * below SDR white too: the SDR export clamps each side of the strength mix
- * to the sRGB gamut before it mixes, and an HDR output's SDR picture rolls
- * off from the knee of its tone map, so the gain map carries those
- * differences as well.
+ * the same in both renditions before SDR quantization. Its log2 gain is
+ * zero, a gain of 1. A LUT look can differ below SDR white too: the SDR
+ * export clamps each side of the strength mix to the sRGB gamut before it
+ * mixes, and an HDR output's SDR picture rolls off from the knee of its tone
+ * map, so the gain map carries those differences as well.
  *
  * The gain map records, per channel, log2((hdr + offset) / (base + offset)),
  * with the base converted to BT.2020. Every map uses the same fixed range, so
- * a gain of zero is an exact code and the decoder metadata is constant.
+ * a log2 gain of zero has its own code and the decoder metadata is constant.
  */
 
 /** The alternate (HDR) rendition's primaries; the gain map applies here. */
@@ -65,8 +65,8 @@ const GAIN_CEILING = Math.log2(
 )
 
 /**
- * The code that stands for no gain. SDR-range pixels and the geometry matte
- * carry it, so the HDR rendition reproduces the base there exactly.
+ * The code for a gain of 1. It preserves the base wherever the two
+ * renditions agree, including the geometry matte.
  */
 export const HDR_GAIN_MAP_NEUTRAL_CODE = Math.round(
   (GAIN_MAP_CODE_MAX * -GAIN_FLOOR) / (GAIN_CEILING - GAIN_FLOOR),
@@ -190,12 +190,10 @@ function encodeGain(hdr: number, base: number) {
   const gain = Math.log2(ratio)
   // The gate before compression: a gain outside the fixed range (or not a
   // number) cannot be recorded, and clamping it would change the rendition.
-  if (
-    !(
-      gain >= HDR_GAIN_MAP_LOG2_MIN - GAIN_RANGE_TOLERANCE &&
-      gain <= HDR_GAIN_MAP_LOG2_MAX + GAIN_RANGE_TOLERANCE
-    )
-  ) {
+  if (!(
+    gain >= HDR_GAIN_MAP_LOG2_MIN - GAIN_RANGE_TOLERANCE &&
+    gain <= HDR_GAIN_MAP_LOG2_MAX + GAIN_RANGE_TOLERANCE
+  )) {
     throw new Error('HDR_GAIN_MAP_OUT_OF_RANGE')
   }
   const code = HDR_GAIN_MAP_NEUTRAL_CODE + Math.round(gain / GAIN_STEP)
