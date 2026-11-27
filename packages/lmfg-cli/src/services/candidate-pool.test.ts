@@ -16,30 +16,32 @@ import {
  * JPEG made of the candidate index and can be told to fail or stall.
  */
 const FAKE_WORKER = `
-import { parentPort, workerData } from 'node:worker_threads'
+import { parentPort, threadId, workerData } from 'node:worker_threads'
 const frame = new Uint16Array(workerData.frame.buffer)
-parentPort.on('message', (request) => {
-  if (request.type === 'close') { parentPort.close(); return }
-  const delay = request.graph.delayMs ?? 0
-  setTimeout(() => {
-    if (request.graph.fail) {
-      parentPort.postMessage({ type: 'error', index: request.index, message: 'boom' })
-      return
-    }
-    const jpeg = new Uint8Array([0xff, 0xd8, request.index, frame[0] & 0xff, 0xff, 0xd9])
-    parentPort.postMessage({
-      type: 'done',
-      index: request.index,
-      width: workerData.frame.width,
-      height: workerData.frame.height,
-      jpeg,
-      sha256: 'sha-' + request.index,
-      metrics: { schema: 'lmfg.metrics.v1', width: 1, height: 1, sampled_pixels: 1,
-        luma: { mean: 0, p1: 0, p50: 0, p99: 0, clipped_highlight_ratio: 0, clipped_shadow_ratio: 0 },
-        chroma: { mean_saturation: 0, colorfulness: 0 }, histogram: { bins: 1, luma: [1] }, approximate: false },
-      tile: { rgba: new Uint8ClampedArray(4), width: 1, height: 1 },
-    }, [jpeg.buffer])
-  }, delay)
+parentPort.on('message', async (request) => {
+  const gate = request.graph.gate
+  if (gate) {
+    Atomics.store(gate, 0, threadId)
+    Atomics.notify(gate, 0)
+    await Atomics.waitAsync(gate, 1, 0).value
+  }
+  if (request.graph.fail) {
+    parentPort.postMessage({ type: 'error', index: request.index, message: 'boom' })
+    return
+  }
+  const jpeg = new Uint8Array([0xff, 0xd8, request.index, frame[0] & 0xff, 0xff, 0xd9])
+  parentPort.postMessage({
+    type: 'done',
+    index: request.index,
+    width: workerData.frame.width,
+    height: workerData.frame.height,
+    jpeg,
+    sha256: 'sha-' + request.index,
+    metrics: { schema: 'lmfg.metrics.v1', width: 1, height: 1, sampled_pixels: 1,
+      luma: { mean: 0, p1: 0, p50: 0, p99: 0, clipped_highlight_ratio: 0, clipped_shadow_ratio: 0 },
+      chroma: { mean_saturation: 0, colorfulness: 0 }, histogram: { bins: 1, luma: [1] }, approximate: false },
+    tile: { rgba: new Uint8ClampedArray(4), width: 1, height: 1 },
+  }, [jpeg.buffer])
 })
 parentPort.postMessage({ type: 'ready' })
 `
@@ -69,6 +71,24 @@ const graph = (extra: Record<string, unknown> = {}) =>
     ...extra,
   }) as never
 
+/** The worker announces its thread in word 0 and waits for word 1 to open. */
+function candidateGate() {
+  const state = new Int32Array(
+    new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT),
+  )
+  return {
+    state,
+    async worker() {
+      await Atomics.waitAsync(state, 0, 0).value
+      return Atomics.load(state, 0)
+    },
+    finish() {
+      Atomics.store(state, 1, 1)
+      Atomics.notify(state, 1)
+    },
+  }
+}
+
 function collect(run: {
   results: AsyncIterable<{ index: number; jpeg: Uint8Array }>
 }) {
@@ -76,6 +96,7 @@ function collect(run: {
     const seen: number[] = []
     for await (const result of run.results) {
       expect(result.jpeg[2]).toBe(result.index)
+      expect(result.jpeg[3]).toBe(frame.data[0])
       seen.push(result.index)
     }
     return seen
@@ -153,9 +174,10 @@ describe('shareFrame', () => {
 })
 
 describe('renderCandidates', () => {
-  it('runs every candidate exactly once across the pool and reads the shared frame', async () => {
-    const tasks = Array.from({ length: 7 }, (_, index) => ({
-      graph: graph({ delayMs: (7 - index) * 3 }),
+  it('runs every candidate once on the shared frame and refills each free slot', async () => {
+    const gates = Array.from({ length: 7 }, candidateGate)
+    const tasks = gates.map((gate) => ({
+      graph: graph({ gate: gate.state }),
       quality: 0.8,
     }))
     const run = renderCandidates({
@@ -169,9 +191,24 @@ describe('renderCandidates', () => {
       },
     })
     expect(run.concurrency).toBe(3)
-    const seen = await collect(run)
-    expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6])
-    expect(seen).not.toEqual([0, 1, 2, 3, 4, 5, 6])
+    const results = collect(run)
+    try {
+      const workers = await Promise.all(
+        gates.slice(0, 3).map((gate) => gate.worker()),
+      )
+      expect(new Set(workers).size).toBe(3)
+
+      // Two workers stay busy. Only the worker we release can take the next job.
+      let running = 1
+      for (let next = 3; next < gates.length; next++) {
+        gates[running]!.finish()
+        expect(await gates[next]!.worker()).toBe(workers[1])
+        running = next
+      }
+    } finally {
+      for (const gate of gates) gate.finish()
+    }
+    expect((await results).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6])
   })
 
   it('never exceeds the candidate count and falls back inline without a worker script', () => {
@@ -206,9 +243,9 @@ describe('renderCandidates', () => {
     const run = renderCandidates({
       frame,
       tasks: [
-        { graph: graph({ delayMs: 20 }), quality: 0.8 },
+        { graph: graph(), quality: 0.8 },
         { graph: graph({ fail: true }), quality: 0.8 },
-        { graph: graph({ delayMs: 40 }), quality: 0.8 },
+        { graph: graph(), quality: 0.8 },
       ],
       tile: { width: 1, height: 1 },
       concurrency: 2,
@@ -226,10 +263,11 @@ describe('renderCandidates', () => {
 
   it('stops on abort with the signal reason', async () => {
     const controller = new AbortController()
+    const gate = candidateGate()
     const run = renderCandidates({
       frame,
       tasks: [0, 1, 2, 3].map(() => ({
-        graph: graph({ delayMs: 200 }),
+        graph: graph({ gate: gate.state }),
         quality: 0.8,
       })),
       tile: { width: 1, height: 1 },
@@ -240,8 +278,10 @@ describe('renderCandidates', () => {
       },
       signal: controller.signal,
     })
-    setTimeout(() => controller.abort(new Error('Timed out after 1 ms.')), 30)
-    await expect(collect(run)).rejects.toThrow('Timed out after 1 ms.')
+    const results = collect(run)
+    await gate.worker()
+    controller.abort(new Error('Stopped the candidate run.'))
+    await expect(results).rejects.toThrow('Stopped the candidate run.')
   })
   it('fails with render.failed when a worker crashes before it is ready', async () => {
     const crashing = join(dir, 'crash-worker.mjs')
