@@ -58,8 +58,6 @@ export const SCRUB_HISTOGRAM_SAMPLED_PIXELS = 40_000
 const UNSUPPORTED_PREVIEW_REASON =
   'Preview histogram requires RGB16 Linear ProPhoto preview data.'
 const HISTOGRAM_OFF_REASON = 'No surface shows the preview histogram.'
-const UNREPRESENTED_LOOK_REASON =
-  'The histogram does not measure built-in styles.'
 const FAILED_RUN_REASON = 'The preview histogram could not be measured.'
 
 type PreviewHistogramInput = {
@@ -173,23 +171,13 @@ function createHistogramJob({
     }
   }
 
-  // The histogram is shown only over the WebGPU preview, so it measures what
-  // that preview draws: a custom LUT export would refuse is dropped and the
-  // user's adjustments stay. A built-in preset WebGPU draws has no TS graph,
-  // and the look-stripped graph would not measure it, so nothing is measured.
+  // The histogram measures the same graph as the preview, including user
+  // adjustments when a selected LUT cannot be drawn.
   const plan = resolvePreviewColorPlan({
     intent,
     lut: lutData,
     rawRenderExposure: image.renderExposure,
-    executor: 'webgpu',
   })
-  if (plan.histogram.kind !== 'graph') {
-    return {
-      kind: 'unsupported',
-      key: ['unrepresented', frameKey, displaySource].join('|'),
-      state: { state: 'unsupported', reason: UNREPRESENTED_LOOK_REASON },
-    }
-  }
 
   // Keyed on what the preview draws: a look it drops, and that look's
   // strength, start no run. The drawn LUT is keyed by its record, so a new
@@ -206,7 +194,7 @@ function createHistogramJob({
     frame,
     drawnKey,
     image: image as ValidHistogramImage,
-    graph: plan.histogram.graph,
+    graph: plan.graph,
   }
 }
 

@@ -1,4 +1,4 @@
-export const UNIFORM_BUFFER_SIZE = 240
+export const UNIFORM_BUFFER_SIZE = 224
 
 export interface UniformFieldMap {
   offset: number
@@ -25,16 +25,14 @@ export const UNIFORM_FIELDS: Record<string, UniformFieldMap> = {
   selectiveColorChromaClamp: { offset: 176, type: 'vec2f' },
   lutSize: { offset: 184, type: 'f32' },
   viewMode: { offset: 188, type: 'i32' },
-  styleKind: { offset: 192, type: 'i32' },
-  builtinPreset: { offset: 196, type: 'i32' },
-  useLut: { offset: 200, type: 'i32' },
-  lutInputTransfer: { offset: 204, type: 'i32' },
-  lutOutputTransfer: { offset: 208, type: 'i32' },
-  lutRole: { offset: 212, type: 'i32' },
-  lutInputRange: { offset: 216, type: 'i32' },
-  lutOutputRange: { offset: 220, type: 'i32' },
-  selectiveColorActive: { offset: 224, type: 'i32' },
-  hdrView: { offset: 228, type: 'i32' },
+  useLut: { offset: 192, type: 'i32' },
+  lutInputTransfer: { offset: 196, type: 'i32' },
+  lutOutputTransfer: { offset: 200, type: 'i32' },
+  lutRole: { offset: 204, type: 'i32' },
+  lutInputRange: { offset: 208, type: 'i32' },
+  lutOutputRange: { offset: 212, type: 'i32' },
+  selectiveColorActive: { offset: 216, type: 'i32' },
+  hdrView: { offset: 220, type: 'i32' },
 }
 
 export function writeUniformF32(

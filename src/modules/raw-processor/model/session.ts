@@ -72,7 +72,6 @@ export type PreviewBundle = {
 }
 
 export type StyleAsset = {
-  kind: 'builtin' | 'custom'
   name: string
   /**
    * How much of the look reaches the photo, 0 (off) to 1 (all of it). The

@@ -100,7 +100,6 @@ export function contactSheetMap(
 const neutralGraph = resolveExportColorGraph({
   ...NEUTRAL_USER_COLOR_INTENT,
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 1,
   lut: null,
 })

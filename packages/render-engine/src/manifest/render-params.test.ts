@@ -178,8 +178,7 @@ describe('projectManifestRenderParams canonical bytes', () => {
   it('accepts the app processing params as user color', () => {
     const processing: ColorGraphIntent = {
       intensity: 0.7,
-      styleKind: 'builtin',
-      builtinPreset: 'warm',
+      styleKind: 'custom',
       ...NEUTRAL_USER_COLOR_INTENT,
       ...nonNeutralUserColor,
     }
@@ -191,7 +190,6 @@ describe('projectManifestRenderParams canonical bytes', () => {
     expect(params.tone_curve?.contrast).toBe(12)
     expect(params.intensity).toBe(0.7)
     // The look selection never enters render_params.
-    expect(canonicalizeJson(params)).not.toContain('builtin')
-    expect(canonicalizeJson(params)).not.toContain('warm')
+    expect(params).not.toHaveProperty('styleKind')
   })
 })

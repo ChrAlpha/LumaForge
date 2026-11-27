@@ -14,7 +14,6 @@ export function createMockExportResultIdentity(
     source: { name: 'test.dng', size: 1000, lastModified: 0 },
     colorIntent: {
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 0,
       userExposureEv: 0,
       userContrast: 0,

@@ -16,7 +16,6 @@ const baseParams: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 const SHIFTED_BANDS: ColorGraphIntent['selectiveColor'] = {

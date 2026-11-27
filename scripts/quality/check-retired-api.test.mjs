@@ -56,6 +56,10 @@ describe('check-retired-api', () => {
         "export { Gone } from './gone'\nexport * from './missing'\n",
       'engine/gone.ts': 'export const Gone = 1\n',
       'color/index.ts': 'export interface Intent { tone: number }\n',
+      'styles/index.ts': [
+        "export const LOOK_STYLE_KINDS = Object.freeze(['none', 'builtin', 'custom'] as const)",
+        'export type LookStyleKind = (typeof LOOK_STYLE_KINDS)[number]',
+      ].join('\n'),
       'loose/index.ts': [
         'export const paths = { keep: 1, gone: () => 2 }',
         'export interface Loose { tone: number; [key: string]: unknown }',
@@ -120,6 +124,21 @@ describe('check-retired-api', () => {
         '@x/loose Loose has an index signature, so a retired member could return unseen',
         '@x/loose Mixed has an index signature, so a retired member could return unseen',
         '@x/loose opaque has no type the check can read',
+      ])
+    })
+
+    it('rejects the retired style literal on both public color runtime exports', () => {
+      expect(
+        checkPublicSurface({
+          root,
+          entries: {
+            '@lumaforge/luma-color-runtime': { '.': 'styles/index.ts' },
+          },
+          retiredMembers: {},
+        }),
+      ).toEqual([
+        "@lumaforge/luma-color-runtime LookStyleKind admits retired literal 'builtin'",
+        "@lumaforge/luma-color-runtime LOOK_STYLE_KINDS admits retired literal 'builtin'",
       ])
     })
   })

@@ -1,9 +1,4 @@
-import type {
-  BuiltinStylePreset,
-  ColorGraphIntent,
-  LookStyleKind,
-  LUTData,
-} from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
 import {
   CHROMA_CLAMP_HIGH,
   CHROMA_CLAMP_LOW,
@@ -42,7 +37,6 @@ export const DEFAULT_PARAMS: GpuPreviewParams = {
   intensity: 0.7,
   output: 'processed',
   styleKind: 'none',
-  builtinPreset: null,
   userExposureEv: 0,
   userContrast: 0,
   userHighlights: 0,
@@ -68,23 +62,6 @@ const HDR_OUTPUT_UNIFORMS: Record<PreviewHdrOutput, 1 | 2 | 3> = {
   'above-sdr': 1,
   'stop-down': 2,
   extended: 3,
-}
-
-export const STYLE_KIND_UNIFORMS: Record<LookStyleKind, 0 | 1 | 2> = {
-  none: 0,
-  builtin: 1,
-  custom: 2,
-}
-
-export const BUILTIN_PRESET_UNIFORMS: Record<BuiltinStylePreset, number> = {
-  neutral: 0,
-  warm: 1,
-  cool: 2,
-  'film-soft': 3,
-  'film-contrast': 4,
-  cinematic: 5,
-  fade: 6,
-  mono: 7,
 }
 
 export function packUniforms(
@@ -158,14 +135,6 @@ export function packUniforms(
     CHROMA_CLAMP_HIGH,
   )
   writeUniformI32(v, 'viewMode', OUTPUT_UNIFORMS[p.output])
-  writeUniformI32(v, 'styleKind', STYLE_KIND_UNIFORMS[drawn.look.styleKind])
-  writeUniformI32(
-    v,
-    'builtinPreset',
-    drawn.look.builtinPreset
-      ? BUILTIN_PRESET_UNIFORMS[drawn.look.builtinPreset]
-      : 0,
-  )
   writeUniformI32(v, 'useLut', drawnLut ? 1 : 0)
   writeUniformI32(v, 'lutInputTransfer', lutProfileUniforms.lutInputTransfer)
   writeUniformI32(v, 'lutOutputTransfer', lutProfileUniforms.lutOutputTransfer)

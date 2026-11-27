@@ -57,7 +57,6 @@ const defaultParams: ColorGraphIntent = {
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 const defaultColor = pickColorGraphIntent(defaultParams)
 

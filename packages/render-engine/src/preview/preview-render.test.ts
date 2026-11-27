@@ -13,7 +13,6 @@ function neutralGraph(): SupportedExportColorGraphDescriptor {
   const g = resolveExportColorGraph({
     styleKind: 'none',
     intensity: 0,
-    builtinPreset: null,
     lut: null,
     selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   })

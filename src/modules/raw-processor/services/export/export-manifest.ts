@@ -46,14 +46,14 @@ export class ExportManifestUnavailableError extends Error {
 
 /**
  * LUT identity for the active style: requires the .cube SHA-256 recorded at
- * load time and a confirmed color contract. Null for no look or a built-in
- * one; a custom LUT without either cannot be identified, and says why.
+ * load time and a confirmed color contract. A missing identity for a selected
+ * LUT carries the reason it could not be identified.
  */
 function lutIdentityForStyle(style: StyleAsset | null | undefined): {
   identity: LutIdentity | null
   reason?: ExportManifestUnavailableReason
 } {
-  if (!style || style.kind !== 'custom') return { identity: null }
+  if (!style) return { identity: null }
   const asset = style.lutAsset
   if (!asset?.sha256) {
     return { identity: null, reason: 'lut-unhashed' }
@@ -134,7 +134,7 @@ export async function buildManifestForExportResult(
     )
   }
   const lut = lutIdentityForStyle(input.style)
-  if (input.style?.kind === 'custom' && !lut.identity) {
+  if (input.style && !lut.identity) {
     throw new ExportManifestUnavailableError(
       lut.reason ?? 'internal',
       'The LUT could not be identified for the manifest.',

@@ -13,6 +13,7 @@ import {
   normalizeShaderSpecialization,
   WEBGPU_SPECIALIZATION_BUSY,
 } from './specialization'
+import { UNIFORM_BUFFER_SIZE } from './uniform-layout'
 
 export interface WebGPUPrograms {
   uniformLayout: GPUBindGroupLayout
@@ -129,7 +130,7 @@ async function createSharedPrograms(
       {
         binding: 0,
         visibility: GPUShaderStage.FRAGMENT,
-        buffer: { type: 'uniform', minBindingSize: 240 },
+        buffer: { type: 'uniform', minBindingSize: UNIFORM_BUFFER_SIZE },
       },
     ],
   })

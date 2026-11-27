@@ -30,7 +30,6 @@ function identityFor(input: Partial<ExportColorGraphInput> = {}): Json {
   const graph = resolveExportColorGraph({
     styleKind: input.lut ? 'custom' : 'none',
     intensity: 0.6,
-    builtinPreset: null,
     lut: null,
     rawRenderExposure: exposure,
     ...input,

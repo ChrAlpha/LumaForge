@@ -56,7 +56,6 @@ function makeIntent(
 ): ColorGraphIntent {
   return {
     styleKind: 'custom',
-    builtinPreset: null,
     intensity: 0.37,
     ...NEUTRAL_USER_COLOR_INTENT,
     ...overrides,
@@ -137,12 +136,6 @@ describe('captureExportResultIdentity', () => {
     ],
     ['look strength', { intent: makeIntent({ intensity: 0.38 }) }],
     ['look kind', { intent: makeIntent({ styleKind: 'none' }) }],
-    [
-      'built-in preset',
-      {
-        intent: makeIntent({ styleKind: 'builtin', builtinPreset: 'warm' }),
-      },
-    ],
     ['LUT table bytes', { lut: makeLut({ data: new Float32Array(lutTable) }) }],
     ['LUT table domain', { lut: makeLut({ domainMax: [2, 2, 2] }) }],
     ['missing LUT', { lut: null }],

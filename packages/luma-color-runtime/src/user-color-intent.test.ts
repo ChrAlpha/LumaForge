@@ -32,11 +32,11 @@ import type {
   UserColorIntentInput,
 } from './user-color-intent'
 import {
-  BUILTIN_STYLE_PRESETS,
   COLOR_GRAPH_INTENT_KEYS,
   colorGraphIntentSignature,
   HSL_SHIFT_BOUNDS,
   LOOK_SELECTION_KEYS,
+  LOOK_STYLE_KINDS,
   NEUTRAL_USER_COLOR_INTENT,
   normalizeColorGraphIntent,
   normalizeLookIntensity,
@@ -59,7 +59,6 @@ const CLI_ENTRY = { defaultIntensity: 1 } as const
 /** A complete intent: a custom look over edited user color and HSL. */
 const EDITED: ColorGraphIntent = Object.freeze({
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.37,
   userExposureEv: 0.5,
   userContrast: 12,
@@ -362,8 +361,6 @@ describe('normalize', () => {
       { ...EDITED, selectiveColor: undefined },
       { ...EDITED, intensity: Number.NaN },
       { ...EDITED, intensity: 1.6, userContrast: -900 },
-      { styleKind: 'builtin', builtinPreset: 'mono', intensity: 0.37 },
-      loose<ColorGraphIntentInput>({ styleKind: 'sepia', builtinPreset: 'x' }),
     ]
     for (const input of inputs) {
       for (const entry of [APP_ENTRY, CLI_ENTRY]) {
@@ -420,7 +417,6 @@ describe('normalize', () => {
   it('leaves the default strength to each entry point', () => {
     const lookWithoutStrength = {
       styleKind: 'custom',
-      builtinPreset: null,
     } as const
     const app = normalizeColorGraphIntent(lookWithoutStrength, APP_ENTRY)
     const cli = normalizeColorGraphIntent(lookWithoutStrength, CLI_ENTRY)
@@ -458,43 +454,15 @@ describe('normalize', () => {
   })
 
   it('validates the look selection without rewriting valid values', () => {
-    expect(
-      normalizeLookSelection(
-        { styleKind: 'builtin', builtinPreset: 'film-soft', intensity: 0.37 },
-        CLI_ENTRY,
-      ),
-    ).toEqual({
-      styleKind: 'builtin',
-      builtinPreset: 'film-soft',
-      intensity: 0.37,
-    })
-    for (const preset of BUILTIN_STYLE_PRESETS) {
-      expect(
-        normalizeLookSelection(
-          { styleKind: 'builtin', builtinPreset: preset },
-          APP_ENTRY,
-        ).builtinPreset,
-      ).toBe(preset)
-    }
     expect(normalizeLookSelection(undefined, APP_ENTRY)).toEqual({
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 0.7,
     })
-    expect(
-      normalizeLookSelection(
-        loose({ styleKind: 'sepia', builtinPreset: 'vivid', intensity: 0.2 }),
-        APP_ENTRY,
-      ),
-    ).toEqual({ styleKind: 'none', builtinPreset: null, intensity: 0.2 })
-    // A preset recorded next to another style kind is kept as given; the
-    // selection is validated field by field, not rewritten.
-    expect(
-      normalizeLookSelection(
-        { styleKind: 'custom', builtinPreset: 'warm', intensity: 1 },
-        APP_ENTRY,
-      ),
-    ).toEqual({ styleKind: 'custom', builtinPreset: 'warm', intensity: 1 })
+    expect(LOOK_STYLE_KINDS).toEqual(['none', 'custom'])
+    for (const styleKind of LOOK_STYLE_KINDS) {
+      const selection = { styleKind, intensity: 0.37 }
+      expect(normalizeLookSelection(selection, CLI_ENTRY)).toEqual(selection)
+    }
   })
 })
 
@@ -509,7 +477,6 @@ describe('pick', () => {
 
     expect(picked).toEqual({
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 0.37,
       userExposureEv: 0.5,
       userContrast: 12,
@@ -539,7 +506,6 @@ describe('pick', () => {
     ])
     expect(pickLookSelection(record)).toEqual({
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 0.37,
     })
   })
@@ -646,11 +612,8 @@ describe('identity', () => {
 
   it('changes with the look selection and with every user field', () => {
     const looks: LookSelection[] = [
-      { styleKind: 'none', builtinPreset: null, intensity: 0.37 },
-      { styleKind: 'custom', builtinPreset: null, intensity: 0.37 },
-      { styleKind: 'builtin', builtinPreset: 'warm', intensity: 0.37 },
-      { styleKind: 'builtin', builtinPreset: 'cool', intensity: 0.37 },
-      { styleKind: 'builtin', builtinPreset: null, intensity: 0.37 },
+      { styleKind: 'none', intensity: 0.37 },
+      { styleKind: 'custom', intensity: 0.37 },
     ]
     const lookSignatures = looks.map((look) =>
       colorGraphIntentSignature({ ...base, ...look }),
@@ -679,8 +642,7 @@ describe('identity', () => {
   it('keeps user color identity apart from the look', () => {
     const otherLook = {
       ...base,
-      styleKind: 'builtin' as const,
-      builtinPreset: 'fade' as const,
+      styleKind: 'none' as const,
       intensity: 1,
     }
 
@@ -735,7 +697,6 @@ describe('identity', () => {
       EDITED,
       base,
       { ...base, intensity: 0 },
-      { ...base, styleKind: 'builtin', builtinPreset: 'cinematic' },
       { ...EDITED, userSaturation: 250, userWhites: Number.NaN },
     ]
     for (const input of inputs) {
@@ -749,23 +710,6 @@ describe('identity', () => {
   })
 })
 
-describe('retained built-in presets', () => {
-  it('keep a built-in look a valid selection', () => {
-    for (const builtinPreset of BUILTIN_STYLE_PRESETS) {
-      const builtin = normalizeColorGraphIntent(
-        { ...EDITED, styleKind: 'builtin', builtinPreset },
-        APP_ENTRY,
-      )
-
-      expect(builtin).toEqual({
-        ...EDITED,
-        styleKind: 'builtin',
-        builtinPreset,
-      })
-    }
-  })
-})
-
 describe('executor boundary', () => {
   /** The edited intent with its HSL left out, as persisted data can be. */
   const { selectiveColor: _omitted, ...WITHOUT_HSL } = EDITED
@@ -773,7 +717,6 @@ describe('executor boundary', () => {
   it('keeps export input look fields writable before resolution', () => {
     const input: ExportColorGraphInput = { ...EDITED, lut: null }
     input.styleKind = 'none'
-    input.builtinPreset = null
     input.intensity = 0.5
 
     expect(resolveExportColorGraph(input).supported).toBe(true)

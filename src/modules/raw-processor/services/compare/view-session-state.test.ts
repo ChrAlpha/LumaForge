@@ -123,7 +123,6 @@ const RESULT = createExportResult({
     sourceFile: new File(['raw'], 'frame.ARW'),
     intent: {
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 0,
       ...NEUTRAL_USER_COLOR_INTENT,
     },

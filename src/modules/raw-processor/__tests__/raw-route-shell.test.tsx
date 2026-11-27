@@ -486,7 +486,6 @@ describe('rawProcessorView online LUT route sources', () => {
     await waitFor(() => expect(getLut()?.title).toBe('Route Flow LUT'))
     expect(getProcessingParams()).toMatchObject({
       styleKind: 'custom',
-      builtinPreset: null,
     })
     expect(getLut()?.profileResolution).toMatchObject({
       kind: 'confirmed',
@@ -592,7 +591,6 @@ describe('rawProcessorView online LUT route sources', () => {
     expect(getLut()).toBeNull()
     expect(getProcessingParams()).toMatchObject({
       styleKind: 'none',
-      builtinPreset: null,
     })
   })
 })

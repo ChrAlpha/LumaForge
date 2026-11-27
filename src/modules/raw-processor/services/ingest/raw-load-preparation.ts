@@ -46,7 +46,6 @@ export function prepareRawLoadState(input: {
       : {
           intensity: DEFAULT_LOOK_INTENSITY,
           styleKind: 'none',
-          builtinPreset: null,
         },
   }
 }

@@ -33,7 +33,6 @@ import {
 export const DEFAULT_COLOR_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   styleKind: 'none',
-  builtinPreset: null,
   intensity: DEFAULT_LOOK_INTENSITY,
 })
 

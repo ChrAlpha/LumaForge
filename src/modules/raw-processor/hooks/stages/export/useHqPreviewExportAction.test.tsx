@@ -31,18 +31,15 @@ import {
 } from '../../../test-support/builders'
 import { useHqPreviewExportAction } from './useHqPreviewExportAction'
 
-/** The look the test session names: a built-in style WebGPU draws. */
-const SESSION_LOOK: ColorGraphIntent = {
-  styleKind: 'builtin',
-  builtinPreset: 'cinematic',
+const NO_LOOK: ColorGraphIntent = {
+  styleKind: 'none',
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
 
 const CUSTOM_LOOK: ColorGraphIntent = {
-  ...SESSION_LOOK,
+  ...NO_LOOK,
   styleKind: 'custom',
-  builtinPreset: null,
 }
 
 function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
@@ -92,7 +89,6 @@ function createCustomLutSession(): ImageSession {
   return {
     ...createSession(),
     activeStyle: {
-      kind: 'custom',
       name: 'kodak-2383',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,
@@ -112,12 +108,7 @@ function createSession(): ImageSession {
       boundedHqPreview: { status: 'ready', width: 800, height: 600 },
       displaySource: 'bounded-hq',
     },
-    activeStyle: {
-      kind: 'builtin',
-      name: 'cinema',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-    },
+    activeStyle: null,
   })
 }
 
@@ -215,7 +206,7 @@ function setupHq(
 ) {
   const store = createStore()
   const sessionAtom = atom<ImageSession | null>(initial)
-  const intentAtom = atom<ColorGraphIntent>(look.params ?? SESSION_LOOK)
+  const intentAtom = atom<ColorGraphIntent>(look.params ?? NO_LOOK)
   const lutAtom = atom<LUTData | null>(look.lut ?? null)
   const getSession = () => store.get(sessionAtom)
   const writeSession = (update: SetStateAction<ImageSession | null>) =>
@@ -559,8 +550,8 @@ describe('useHqPreviewExportAction live store reads', () => {
   }> = [
     {
       name: 'a color edit',
-      initial: [createSession(), { params: SESSION_LOOK, lut: null }],
-      write: (h) => h.writeIntent({ ...SESSION_LOOK, userContrast: 25 }),
+      initial: [createSession(), { params: NO_LOOK, lut: null }],
+      write: (h) => h.writeIntent({ ...NO_LOOK, userContrast: 25 }),
     },
     {
       name: 'a LUT replacement',
@@ -726,9 +717,9 @@ describe('useHqPreviewExportAction live store reads', () => {
     // A full-resolution export takes the slot and delivers its result.
     const fullResolution = createDeliveredFullResolution(
       h.session()!,
-      SESSION_LOOK,
+      NO_LOOK,
       null,
-      'frame_cinema_fullres.jpg',
+      'frame_original_fullres.jpg',
     )
     h.exportAbortControllerRef.current = new AbortController()
     h.writeSession((live) => ({
@@ -870,7 +861,7 @@ describe('useHqPreviewExportAction notification copy', () => {
 
 describe('useHqPreviewExportAction result identity', () => {
   it.each([
-    { name: 'the session look', params: SESSION_LOOK, lut: null },
+    { name: 'no look', params: NO_LOOK, lut: null },
     { name: 'a custom LUT', params: CUSTOM_LOOK, lut: ACCEPTED_LUT },
   ])(
     'records the request it captured before rendering $name',

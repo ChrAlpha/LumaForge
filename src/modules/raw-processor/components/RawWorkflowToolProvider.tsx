@@ -470,8 +470,7 @@ export function RawWorkflowToolProvider({
     : undefined
   const previewAspect =
     getAspect(transformFrame) ?? getAspect(decodedPreviewSize)
-  // What the processed preview draws for the selected look, from the policy
-  // its executor follows. Without a photo there is no preview to describe.
+  // Without a photo there is no preview to describe.
   const { params, lutData } = workflow
   const previewLookReason = useMemo(
     () =>
@@ -479,16 +478,15 @@ export function RawWorkflowToolProvider({
         ? resolvePreviewLookReason({
             intent: params,
             lut: lutData,
-            executor: isCpuMode ? 'cpu' : 'webgpu',
           })
         : null,
-    [hasImage, isCpuMode, lutData, params],
+    [hasImage, lutData, params],
   )
 
   const { activeStyle } = workflow
   const appliedLut = useMemo(
     () =>
-      activeStyle?.kind === 'custom'
+      activeStyle
         ? {
             name: activeStyle.name,
             sha256: activeStyle.lutAsset?.sha256 ?? null,
@@ -513,10 +511,9 @@ export function RawWorkflowToolProvider({
     currentLutName: workflow.currentLutName,
     appliedLut,
     lutProfileSelection: workflow.lutProfileSelection,
-    lutProfileResolution:
-      workflow.activeStyle?.kind === 'custom'
-        ? workflow.activeStyle.lutAsset?.profileResolution
-        : null,
+    lutProfileResolution: activeStyle
+      ? activeStyle.lutAsset?.profileResolution
+      : null,
     previewLookReason,
     onlineLutSources: editableOnlineLutSources,
     // Full resolution reproduces a committed geometry, so it stays

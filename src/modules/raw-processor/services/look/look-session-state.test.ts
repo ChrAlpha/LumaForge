@@ -22,7 +22,6 @@ import {
 
 function createStyle(overrides: Partial<StyleAsset> = {}): StyleAsset {
   return {
-    kind: 'custom',
     name: 'Client LUT',
     defaultIntensity: 0.7,
     currentIntensity: 0.7,
@@ -63,7 +62,6 @@ function readyExportState(): ImageSession['exportState'] {
         sourceFile: new File(['raw'], 'frame.ARW'),
         intent: {
           styleKind: 'none',
-          builtinPreset: null,
           intensity: 0,
           ...NEUTRAL_USER_COLOR_INTENT,
         },
@@ -143,19 +141,14 @@ describe('look session state transitions', () => {
     expect(next.exportState.result).toBeUndefined()
   })
 
-  it('preserves current custom intensity only across custom look replacements', () => {
+  it("uses the active LUT's strength when replacing it", () => {
     const style = createStyle({ currentIntensity: 0.7 })
 
     expect(
       preserveCustomLookIntensity(style, createStyle({ currentIntensity: 1 })),
     ).toMatchObject({ currentIntensity: 1 })
 
-    expect(
-      preserveCustomLookIntensity(
-        style,
-        createStyle({ kind: 'builtin', currentIntensity: 0.4 }),
-      ),
-    ).toBe(style)
+    expect(preserveCustomLookIntensity(style, null)).toBe(style)
   })
 })
 
@@ -190,7 +183,6 @@ describe('resolveActiveLook', () => {
     })
 
     expect(detached).toMatchObject({
-      kind: 'custom',
       name: 'Detached Look',
       currentIntensity: 1,
     })

@@ -30,7 +30,6 @@ const NEUTRAL_INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 function createInput(

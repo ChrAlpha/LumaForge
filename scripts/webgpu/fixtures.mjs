@@ -5,9 +5,6 @@ export const LIMITS = Object.freeze({
   // WebGPU preview vs the TS export executor, in 8-bit display code values.
   referenceMaxByteError: 2,
   referenceMeanByteError: 0.1,
-  // WebGPU preview vs frozen WebGL output, for paths export does not cover.
-  goldenMaxByteError: 2,
-  goldenMeanByteError: 0.25,
 })
 
 /** Linear ProPhoto rgb-u16, the only frame layout the app decodes RAW into. */
@@ -96,21 +93,6 @@ export const ADJUSTED_USER_COLOR = Object.freeze({
 
 export function scenarios(transferIds = []) {
   const result = [{ name: 'neutral', params: {} }]
-  for (const preset of [
-    'neutral',
-    'warm',
-    'cool',
-    'film-soft',
-    'film-contrast',
-    'cinematic',
-    'fade',
-    'mono',
-  ]) {
-    result.push({
-      name: `preset-${preset}`,
-      params: { styleKind: 'builtin', builtinPreset: preset, intensity: 0.83 },
-    })
-  }
   result.push(
     {
       name: 'tone',
@@ -271,7 +253,7 @@ export function refusedLutScenarios() {
   }))
 }
 
-export function pixelDiff(actual, expected, channels = 4) {
+export function pixelDiff(actual, expected) {
   if (actual.length !== expected.length)
     throw new Error(
       `PIXEL_LENGTH_MISMATCH: ${actual.length} vs ${expected.length}`,
@@ -283,7 +265,7 @@ export function pixelDiff(actual, expected, channels = 4) {
   let changed = 0
   let nonfinite = 0
   for (let index = 0; index < actual.length; index++) {
-    if (channels === 4 && index % 4 === 3) continue
+    if (index % 4 === 3) continue
     const error = Math.abs(actual[index] - expected[index])
     if (!Number.isFinite(error)) nonfinite++
     max = Math.max(max, error)
@@ -353,29 +335,4 @@ export function distribution(values) {
     max: sorted.at(-1),
     mean: values.reduce((a, b) => a + b, 0) / values.length,
   }
-}
-
-// Built-in styles have no TS executor, so they are held to frozen WebGL
-// output from the last checkout that had both renderers. Every other scene is
-// compared to the TS export executor, or, for LUTs export refuses, to its
-// graph with the look stripped.
-export const GOLDEN_STRIDE = 3
-
-export function isGoldenScenario(name) {
-  return /^u16\/preset-/.test(name)
-}
-
-/** RGB bytes of every `stride`-th pixel in both axes of an RGBA frame. */
-export function subsampleRgb(rgba, width, height, stride = GOLDEN_STRIDE) {
-  const out = []
-  for (let y = 0; y < height; y += stride)
-    for (let x = 0; x < width; x += stride) {
-      const offset = (y * width + x) * 4
-      out.push(rgba[offset], rgba[offset + 1], rgba[offset + 2])
-    }
-  return Uint8Array.from(out)
-}
-
-export function base64ToBytes(base64) {
-  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
 }

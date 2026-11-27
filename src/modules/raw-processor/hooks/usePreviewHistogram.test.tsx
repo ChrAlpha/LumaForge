@@ -80,7 +80,6 @@ const baseParams: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 // Non-neutral user color, so a measure that drops it shows.
@@ -310,20 +309,6 @@ describe('usePreviewHistogram', () => {
           state: 'unsupported',
           reason:
             'Preview histogram requires RGB16 Linear ProPhoto preview data.',
-        },
-      ],
-      [
-        'a built-in style the preview draws, at any strength',
-        {
-          params: {
-            ...adjusted,
-            styleKind: 'builtin',
-            builtinPreset: 'cinematic',
-          },
-        },
-        {
-          state: 'unsupported',
-          reason: 'The histogram does not measure built-in styles.',
         },
       ],
     ])('measures nothing for %s', async (_case, input, expected) => {

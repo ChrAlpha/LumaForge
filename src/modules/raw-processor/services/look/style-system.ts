@@ -58,7 +58,6 @@ export function toCustomStyle(
   options: { sha256?: string } = {},
 ) {
   return {
-    kind: 'custom' as const,
     name: lut.title || 'Custom LUT',
     currentIntensity: DEFAULT_LOOK_INTENSITY,
     defaultIntensity: DEFAULT_LOOK_INTENSITY,

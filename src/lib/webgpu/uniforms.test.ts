@@ -33,8 +33,7 @@ function packedBytes(pack: (view: DataView) => void): number[] {
 
 const LOOK: ColorGraphIntent = {
   ...pickColorGraphIntent(DEFAULT_PARAMS),
-  styleKind: 'builtin',
-  builtinPreset: 'film-soft',
+  styleKind: 'custom',
   intensity: 0.37,
   userContrast: 12,
   userSaturation: -8,
@@ -60,8 +59,6 @@ describe('webGPU uniform ABI', () => {
       view,
       {
         ...DEFAULT_PARAMS,
-        styleKind: 'builtin',
-        builtinPreset: 'mono',
         userExposureEv: 2,
       },
       null,
@@ -73,13 +70,9 @@ describe('webGPU uniform ABI', () => {
     const i = (name: string) => view.getInt32(UNIFORM_FIELDS[name].offset, true)
     expect(f('rawRenderExposureMultiplier')).toBe(4)
     expect(f('userExposureMultiplier')).toBe(4)
-    expect([
-      i('viewMode'),
-      i('styleKind'),
-      i('builtinPreset'),
-      i('useLut'),
-      i('selectiveColorActive'),
-    ]).toEqual([0, 1, 7, 0, 1])
+    expect([i('viewMode'), i('useLut'), i('selectiveColorActive')]).toEqual([
+      0, 0, 1,
+    ])
     expect(f('userColorBalanceGain')).toBe(1)
     expect(f('userSaturation')).toBe(0)
   })
@@ -105,18 +98,16 @@ describe('webGPU uniform ABI', () => {
       selectiveColorChromaClamp: { offset: 176, type: 'vec2f' },
       lutSize: { offset: 184, type: 'f32' },
       viewMode: { offset: 188, type: 'i32' },
-      styleKind: { offset: 192, type: 'i32' },
-      builtinPreset: { offset: 196, type: 'i32' },
-      useLut: { offset: 200, type: 'i32' },
-      lutInputTransfer: { offset: 204, type: 'i32' },
-      lutOutputTransfer: { offset: 208, type: 'i32' },
-      lutRole: { offset: 212, type: 'i32' },
-      lutInputRange: { offset: 216, type: 'i32' },
-      lutOutputRange: { offset: 220, type: 'i32' },
-      selectiveColorActive: { offset: 224, type: 'i32' },
-      hdrView: { offset: 228, type: 'i32' },
+      useLut: { offset: 192, type: 'i32' },
+      lutInputTransfer: { offset: 196, type: 'i32' },
+      lutOutputTransfer: { offset: 200, type: 'i32' },
+      lutRole: { offset: 204, type: 'i32' },
+      lutInputRange: { offset: 208, type: 'i32' },
+      lutOutputRange: { offset: 212, type: 'i32' },
+      selectiveColorActive: { offset: 216, type: 'i32' },
+      hdrView: { offset: 220, type: 'i32' },
     })
-    expect(UNIFORM_BUFFER_SIZE).toBe(240)
+    expect(UNIFORM_BUFFER_SIZE).toBe(224)
   })
 
   it('sends an HDR view only for a drawn look with an HDR rendition', () => {
@@ -132,14 +123,7 @@ describe('webGPU uniform ABI', () => {
     expect(hdrView({ hdrOutput: 'above-sdr' }, null)).toBe(1)
     expect(hdrView({ hdrOutput: 'stop-down' }, null)).toBe(2)
     expect(hdrView({ hdrOutput: 'extended' }, null)).toBe(3)
-    // A built-in style has no HDR rendition: the SDR picture stays.
-    expect(
-      hdrView(
-        { hdrOutput: 'stop-down', styleKind: 'builtin', builtinPreset: 'warm' },
-        null,
-      ),
-    ).toBe(0)
-    // A LUT keeps one only when it maps scene light to scene light.
+    // A display look has only SDR output. A scene-creative log LUT keeps HDR.
     const custom = { hdrOutput: 'stop-down', styleKind: 'custom' } as const
     expect(hdrView(custom, confirmed())).toBe(0)
     expect(
@@ -163,7 +147,7 @@ describe('webGPU output selector', () => {
       packUniforms(
         view,
         { ...DEFAULT_PARAMS, ...LOOK, output },
-        null,
+        confirmed(),
         2,
         false,
       ),
@@ -299,7 +283,7 @@ const REFUSED_LUTS: Array<[string, LUTData]> = [
 
 /** The selection with the look removed: what the preview draws for it. */
 function stripped(params: GpuPreviewParams): GpuPreviewParams {
-  return { ...params, styleKind: 'none', builtinPreset: null, intensity: 0 }
+  return { ...params, styleKind: 'none', intensity: 0 }
 }
 
 function packed(params: GpuPreviewParams, lut: LUTData | null) {
@@ -329,36 +313,13 @@ describe('webGPU preview of a look export refuses', () => {
     expect(resolveExportColorGraph({ ...params, lut }).supported).toBe(true)
     const view = new DataView(new Uint8Array(packed(params, lut)).buffer)
     const i = (name: string) => view.getInt32(UNIFORM_FIELDS[name].offset, true)
-    expect([i('styleKind'), i('useLut')]).toEqual([2, 1])
+    expect(i('useLut')).toBe(1)
     expect(view.getFloat32(UNIFORM_FIELDS.intensity.offset, true)).toBe(
       Math.fround(0.37),
     )
     expect(getShaderSpecialization(params, lut)).toMatchObject({
-      styleKind: 2,
       useLut: true,
     })
-  })
-
-  it('draws the selected built-in preset, which only WebGPU implements', () => {
-    const params = { ...LOOK, output: 'processed' } as const
-    const view = new DataView(new Uint8Array(packed(params, null)).buffer)
-    const i = (name: string) => view.getInt32(UNIFORM_FIELDS[name].offset, true)
-    expect([i('styleKind'), i('builtinPreset')]).toEqual([1, 3])
-    expect(view.getFloat32(UNIFORM_FIELDS.intensity.offset, true)).toBe(
-      Math.fround(0.37),
-    )
-  })
-
-  it('draws no style for a built-in selection without a preset, as export does', () => {
-    const params = {
-      ...ADJUSTED,
-      styleKind: 'builtin',
-      intensity: 0.6,
-    } as const
-    expect(resolveExportColorGraph({ ...params, lut: null }).supported).toBe(
-      true,
-    )
-    expect(packed(params, null)).toEqual(packed(stripped(params), null))
   })
 
   it('degrades to the adjusted image without a look after a LUT upload failure', () => {

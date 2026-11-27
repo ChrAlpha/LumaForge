@@ -21,7 +21,6 @@ export const FULL_RES_EXPORT_REASON_CODES = [
   'capability-unchecked',
   'capability-probing',
   'runtime-unsupported',
-  'builtin-style',
   'lut-input-unconfirmed',
   'lut-output-unsupported',
   'lut-output-refused',

@@ -1,6 +1,4 @@
-import type {
-  ColorGraphIntent,
-} from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
@@ -58,7 +56,6 @@ function createReadyExportResult() {
       sourceFile: new File(['raw'], 'frame.ARW'),
       intent: {
         styleKind: 'none',
-        builtinPreset: null,
         intensity: 0,
         ...NEUTRAL_USER_COLOR_INTENT,
       },
@@ -104,7 +101,6 @@ function createCapability(
 const DEFAULT_PARAMS: ColorGraphIntent = {
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
   ...NEUTRAL_USER_COLOR_INTENT,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
 }
@@ -117,7 +113,6 @@ const NON_DEFAULT_VALUES: {
   [K in keyof ColorGraphIntent]-?: NonNullable<ColorGraphIntent[K]>
 } = {
   styleKind: 'custom',
-  builtinPreset: 'film-contrast',
   intensity: 0.35,
   userExposureEv: 0.5,
   userContrast: 20,

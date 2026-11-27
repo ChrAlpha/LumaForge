@@ -2,16 +2,6 @@ import type { ColorGamutId } from './constants'
 import type { TransferFunctionId } from './log-encoding'
 import type { LUTColorProfile, SignalRange } from './registry'
 
-export type BuiltinStylePreset =
-  | 'neutral'
-  | 'warm'
-  | 'cool'
-  | 'film-soft'
-  | 'film-contrast'
-  | 'cinematic'
-  | 'fade'
-  | 'mono'
-
 export type LUTContractResolution =
   | {
       kind: 'confirmed'

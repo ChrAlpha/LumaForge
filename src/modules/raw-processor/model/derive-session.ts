@@ -20,21 +20,6 @@ export function deriveCanEdit(session: ImageSession): boolean {
   return selectDisplaySource(session.previewBundle) !== 'none'
 }
 
-function deriveUnsupportedExportPipelineRefusal(
-  session: ImageSession,
-): FullResExportReason | undefined {
-  const activeStyle = session.activeStyle
-  if (!activeStyle) {
-    return undefined
-  }
-
-  if (activeStyle.kind === 'builtin') {
-    return { code: 'builtin-style' }
-  }
-
-  return deriveLutContractExportRefusal(activeStyle)
-}
-
 /**
  * Why a custom LUT's colour contract keeps full-resolution export from
  * reproducing it (an input to choose, an output to choose, or an output this
@@ -45,9 +30,7 @@ function deriveUnsupportedExportPipelineRefusal(
 export function deriveLutContractExportRefusal(
   activeStyle: StyleAsset | null | undefined,
 ): FullResExportReason | undefined {
-  if (activeStyle?.kind !== 'custom') return undefined
-
-  const profileResolution = activeStyle.lutAsset?.profileResolution
+  const profileResolution = activeStyle?.lutAsset?.profileResolution
   if (!profileResolution) {
     return undefined
   }
@@ -85,10 +68,7 @@ export function deriveStyleHdrExportRefusal(
   activeStyle: StyleAsset | null | undefined,
 ): FullResExportReason | undefined {
   if (!activeStyle) return undefined
-  const resolution =
-    activeStyle.kind === 'custom'
-      ? activeStyle.lutAsset?.profileResolution
-      : undefined
+  const resolution = activeStyle.lutAsset?.profileResolution
   if (resolution?.kind !== 'confirmed') return { code: 'look-unsupported' }
   return hdrExportRefusal(resolveLutHdrGainMapSupport(resolution.profile))
 }
@@ -117,6 +97,6 @@ export function deriveExportRefusal(
     case 'unsupported':
       return { code: 'runtime-unsupported', detail: capability.reason }
     case 'supported':
-      return deriveUnsupportedExportPipelineRefusal(session)
+      return deriveLutContractExportRefusal(session.activeStyle)
   }
 }

@@ -35,7 +35,6 @@ export type RenderOriginalReferenceSnapshotInput = {
  */
 export const TECHNICAL_ORIGINAL_GPU_INPUT: GpuPreviewParams = Object.freeze({
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 0,
   ...NEUTRAL_USER_COLOR_INTENT,
   output: 'technical-original',

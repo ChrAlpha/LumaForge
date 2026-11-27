@@ -163,7 +163,7 @@ export function useHqPreviewExportAction({
     // look changed still refuses a look the preview has since left out.
     const intent = getColorIntent()
     const lut = getLutData()
-    if (resolvePreviewLookReason({ intent, lut, executor: 'webgpu' })) {
+    if (resolvePreviewLookReason({ intent, lut })) {
       refuse('look-dropped')
       return
     }

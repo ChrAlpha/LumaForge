@@ -54,7 +54,7 @@ describe('webGPU display-domain LUT blending', () => {
 })
 
 describe('webGPU shader variants', () => {
-  it('folds resolved LUT contracts and builtin presets while keeping data and tone live', () => {
+  it('folds resolved LUT contracts while keeping data and tone live', () => {
     const profile = getLUTColorProfile('display-srgb')!
     const cube = `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
     const lut: LUTData = {
@@ -80,20 +80,11 @@ describe('webGPU shader variants', () => {
       'userContrastFactor',
     ])
       expect(custom).toContain(`params.${field}`)
-    const builtin = createProcessShader(
-      true,
-      getShaderSpecialization(
-        { ...DEFAULT_PARAMS, styleKind: 'builtin', builtinPreset: 'warm' },
-        null,
-      ),
-    )
-    expect(builtin).not.toContain('params.builtinPreset')
   })
 
   it('eliminates neutral feature branches while preserving live numeric uniforms', () => {
     const neutral = getShaderSpecialization(DEFAULT_PARAMS, null)
     const code = createProcessShader(false, neutral)
-    expect(code).not.toContain('params.styleKind')
     expect(code).not.toContain('params.useLut')
     expect(code).not.toContain('params.selectiveColorActive')
     expect(code).not.toContain('params.userSaturation')
@@ -127,7 +118,7 @@ describe('webGPU shader variants', () => {
     expect(createProcessShader(true)).toBe(PROCESS_FRAGMENT_SHADER_U16)
     expect(VERTEX_SHADER).toContain('@builtin(vertex_index)')
   })
-  it('keeps the technical original and built-in branches without a shader compare', () => {
+  it('keeps the technical original without a shader compare', () => {
     expect(UNIFORM_BUFFER_STRUCT).not.toContain('compareSplit')
     for (const filterable of [false, true]) {
       const code = createProcessShader(filterable)
@@ -137,9 +128,6 @@ describe('webGPU shader variants', () => {
       expect(code).toContain(
         'if (params.viewMode == VIEW_MODE_ORIGINAL) {\n    styledColor = technicalBaseDisplayColor;\n  } else if (params.hdrView == HDR_VIEW_ABOVE_SDR) {',
       )
-      expect(code).toContain('params.styleKind == STYLE_BUILTIN')
-      for (let preset = 1; preset <= 7; preset++)
-        expect(code).toContain(`params.builtinPreset == ${preset}`)
     }
   })
   it('matches packed field offsets to WGSL alignment and final struct size', () => {
@@ -157,8 +145,7 @@ describe('webGPU shader variants', () => {
       const [, name, type] = match
       const [align, size] = layout[type as keyof typeof layout]
       offset = Math.ceil(offset / align) * align
-      if (!name.startsWith('_pad'))
-        expect(UNIFORM_FIELDS[name]).toEqual({ offset, type })
+      expect(UNIFORM_FIELDS[name]).toEqual({ offset, type })
       offset += size
     }
     expect(Math.ceil(offset / 16) * 16).toBe(UNIFORM_BUFFER_SIZE)
