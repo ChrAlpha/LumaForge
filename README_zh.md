@@ -167,7 +167,7 @@ LumaForge 是一套运行在浏览器中的 RAW + LUT 处理管线。当前支�
 环境要求：
 
 - [.node-version](.node-version) 指定的 Node.js 版本
-- pnpm 10.18.0
+- pnpm 12.23.0
 - 支持 WebGPU 的现代桌面浏览器
 
 安装依赖：
