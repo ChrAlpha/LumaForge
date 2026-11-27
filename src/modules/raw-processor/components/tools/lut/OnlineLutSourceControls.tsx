@@ -142,9 +142,6 @@ export function OnlineLutSourceControls({
       failedEntryId={failedEntryId}
       entryLoadProgress={onlineLutSources.entryLoadProgress}
       listRef={setBrowserListEl}
-      restoreFocus={() =>
-        openButtonRefs.current.get(dialogResource.id)?.focus()
-      }
       triggerElement={openButtonRefs.current.get(dialogResource.id)}
       passthroughElements={() => openButtonRefs.current.values()}
       onClose={() => closeBrowser(dialogResource.id, { restoreFocus: true })}

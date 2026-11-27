@@ -1,8 +1,8 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { m } from 'motion/react'
-import type { CSSProperties, ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
+import { m, useIsPresent } from 'motion/react'
+import type { ComponentProps, CSSProperties, ReactNode } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 import { Dialog, DialogDescription, DialogTitle } from '~/components/ui/dialog'
 import { clsxm } from '~/lib/cn'
@@ -14,8 +14,24 @@ import {
   useRawLabPortalContainer,
 } from './lut-browser-layout'
 
+// Radix attaches its focus scope and dismissal handlers to the forwarded
+// node. Release that ref at close while Motion paints the same scrolled card.
+function LutBrowserCard({
+  present,
+  ref,
+  ...props
+}: ComponentProps<typeof m.div> & { present: boolean }) {
+  return (
+    <m.div
+      {...props}
+      ref={present ? ref : null}
+      inert={!present}
+      aria-hidden={present ? undefined : true}
+    />
+  )
+}
+
 export function LutBrowserDialog({
-  open,
   layout,
   id,
   kind,
@@ -24,14 +40,12 @@ export function LutBrowserDialog({
   title,
   description,
   closeLabel,
-  restoreFocus,
   triggerElement,
   passthroughElements,
   fillHeight = true,
   onOpenChange,
   children,
 }: {
-  open: boolean
   layout: OnlineLutBrowserLayout | null
   id: string
   kind: 'source' | 'contract'
@@ -40,14 +54,14 @@ export function LutBrowserDialog({
   title: ReactNode
   description: ReactNode
   closeLabel: string
-  restoreFocus: () => void
   triggerElement?: HTMLElement | null
   passthroughElements?: () => Iterable<HTMLElement | null | undefined>
   fillHeight?: boolean
   onOpenChange: (open: boolean) => void
   children: ReactNode
 }) {
-  const portalContainer = useRawLabPortalContainer(open)
+  const present = useIsPresent()
+  const portalContainer = useRawLabPortalContainer(present)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const overlayStyle =
     layout?.placement === 'sidecar' && layout.overlayRight != null
@@ -79,8 +93,22 @@ export function LutBrowserDialog({
     return false
   }
 
-  useEffect(() => {
-    if (!open) return
+  useLayoutEffect(() => {
+    if (!present) return
+
+    // Focus stays on the opener or moves into the card. Escape there belongs
+    // to this browser even before Radix has updated its stack of layers.
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (
+        !isInsideElement(event.target, triggerElement) &&
+        !isInsideElement(event.target, contentRef.current)
+      )
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      onOpenChange(false)
+    }
 
     const handlePointerDown = (event: globalThis.PointerEvent) => {
       if (event.button !== 0) return
@@ -113,8 +141,10 @@ export function LutBrowserDialog({
       onOpenChange(false)
     }
 
+    window.addEventListener('keydown', handleKeyDown, true)
     document.addEventListener('pointerdown', handlePointerDown, true)
     return () => {
+      window.removeEventListener('keydown', handleKeyDown, true)
       document.removeEventListener('pointerdown', handlePointerDown, true)
     }
   })
@@ -122,13 +152,14 @@ export function LutBrowserDialog({
   if (!layout) return null
 
   return (
-    <Dialog modal={false} open={open} onOpenChange={onOpenChange}>
+    <Dialog modal={false} open={present} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal
         container={portalContainer ?? undefined}
         forceMount
       >
         <m.div
           key={`${id}-overlay`}
+          inert={!present}
           data-raw-lut-browser-overlay=""
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -146,7 +177,6 @@ export function LutBrowserDialog({
           data-lut-source-placement={layout.placement}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            queueMicrotask(restoreFocus)
           }}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
@@ -165,8 +195,9 @@ export function LutBrowserDialog({
             event.preventDefault()
           }}
         >
-          <m.div
+          <LutBrowserCard
             key={`${id}-card`}
+            present={present}
             initial={{ opacity: 0, y: 6, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.99 }}
@@ -206,7 +237,7 @@ export function LutBrowserDialog({
               </DialogPrimitive.Close>
             </div>
             {children}
-          </m.div>
+          </LutBrowserCard>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </Dialog>

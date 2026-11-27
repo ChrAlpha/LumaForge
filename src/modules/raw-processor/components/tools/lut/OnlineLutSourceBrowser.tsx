@@ -27,7 +27,6 @@ export function OnlineLutSourceBrowser({
   listRef,
   triggerElement,
   passthroughElements,
-  restoreFocus,
   onClose,
   onEntryLoad,
   onCancelEntryLoad,
@@ -43,7 +42,6 @@ export function OnlineLutSourceBrowser({
   listRef: (node: HTMLDivElement | null) => void
   triggerElement?: HTMLElement
   passthroughElements: () => Iterable<HTMLElement>
-  restoreFocus: () => void
   onClose: () => void
   onEntryLoad: (entryId: string) => void
   onCancelEntryLoad: () => void
@@ -59,7 +57,6 @@ export function OnlineLutSourceBrowser({
   return (
     <LutBrowserDialog
       key={resource.id}
-      open
       layout={layout}
       id={id}
       kind="source"
@@ -68,7 +65,6 @@ export function OnlineLutSourceBrowser({
       title={resource.label}
       description={formatEntryCount(entries.length)}
       closeLabel={t('raw.lutSource.close')}
-      restoreFocus={restoreFocus}
       triggerElement={triggerElement}
       passthroughElements={passthroughElements}
       fillHeight={false}

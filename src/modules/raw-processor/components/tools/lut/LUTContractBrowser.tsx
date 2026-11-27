@@ -136,7 +136,6 @@ export function LUTContractBrowser({
       {open && browserLayout && (
         <LutBrowserDialog
           key="lut-contract-browser"
-          open={open}
           layout={browserLayout}
           id={browserId}
           kind="contract"
@@ -151,7 +150,6 @@ export function LUTContractBrowser({
               : t('raw.lutContract.chooseInputOutput')
           }
           closeLabel={t('raw.lutContract.closeBrowser')}
-          restoreFocus={() => triggerRef.current?.focus()}
           triggerElement={triggerRef.current}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) onClose({ restoreFocus: true })
