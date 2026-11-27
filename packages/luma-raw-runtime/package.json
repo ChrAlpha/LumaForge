@@ -55,5 +55,8 @@
   },
   "dependencies": {
     "@lumaforge/luma-native-artifacts": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
   }
 }

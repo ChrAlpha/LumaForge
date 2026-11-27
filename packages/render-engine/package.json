@@ -48,6 +48,7 @@
   "devDependencies": {
     "@lumaforge/luma-color-runtime": "workspace:*",
     "@lumaforge/luma-jpeg-runtime": "workspace:*",
-    "@lumaforge/luma-raw-runtime": "workspace:*"
+    "@lumaforge/luma-raw-runtime": "workspace:*",
+    "@types/node": "^22"
   }
 }
