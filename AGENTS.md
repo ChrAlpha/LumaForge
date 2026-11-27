@@ -236,7 +236,8 @@ image-editor assumptions.
   - `packages/render-engine/src/export`: the authoritative full-resolution
     JPEG export (`runFullResolutionJpegExport` and its fail-closed gates),
     strip scheduling, JPEG row writers, sinks and metadata, and export
-    geometry. `assessProcessedExport` decides whether a probed source can
+    geometry. For an HDR export the engine also encodes the gain map and
+    verifies the ISO 21496-1 container. `assessProcessedExport` decides whether a probed source can
     feed the processed-window export (the app, `lmfg` export, and
     `lmfg inspect` apply it).
   - `packages/render-engine/src/geometry`: the
@@ -253,7 +254,8 @@ image-editor assumptions.
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
     canonical-JSON `manifest_sha256`, source and LUT identity, the color
-    graph descriptor, and `parseRenderManifest` (the hash over the whole
+    graph descriptor (v3), the optional HDR gain-map record, and
+    `parseRenderManifest` (the hash over the whole
     file, then the full v1 structure), which `lmfg` and `lmfg-mcp` read
     manifests through.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
@@ -503,9 +505,9 @@ These are owner decisions. They override cleanup advice that says otherwise.
   the one quality `EXPORT_JPEG_QUALITY` (0.92) in
   `src/modules/raw-processor/services/export/export-system.ts`. There is no
   quality option, and the internal performance preference sizes the export
-  plan without changing the quality. The gain map an HDR export adds is not
-  that picture: the engine encodes it at `HDR_GAIN_MAP_JPEG_QUALITY` (0.98)
-  in `packages/render-engine/src/export/jpeg/gain-map-container.ts`.
+  plan without changing the quality. The engine encodes the HDR gain map
+  at `HDR_GAIN_MAP_JPEG_QUALITY_PERCENT` (98) in
+  `packages/render-engine/src/export/jpeg/gain-map-container.ts`.
 
 ## UI And Design Boundaries
 

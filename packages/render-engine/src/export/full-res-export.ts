@@ -27,7 +27,7 @@ import {
 } from './geometry/export-geometry'
 import {
   createGainMapContainer,
-  HDR_GAIN_MAP_JPEG_QUALITY,
+  HDR_GAIN_MAP_JPEG_QUALITY_PERCENT,
 } from './jpeg/gain-map-container'
 import type { ExportOutputResult } from './jpeg/output-result'
 import { materializeOutputBlob } from './jpeg/output-result'
@@ -216,7 +216,7 @@ function createGainMapWriter(
   return createJpegRowWriter({
     width: output.width,
     height: output.height,
-    quality: HDR_GAIN_MAP_JPEG_QUALITY,
+    quality: HDR_GAIN_MAP_JPEG_QUALITY_PERCENT / 100,
     sink: input.hdrGainMap.sink ?? createWasmJpegRowSink(),
   })
 }

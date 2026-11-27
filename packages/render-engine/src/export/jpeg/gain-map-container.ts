@@ -31,8 +31,8 @@ export type JpegGainMapLayout = {
   primaryByteLength: number
 }
 
-/** The JPEG quality of the gain map image; its chroma is never subsampled. */
-export const HDR_GAIN_MAP_JPEG_QUALITY = 0.98
+/** The gain map's JPEG quality in integer percent. */
+export const HDR_GAIN_MAP_JPEG_QUALITY_PERCENT = 98
 
 const ISO_21496_1_URN = 'urn:iso:std:iso:ts:21496:-1'
 const JPEG_SOI = 0xD8
