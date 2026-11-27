@@ -208,8 +208,6 @@ describeWithDist('lmfg-mcp over stdio', () => {
       )
     }
     expect(await sharp(png).removeAlpha().raw().toBuffer()).toEqual(expected)
-    const loader = `data:text/javascript,${encodeURIComponent("export async function resolve(name, context, next) { if (name === 'sharp') throw new Error('decoder disabled for test'); return next(name, context) }")}`
-    const bootstrap = `data:text/javascript,${encodeURIComponent(`import { register } from 'node:module'; register(${JSON.stringify(loader)}, import.meta.url)`)}`
     const missingDecoderClient = new Client({
       name: 'missing-decoder',
       version: 'test',
@@ -218,7 +216,7 @@ describeWithDist('lmfg-mcp over stdio', () => {
       await missingDecoderClient.connect(
         new StdioClientTransport({
           command: process.execPath,
-          args: ['--import', bootstrap, BIN, '--cwd', cwd],
+          args: ['--no-addons', BIN, '--cwd', cwd],
           stderr: 'pipe',
         }),
       )
