@@ -23,22 +23,31 @@ image-editor assumptions.
   `src/lib/spring.ts`.
 - Do not describe or reintroduce the RAW runtime as `libraw-wasm`. The current
   runtime boundary is `@lumaforge/luma-raw-runtime`.
-- Do not add catalogs, batch workflows, accounts, cloud upload requirements,
-  local daemons, native helper apps, or broad desktop-editor panels unless the
-  user explicitly asks for that product shift.
+- The web app runs locally in the browser without accounts, required cloud
+  uploads, local daemons, or native helper apps. Photo catalogs, batch
+  workflows, and broad desktop-editor panels require an explicit owner request.
 - Keep commits prompt, focused, and minimal. Do not add AI co-authorship
   metadata.
 
 ## Product Boundary
 
-- LumaForge is a browser-local RAW photo lab for a narrow workflow:
-  `single RAW file -> preview -> look or LUT -> compare -> JPEG export`.
-- Preview may optimize for responsiveness through embedded, quick, bounded HQ,
-  WebGPU, or CPU-degraded stages.
-- Export is the authoritative full-resolution path. If the runtime cannot prove
-  the declared pipeline can be reproduced, fail closed instead of exporting a
-  degraded or preview-only result.
-- HQ preview export is a fallback or compromise, not the primary promise.
+- LumaForge is the reference implementation and compiler for photographic
+  looks. A look declares its input color domain, SDR output, and HDR rendition
+  when the contract supports one. It has an identity hash, provenance, and
+  reference renders.
+- The browser-local web app, `lmfg`, and `lmfg-mcp` share four product verbs.
+  **Ingest** resolves source material into a look with a confirmed contract.
+  **Apply** renders a RAW through scene-linear color and the look to a
+  full-resolution SDR or HDR gain-map JPEG, recorded in a hashed manifest.
+  Apply fails closed when the runtime cannot reproduce the declared pipeline.
+  **Compile** emits camera and editor artifacts with fidelity measured against
+  the reference render. Each target labels or refuses output according to its
+  fidelity thresholds. **Verify** checks a render or compiled artifact against
+  the reference.
+- The shipping web workflow opens a single RAW, previews and compares edits
+  with an optional catalog or local LUT, and exports a JPEG. Preview may use
+  embedded, quick, or bounded HQ frames, with WebGPU or CPU rendering. An HQ
+  preview JPEG is a fallback. The full-resolution export is authoritative.
 - A full-resolution JPEG may also carry an ISO 21496-1 HDR gain map
   (BT.2020 primaries, 203-nit reference white, 1000-nit nominal peak). Its
   primary is the plain SDR export byte for byte once its APP2 segments go.
@@ -159,11 +168,11 @@ image-editor assumptions.
   `src/modules/raw-processor/raw-lab.surface.css`, and
   `src/modules/raw-processor/raw-lab.effects.css` hold `/raw` surface and
   effect CSS that cannot reasonably live as Tailwind utilities.
-- `src/lib/webgpu` is the only GPU preview executor (WGSL).
-  `src/lib/webgpu/raw-processing-pipeline.ts` is the facade the app consumes;
-  `src/lib/webgpu/contract.ts` holds renderer-neutral types. There is no WebGL
-  tier: without WebGPU, or after a GPU failure, the preview falls back to the
-  CPU preview worker (`webgpu -> cpu`). Do not reintroduce WebGL or GLSL.
+- `src/lib/webgpu` is the only GPU preview executor (WGSL). It applies the
+  user's adjustments and samples the LUT that the shared preview color plan
+  accepts. `src/lib/webgpu/raw-processing-pipeline.ts` is the app facade.
+  `src/lib/webgpu/contract.ts` holds renderer-neutral types. If WebGPU is
+  unavailable or fails, the CPU preview worker takes over.
 - `src/lib/preview` holds the preview backend probe
   (`src/lib/preview/gpu-backend.ts`: WebGPU or CPU, and why), the preview
   capability decision (`src/lib/preview/raw-preview-capability.ts`), the
@@ -246,10 +255,9 @@ image-editor assumptions.
     `Matrix3`, `Point`). It imports no RAW, JPEG, or color runtime; the app's
     Transform imports its matrix math from here.
   - `packages/render-engine/src/preview`: the CPU preview renderer, the
-    quick/bounded-HQ preview plan, the preview color plan
-    (`resolvePreviewColorPlan`: what each preview executor draws for the
-    selected look, and why when that differs), JPEG preview encode, contact
-    sheets, and the CPU preview worker bridge and protocol.
+    quick/bounded-HQ preview plan, the shared preview color graph and its
+    LUT refusal reasons (`resolvePreviewColorPlan`), JPEG preview encode,
+    contact sheets, and the CPU preview worker bridge and protocol.
   - `packages/render-engine/src/policy`: export and interactive policy
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
@@ -309,13 +317,13 @@ from the packages.
 Contract owners inside those homes. Extend these instead of defining a local
 variant:
 
-- Color intent: `packages/luma-color-runtime/src/user-color-intent.ts` defines
-  `UserColorIntent` (tone, color balance, saturation, HSL), `LookSelection`
-  (none, built-in preset, or custom LUT, with a continuous strength), and
-  their union `ColorGraphIntent`, plus the field bounds, normalization, and
-  signatures. View state, RAW render exposure, LUT bytes, and geometry are not
-  part of it. Each entry point keeps its own look strength default: the app's
-  standard Strength preset, `lmfg`'s `intensity` 1.
+- `packages/luma-color-runtime/src/user-color-intent.ts` defines
+  `UserColorIntent` (tone, color balance, saturation, HSL) and `LookSelection`
+  (no look or a custom LUT, with continuous strength). `ColorGraphIntent`
+  combines them. The same module owns field bounds, normalization, and
+  signatures. View state, RAW render exposure, LUT bytes, and geometry have
+  separate owners. The app defaults look strength to its standard Strength
+  setting and `lmfg` defaults `intensity` to 1.
 - View: `src/lib/preview/preview-view.ts` defines `PreviewView` (view mode and
   frame-anchored compare split) and maps a mode to what each executor draws.
   The session's `viewState` owns the view once a source loads; zoom and pan
@@ -342,10 +350,11 @@ variant:
   outside passes `parseRenderManifest`
   (`packages/render-engine/src/manifest/parse-render-manifest.ts`) before
   `lmfg` reads its params back.
-- Preview color policy: `resolvePreviewColorPlan`
-  (`packages/render-engine/src/preview/preview-color-plan.ts`) decides what the
-  WebGPU preview, the CPU preview, and the histogram draw for the selected
-  look, and the typed reason when that differs from the selection.
+- `resolvePreviewColorPlan` in
+  `packages/render-engine/src/preview/preview-color-plan.ts` returns the graph
+  both preview executors draw and the histogram measures. If a selected LUT
+  is missing or its contract is refused, the graph keeps the user's edits and
+  RAW render exposure, and the plan names the reason.
   `src/modules/raw-processor/services/surface/raw-reason.ts` turns those
   reasons into surface copy.
 - Surface availability:
@@ -451,17 +460,12 @@ These are owner decisions. They override cleanup advice that says otherwise.
   `applyCalibration` in `@lumaforge/luma-raw-runtime`, `solveDcpInterpolation`
   in `@lumaforge/luma-color-runtime`, and the manifest's null `calibration`
   slot.
-- Built-in style presets are retained: keep `styleKind: 'builtin'`,
-  `builtinPreset`, their WGSL branches and uniforms in `src/lib/webgpu`, and
-  their goldens in `scripts/webgpu/goldens.json`. No UI entry point selects a
-  preset today, and full-resolution export refuses one:
-  `resolveExportColorGraph` in `packages/luma-color-runtime/src/color-graph.ts`
-  returns `unsupported-pipeline` for `styleKind: 'builtin'`. The preview color
-  plan lets the WebGPU preview keep drawing a preset, while the CPU preview
-  and the histogram leave it out with a typed reason. Do not delete the
-  plumbing and do not restore a preset picker without a request. Product and
-  user docs describe only the looks a user can actually pick (catalog LUTs
-  and their own `.cube` files); do not describe a built-in finish picker.
+- Panasonic LUMIX `.cube` is the first compile target. Nikon NP3 is
+  postponed. Refuse NP3 compile and ingest.
+- Color-graph and look identities cover declared parameters, operator IDs,
+  and literal constants. Executors recompute derived values. Spell numbers
+  with LumaForge's canonical number encoder so identities agree across
+  JavaScript engines.
 - Online LUT catalog activation is lazy.
   `src/modules/raw-processor/hooks/useOnlineLutSources.ts` requests no catalog
   when it mounts. A listed source (the default or a saved one) is requested
@@ -485,9 +489,11 @@ These are owner decisions. They override cleanup advice that says otherwise.
   an HDR rendition (`lutHasHdrRendition` for a LUT: scene-creative with a
   log output, or any role with a PQ or HLG output, whose display light and
   SDR picture `packages/luma-color-runtime/src/hdr-output.ts` defines), and
-  the engine writes and verifies the container
-  (`packages/render-engine/src/export/jpeg/gain-map-container.ts`);
-  the HQ preview JPEG never carries a gain map. The preview's views
+  the engine writes and verifies the ISO 21496-1 container in
+  `packages/render-engine/src/export/jpeg/gain-map-container.ts`. HDR export
+  uses ISO 21496-1 only. Ultra HDR v1 XMP assumes gains in the primary's
+  color space and cannot describe these BT.2020 gains. HQ preview JPEGs
+  are SDR. The preview's views
   (`src/modules/raw-processor/services/preview/hdr-preview-output.ts`, chosen
   through `src/modules/raw-processor/components/shared/HdrPreviewControl.tsx`)
   are view state: the HDR picture only on a WebGPU canvas that keeps extended
@@ -731,5 +737,4 @@ These are owner decisions. They override cleanup advice that says otherwise.
 - Follow README and DESIGN.md over generic frontend assumptions.
 - Search the repo before relying on memory for names, paths, or runtime
   boundaries.
-- Keep the product narrow, the color pipeline explicit, and the export path
-  trustworthy.
+- Keep each look's contract explicit and its reference render reproducible.
