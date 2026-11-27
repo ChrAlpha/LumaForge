@@ -6,6 +6,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import { CpuPreviewBanner } from '../components/CpuPreviewBanner'
 import { MobileEmptyState } from '../components/mobile/MobileEmptyState'
 import { MobileExportAction } from '../components/mobile/MobileExportAction'
@@ -84,14 +86,7 @@ function exportPill(state: ComponentProps<typeof MobileExportAction>['state']) {
 describe('raw lab accent grammar', () => {
   beforeEach(() => {
     // The Look deck's Strength slider (Radix) measures its thumb.
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
   })
   afterEach(() => {
     cleanup()

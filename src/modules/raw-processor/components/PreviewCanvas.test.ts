@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
 import {
@@ -146,16 +147,6 @@ function fireResize(width: number, height: number) {
   )
 }
 
-/** jsdom's MouseEvent stand-in for PointerEvent, carrying the pointer id. */
-class TestPointerEvent extends MouseEvent {
-  readonly pointerId: number
-
-  constructor(type: string, init: PointerEventInit = {}) {
-    super(type, init)
-    this.pointerId = init.pointerId ?? 0
-  }
-}
-
 describe('previewCanvas', () => {
   beforeEach(() => {
     gpu.instances.length = 0
@@ -163,13 +154,7 @@ describe('previewCanvas', () => {
     gpu.initialize.mockReset().mockResolvedValue(undefined)
     gpu.waitForGpu.mockReset().mockResolvedValue(undefined)
     resizeCallbacks = []
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation((callback: ResizeObserverCallback) => ({
-        observe: () => resizeCallbacks.push(callback),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver((callback) => resizeCallbacks.push(callback))
     vi.stubGlobal('CSS', { supports: vi.fn(() => true) })
   })
 
@@ -390,7 +375,6 @@ describe('previewCanvas', () => {
   })
 
   it('pans a zoomed preview with a pointer drag on the frame', async () => {
-    window.PointerEvent = TestPointerEvent as unknown as typeof PointerEvent
     const onPreviewViewportChange = vi.fn()
     const view = renderCanvas({
       previewViewport: { zoom: 2, panX: 0, panY: 0, fitMode: 'custom' },

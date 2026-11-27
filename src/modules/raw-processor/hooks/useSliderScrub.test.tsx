@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Slider } from '~/components/ui/slider'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { SCRUB_LOCK_SLOP_PX } from '../services/surface/slider-scrub-model'
 import { useSliderScrub } from './useSliderScrub'
@@ -82,34 +83,8 @@ const mouse = (x: number, y: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 })
 
-class PointerEventPolyfill extends MouseEvent {
-  pointerType: string
-  pointerId: number
-  isPrimary: boolean
-  constructor(type: string, init: PointerEventInit = {}) {
-    super(type, init)
-    this.pointerType = init.pointerType ?? ''
-    this.pointerId = init.pointerId ?? 0
-    this.isPrimary = init.isPrimary ?? true
-  }
-}
-
 describe('useSliderScrub', () => {
-  beforeEach(() => {
-    // jsdom 26 ships no PointerEvent; without it RTL dispatches a bare Event
-    // that carries no coordinates or pointerType.
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -264,19 +239,7 @@ describe('useSliderScrub', () => {
 })
 
 describe('useSliderScrub vertical scroll forwarding', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -335,19 +298,7 @@ describe('useSliderScrub vertical scroll forwarding', () => {
 })
 
 describe('useSliderScrub interactive children', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -395,19 +346,7 @@ describe('useSliderScrub interactive children', () => {
 })
 
 describe('useSliderScrub gesture lifecycle safety', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -455,7 +394,7 @@ describe('useSliderScrub gesture lifecycle safety', () => {
     // stalled machine reads as a crawl below the glide floor. With them
     // controlled the release is a real flick, above the glide floor.
     let clock = 1_000
-    class TimedPointerEvent extends PointerEventPolyfill {
+    class TimedPointerEvent extends PointerEvent {
       override get timeStamp() {
         return clock
       }

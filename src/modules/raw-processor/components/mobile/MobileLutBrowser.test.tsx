@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { MobileLutBrowser } from './MobileLutBrowser'
 
@@ -133,16 +135,7 @@ function withManyOnlineEntries(fixture: UseOnlineLutSourcesResult) {
 }
 
 describe('mobileLutBrowser', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
 
   afterEach(() => {
     vi.unstubAllGlobals()

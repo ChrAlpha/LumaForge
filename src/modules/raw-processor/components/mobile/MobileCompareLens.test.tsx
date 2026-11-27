@@ -1,13 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   getLensHintPlacement,
@@ -40,11 +32,6 @@ function tap(el: HTMLElement) {
   fireEvent.pointerUp(el, { clientX: 10, clientY: 10 })
   fireEvent.click(el)
 }
-
-beforeAll(() => {
-  // jsdom has no PointerEvent; a MouseEvent carries the coordinates.
-  window.PointerEvent ??= MouseEvent as typeof PointerEvent
-})
 
 describe('mobileCompareLens', () => {
   beforeEach(() => {

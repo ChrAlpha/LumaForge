@@ -83,12 +83,9 @@ function createClipboardItem(items: Record<string, Blob>): ClipboardItem {
 }
 
 function createClipboardItemMock(supports: (type: string) => boolean) {
-  const ClipboardItemMock = Object.assign(
-    vi.fn((items: Record<string, Blob>): ClipboardItem => {
-      return createClipboardItem(items)
-    }),
-    { supports: vi.fn(supports) },
-  )
+  const ClipboardItemMock = Object.assign(vi.fn(createClipboardItem), {
+    supports: vi.fn(supports),
+  })
 
   return ClipboardItemMock as typeof ClipboardItemMock & {
     new (items: Record<string, Blob>): ClipboardItem

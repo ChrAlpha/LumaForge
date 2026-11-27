@@ -54,8 +54,8 @@ vi.mock('../hooks/useCapabilityGate', () => ({
 vi.mock('~/lib/webgpu/device', () => ({ acquireWebGPUDevice: vi.fn() }))
 
 // The WebGPU executor behind the real preview facade.
-vi.mock('~/lib/webgpu/pipeline', () => ({
-  WebGPUProcessingPipeline: vi.fn((canvas: HTMLCanvasElement) => {
+vi.mock('~/lib/webgpu/pipeline', () => {
+  function WebGPUProcessingPipeline(canvas: HTMLCanvasElement) {
     const executor = {
       canvas,
       initialize: vi.fn(async () => {}),
@@ -75,8 +75,9 @@ vi.mock('~/lib/webgpu/pipeline', () => ({
     }
     gpu.executors.push(executor)
     return executor
-  }),
-}))
+  }
+  return { WebGPUProcessingPipeline }
+})
 
 // The real workflow, with a decoded image standing in for a finished decode.
 vi.mock('../hooks/useRawWorkflow', async (importOriginal) => {

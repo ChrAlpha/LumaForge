@@ -283,18 +283,16 @@ describe('mobileModeDock measurements', () => {
     })
     const observers: Array<{ cb: ResizeObserverCallback; targets: Element[] }> =
       []
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation((cb: ResizeObserverCallback) => {
-        const entry = { cb, targets: [] as Element[] }
-        observers.push(entry)
-        return {
-          observe: (el: Element) => entry.targets.push(el),
-          unobserve: vi.fn(),
-          disconnect: vi.fn(),
-        }
-      }),
-    )
+    function ResizeObserverMock(cb: ResizeObserverCallback) {
+      const entry = { cb, targets: [] as Element[] }
+      observers.push(entry)
+      return {
+        observe: (el: Element) => entry.targets.push(el),
+        unobserve: vi.fn(),
+        disconnect: vi.fn(),
+      }
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock)
     return {
       heights,
       flush: () =>

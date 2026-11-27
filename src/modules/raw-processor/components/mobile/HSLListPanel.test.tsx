@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import enMessages from '~/locales/en.json'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { HSL_BAND_ORDER } from '../fields/hsl-fields'
 import { HSLListPanel } from './HSLListPanel'
@@ -40,16 +41,7 @@ function renderPanel(
 }
 
 describe('hslListPanel', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -141,7 +133,7 @@ describe('hslListPanel', () => {
     const hueRow = sliders[0].closest(
       '[data-testid="adjust-slider-row-scrub"]',
     )!
-    fireEvent.pointerDown(hueRow)
+    fireEvent.pointerDown(hueRow, { pointerType: 'mouse', isPrimary: true })
     expect(onScrubChange).toHaveBeenLastCalledWith({
       band: 'green',
       key: 'hue',

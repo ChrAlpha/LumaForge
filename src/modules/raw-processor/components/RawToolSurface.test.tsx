@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { viewportWidthAtom } from '~/atoms/viewport'
 import { jotaiStore } from '~/lib/jotai'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import { createMockExportResultIdentity } from '../model/export-result.fixture'
@@ -98,14 +99,7 @@ describe('rawToolSurface', () => {
     localStorage.clear()
     resetToolCards()
     previousViewport = jotaiStore.get(viewportWidthAtom)
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
   })
 
   afterEach(() => {

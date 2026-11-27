@@ -3,6 +3,7 @@ import { act, render, waitFor } from '@testing-library/react'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { createTestDecodedImage } from '../test-support/builders'
 import { OriginalGpuLayer } from './OriginalGpuLayer'
@@ -485,15 +486,7 @@ describe('originalGpuLayer', () => {
 
   it('redraws a settled resize without a new upload or a second ready report', async () => {
     const resizeCallbacks: ResizeObserverCallback[] = []
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation((callback: ResizeObserverCallback) => ({
-        observe: vi.fn(() => {
-          resizeCallbacks.push(callback)
-        }),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver((callback) => resizeCallbacks.push(callback))
     try {
       const pipeline = createPipelineMock()
       const onReady = vi.fn()
@@ -536,15 +529,7 @@ describe('originalGpuLayer', () => {
 
   it('reports a resize redraw failure as its own failure and releases only its context', async () => {
     const resizeCallbacks: ResizeObserverCallback[] = []
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation((callback: ResizeObserverCallback) => ({
-        observe: vi.fn(() => {
-          resizeCallbacks.push(callback)
-        }),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver((callback) => resizeCallbacks.push(callback))
     try {
       const pipeline = createPipelineMock()
       const onReady = vi.fn()

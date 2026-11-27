@@ -15,6 +15,8 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
@@ -182,14 +184,7 @@ describe('mobileLookDeck', () => {
       return 0
     })
     // The Strength slider (Radix) measures its thumb.
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -430,7 +425,7 @@ describe('mobileLookDeck', () => {
       />,
     )
     const row = strength().closest('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(row)
+    fireEvent.pointerDown(row, { pointerType: 'mouse', isPrimary: true })
     expect(onScrubChange).toHaveBeenLastCalledWith({ kind: 'strength' })
     const dimmed = container.querySelectorAll('[data-sibling-scrubbing]')
     expect(dimmed).toHaveLength(2)

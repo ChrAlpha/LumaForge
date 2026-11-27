@@ -2,20 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import { COLOR_NEUTRAL } from '../color-fields'
 import { ColorListPanel } from './ColorListPanel'
 
 describe('colorListPanel', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -65,7 +58,7 @@ describe('colorListPanel', () => {
     const tempRow = screen
       .getByRole('slider', { name: 'Temperature' })
       .closest('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(tempRow)
+    fireEvent.pointerDown(tempRow, { pointerType: 'mouse', isPrimary: true })
     expect(onScrubChange).toHaveBeenLastCalledWith({ key: 'userTemperature' })
     fireEvent.pointerUp(tempRow)
     expect(onScrubChange).toHaveBeenLastCalledWith(null)
@@ -82,7 +75,7 @@ describe('colorListPanel', () => {
     const tintScrub = container
       .querySelectorAll('[data-adjust-slider-row]')[1]
       .querySelector('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(tintScrub)
+    fireEvent.pointerDown(tintScrub, { pointerType: 'mouse', isPrimary: true })
     const rows = container.querySelectorAll('[data-adjust-slider-row]')
     expect(rows[1]).toHaveAttribute('data-active-scrub', 'true')
     expect(rows[0]).toHaveAttribute('data-sibling-scrubbing', 'true')

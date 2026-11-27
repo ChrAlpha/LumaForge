@@ -90,13 +90,6 @@ function createLut() {
   })
 }
 
-/** jsdom's File cannot read text, so the file answers `text()` itself. */
-function textFile(content: string, name: string) {
-  return Object.assign(new File([content], name), {
-    text: () => Promise.resolve(content),
-  })
-}
-
 function cubeDownload(title = 'Online Look') {
   return {
     bytes: new TextEncoder().encode(createTestCube(title)),
@@ -485,7 +478,7 @@ describe('useRawLookStage', () => {
       },
       {
         name: 'an unsupported file format',
-        run: (stage) => stage.loadLUT(textFile('not a lut', 'look.txt')),
+        run: (stage) => stage.loadLUT(new File(['not a lut'], 'look.txt')),
         shown: [
           'error',
           'Unsupported LUT format',
@@ -496,7 +489,7 @@ describe('useRawLookStage', () => {
         name: 'a parser failure with its detail',
         run: (stage) =>
           stage.loadLUT(
-            textFile('TITLE "Broken"\nLUT_3D_SIZE 2\n0 0 0\n', 'broken.cube'),
+            new File(['TITLE "Broken"\nLUT_3D_SIZE 2\n0 0 0\n'], 'broken.cube'),
           ),
         shown: [
           'error',
