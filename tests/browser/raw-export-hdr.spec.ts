@@ -157,32 +157,39 @@ test('HDR preview views: chosen beside the option, drawn on the photo, SDR again
   ])
   await expect(view('SDR')).toHaveAttribute('aria-pressed', 'true')
   const sdr = await photoLight(page, testInfo)
-  await page.screenshot({ path: testInfo.outputPath('hdr-preview-sdr.png') })
+  const distanceFromSdr = async () =>
+    Math.abs((await photoLight(page, testInfo)) - sdr)
+  await page.screenshot({
+    animations: 'disabled',
+    path: testInfo.outputPath('hdr-preview-sdr.png'),
+  })
 
   await view('Stop down').click()
   await expect(view('Stop down')).toHaveAttribute('aria-pressed', 'true')
   await expect(exportSurface(page).getByText(/2\.3 stops darker/)).toBeVisible()
   await expect.poll(() => photoLight(page, testInfo)).toBeLessThan(sdr - 8)
   await page.screenshot({
+    animations: 'disabled',
     path: testInfo.outputPath('hdr-preview-stop-down.png'),
   })
 
+  // Both diagnostic views darken this photo. Start each from the measured SDR
+  // frame so the previous worker result cannot satisfy the next assertion.
+  await view('SDR').click()
+  await expect.poll(distanceFromSdr).toBeLessThan(0.5)
   await view('Above SDR').click()
   await expect(view('Above SDR')).toHaveAttribute('aria-pressed', 'true')
   await expect(exportSurface(page).getByText(/amber to magenta/)).toBeVisible()
-  await expect
-    .poll(async () => Math.abs((await photoLight(page, testInfo)) - sdr))
-    .toBeGreaterThan(4)
+  await expect.poll(distanceFromSdr).toBeGreaterThan(4)
   await page.screenshot({
+    animations: 'disabled',
     path: testInfo.outputPath('hdr-preview-above-sdr.png'),
   })
 
   // Off, the views go with the option and the photo is the SDR picture.
   await hdrOption(page).uncheck()
   await expect(views).toHaveCount(0)
-  await expect
-    .poll(async () => Math.abs((await photoLight(page, testInfo)) - sdr))
-    .toBeLessThan(0.5)
+  await expect.poll(distanceFromSdr).toBeLessThan(0.5)
 })
 
 test('HDR gain map export: the SDR JPEG unchanged, its gain map indexed beside it', async ({
