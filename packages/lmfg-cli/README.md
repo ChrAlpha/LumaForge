@@ -255,9 +255,12 @@ session, and candidate identifiers a stored record names to the same rule.
 Every preview, candidate, and export writes a `RenderManifest` v1 sealed with
 `manifest_sha256` (SHA-256 of the canonical JSON without that field). It
 records the source RAW SHA-256, the LUT file SHA-256 and contracts, the
-resolved color graph (LUT tables replaced by their hash), user params, the
-resolved raw-render exposure, policy, and runtime versions including the native
-artifact build id. `render export --candidate` reuses the candidate's exposure
+color-graph descriptor, user params, the resolved raw-render exposure,
+policy, and runtime versions including the native artifact build id. The
+descriptor fingerprints declared step parameters, operators, literal
+constants and the LUT table digest. Each executor computes its exposure
+multipliers, color-balance gains, contrast factor and gamut matrices.
+`render export --candidate` reuses the candidate's exposure
 and sets `parent_manifest_sha256` so the chain preview → candidate → export can
 be audited with `manifest verify`.
 
@@ -267,13 +270,12 @@ be audited with `manifest verify`.
 complete v1 structure, without coercing anything. A correctly sealed manifest
 the current writers would not produce is refused with `manifest.invalid`
 (exit 1), each issue naming its field path. That covers malformed values and
-every executable field an earlier writer recorded differently or left out: a
-color-graph descriptor whose `descriptor_version` is not 2, an incomplete
-`tone_curve`, `color_balance`, or `saturation`, or a missing `intensity`,
-`raw_render_exposure_ev`, or `raw_render_exposure_source`. Nothing is filled
-in with defaults. Every manifest `lmfg` 0.1.0 wrote records descriptor
-version 1, so those manifests no longer verify, show, or replay, and their
-candidates cannot be exported; render them again.
+every executable field an earlier writer recorded differently or left out.
+The reader requires color-graph descriptor version 3, complete `tone_curve`,
+`color_balance` and `saturation` records, and explicit `intensity`,
+`raw_render_exposure_ev` and `raw_render_exposure_source`. Manifests from
+`lmfg` 0.1.0 (descriptor version 1) and 0.2.0 (version 2) no longer verify,
+show or replay, and their candidates cannot be exported. Render them again.
 
 `manifest verify` reports two checks separately. `structural_valid` is the
 seal over the whole file and the full v1 structure. `geometry_executable` says

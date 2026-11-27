@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import type {
@@ -96,14 +97,14 @@ const LOOK_LUT: LUTData = {
   profileResolution: CONFIRMED_STYLE.lutAsset!.profileResolution!,
 }
 
-function sha256(data: string | ArrayBufferView): string {
-  return createHash('sha256')
-    .update(
-      typeof data === 'string'
-        ? data
-        : new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-    )
-    .digest('hex')
+function sha256(data: string | Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex')
+}
+
+function lutTableSha256(data: Float32Array): string {
+  const bytes = Buffer.alloc(data.byteLength)
+  data.forEach((value, i) => bytes.writeFloatLE(value, i * 4))
+  return sha256(bytes)
 }
 
 /** A delivered 4x2 result for `intent`, its source, and what seals it. */
@@ -312,7 +313,7 @@ describe('buildManifestForExportResult current record', () => {
     blue: { hue: 0, saturation: -30, lightness: 5 },
   }
 
-  /** The step as plain JSON, typed arrays written as number arrays. */
+  /** The executor step with its derived values removed for the manifest. */
   function expectedStep(
     step: SupportedExportColorGraphDescriptor['steps'][number],
   ): unknown {
@@ -323,15 +324,13 @@ describe('buildManifestForExportResult current record', () => {
         domain_min: [...step.domainMin],
         domain_max: [...step.domainMax],
         data_length: step.data.length,
-        data_sha256: sha256(step.data),
+        data_sha256: lutTableSha256(step.data),
         data_encoding: 'float32-le',
       }
     }
-    return JSON.parse(
-      JSON.stringify(step, (_key, value: unknown) =>
-        ArrayBuffer.isView(value)
-          ? Array.from(value as unknown as ArrayLike<number>)
-          : value,
+    return Object.fromEntries(
+      Object.entries(step).filter(
+        ([key]) => !['multiplier', 'gain', 'factor', 'matrix'].includes(key),
       ),
     )
   }
@@ -373,7 +372,7 @@ describe('buildManifestForExportResult current record', () => {
       'output_transfer',
       'steps',
     ])
-    expect(colorGraph.descriptor.descriptor_version).toBe(2)
+    expect(colorGraph.descriptor.descriptor_version).toBe(3)
     expect(colorGraph.descriptor.output_gamut).toBe(graph.outputGamut)
     expect(colorGraph.descriptor.output_transfer).toBe(graph.outputTransfer)
     expect(colorGraph.descriptor.steps).toEqual(graph.steps.map(expectedStep))
@@ -490,7 +489,7 @@ describe('buildManifestForExportResult current record', () => {
       steps: expect.arrayContaining([
         expect.objectContaining({
           kind: 'lut3d',
-          data_sha256: sha256(LOOK_LUT.data),
+          data_sha256: lutTableSha256(LOOK_LUT.data),
         }),
       ]),
     })

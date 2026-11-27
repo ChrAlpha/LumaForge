@@ -133,9 +133,10 @@ describe('checkColorGraphIdentity on what the current writers record', () => {
 describe('checkColorGraphIdentity refusals', () => {
   it.each([
     ['a missing version', undefined],
-    ['an older version', 1],
-    ['a later version', 3],
-    ['a string version', '2'],
+    ['version 1', 1],
+    ['version 2', 2],
+    ['a later version', 4],
+    ['a string version', '3'],
   ])('refuses a descriptor with %s', (_label, version) => {
     const graph = refingerprinted((descriptor) => {
       if (version === undefined) delete descriptor.descriptor_version
@@ -143,7 +144,7 @@ describe('checkColorGraphIdentity refusals', () => {
     })
     expect(issuesOf(graph)).toEqual([
       expect.stringMatching(
-        /^color_graph\.descriptor\.descriptor_version: must be 2, /,
+        /^color_graph\.descriptor\.descriptor_version: must be 3, /,
       ),
     ])
   })
@@ -151,8 +152,8 @@ describe('checkColorGraphIdentity refusals', () => {
   const malformed: [string, (descriptor: Json) => void, string[]][] = [
     [
       'a step missing a field',
-      (d) => delete d.steps[2].gain,
-      ['color_graph.descriptor.steps.2.gain'],
+      (d) => delete d.steps[2].temperature,
+      ['color_graph.descriptor.steps.2.temperature'],
     ],
     [
       'a step with a field its writer never records',
@@ -244,15 +245,38 @@ describe('checkColorGraphIdentity refusals', () => {
         d.lut_profile.output.range = 'unknown'
         d.steps[10].data_sha256 = 'not-a-hash'
         d.steps[10].data_encoding = 'float16-le'
-        d.steps[8].matrix = [1, 0, 0]
+        delete d.steps[8].gamut
       },
       identityFor({ lut: toLUTData(generateIdentityLUT(17)) }),
     )
     expect(pathsOf(graph)).toEqual([
       'color_graph.descriptor.lut_profile.output.range',
-      'color_graph.descriptor.steps.8.matrix',
+      'color_graph.descriptor.steps.8.gamut',
       'color_graph.descriptor.steps.10.data_sha256',
       'color_graph.descriptor.steps.10.data_encoding',
+    ])
+  })
+
+  it('refuses derived executor fields even when the fingerprint covers them', () => {
+    const graph = refingerprinted(
+      (d) => {
+        d.steps[1].multiplier = 1
+        d.steps[2].gain = [1, 1, 1]
+        d.steps[3].multiplier = 1
+        d.steps[4].factor = 1
+        const matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        d.steps[8].matrix = matrix
+        d.steps[11].matrix = matrix
+      },
+      identityFor({ lut: toLUTData(generateIdentityLUT(17)) }),
+    )
+    expect(pathsOf(graph)).toEqual([
+      'color_graph.descriptor.steps.1.multiplier',
+      'color_graph.descriptor.steps.2.gain',
+      'color_graph.descriptor.steps.3.multiplier',
+      'color_graph.descriptor.steps.4.factor',
+      'color_graph.descriptor.steps.8.matrix',
+      'color_graph.descriptor.steps.11.matrix',
     ])
   })
 
@@ -266,17 +290,15 @@ describe('checkColorGraphIdentity refusals', () => {
 
   it('compares no fingerprint until the structure holds', () => {
     const graph = identityFor()
-    delete graph.descriptor.steps[1].multiplier
-    expect(pathsOf(graph)).toEqual([
-      'color_graph.descriptor.steps.1.multiplier',
-    ])
+    delete graph.descriptor.steps[1].ev
+    expect(pathsOf(graph)).toEqual(['color_graph.descriptor.steps.1.ev'])
   })
 
   it.each([
-    ['a non-object identity', 'v2', ['color_graph']],
+    ['a non-object identity', 'v3', ['color_graph']],
     [
       'a string descriptor',
-      { fingerprint: 'f'.repeat(64), descriptor: 'v2' },
+      { fingerprint: 'f'.repeat(64), descriptor: 'v3' },
       ['color_graph.descriptor'],
     ],
     [

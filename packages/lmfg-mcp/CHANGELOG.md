@@ -3,6 +3,14 @@
 All notable changes to `@lumaforge/lmfg-mcp` are documented here. The format
 follows Keep a Changelog; versions follow semver.
 
+## Unreleased
+
+### Breaking
+
+- Tools that read render manifests require color-graph descriptor version
+  3 and refuse version 2. Render the affected previews, candidates or exports
+  again before using them with these tools.
+
 ## 0.1.0 - 2026-10-12
 
 First release. Requires `@lumaforge/lmfg-cli` 0.2.0 and
