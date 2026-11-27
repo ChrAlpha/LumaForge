@@ -153,7 +153,7 @@ function processPixel(scene: readonly number[], graph = resolvedGraph()) {
 }
 
 describe('the gain map range', () => {
-  it('codes zero gain exactly and covers every gain the rendition needs', () => {
+  it('encodes a log2 gain of zero and covers the full rendition', () => {
     expect(Number.isInteger(HDR_GAIN_MAP_NEUTRAL_CODE)).toBe(true)
     expect(hdrGainMapLog2FromCode(HDR_GAIN_MAP_NEUTRAL_CODE)).toBeCloseTo(0, 12)
     expect(HDR_GAIN_MAP_LOG2_MIN).toBeLessThanOrEqual(
@@ -285,18 +285,25 @@ describe('createHdrGainMapRowBandProcessor', () => {
     }
   })
 
-  it('records no gain for colors the SDR export already shows', () => {
-    for (const scene of [
+  it('records unit gain for in-gamut SDR colors without a LUT', () => {
+    const toScene = getGamutMatrix('srgb-rec709', 'prophoto-rgb')
+    for (const rgb of [
       [0, 0, 0],
-      [0.001, 0.001, 0.001],
-      [0.18, 0.18, 0.18],
-      [0.9, 0.9, 0.9],
+      [3, 3, 3],
+      [118, 118, 118],
+      [24, 87, 219],
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+      [255, 255, 255],
     ]) {
-      expect(processPixel(scene).gainMap).toEqual([
-        HDR_GAIN_MAP_NEUTRAL_CODE,
-        HDR_GAIN_MAP_NEUTRAL_CODE,
-        HDR_GAIN_MAP_NEUTRAL_CODE,
-      ])
+      const scene = times(toScene, rgb.map(srgbDecode))
+      const { sdr, gainMap } = processPixel(scene)
+      expect(sdr).toEqual(rgb)
+      for (const code of gainMap) {
+        expect(code).toBe(HDR_GAIN_MAP_NEUTRAL_CODE)
+        expect(2 ** hdrGainMapLog2FromCode(code)).toBeCloseTo(1, 12)
+      }
     }
   })
 
