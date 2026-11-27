@@ -194,7 +194,7 @@ image-reading tools, over MCP stdio. Build both with `pnpm cli:build`.
 Requirements:
 
 - The Node.js version in [.node-version](.node-version)
-- pnpm 10.18.0
+- pnpm 12.23.0
 - A modern desktop browser with WebGPU
 
 Install dependencies:
