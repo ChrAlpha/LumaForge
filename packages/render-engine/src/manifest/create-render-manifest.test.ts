@@ -146,7 +146,7 @@ describe('createRenderManifest', () => {
 
   it('keeps the hash of the current export shape', () => {
     expect(sealedExport().manifest_sha256).toBe(
-      'ca61bc26780638da46078e4c877657723277f7900cd4a26058b74c16beb96ee3',
+      'c3c247d8b763f65f606852dabd4e0de311b483c346f2077073a5d250f07f4a5f',
     )
   })
 })

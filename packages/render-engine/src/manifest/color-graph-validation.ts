@@ -51,26 +51,10 @@ type FieldRule =
   | 'string'
   | 'sha256'
   | 'vec3'
-  | 'mat3'
   | { readonly oneOf: readonly string[] }
   | { readonly record: FieldRules }
 
 export type FieldRules = Readonly<Record<string, FieldRule>>
-
-function checkNumbers(
-  value: unknown,
-  length: number,
-  path: string,
-  report: IssueReporter,
-): void {
-  if (
-    !Array.isArray(value) ||
-    value.length !== length ||
-    !value.every(isFiniteNumber)
-  ) {
-    report(path, `must be an array of ${length} finite numbers.`)
-  }
-}
 
 function checkField(
   value: unknown,
@@ -118,10 +102,13 @@ function checkField(
       }
       return
     case 'vec3':
-      checkNumbers(value, 3, path, report)
-      return
-    case 'mat3':
-      checkNumbers(value, 9, path, report)
+      if (
+        !Array.isArray(value) ||
+        value.length !== 3 ||
+        !value.every(isFiniteNumber)
+      ) {
+        report(path, 'must be an array of 3 finite numbers.')
+      }
   }
 }
 
@@ -166,18 +153,16 @@ const SIGNAL_RANGE = { oneOf: ['full', 'legal', 'unknown'] }
 /** The fields each step of a current descriptor records. */
 const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
   'input-linear-prophoto': {},
-  'raw-render-exposure': { ev: 'number', multiplier: 'number' },
+  'raw-render-exposure': { ev: 'number' },
   'user-color-balance': {
     temperature: 'number',
     tint: 'number',
-    gain: 'vec3',
     operator: { oneOf: ['linear-prophoto-relative-rgb-gain'] },
     luminanceCoefficients: LUMINANCE,
   },
-  'user-exposure': { ev: 'number', multiplier: 'number' },
+  'user-exposure': { ev: 'number' },
   'user-contrast': {
     amount: 'number',
-    factor: 'number',
     pivot: 'number',
     operator: { oneOf: ['linear-prophoto-luminance-scale'] },
     luminanceCoefficients: LUMINANCE,
@@ -212,7 +197,7 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
     operator: { oneOf: ['oklch-per-band-shift'] },
     constantsVersion: 'count',
   },
-  'gamut-to-lut-input': { matrix: 'mat3', gamut: 'string' },
+  'gamut-to-lut-input': { gamut: 'string' },
   'encode-lut-transfer': { transfer: 'string', range: SIGNAL_RANGE },
   lut3d: {
     size: 'count',
@@ -223,7 +208,6 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
     data_encoding: { oneOf: ['float32-le'] },
   },
   'lut-output-to-srgb': {
-    matrix: 'mat3',
     transfer: 'string',
     range: SIGNAL_RANGE,
     role: 'string',

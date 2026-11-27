@@ -108,8 +108,9 @@ accepts and nothing looser:
   session.
 - Every manifest must pass the render-engine `parseRenderManifest`:
   `manifest_sha256` over the whole file, then the complete `RenderManifest`
-  v1 structure as the current writers record it. A manifest `lmfg` 0.1.0
-  wrote (color-graph descriptor version 1) is refused.
+  v1 structure as the current writers record it. The reader requires
+  color-graph descriptor version 3 and refuses manifests with versions 1
+  and 2, including those from `lmfg` 0.1.0 and 0.2.0.
 - `lmfg_export_detail` opens `exports/<export_name>.jpg` and its manifest,
   requires a full-resolution export (kind `export`, policy `export-full`),
   and accepts the recorded output dimensions only when they are the size the

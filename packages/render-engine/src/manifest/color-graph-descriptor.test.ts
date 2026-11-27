@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
+
 import {
   generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
@@ -33,7 +35,7 @@ function graphFor(input: { contrast?: number; lut?: boolean }) {
 describe('color-graph descriptor', () => {
   it('writes the current version with every executable step', () => {
     const descriptor = describeColorGraph(graphFor({ contrast: 10 }))
-    expect(COLOR_GRAPH_DESCRIPTOR_VERSION).toBe(2)
+    expect(COLOR_GRAPH_DESCRIPTOR_VERSION).toBe(3)
     expect(Object.keys(descriptor).sort()).toEqual([
       'descriptor_version',
       'lut_profile',
@@ -41,7 +43,7 @@ describe('color-graph descriptor', () => {
       'output_transfer',
       'steps',
     ])
-    expect(descriptor.descriptor_version).toBe(2)
+    expect(descriptor.descriptor_version).toBe(COLOR_GRAPH_DESCRIPTOR_VERSION)
     expect(descriptor.lut_profile).toBeNull()
     expect(
       descriptor.steps.map((step) => (step as { kind: string }).kind),
@@ -61,7 +63,7 @@ describe('color-graph descriptor', () => {
   it('keeps the fingerprint of a current descriptor', () => {
     expect(
       fingerprintColorGraph(describeColorGraph(graphFor({ contrast: 10 }))),
-    ).toBe('35515639a8dfee6d4e234e1298b7bc643d57be17eef54850f8ef6562e4357077')
+    ).toBe('ec606a800bb402daf1a4a6bc544246ebabb11ea8e898a8ce63637b55773e7d12')
   })
 
   it('is stable for equal graphs and differs when a step changes', () => {
@@ -79,7 +81,7 @@ describe('color-graph descriptor', () => {
     expect(a).toMatch(/^[0-9a-f]{64}$/)
   })
 
-  it('replaces LUT tables with a hash, converts typed arrays, and normalizes the profile', () => {
+  it('records the LUT table digest, declared gamut and effective profile', () => {
     const descriptor = describeColorGraph(graphFor({ lut: true }))
     expect(descriptor.descriptor_version).toBe(COLOR_GRAPH_DESCRIPTOR_VERSION)
     const lutStep = descriptor.steps.find(
@@ -88,16 +90,47 @@ describe('color-graph descriptor', () => {
     expect(lutStep.data).toBeUndefined()
     expect(lutStep.data_sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(lutStep.data_length).toBe(17 * 17 * 17 * 3)
-    const matrixStep = descriptor.steps.find(
-      (step) => (step as { kind: string }).kind === 'gamut-to-lut-input',
-    ) as Record<string, unknown>
-    expect(Array.isArray(matrixStep.matrix)).toBe(true)
+    expect(descriptor.steps).toContainEqual({
+      kind: 'gamut-to-lut-input',
+      gamut: 'srgb-rec709',
+    })
+    expect(descriptor.steps).toContainEqual({
+      kind: 'lut-output-to-srgb',
+      transfer: 'srgb',
+      range: 'full',
+      role: 'display-look',
+      intensity: 1,
+    })
     expect(descriptor.lut_profile).toEqual({
       role: 'display-look',
       input: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
       output: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
     })
     expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor)
+  })
+
+  it('hashes just the LUT view in its declared float32-le encoding', () => {
+    const graph = graphFor({ lut: true })
+    const lut = graph.steps.find((step) => step.kind === 'lut3d')!
+    const padded = new Float32Array(lut.data.length + 2).fill(42)
+    const data = padded.subarray(1, -1)
+    data.set(lut.data)
+    data[0] = -0
+    data[1] = -0.375
+    lut.data = data
+
+    const encoded = new DataView(new ArrayBuffer(data.byteLength))
+    data.forEach((value, i) => encoded.setFloat32(i * 4, value, true))
+    const digest = createHash('sha256')
+      .update(new Uint8Array(encoded.buffer))
+      .digest('hex')
+    expect(describeColorGraph(graph).steps).toContainEqual(
+      expect.objectContaining({
+        kind: 'lut3d',
+        data_encoding: 'float32-le',
+        data_sha256: digest,
+      }),
+    )
   })
 
   it('produces a ColorGraphIdentity whose fingerprint matches its descriptor', () => {

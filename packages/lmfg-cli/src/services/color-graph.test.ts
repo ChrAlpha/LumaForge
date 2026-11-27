@@ -73,7 +73,7 @@ describe('buildColorGraph + describeColorGraph', () => {
     )
   })
 
-  it('replaces LUT tables with a hash and converts typed arrays', () => {
+  it('records the LUT table digest and its input gamut', () => {
     const lut = toLUTData(generateIdentityLUT(17))
     const graph = requireSupportedGraph(
       buildColorGraph(parseRenderParams({}), lut, exposure),
@@ -86,10 +86,10 @@ describe('buildColorGraph + describeColorGraph', () => {
     expect(lutStep.data).toBeUndefined()
     expect(lutStep.data_sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(lutStep.data_length).toBe(17 * 17 * 17 * 3)
-    const matrixStep = descriptor.steps.find(
-      (s) => (s as { kind: string }).kind === 'gamut-to-lut-input',
-    ) as Record<string, unknown>
-    expect(Array.isArray(matrixStep.matrix)).toBe(true)
+    expect(descriptor.steps).toContainEqual({
+      kind: 'gamut-to-lut-input',
+      gamut: 'srgb-rec709',
+    })
     expect(JSON.parse(JSON.stringify(descriptor))).toEqual(descriptor)
   })
 
@@ -162,7 +162,7 @@ describe('color graph fingerprints', () => {
 
   it('freezes the neutral graph', () => {
     expect(fingerprintOf({})).toBe(
-      '18f0ad5b305b075ff3e1036e15a8711c96d6e78e4a438d68d800e23f39420cd4',
+      '89664876c0de3a5f8c5527e6181aac8c0b11ee13844e074334b565c638527edc',
     )
   })
 
@@ -185,7 +185,7 @@ describe('color graph fingerprints', () => {
           blue: { saturation: -30, lightness: 5 },
         },
       }),
-    ).toBe('dbece1d1741dbb15b7e5b1d90b2305a0b4cbd8f55509be872aff6a84301cb2ea')
+    ).toBe('a153c46c3b9ced2501115bd87fe3ecda63ada19698f0ec5ecf1bbb50381971fc')
   })
 
   it('builds the same graph for absent, null and all-neutral HSL', () => {

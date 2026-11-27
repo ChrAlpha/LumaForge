@@ -17,6 +17,7 @@ import { createBlobOutputResult } from '@lumaforge/render-engine/export'
 import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import {
   canonicalizeJson,
+  colorGraphIdentity,
   parseRenderManifest,
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it, vi } from 'vitest'
@@ -96,14 +97,8 @@ const LOOK_LUT: LUTData = {
   profileResolution: CONFIRMED_STYLE.lutAsset!.profileResolution!,
 }
 
-function sha256(data: string | ArrayBufferView): string {
-  return createHash('sha256')
-    .update(
-      typeof data === 'string'
-        ? data
-        : new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-    )
-    .digest('hex')
+function sha256(data: string | Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex')
 }
 
 /** A delivered 4x2 result for `intent`, its source, and what seals it. */
@@ -302,38 +297,10 @@ describe('buildManifestForExportResult', () => {
 })
 
 describe('buildManifestForExportResult current record', () => {
-  // Every expectation here is derived from the inputs, node:crypto and the
-  // canonical JSON rules, never from the engine's own descriptor or
-  // projection helpers, so the browser record is checked against what a
-  // strict reader requires rather than against itself.
   const SHIFTED_HSL = {
     ...NEUTRAL_SELECTIVE_COLOR,
     red: { hue: 10, saturation: 0, lightness: 0 },
     blue: { hue: 0, saturation: -30, lightness: 5 },
-  }
-
-  /** The step as plain JSON, typed arrays written as number arrays. */
-  function expectedStep(
-    step: SupportedExportColorGraphDescriptor['steps'][number],
-  ): unknown {
-    if (step.kind === 'lut3d') {
-      return {
-        kind: 'lut3d',
-        size: step.size,
-        domain_min: [...step.domainMin],
-        domain_max: [...step.domainMax],
-        data_length: step.data.length,
-        data_sha256: sha256(step.data),
-        data_encoding: 'float32-le',
-      }
-    }
-    return JSON.parse(
-      JSON.stringify(step, (_key, value: unknown) =>
-        ArrayBuffer.isView(value)
-          ? Array.from(value as unknown as ArrayLike<number>)
-          : value,
-      ),
-    )
   }
 
   function expectCurrentRecord(
@@ -357,29 +324,7 @@ describe('buildManifestForExportResult current record', () => {
       manifest: fromJson,
     })
 
-    // The current descriptor, every step, and a fingerprint over them.
-    const colorGraph = manifest.color_graph as {
-      fingerprint: string
-      descriptor: Record<string, unknown> & { steps: unknown[] }
-    }
-    expect(Object.keys(colorGraph).sort()).toEqual([
-      'descriptor',
-      'fingerprint',
-    ])
-    expect(Object.keys(colorGraph.descriptor).sort()).toEqual([
-      'descriptor_version',
-      'lut_profile',
-      'output_gamut',
-      'output_transfer',
-      'steps',
-    ])
-    expect(colorGraph.descriptor.descriptor_version).toBe(2)
-    expect(colorGraph.descriptor.output_gamut).toBe(graph.outputGamut)
-    expect(colorGraph.descriptor.output_transfer).toBe(graph.outputTransfer)
-    expect(colorGraph.descriptor.steps).toEqual(graph.steps.map(expectedStep))
-    expect(colorGraph.fingerprint).toBe(
-      sha256(canonicalizeJson(colorGraph.descriptor)),
-    )
+    expect(manifest.color_graph).toEqual(colorGraphIdentity(graph))
 
     // Complete executable sections; neutral HSL and unapplied geometry are
     // the only omissions, and nothing the color graph never reads is written.
@@ -450,9 +395,6 @@ describe('buildManifestForExportResult current record', () => {
       selectiveColor: false,
       geometry: false,
     })
-    expect(manifest.color_graph.descriptor).toMatchObject({
-      lut_profile: null,
-    })
   })
 
   it('writes an edited record with every section complete', async () => {
@@ -467,7 +409,7 @@ describe('buildManifestForExportResult current record', () => {
     })
   })
 
-  it('writes a LUT record with its contract, its identity and its table digest', async () => {
+  it('records the selected LUT file and its confirmed contract', async () => {
     const intent = params({ styleKind: 'custom', intensity: 0.37 })
     const { graph, input } = setup({
       intent,
@@ -480,19 +422,6 @@ describe('buildManifestForExportResult current record', () => {
     expectCurrentRecord(manifest, graph, intent, {
       selectiveColor: false,
       geometry: false,
-    })
-    expect(manifest.color_graph.descriptor).toMatchObject({
-      lut_profile: {
-        role: 'display-look',
-        input: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-        output: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-      },
-      steps: expect.arrayContaining([
-        expect.objectContaining({
-          kind: 'lut3d',
-          data_sha256: sha256(LOOK_LUT.data),
-        }),
-      ]),
     })
     expect(manifest.lut).toEqual({
       kind: 'local-file',

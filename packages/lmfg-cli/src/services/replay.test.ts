@@ -353,7 +353,8 @@ describe('prepareReplay', () => {
   // these records; a plan built from one directly still verifies the graph it
   // rebuilds against the recorded fingerprint instead of skipping the check.
   it.each<[string, unknown]>([
-    ['an older descriptor version', { descriptor_version: 1 }],
+    ['descriptor version 1', { descriptor_version: 1 }],
+    ['descriptor version 2', { descriptor_version: 2 }],
     ['an unversioned descriptor', {}],
   ])(
     'refuses a sealed manifest with %s before any decode',

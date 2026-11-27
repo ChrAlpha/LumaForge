@@ -7,6 +7,9 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- Manifests with color-graph descriptor version 2 no longer verify, show or
+  replay, and their candidates cannot be exported. Render them again to
+  produce version 3 descriptors.
 - `render replay` reads a recorded `selective_color` as written. Manifests
   that development builds of 0.2.0 sealed with eight neutral bands are no
   longer read as recording no HSL.
