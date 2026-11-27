@@ -441,8 +441,14 @@ export function useRawTransformFeature(
       constrainCrop: intent.constrainCrop,
     }
   }, [intent.constrainCrop, intent.manual, intent.upright, transformPreview])
+  // The overlay can still show the previous geometry in the commit that
+  // selects a new intent, before the render effect posts its request.
   const busy =
-    capturing || preview.loading || preview.rendering || (active && !current)
+    status === 'pending' ||
+    capturing ||
+    preview.loading ||
+    preview.rendering ||
+    (active && !current)
   const { hasImage } = workflow
 
   return useMemo(

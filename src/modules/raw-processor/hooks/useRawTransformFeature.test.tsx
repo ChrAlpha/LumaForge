@@ -3,6 +3,7 @@ import { generateIdentityLUT, toLUTData } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import type { CpuPreviewFrame } from '@lumaforge/render-engine/preview'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
@@ -532,6 +533,31 @@ describe('useRawTransformFeature', () => {
       expect(featureOf(hook).busy).toBe(true)
       await settle()
       expect(captureTransformSource).toHaveBeenCalledOnce()
+    })
+
+    it('marks the overlay busy from the first commit of a new Upright mode until its render answers', async () => {
+      const busy: boolean[] = []
+      const hook = renderHook(
+        (input: SessionInput) => {
+          const session = useSessionHarness(input)
+          const { feature } = session
+          useLayoutEffect(() => {
+            if (feature.preview.mode === 'auto') busy.push(feature.busy)
+          }, [feature])
+          return session
+        },
+        { initialProps: {} },
+      )
+
+      observe(hook)
+      await settle()
+      analyzeCapture(uprightAnalysis(4))
+      answer(lastRender())
+      act(() => featureOf(hook).setMode('auto'))
+
+      expect(new Set(busy)).toEqual(new Set([true]))
+      answerLatest()
+      expect(featureOf(hook).busy).toBe(false)
     })
 
     it('reads nothing back when the panel opens again on the same photo', async () => {
