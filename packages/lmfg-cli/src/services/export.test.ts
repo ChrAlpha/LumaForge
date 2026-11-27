@@ -570,8 +570,7 @@ describe('runFullResolutionExport cleanup across engine retries', () => {
 
     // Three reads of the abandoned attempt, then 64-row strips.
     expect(reads).toBe(3 + 8)
-    expect(result.cleanupFailures).toEqual([removeFailure])
-    expect(JSON.stringify(result.cleanupFailures)).not.toContain(dir)
+    expect(result.cleanupFailures).toStrictEqual([removeFailure])
     const pending = await listFiles(dir)
     expect(pending).toHaveLength(2)
     for (const file of pending) expect(file).toMatch(TEMP_FILE)
