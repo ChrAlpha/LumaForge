@@ -53,12 +53,12 @@ at runtime instead of carrying a copy.
 `parseRenderManifest` is the reader for a manifest that comes from outside:
 it checks `manifest_sha256` over the complete parsed object, unknown fields
 included, then the v1 structure without coercing anything. Everything a
-replay executes must be recorded the way the current writers record it: a
+replay executes must be recorded the way the current writers record it, with a
 color-graph descriptor of `COLOR_GRAPH_DESCRIPTOR_VERSION` whose fingerprint
 hashes it, and complete tone, color balance, saturation, strength, and RAW
-render exposure fields. A record an earlier writer sealed without one of
-these, including every manifest `lmfg` 0.1.0 wrote, is refused, not
-completed. It returns the manifest typed, or every issue with its field path.
+render exposure fields. Descriptor version 3 records declared inputs,
+operators, literal constants and the LUT table identity. The reader refuses
+descriptors of versions 1 and 2 and reports each issue with its field path.
 
 `checkRecordedExportGeometry` then says whether a structurally valid manifest
 records an export the engine can produce, with a typed refusal when it does

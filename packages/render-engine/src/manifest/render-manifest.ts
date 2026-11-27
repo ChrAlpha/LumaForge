@@ -89,10 +89,8 @@ export interface ColorGraphIdentity {
   /** SHA-256 of the canonical descriptor. */
   readonly fingerprint: string
   /**
-   * Serialized `resolveExportColorGraph` output, versioned by its
-   * `descriptor_version` field (see `./color-graph-descriptor.ts`) so
-   * descriptor-shape changes don't change canonical hashes silently. Typed as
-   * opaque here; rely on `fingerprint` for equality comparison.
+   * Declared inputs, operators and literal constants of the resolved graph.
+   * Its `descriptor_version` identifies the shape covered by `fingerprint`.
    */
   readonly descriptor: unknown
 }

@@ -8,6 +8,11 @@ predates this file.
 
 ### Breaking
 
+- Color-graph descriptor version 3 fingerprints the declared parameters,
+  operator identifiers, literal constants and LUT table identity. The table
+  digest covers its float32 values in little-endian order. Executors
+  recompute exposure multipliers, color-balance gains, the contrast factor
+  and gamut matrices. `parseRenderManifest` refuses version 2 descriptors.
 - `runFullResolutionJpegExport` no longer takes `onCheckpoint`. No host
   persisted the per-strip checkpoint it reported; `onProgress` still reports
   each committed strip.

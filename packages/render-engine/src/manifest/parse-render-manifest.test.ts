@@ -294,7 +294,7 @@ describe('parseRenderManifest', () => {
 
   it('keeps the hash of an ordinary sealed manifest', () => {
     expect(sealed().manifest_sha256).toBe(
-      '10f2a0d4423be4b2699368618c6f3a78e9da5d15be459d206d0432bbebb487dd',
+      '03803a02a6a8c82e76229cca2aec227ec14cef353af7726cc8128a072b9bd7f2',
     )
   })
 
@@ -414,7 +414,7 @@ describe('parseRenderManifest', () => {
     ],
     [
       'a string descriptor version',
-      (m) => (m.color_graph.descriptor.descriptor_version = '2'),
+      (m) => (m.color_graph.descriptor.descriptor_version = '3'),
       ['color_graph.descriptor.descriptor_version'],
     ],
     [
@@ -586,7 +586,7 @@ describe('sealed records of retired shapes', () => {
     [
       'an older descriptor version',
       (m) => {
-        m.color_graph.descriptor = { descriptor_version: 1 }
+        m.color_graph.descriptor = { descriptor_version: 2 }
         m.color_graph.fingerprint = 'f'.repeat(64)
       },
       ['color_graph.descriptor.descriptor_version'],
@@ -694,13 +694,13 @@ describe('sealed records of the current version with a malformed graph', () => {
   const malformed: [string, (descriptor: Json) => void, string[]][] = [
     [
       'a later descriptor version',
-      (d) => (d.descriptor_version = 3),
+      (d) => (d.descriptor_version = 4),
       ['color_graph.descriptor.descriptor_version'],
     ],
     [
       'a step missing a field',
-      (d) => delete d.steps[1].multiplier,
-      ['color_graph.descriptor.steps.1.multiplier'],
+      (d) => delete d.steps[1].ev,
+      ['color_graph.descriptor.steps.1.ev'],
     ],
     [
       'a dropped step',
