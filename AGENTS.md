@@ -375,9 +375,10 @@ deleted in the change that replaces it, with a `### Breaking` CHANGELOG entry,
 and no `@deprecated` forwarding export, compatibility re-export, or legacy
 field reader takes its place. `scripts/quality/check-retired-api.mjs`
 (`pnpm check:retired-api`) lists the retired names and fails when a published
-entry exports one again, an exported type regains a retired member, code or a
-document outside a test or CHANGELOG names one, or code outside a test carries
-a `@deprecated` tag.
+entry exports one again, an exported type or value it checks regains a retired
+member or an index signature that could hold one, code or a document outside a
+test or CHANGELOG names a listed retired identifier, or code outside a test
+carries a `@deprecated` tag.
 
 Data the deployed build has written to users' devices is not a compatibility
 path. Its readers are supported production code and stay while that data can
@@ -642,8 +643,14 @@ These are owner decisions. They override cleanup advice that says otherwise.
 - `pnpm test:run` is the full Vitest sweep: `vitest.config.ts` names the
   `app` and `tooling` projects and one project per workspace package, named
   after its directory (for example `vitest run --project lmfg-mcp`). Each
-  package keeps its own config, so the aggregate runs a package's tests as
-  that package's own `test` script does. `pnpm test:app` runs the `app`,
+  package keeps its own config, so the aggregate runs a package's tests in
+  that package's environment, over every test file the config matches. The
+  RAW and JPEG runtime configs set no `include`, so the aggregate also runs
+  `packages/luma-raw-runtime/src/native-smoke.test.ts` and
+  `packages/luma-jpeg-runtime/src/native-smoke.test.ts`, which fail without a
+  native build, and `packages/luma-raw-runtime/benchmarks/bench-provenance.test.ts`;
+  those packages' `test` scripts leave all three out, and their
+  `test:native-smoke` scripts run the smokes. `pnpm test:app` runs the `app`,
   `tooling`, and `luma-color-runtime` projects. Do not make `pnpm test:run`
   the first command after every UI batch when `pnpm test:ui` or
   `pnpm test:app` gives the faster signal needed for the current scope.
