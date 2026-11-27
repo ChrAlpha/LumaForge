@@ -326,6 +326,50 @@ describe('parseCubeLUT numeric rows', () => {
   })
 })
 
+describe('parseCubeLUT decimal precision', () => {
+  const twentyDigits = '12345678901234567891'
+  const token = (digits: string) =>
+    `-000.00${digits}000E+00000000000000000000002`
+
+  it('accepts 20 significant digits in samples and domain bounds', () => {
+    const value = token(twentyDigits)
+    const rows = identityRows(2)
+    rows[0] = `0 0 ${value}`
+    const lut = parseCubeLUT(
+      cubeText({
+        size: '00000000000000000000002',
+        domainMin: `0 ${value} 0`,
+        domainMax: `${value} 1 1`,
+        rows,
+      }),
+    )
+    expect(lut.size).toBe(2)
+    expect(lut.domainMin[1]).toBe(Number(value))
+    expect(lut.domainMax[0]).toBe(Number(value))
+    expect(lut.data[2]).toBe(Math.fround(Number(value)))
+  })
+
+  const longDigits = `${twentyDigits}1`
+  const longValue = token(longDigits)
+  it.each([
+    [
+      'table sample',
+      cubeText({ rows: [`0 0 ${longValue}`, ...identityRows(2).slice(1)] }),
+      3,
+    ],
+    ['DOMAIN_MIN', cubeText({ domainMin: `0 ${longValue} 0` }), 1],
+    ['DOMAIN_MAX', cubeText({ domainMax: `${longValue} 1 1` }), 1],
+    ['LUT_3D_SIZE', cubeText({ size: longDigits }), 1],
+  ] as const)(
+    'refuses a 21-significant-digit %s as invalid data',
+    (_field, cube, line) => {
+      expect(() => parseCubeLUT(cube)).toThrow(
+        `Invalid data at line ${line}: ${cube.split('\n')[line - 1]}`,
+      )
+    },
+  )
+})
+
 describe('parseCubeLUT non-finite values', () => {
   it('parses overflowing exponents to Infinity and leaves rejection to validateLUT', () => {
     const rows = identityRows(17)

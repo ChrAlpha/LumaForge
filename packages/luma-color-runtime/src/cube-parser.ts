@@ -33,6 +33,28 @@ const DOMAIN_MAX_RE = new RegExp(
   'i',
 )
 
+const MAX_SIGNIFICANT_DIGITS = 20
+
+function parseCubeNumber(
+  token: string,
+  lineIndex: number,
+  line: string,
+): number {
+  if (token.length > MAX_SIGNIFICANT_DIGITS) {
+    // Decimal-to-Number rounding is implementation-defined beyond 20
+    // digits between the first and last nonzero digits of the significand.
+    const significand = token.split(/e/i, 1)[0].replace('.', '')
+    const first = significand.search(/[1-9]/)
+    if (
+      first !== -1 &&
+      /[1-9]/.test(significand.slice(first + MAX_SIGNIFICANT_DIGITS))
+    ) {
+      throw new Error(`Invalid data at line ${lineIndex + 1}: ${line}`)
+    }
+  }
+  return Number.parseFloat(token)
+}
+
 function stripCubeExtension(name: string): string {
   return name.replace(/\.cube$/i, '')
 }
@@ -83,10 +105,10 @@ export function parseCubeLUT(
   let domainMin: [number, number, number] = [0, 0, 0]
   let domainMax: [number, number, number] = [1, 1, 1]
   const comments: string[] = []
-  const dataLines: string[] = []
+  const dataLineIndices: number[] = []
   let inData = false
 
-  for (const rawLine of lines) {
+  for (const [lineIndex, rawLine] of lines.entries()) {
     const line = rawLine.trim()
 
     if (!line) continue
@@ -104,31 +126,22 @@ export function parseCubeLUT(
 
     if (line.startsWith('LUT_3D_SIZE')) {
       const match = line.match(/LUT_3D_SIZE\s+(\d+)/)
-      if (match) size = Number.parseInt(match[1], 10)
+      if (match) size = parseCubeNumber(match[1], lineIndex, line)
       inData = true
       continue
     }
 
-    if (line.startsWith('DOMAIN_MIN')) {
-      const match = line.match(DOMAIN_MIN_RE)
+    if (line.startsWith('DOMAIN_MIN') || line.startsWith('DOMAIN_MAX')) {
+      const isMin = line.startsWith('DOMAIN_MIN')
+      const match = line.match(isMin ? DOMAIN_MIN_RE : DOMAIN_MAX_RE)
       if (match) {
-        domainMin = [
-          Number.parseFloat(match[1]),
-          Number.parseFloat(match[2]),
-          Number.parseFloat(match[3]),
+        const domain: [number, number, number] = [
+          parseCubeNumber(match[1], lineIndex, line),
+          parseCubeNumber(match[2], lineIndex, line),
+          parseCubeNumber(match[3], lineIndex, line),
         ]
-      }
-      continue
-    }
-
-    if (line.startsWith('DOMAIN_MAX')) {
-      const match = line.match(DOMAIN_MAX_RE)
-      if (match) {
-        domainMax = [
-          Number.parseFloat(match[1]),
-          Number.parseFloat(match[2]),
-          Number.parseFloat(match[3]),
-        ]
+        if (isMin) domainMin = domain
+        else domainMax = domain
       }
       continue
     }
@@ -142,7 +155,7 @@ export function parseCubeLUT(
     }
 
     if (inData && CUBE_DATA_LINE_RE.test(line)) {
-      dataLines.push(line)
+      dataLineIndices.push(lineIndex)
     }
   }
 
@@ -151,27 +164,21 @@ export function parseCubeLUT(
   }
 
   const expectedEntries = size * size * size
-  if (dataLines.length < expectedEntries) {
+  if (dataLineIndices.length < expectedEntries) {
     throw new Error(
-      `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLines.length}`,
+      `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLineIndices.length}`,
     )
   }
 
   const data = new Float32Array(size * size * size * 3)
 
   for (let i = 0; i < expectedEntries; i++) {
-    const values = dataLines[i]
-      .trim()
-      .split(/\s+/)
-      .map((v) => Number.parseFloat(v))
-
-    if (values.length < 3) {
-      throw new Error(`Invalid data at line ${i}: ${dataLines[i]}`)
+    const lineIndex = dataLineIndices[i]
+    const line = lines[lineIndex].trim()
+    const tokens = line.split(/\s+/, 3)
+    for (let channel = 0; channel < 3; channel++) {
+      data[i * 3 + channel] = parseCubeNumber(tokens[channel], lineIndex, line)
     }
-
-    data[i * 3 + 0] = values[0]
-    data[i * 3 + 1] = values[1]
-    data[i * 3 + 2] = values[2]
   }
 
   const resolvedTitle =
