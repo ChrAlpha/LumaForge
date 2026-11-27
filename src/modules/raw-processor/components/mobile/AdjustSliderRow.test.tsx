@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import {
   STRENGTH_DETENTS,
   STRENGTH_FIELD,
@@ -10,16 +12,7 @@ import {
 import { AdjustSliderRow } from './AdjustSliderRow'
 
 describe('adjustSliderRow', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -122,7 +115,10 @@ describe('adjustSliderRow', () => {
   it('emits onScrubChange on pointerdown and pointerup over the slider track', () => {
     const props = renderRow({ value: 12 })
     const scrubTarget = screen.getByTestId('adjust-slider-row-scrub')
-    fireEvent.pointerDown(scrubTarget)
+    fireEvent.pointerDown(scrubTarget, {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     expect(props.onScrubChange).toHaveBeenLastCalledWith(true)
     fireEvent.pointerUp(scrubTarget)
     expect(props.onScrubChange).toHaveBeenLastCalledWith(false)
@@ -131,7 +127,10 @@ describe('adjustSliderRow', () => {
   it('also clears scrub state on pointercancel', () => {
     const props = renderRow({ value: 12 })
     const scrubTarget = screen.getByTestId('adjust-slider-row-scrub')
-    fireEvent.pointerDown(scrubTarget)
+    fireEvent.pointerDown(scrubTarget, {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     fireEvent.pointerCancel(scrubTarget)
     expect(props.onScrubChange).toHaveBeenLastCalledWith(false)
   })
@@ -191,16 +190,7 @@ describe('adjustSliderRow', () => {
 })
 
 describe('adjustSliderRow precision band', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })

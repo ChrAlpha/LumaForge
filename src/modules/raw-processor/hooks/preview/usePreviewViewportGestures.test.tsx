@@ -9,16 +9,6 @@ import {
 } from '../../services/preview/preview-viewport'
 import { usePreviewViewportGestures } from './usePreviewViewportGestures'
 
-/** jsdom's MouseEvent stand-in for PointerEvent, carrying the pointer id. */
-class TestPointerEvent extends MouseEvent {
-  readonly pointerId: number
-
-  constructor(type: string, init: PointerEventInit = {}) {
-    super(type, init)
-    this.pointerId = init.pointerId ?? 0
-  }
-}
-
 function rect(left: number, top: number, width: number, height: number) {
   return {
     left,
@@ -111,7 +101,6 @@ describe('usePreviewViewportGestures', () => {
   let frames: ReturnType<typeof captureAnimationFrames>
 
   beforeEach(() => {
-    vi.stubGlobal('PointerEvent', TestPointerEvent)
     HTMLElement.prototype.setPointerCapture = vi.fn()
     HTMLElement.prototype.releasePointerCapture = vi.fn()
     frames = captureAnimationFrames()

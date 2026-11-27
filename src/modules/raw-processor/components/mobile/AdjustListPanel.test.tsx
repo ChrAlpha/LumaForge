@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import enMessages from '~/locales/en.json'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { COLOR_NEUTRAL } from '../color-fields'
 import { TONE_NEUTRAL } from '../tone-fields'
@@ -24,16 +25,7 @@ function neutralBands(): Record<HSLBandId, HSLBandShift> {
 }
 
 describe('adjustListPanel', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -163,7 +155,10 @@ describe('adjustListPanel', () => {
     const exposureRow = screen
       .getByRole('slider', { name: 'Exposure' })
       .closest('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(exposureRow)
+    fireEvent.pointerDown(exposureRow, {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     expect(props.onScrubChange).toHaveBeenLastCalledWith({
       kind: 'tone',
       key: 'userExposureEv',
@@ -184,7 +179,7 @@ describe('adjustListPanel', () => {
     const hueScrub = sliders[0].closest(
       '[data-testid="adjust-slider-row-scrub"]',
     )!
-    fireEvent.pointerDown(hueScrub)
+    fireEvent.pointerDown(hueScrub, { pointerType: 'mouse', isPrimary: true })
     expect(props.onScrubChange).toHaveBeenLastCalledWith({
       kind: 'hsl',
       band: 'red',
@@ -200,7 +195,10 @@ describe('adjustListPanel', () => {
     const exposureRow = screen
       .getByRole('slider', { name: 'Exposure' })
       .closest('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(exposureRow)
+    fireEvent.pointerDown(exposureRow, {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     onScrubChange.mockClear()
     await userEvent.click(screen.getByRole('tab', { name: /color/i }))
     expect(onScrubChange).toHaveBeenCalledWith(null)

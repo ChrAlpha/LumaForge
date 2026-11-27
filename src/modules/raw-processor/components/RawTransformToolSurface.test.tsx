@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { viewportWidthAtom } from '~/atoms/viewport'
 import { jotaiStore } from '~/lib/jotai'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import {
   DEFAULT_OPEN_TOOL_CARDS,
@@ -60,14 +61,7 @@ const base: RawToolSurfaceFixtureProps = {
 
 describe('raw Transform tool surfaces', () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
     jotaiStore.set(viewportWidthAtom, 1280)
     jotaiStore.set(toolCardOpenAtom, [])
   })

@@ -16,7 +16,7 @@
         "../luma-jpeg-runtime/dist/src/index.d.ts"
       ]
     },
-    "types": ["vitest/globals"],
+    "types": ["node", "vitest/globals"],
     "allowJs": false,
     "strict": true,
     "declaration": true,

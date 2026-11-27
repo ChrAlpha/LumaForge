@@ -12,6 +12,8 @@ import { createStore, Provider as JotaiProvider } from 'jotai'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { mobileHistogramShownAtom } from '../../state/histogram.atoms'
 import type { RawToolCommands } from '../RawWorkflowContext'
@@ -142,14 +144,7 @@ describe('mobileLabChrome', () => {
   }
 
   beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
     previewFrameEl = document.createElement('div')
     previewFrameEl.setAttribute('data-raw-preview-frame', '')
     document.body.appendChild(previewFrameEl)
@@ -260,7 +255,10 @@ describe('mobileLabChrome', () => {
         tool: 'an Adjust scrub',
         open: async () => {
           await userEvent.click(tab(/adjust/i))
-          fireEvent.pointerDown(scrubRow('Exposure'))
+          fireEvent.pointerDown(scrubRow('Exposure'), {
+            pointerType: 'mouse',
+            isPrimary: true,
+          })
         },
         shown: scrubHud,
       },
@@ -418,7 +416,10 @@ describe('mobileLabChrome', () => {
     await userEvent.click(tab(/adjust/i))
     expect(chrome).toHaveAttribute('data-focus', 'false')
 
-    fireEvent.pointerDown(scrubRow('Exposure'))
+    fireEvent.pointerDown(scrubRow('Exposure'), {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     expect(scrubHud()).toBeInTheDocument()
     expect(chrome).toHaveAttribute('data-focus', 'true')
     await waitFor(() => expect(lens()).toBeNull())
@@ -684,7 +685,10 @@ describe('mobileLabChrome', () => {
       await userEvent.click(tab(/adjust/i))
       expect(deckHeight()).toBe(200)
       expect(px('--raw-photo-height')).toBeCloseTo(340)
-      fireEvent.pointerDown(scrubRow('Exposure'))
+      fireEvent.pointerDown(scrubRow('Exposure'), {
+        pointerType: 'mouse',
+        isPrimary: true,
+      })
       expect(scrubHud()).toBeInTheDocument()
       expect(deckHeight()).toBe(200)
       expect(px('--raw-photo-height')).toBeCloseTo(340)

@@ -13,14 +13,12 @@ function captureResizeObservers() {
     observe: ReturnType<typeof vi.fn>
     disconnect: ReturnType<typeof vi.fn>
   }> = []
-  vi.stubGlobal(
-    'ResizeObserver',
-    vi.fn().mockImplementation((callback: ResizeObserverCallback) => {
-      const observer = { callback, observe: vi.fn(), disconnect: vi.fn() }
-      observers.push(observer)
-      return observer
-    }),
-  )
+  function ResizeObserverMock(callback: ResizeObserverCallback) {
+    const observer = { callback, observe: vi.fn(), disconnect: vi.fn() }
+    observers.push(observer)
+    return observer
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverMock)
   return observers
 }
 

@@ -2,20 +2,13 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import { TONE_NEUTRAL } from '../tone-fields'
 import { ToneListPanel } from './ToneListPanel'
 
 describe('toneListPanel', () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -68,7 +61,7 @@ describe('toneListPanel', () => {
     const shadowsRow = screen
       .getByRole('slider', { name: 'Shadows' })
       .closest('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(shadowsRow)
+    fireEvent.pointerDown(shadowsRow, { pointerType: 'mouse', isPrimary: true })
     expect(onScrubChange).toHaveBeenLastCalledWith({ key: 'userShadows' })
     fireEvent.pointerUp(shadowsRow)
     expect(onScrubChange).toHaveBeenLastCalledWith(null)
@@ -85,7 +78,10 @@ describe('toneListPanel', () => {
     const exposureScrub = container
       .querySelectorAll('[data-adjust-slider-row]')[0]
       .querySelector('[data-testid="adjust-slider-row-scrub"]')!
-    fireEvent.pointerDown(exposureScrub)
+    fireEvent.pointerDown(exposureScrub, {
+      pointerType: 'mouse',
+      isPrimary: true,
+    })
     const rows = container.querySelectorAll('[data-adjust-slider-row]')
     expect(rows[0]).toHaveAttribute('data-active-scrub', 'true')
     expect(rows[0]).not.toHaveAttribute('data-sibling-scrubbing')

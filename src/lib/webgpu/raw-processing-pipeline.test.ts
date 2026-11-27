@@ -27,12 +27,13 @@ vi.mock('~/lib/preview/gpu-backend', () => ({
   resolvePreviewBackend: vi.fn(),
   reportGpuPreviewFailure: vi.fn(),
 }))
-vi.mock('./pipeline', () => ({
-  WebGPUProcessingPipeline: vi.fn(() => {
+vi.mock('./pipeline', () => {
+  function WebGPUProcessingPipeline() {
     fixtures.createGpu()
     return fixtures.gpu
-  }),
-}))
+  }
+  return { WebGPUProcessingPipeline }
+})
 
 const WEBGPU_FACTS = {
   backend: 'webgpu',

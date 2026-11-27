@@ -89,15 +89,8 @@ function sessionWithId(id: string): ImageSession {
   return { id } as ImageSession
 }
 
-/** jsdom's File lacks Blob.text(); patch the instance to match browsers. */
 function asTextFile(text: string, name: string): File {
-  const file = new File([text], name, { type: 'text/plain' })
-  if (typeof file.text !== 'function') {
-    Object.defineProperty(file, 'text', {
-      value: () => Promise.resolve(text),
-    })
-  }
-  return file
+  return new File([text], name, { type: 'text/plain' })
 }
 
 function verifiedCube(text: string, sha256 = 'a'.repeat(64)) {

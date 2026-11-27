@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import type { RawTransformFeature } from '../../hooks/useRawTransformFeature'
 import type { ToolAvailability } from '../../services/surface/derive-tool-availability'
 import type {
@@ -85,14 +87,7 @@ const S = TRANSFORM_TOOL_STATES
 describe('transformTool', () => {
   beforeEach(() => {
     vi.stubGlobal('PointerEvent', MouseEvent)
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
   })
   afterEach(() => vi.unstubAllGlobals())
 

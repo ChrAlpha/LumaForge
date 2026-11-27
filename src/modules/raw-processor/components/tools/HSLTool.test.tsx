@@ -5,19 +5,11 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import enMessages from '~/locales/en.json'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { HSLTool } from './HSLTool'
 
-beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    vi.fn().mockImplementation(() => ({
-      observe: vi.fn(),
-      unobserve: vi.fn(),
-      disconnect: vi.fn(),
-    })),
-  )
-})
+beforeEach(() => stubResizeObserver())
 
 afterEach(() => {
   vi.unstubAllGlobals()

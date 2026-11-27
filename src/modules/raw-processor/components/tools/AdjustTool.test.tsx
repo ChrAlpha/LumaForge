@@ -5,21 +5,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import enMessages from '~/locales/en.json'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { ColorValue } from '../color-fields'
 import type { ToneValue } from '../tone-fields'
 import { AdjustTool } from './AdjustTool'
 
-beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    vi.fn().mockImplementation(() => ({
-      observe: vi.fn(),
-      unobserve: vi.fn(),
-      disconnect: vi.fn(),
-    })),
-  )
-})
+beforeEach(() => stubResizeObserver())
 
 afterEach(() => {
   vi.unstubAllGlobals()

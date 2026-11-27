@@ -3,20 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import { DesktopAdjustRow } from './DesktopAdjustRow'
-
-class PointerEventPolyfill extends MouseEvent {
-  pointerType: string
-  pointerId: number
-  isPrimary: boolean
-  constructor(type: string, init: PointerEventInit = {}) {
-    super(type, init)
-    this.pointerType = init.pointerType ?? ''
-    this.pointerId = init.pointerId ?? 0
-    this.isPrimary = init.isPrimary ?? true
-  }
-}
 
 function renderRow(
   overrides: Partial<React.ComponentProps<typeof DesktopAdjustRow>> = {},
@@ -71,19 +60,7 @@ const mouse = (x: number, extra: Record<string, unknown> = {}) => ({
 })
 
 describe('desktopAdjustRow', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -164,19 +141,7 @@ describe('desktopAdjustRow', () => {
 })
 
 describe('desktopAdjustRow accessibility shapes', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })
@@ -194,26 +159,14 @@ describe('desktopAdjustRow accessibility shapes', () => {
       asGroup: true,
       value: 0,
     })
-    const group = screen.getByRole('group', { name: 'Hue: Red' })
+    const group = screen.getByRole('group', { name: /^Hue: ?Red$/ })
     expect(group).toHaveAttribute('data-adjust-row')
     expect(screen.getByRole('slider', { name: 'Hue' })).toBeInTheDocument()
   })
 })
 
 describe('desktopAdjustRow reset hit target', () => {
-  beforeEach(() => {
-    if (typeof window.PointerEvent === 'undefined') {
-      vi.stubGlobal('PointerEvent', PointerEventPolyfill)
-    }
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
-  })
+  beforeEach(() => stubResizeObserver())
   afterEach(() => {
     vi.unstubAllGlobals()
   })

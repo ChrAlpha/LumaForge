@@ -23,6 +23,7 @@ import {
 import { viewportWidthAtom } from '~/atoms/viewport'
 import { jotaiStore } from '~/lib/jotai'
 import { NEUTRAL_TRANSFORM } from '~/lib/transform/transform-types'
+import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
@@ -805,14 +806,7 @@ describe('rawWorkflowToolProvider surfaces', () => {
   let previousViewport = jotaiStore.get(viewportWidthAtom)
   beforeEach(() => {
     previousViewport = jotaiStore.get(viewportWidthAtom)
-    vi.stubGlobal(
-      'ResizeObserver',
-      vi.fn().mockImplementation(() => ({
-        observe: vi.fn(),
-        unobserve: vi.fn(),
-        disconnect: vi.fn(),
-      })),
-    )
+    stubResizeObserver()
   })
   afterEach(() => {
     // Unmount the surface before restoring the viewport and the open tool
