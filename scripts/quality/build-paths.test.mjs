@@ -38,6 +38,7 @@ it('selects the jobs that check each kind of change', () => {
   for (const [file, expected] of [
     ['.github/actions/setup/action.yml', all],
     ['.github/workflows/build.yml', all],
+    ['.node-version', all],
     ['pnpm-lock.yaml', all],
     // The tooling project of `pnpm test:app` runs the harness's unit test.
     ['scripts/webgpu/fixtures.test.mjs', ['app', 'webgpu']],

@@ -2,6 +2,9 @@ name: Setup
 description: Installs pnpm and Node.js with the pnpm store cache, then the locked dependencies.
 
 inputs:
+  node-version:
+    description: Node.js version to use in place of .node-version.
+    default: ''
   registry-url:
     description: npm registry to write an .npmrc for, when publishing.
     default: ''
@@ -17,7 +20,8 @@ runs:
     - name: Use Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: lts/*
+        node-version-file: .node-version
+        node-version: ${{ inputs.node-version }}
         cache: pnpm
         registry-url: ${{ inputs.registry-url }}
 

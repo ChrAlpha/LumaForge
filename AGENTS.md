@@ -674,8 +674,8 @@ These are owner decisions. They override cleanup advice that says otherwise.
   owns it.
 - CI (`.github/workflows/build.yml`) follows the same split; every job except
   `quality` is path-selected. A change to the workflow, its setup action, the
-  root `package.json`, `pnpm-lock.yaml`, or `pnpm-workspace.yaml` runs every
-  job, and `scripts/quality/build-paths.test.mjs` pins the jobs that
+  root `.node-version`, `package.json`, `pnpm-lock.yaml`, or
+  `pnpm-workspace.yaml` runs every job, and `scripts/quality/build-paths.test.mjs` pins the jobs that
   representative paths select. `quality` runs on every change, docs-only ones
   included: the path check above, `scripts/quality/check-test-projects.mjs`
   (each test file runs in exactly one Vitest project), `pnpm lint:check`
