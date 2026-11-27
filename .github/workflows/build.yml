@@ -330,7 +330,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, windows-2025, macos-26]
+        include:
+          - os: ubuntu-26.04
+          - os: windows-2025
+          - os: macos-26
+          - os: ubuntu-26.04
+            node-version: '22'
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -341,6 +346,8 @@ jobs:
 
       - name: Setup pnpm, Node.js and dependencies
         uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node-version }}
 
       - name: Prepare prebuilt native assets
         run: LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare

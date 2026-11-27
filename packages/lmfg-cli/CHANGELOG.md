@@ -7,6 +7,7 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- Requires Node.js 22 or newer.
 - Manifests with color-graph descriptor version 2 no longer verify, show or
   replay, and their candidates cannot be exported. Render them again to
   produce version 3 descriptors.
