@@ -8,6 +8,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Breaking
 
+- `parseCubeLUT` refuses sizes, domain bounds and table samples with more
+  than 20 significant decimal digits. Round these values to 20 significant
+  digits or fewer so every JavaScript engine reads the same LUT.
 - Removed `ProcessingParams`, a duplicate of `ColorGraphIntent`. Use
   `ColorGraphIntent` for the complete color intent and `LookSelection` for
   its look fields.
