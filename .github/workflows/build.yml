@@ -1,6 +1,7 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, master]
   pull_request:
@@ -37,17 +38,18 @@ jobs:
             base_sha="$PUSH_BEFORE_SHA"
           fi
 
-          if [ -z "$base_sha" ] || [ "$base_sha" = "0000000000000000000000000000000000000000" ]; then
-            base_sha="$(git rev-list --max-parents=0 "$head_sha")"
-          fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ -z "$base_sha" ] || [ "$base_sha" = "0000000000000000000000000000000000000000" ]; then
+            full_build=true
+          else
+            full_build=false
+            changed_files="$(git diff --name-only "$base_sha" "$head_sha" || true)"
+            if [ -z "$changed_files" ]; then
+              changed_files="$(git diff-tree --no-commit-id --name-only -r "$head_sha" || true)"
+            fi
 
-          changed_files="$(git diff --name-only "$base_sha" "$head_sha" || true)"
-          if [ -z "$changed_files" ]; then
-            changed_files="$(git diff-tree --no-commit-id --name-only -r "$head_sha" || true)"
+            echo "Changed files:"
+            printf '%s\n' "$changed_files"
           fi
-
-          echo "Changed files:"
-          printf '%s\n' "$changed_files"
 
           matches() {
             printf '%s\n' "$changed_files" | grep -E -q "$1"
@@ -66,7 +68,7 @@ jobs:
           cli=false
           webgpu=false
 
-          if matches "$force_all"; then
+          if [ "$full_build" = true ] || matches "$force_all"; then
             app=true
             runtime=true
             native=true
@@ -80,11 +82,13 @@ jobs:
             if matches "$webgpu_paths"; then webgpu=true; fi
           fi
 
-          echo "app=$app" >> "$GITHUB_OUTPUT"
-          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
-          echo "native=$native" >> "$GITHUB_OUTPUT"
-          echo "cli=$cli" >> "$GITHUB_OUTPUT"
-          echo "webgpu=$webgpu" >> "$GITHUB_OUTPUT"
+          {
+            echo "app=$app"
+            echo "runtime=$runtime"
+            echo "native=$native"
+            echo "cli=$cli"
+            echo "webgpu=$webgpu"
+          } >> "$GITHUB_OUTPUT"
 
   quality:
     # Never path-selected, so docs-only changes are checked too. The checks

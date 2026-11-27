@@ -672,11 +672,12 @@ These are owner decisions. They override cleanup advice that says otherwise.
   `src/modules/raw-processor/test-support/web-locks.ts`; extend them instead
   of hand-writing literals. Cover a contract once, at the lowest layer that
   owns it.
-- CI (`.github/workflows/build.yml`) follows the same split; every job except
-  `quality` is path-selected. A change to the workflow, its setup action, the
-  root `.node-version`, `package.json`, `pnpm-lock.yaml`, or
-  `pnpm-workspace.yaml` runs every job, and `scripts/quality/build-paths.test.mjs` pins the jobs that
-  representative paths select. `quality` runs on every change, docs-only ones
+- CI (`.github/workflows/build.yml`) runs every job on manual dispatch or a
+  push without a comparison base. For pushes and pull requests with a base,
+  a change to the workflow, its setup action, `.node-version`, `package.json`,
+  `pnpm-lock.yaml`, or `pnpm-workspace.yaml` runs every job.
+  `scripts/quality/build-paths.test.mjs` pins the job selection.
+  `quality` runs on every change, docs-only ones
   included: the path check above, `scripts/quality/check-test-projects.mjs`
   (each test file runs in exactly one Vitest project), `pnpm lint:check`
   (with the module ownership rule in `plugins/eslint-import-boundaries.mjs`),
