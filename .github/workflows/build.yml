@@ -38,21 +38,20 @@ jobs:
             base_sha="$PUSH_BEFORE_SHA"
           fi
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ -z "$base_sha" ] || [ "$base_sha" = "0000000000000000000000000000000000000000" ]; then
-            full_build=true
-          else
+          if [ "$EVENT_NAME" != "workflow_dispatch" ] &&
+             [ -n "$base_sha" ] &&
+             [ "$base_sha" != "0000000000000000000000000000000000000000" ] &&
+             changed_files="$(git diff --name-only "$base_sha" "$head_sha" --)"; then
             full_build=false
-            changed_files="$(git diff --name-only "$base_sha" "$head_sha" || true)"
-            if [ -z "$changed_files" ]; then
-              changed_files="$(git diff-tree --no-commit-id --name-only -r "$head_sha" || true)"
-            fi
-
             echo "Changed files:"
             printf '%s\n' "$changed_files"
+          else
+            full_build=true
+            echo "Selecting all build jobs."
           fi
 
           matches() {
-            printf '%s\n' "$changed_files" | grep -E -q "$1"
+            grep -Eq "$1" <<< "$changed_files"
           }
 
           force_all='^(\.github/workflows/build\.yml|\.node-version|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/actions/'
@@ -386,6 +385,7 @@ jobs:
     steps:
       - name: Check split build results
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
           QUALITY_RESULT: ${{ needs.quality.result }}
           APP_RESULT: ${{ needs.app.result }}
           RUNTIME_RESULT: ${{ needs.runtime.result }}
@@ -395,8 +395,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ "$QUALITY_RESULT" != "success" ]; then
-            echo "The quality job did not pass: $QUALITY_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ] || [ "$QUALITY_RESULT" != "success" ]; then
+            echo "Build requires successful changes and quality jobs (changes=$CHANGES_RESULT, quality=$QUALITY_RESULT)."
             exit 1
           fi
 
