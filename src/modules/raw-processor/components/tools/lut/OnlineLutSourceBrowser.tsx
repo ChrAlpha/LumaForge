@@ -78,7 +78,7 @@ export function OnlineLutSourceBrowser({
     >
       <div
         ref={listRef}
-        className="grid min-h-0 content-start gap-2 overflow-y-auto overscroll-contain pr-0.5"
+        className="grid min-h-0 gap-2 overflow-y-auto overscroll-contain pr-0.5 [align-content:start]"
         data-raw-lut="source-browser-list"
         data-lut-source-scroll="internal"
       >

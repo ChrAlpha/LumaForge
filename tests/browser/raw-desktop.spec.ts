@@ -152,7 +152,6 @@ async function readSidecar(page: Page, kind: 'contract' | 'source') {
       list: box(list),
       entry: box(list?.querySelector('[data-raw-lut="catalog-entry"]')),
       listOverflowY: list ? getComputedStyle(list).overflowY : '',
-      listAlignContent: list ? getComputedStyle(list).alignContent : '',
       placement: dialog?.getAttribute('data-lut-source-placement'),
       rail: box(document.querySelector('.raw-tool-surface')),
     }
@@ -229,8 +228,32 @@ test('keeps sparse online LUT resource entries compact on desktop', async ({
   expect(metrics.placement).toBe('sidecar')
   expect(metrics.dialog!.width).toBeGreaterThanOrEqual(500)
   expect(metrics.dialog!.right).toBeLessThanOrEqual(metrics.rail!.left - 8)
-  expect(['start', 'flex-start']).toContain(metrics.listAlignContent)
   expect(metrics.dialog!.height).toBeLessThanOrEqual(280)
+
+  const layout = await browser
+    .locator('[data-raw-lut="source-browser-list"]')
+    .evaluate((grid) => {
+      const firstRow = grid.firstElementChild!
+      const row = firstRow.getBoundingClientRect()
+      const contentTop =
+        grid.getBoundingClientRect().top +
+        grid.clientTop +
+        Number.parseFloat(getComputedStyle(grid).paddingTop)
+
+      // Measure the same row at its intrinsic height and restore the live grid.
+      const originalHeight = grid.style.height
+      grid.style.height = 'max-content'
+      const naturalRowHeight = firstRow.getBoundingClientRect().height
+      grid.style.height = originalHeight
+      return {
+        contentTop,
+        rowTop: row.top,
+        rowHeight: row.height,
+        naturalRowHeight,
+      }
+    })
+  expect(layout.rowTop).toBeCloseTo(layout.contentTop, 0)
+  expect(layout.rowHeight).toBeCloseTo(layout.naturalRowHeight, 0)
   expect(metrics.entry!.height).toBeLessThanOrEqual(56)
 
   // Loading the entry applies its declared contract.
