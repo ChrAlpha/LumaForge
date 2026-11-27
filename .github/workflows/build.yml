@@ -330,7 +330,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, windows-2025, macos-26]
+        include:
+          - os: ubuntu-26.04
+          - os: windows-2025
+          - os: macos-26
+          - os: ubuntu-26.04
+            test-node-version: '22.12.0'
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -365,13 +370,23 @@ jobs:
           LUMAFORGE_FIXTURE_MIRROR: ${{ vars.LUMAFORGE_FIXTURE_MIRROR }}
         run: pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-public
 
+      - name: Use the minimum Node.js version for package tests
+        if: ${{ matrix.test-node-version != '' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.test-node-version }}
+
       - name: Test lmfg CLI and MCP server
         env:
           LMFG_REQUIRE_FIXTURE: '1'
-        run: pnpm --filter @lumaforge/lmfg-cli test && pnpm --filter @lumaforge/lmfg-mcp test
+        run: |
+          node --version
+          pnpm --filter @lumaforge/lmfg-cli test
+          pnpm --filter @lumaforge/lmfg-mcp test
 
       - name: Smoke the packaged CLI
         run: |
+          node --version
           node packages/lmfg-cli/bin/lmfg.mjs capabilities --quiet
           pnpm --filter @lumaforge/render-engine exec npm pack --dry-run
           pnpm --filter @lumaforge/lmfg-cli pack:dry-run
