@@ -1,4 +1,16 @@
+/// <reference types="vitest/jsdom" />
+
 import '@testing-library/jest-dom/vitest'
+
+// Node also defines Web Storage globals. DOM tests use the storage of their own window.
+if (typeof jsdom !== 'undefined') {
+  for (const key of ['localStorage', 'sessionStorage'] as const) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      value: jsdom.window[key],
+    })
+  }
+}
 
 // jsdom's Blob lacks the browser byte, text, and stream readers.
 if (!Blob.prototype.arrayBuffer) {
