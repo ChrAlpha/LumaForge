@@ -50,7 +50,7 @@ export function preserveCustomLookIntensity(
   style: StyleAsset,
   activeStyle: StyleAsset | null | undefined,
 ): StyleAsset {
-  if (activeStyle?.kind !== 'custom') {
+  if (!activeStyle) {
     return style
   }
 

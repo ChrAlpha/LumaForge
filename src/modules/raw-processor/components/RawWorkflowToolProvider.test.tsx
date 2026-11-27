@@ -332,7 +332,6 @@ describe('rawWorkflowToolProvider export decisions', () => {
     canExport: false,
     exportRefusal: { code: 'lut-input-unconfirmed' },
     activeStyle: {
-      kind: 'custom',
       name: 'Unknown',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,
@@ -495,7 +494,6 @@ describe('rawWorkflowToolProvider stage facts', () => {
 
     view.updateWorkflow({
       activeStyle: {
-        kind: 'custom',
         name: 'Kodak 2383',
         defaultIntensity: 0.7,
         currentIntensity: 0.7,

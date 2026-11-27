@@ -51,7 +51,6 @@ const CUBE = [
 ].join('\n')
 
 const clientLook: StyleAsset = {
-  kind: 'custom',
   name: 'Client Look',
   defaultIntensity: DEFAULT_LOOK_INTENSITY,
   currentIntensity: 0.35,

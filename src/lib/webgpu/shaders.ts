@@ -38,8 +38,6 @@ struct ProcessUniforms {
   lutSize: f32,
 
   viewMode: i32,
-  styleKind: i32,
-  builtinPreset: i32,
   useLut: i32,
   lutInputTransfer: i32,
   lutOutputTransfer: i32,
@@ -48,8 +46,6 @@ struct ProcessUniforms {
   lutOutputRange: i32,
   selectiveColorActive: i32,
   hdrView: i32,
-  _pad1: i32,
-  _pad2: i32,
 }
 `
 
@@ -83,9 +79,6 @@ ${UNIFORM_BUFFER_STRUCT}
 const PROCESS_FRAGMENT_BODY = /* wgsl */ `
 const VIEW_MODE_PROCESSED: i32 = 0;
 const VIEW_MODE_ORIGINAL: i32 = 1;
-const STYLE_NONE: i32 = 0;
-const STYLE_BUILTIN: i32 = 1;
-const STYLE_CUSTOM: i32 = 2;
 const HDR_VIEW_NONE: i32 = 0;
 const HDR_VIEW_ABOVE_SDR: i32 = 1;
 const HDR_VIEW_STOP_DOWN: i32 = 2;
@@ -101,64 +94,6 @@ ${LUMA_COLOR_SELECTIVE_COLOR_WGSL}
 ${LUMA_COLOR_USER_SATURATION_WGSL}
 ${LUMA_COLOR_HDR_OUTPUT_WGSL}
 ${LUMA_COLOR_HDR_PREVIEW_WGSL}
-
-fn luminance709(color: vec3f) -> f32 {
-  return dot(color, vec3f(0.2126, 0.7152, 0.0722));
-}
-
-fn adjustSaturationBuiltin(color: vec3f, amount: f32) -> vec3f {
-  let luma = luminance709(color);
-  return max(mix(vec3f(luma), color, amount), vec3f(0.0));
-}
-
-fn adjustContrastBuiltin(color: vec3f, amount: f32, pivot: f32) -> vec3f {
-  return max((color - vec3f(pivot)) * amount + vec3f(pivot), vec3f(0.0));
-}
-
-fn applyWarmCool(color: vec3f, balance: vec3f) -> vec3f {
-  return max(color * balance, vec3f(0.0));
-}
-
-fn applyBuiltinStyle(displayColor: vec3f) -> vec3f {
-  var color = srgbToLinear(displayColor);
-  if (params.builtinPreset == 1) {
-    color = applyWarmCool(color, vec3f(1.07, 1.01, 0.94));
-    color = adjustContrastBuiltin(color, 1.05, 0.18);
-    color = adjustSaturationBuiltin(color, 1.06);
-  } else if (params.builtinPreset == 2) {
-    color = applyWarmCool(color, vec3f(0.94, 1.01, 1.09));
-    color = adjustContrastBuiltin(color, 1.04, 0.18);
-    color = adjustSaturationBuiltin(color, 1.04);
-  } else if (params.builtinPreset == 3) {
-    color = applyWarmCool(color, vec3f(1.03, 1.00, 0.98));
-    color = adjustContrastBuiltin(color, 0.94, 0.18);
-    color = adjustSaturationBuiltin(color, 0.95);
-    color += vec3f(0.012) * (vec3f(1.0) - smoothstep(vec3f(0.0), vec3f(0.26), color));
-  } else if (params.builtinPreset == 4) {
-    color = adjustContrastBuiltin(color, 1.18, 0.18);
-    color = adjustSaturationBuiltin(color, 1.08);
-    color = pow(max(color, vec3f(0.0)), vec3f(0.96));
-  } else if (params.builtinPreset == 5) {
-    let luma = luminance709(color);
-    let shadowTint = vec3f(0.93, 1.02, 1.10);
-    let highlightTint = vec3f(1.08, 1.02, 0.94);
-    color *= mix(shadowTint, highlightTint, smoothstep(0.18, 0.75, luma));
-    color = adjustContrastBuiltin(color, 1.1, 0.18);
-    color = adjustSaturationBuiltin(color, 0.92);
-  } else if (params.builtinPreset == 6) {
-    color = adjustContrastBuiltin(color, 0.86, 0.18);
-    color = adjustSaturationBuiltin(color, 0.88);
-    color = color * 0.94 + vec3f(0.026);
-  } else if (params.builtinPreset == 7) {
-    let luma = luminance709(color);
-    color = vec3f(luma);
-    color = adjustContrastBuiltin(color, 1.12, 0.18);
-  } else {
-    color = adjustContrastBuiltin(color, 1.02, 0.18);
-    color = adjustSaturationBuiltin(color, 1.01);
-  }
-  return linearToSrgb(color);
-}
 
 fn processColor(technicalBaseSceneLinearProPhoto: vec3f) -> vec4f {
   let colorBalancedSceneLinearProPhoto = applyUserColorBalance(
@@ -198,9 +133,7 @@ fn processColor(technicalBaseSceneLinearProPhoto: vec3f) -> vec4f {
   var hdrSceneLinearProPhoto = editedBaseSceneLinearProPhoto;
   var sdrDisplayLinear = editedBaseDisplayLinear;
 
-  if (params.styleKind == STYLE_BUILTIN) {
-    styledColor = mix(editedBaseDisplayColor, applyBuiltinStyle(editedBaseDisplayColor), intensity);
-  } else if (params.styleKind == STYLE_CUSTOM && params.useLut != 0) {
+  if (params.useLut != 0) {
     if (isHdrOutputTransfer(params.lutOutputTransfer)) {
       // An HDR output's light is the look's HDR rendition; its SDR picture
       // is that light through the EETF. Both mix with the edited scene in

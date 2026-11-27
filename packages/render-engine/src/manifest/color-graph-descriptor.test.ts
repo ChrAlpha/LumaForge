@@ -22,7 +22,6 @@ function graphFor(input: { contrast?: number; lut?: boolean }) {
   const graph = resolveExportColorGraph({
     styleKind: input.lut ? 'custom' : 'none',
     intensity: 1,
-    builtinPreset: null,
     lut: input.lut ? toLUTData(generateIdentityLUT(17)) : null,
     rawRenderExposure: exposure,
     userContrast: input.contrast ?? 0,

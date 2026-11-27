@@ -114,9 +114,8 @@ export interface RawWorkflowSurfaceState {
   lutProfileSelection?: LUTContractSelectionState | null
   lutProfileResolution?: LUTContractResolution | null
   /**
-   * Why the processed preview does not draw the selected look (a contract
-   * export refuses, or a built-in style on the CPU preview); null when it
-   * draws the look as selected. The selection and strength stay unchanged.
+   * Why the processed preview does not draw the selected look (for example, an
+   * unconfirmed LUT contract). Null when the preview draws the selected look.
    */
   previewLookReason: PreviewLookReason | null
   onlineLutSources?: UseOnlineLutSourcesResult

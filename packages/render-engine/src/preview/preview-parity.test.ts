@@ -19,7 +19,6 @@ function buildGraph(
   const g = resolveExportColorGraph({
     styleKind: 'none',
     intensity: 0,
-    builtinPreset: null,
     lut: null,
     ...over,
     selectiveColor: over.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,

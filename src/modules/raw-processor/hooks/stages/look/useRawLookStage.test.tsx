@@ -67,13 +67,11 @@ const baseIntent: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 })
 const detachedLook: ColorGraphIntent = { ...baseIntent, styleKind: 'custom' }
 
 function clientLook(currentIntensity = 1): StyleAsset {
   return {
-    kind: 'custom',
     name: 'Client Look',
     defaultIntensity: 0.7,
     currentIntensity,
@@ -294,7 +292,7 @@ describe('useRawLookStage', () => {
       harness.actions.setIntensity(0.43)
       harness.actions.selectLUTProfile('display-srgb')
       expect(getCurrentSession()).toMatchObject({
-        activeStyle: { kind: 'custom', currentIntensity: 0.43 },
+        activeStyle: { currentIntensity: 0.43 },
         lutProfileSelection: { fingerprint: lut.fingerprint },
       })
 

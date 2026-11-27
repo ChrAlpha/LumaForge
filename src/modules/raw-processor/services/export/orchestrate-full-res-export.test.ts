@@ -151,7 +151,6 @@ const RAW_RENDER_EXPOSURE = {
 const DEFAULT_PARAMS: ColorGraphIntent = {
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
   userExposureEv: 0,
   userContrast: 0,
   userHighlights: 0,
@@ -1636,7 +1635,6 @@ describe('orchestrateFullResExport refusals', () => {
     const lut = tealLut({ kind: 'unknown' })
     const session = createSession('session-1', {
       activeStyle: {
-        kind: 'custom',
         name: 'Teal',
         defaultIntensity: 0.7,
         currentIntensity: 0.7,
@@ -3044,7 +3042,6 @@ describe('orchestrateFullResExport color intent', () => {
     },
   })
   const TEAL_STYLE: ImageSession['activeStyle'] = {
-    kind: 'custom',
     name: 'Teal',
     defaultIntensity: 0.7,
     currentIntensity: 0.37,
@@ -3272,7 +3269,6 @@ describe('orchestrateFullResExport color intent', () => {
       sha256: string,
     ): NonNullable<ImageSession['activeStyle']> {
       return {
-        kind: 'custom',
         name: lut.title ?? 'Custom LUT',
         defaultIntensity: 0.7,
         currentIntensity: 0.37,

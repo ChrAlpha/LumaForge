@@ -51,7 +51,6 @@ function lut(profileResolution: LUTContractResolution): LUTData {
 
 const CUSTOM: ColorGraphIntent = {
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.4,
@@ -63,34 +62,14 @@ describe('resolvePreviewLookReason', () => {
       resolvePreviewLookReason({
         intent: CUSTOM,
         lut: lut({ kind: 'recommended', recommendations: [profile()] }),
-        executor: 'webgpu',
       }),
     ).toBe('lut-input-unconfirmed')
     expect(
       resolvePreviewLookReason({
         intent: CUSTOM,
         lut: lut({ kind: 'confirmed', profile: profile(), confidence: 'user' }),
-        executor: 'webgpu',
       }),
     ).toBeNull()
-  })
-
-  it('asks the executor it names: a built-in preset draws only on WebGPU', () => {
-    const builtin: ColorGraphIntent = {
-      ...CUSTOM,
-      styleKind: 'builtin',
-      builtinPreset: 'warm',
-    }
-    expect(
-      resolvePreviewLookReason({
-        intent: builtin,
-        lut: null,
-        executor: 'webgpu',
-      }),
-    ).toBeNull()
-    expect(
-      resolvePreviewLookReason({ intent: builtin, lut: null, executor: 'cpu' }),
-    ).toBe('builtin-no-ts-executor')
   })
 })
 
@@ -118,7 +97,7 @@ describe('preview look reason copy', () => {
   it('says the look is not drawn instead of calling it applied', () => {
     for (const reason of reasons) {
       const key = previewLookReasonMessageKey(reason)
-      expect(enMessages[key]).toMatch(/^Not in (the CPU )?preview · /)
+      expect(enMessages[key]).toMatch(/^Not in preview · /)
       expect(zhMessages[key]).toMatch(/预览未套用 · /)
     }
   })

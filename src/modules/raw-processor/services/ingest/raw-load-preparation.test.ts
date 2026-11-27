@@ -27,7 +27,6 @@ function makeCube(title: string) {
 
 function createActiveStyle(overrides: Partial<StyleAsset> = {}): StyleAsset {
   return {
-    kind: 'custom',
     name: 'Previous LUT',
     defaultIntensity: 0.7,
     currentIntensity: 1,
@@ -94,7 +93,6 @@ describe('raw load preparation', () => {
     expect(prepared.lookSelectionPatch).toEqual({
       intensity: 0.7,
       styleKind: 'none',
-      builtinPreset: null,
     })
     expect(prepared.lookSelectionPatch).not.toHaveProperty('viewMode')
     expect(prepared.lookSelectionPatch).not.toHaveProperty('compareSplit')
@@ -119,7 +117,6 @@ describe('raw load preparation', () => {
 
     expect(prepared.compareSplit).toBe(0.8)
     expect(prepared.retainedSessionState.activeStyle).toMatchObject({
-      kind: 'custom',
       name: 'Client LUT',
       currentIntensity: 0.7,
     })
@@ -132,7 +129,6 @@ describe('raw load preparation', () => {
     expect(prepared.lookSelectionPatch).toEqual({})
     expect(prepared.lookSelectionPatch).not.toHaveProperty('intensity')
     expect(prepared.lookSelectionPatch).not.toHaveProperty('styleKind')
-    expect(prepared.lookSelectionPatch).not.toHaveProperty('builtinPreset')
     expect(prepared.lookSelectionPatch).not.toHaveProperty('viewMode')
     expect(prepared.lookSelectionPatch).not.toHaveProperty('compareSplit')
   })
@@ -147,29 +143,7 @@ describe('raw load preparation', () => {
     })
 
     expect(prepared.retainedSessionState.activeStyle).toMatchObject({
-      kind: 'custom',
       currentIntensity: 1,
-    })
-    expect(prepared.lookSelectionPatch).toEqual({})
-    expect(prepared.lookSelectionPatch).not.toHaveProperty('intensity')
-  })
-
-  it('does not preserve builtin intensity as custom LUT intensity', () => {
-    const lut = parseCubeLUT(makeCube('Client LUT'))
-
-    const prepared = prepareRawLoadState({
-      view: createView(),
-      lut,
-      activeStyle: createActiveStyle({
-        kind: 'builtin',
-        currentIntensity: 0.4,
-        lutAsset: undefined,
-      }),
-    })
-
-    expect(prepared.retainedSessionState.activeStyle).toMatchObject({
-      kind: 'custom',
-      currentIntensity: 0.7,
     })
     expect(prepared.lookSelectionPatch).toEqual({})
     expect(prepared.lookSelectionPatch).not.toHaveProperty('intensity')

@@ -10,8 +10,9 @@ import ts from 'typescript'
  * Keeps retired public API retired. Three checks:
  * - no entry a checked package publishes exports a retired name, and no
  *   exported type, or exported value's type, regains a retired member or an
- *   index signature that would admit one under any name (read with the
- *   TypeScript checker over the entry sources, so re-export chains count);
+ *   index signature that would admit one under any name. Checked unions and
+ *   lists must also exclude their retired string literals (read through
+ *   the TypeScript checker, so re-export chains count);
  * - no repository code or document outside a test names a retired
  *   identifier, and no code outside a test carries a `@deprecated` tag;
  * - the readers of data the deployed build writes to users' devices are
@@ -35,6 +36,9 @@ const SELF = 'scripts/quality/check-retired-api.mjs'
 /** Names no published entry of the package may export. */
 const RETIRED_EXPORTS = Object.freeze({
   '@lumaforge/render-engine': Object.freeze([
+    // Preview and histogram use one backend-independent color plan.
+    'PreviewColorExecutor',
+    'PreviewHistogramPlan',
     // The context object and checkpoint journal no engine function took.
     'CheckpointStore',
     'ExportCheckpointManifest',
@@ -105,6 +109,9 @@ const RETIRED_EXPORTS = Object.freeze({
     'RawRenderExposureSource',
   ]),
   '@lumaforge/luma-color-runtime': Object.freeze([
+    // The built-in style selection.
+    'BuiltinStylePreset',
+    'BUILTIN_STYLE_PRESETS',
     // The duplicate color graph intent.
     'ProcessingParams',
     // Color intent whose HSL may be missing.
@@ -145,8 +152,17 @@ const RETIRED_EXPORTS = Object.freeze({
  */
 const RETIRED_MEMBERS = Object.freeze({
   '@lumaforge/luma-color-runtime': Object.freeze({
-    // View state is not color.
-    ColorGraphIntent: Object.freeze(['compareSplit', 'viewMode']),
+    // Color intent carries user adjustments and the LUT selection.
+    ColorGraphIntent: Object.freeze([
+      'builtinPreset',
+      'compareSplit',
+      'viewMode',
+    ]),
+    ColorGraphIntentInput: Object.freeze(['builtinPreset']),
+    LookSelection: Object.freeze(['builtinPreset']),
+    LookSelectionInput: Object.freeze(['builtinPreset']),
+    ExportColorGraphInput: Object.freeze(['builtinPreset']),
+    ExportColorGraphStep: Object.freeze(['preset']),
     // The binary LUT input projection.
     LUTData: Object.freeze(['inputProfile']),
     ParsedLUT: Object.freeze(['inputProfile']),
@@ -158,6 +174,8 @@ const RETIRED_MEMBERS = Object.freeze({
     ]),
   }),
   '@lumaforge/render-engine': Object.freeze({
+    ResolvePreviewColorPlanInput: Object.freeze(['executor']),
+    PreviewColorPlan: Object.freeze(['executor', 'histogram']),
     // No writer records a Kelvin temperature.
     ColorBalanceParams: Object.freeze(['temp_k']),
     // No export state outlives an attempt and no host wires a streaming sink.
@@ -213,11 +231,21 @@ const RETIRED_MEMBERS = Object.freeze({
   }),
 })
 
+/** Strings a public type or an exported list's element type must exclude. */
+const RETIRED_LITERALS = Object.freeze({
+  '@lumaforge/luma-color-runtime': Object.freeze({
+    LookStyleKind: Object.freeze(['builtin']),
+    LOOK_STYLE_KINDS: Object.freeze(['builtin']),
+  }),
+})
+
 /**
  * Identifiers no code or document outside a test may name: each can only
  * mean the retired API.
  */
 const RETIRED_IDENTIFIERS = Object.freeze([
+  'BUILTIN_STYLE_PRESETS',
+  'BuiltinStylePreset',
   'BytesJpegEncoder',
   'BytesJpegRuntime',
   'CandidateRenderOptions',
@@ -233,6 +261,8 @@ const RETIRED_IDENTIFIERS = Object.freeze([
   'LumaRenderContext',
   'ManifestRenderParamsIntent',
   'NODE_DEFAULT_CAPABILITY',
+  'PreviewColorExecutor',
+  'PreviewHistogramPlan',
   'ProcessedWindowExportLifecycleInput',
   'ProcessingParams',
   'RawDynamicRangeInfo',
@@ -245,6 +275,10 @@ const RETIRED_IDENTIFIERS = Object.freeze([
   'VerifiedManifestRenderParamsResult',
   '__TEST_ONLY__',
   'analyzeRawDynamicRange',
+  'builtinPreset',
+  'builtin-style',
+  'builtin-no-ts-executor',
+  'builtin-preset-missing',
   'candidateRender',
   'createNodeJpegRowSink',
   'formatExportMetricJsonl',
@@ -382,7 +416,8 @@ export function checkSupportedReaders({
  * @param {{ root: string, entries?: Record<string, Record<string, string>>,
  *   paths?: Record<string, string[]>,
  *   retiredExports?: Record<string, readonly string[]>,
- *   retiredMembers?: Record<string, Record<string, readonly string[]>> }} input
+ *   retiredMembers?: Record<string, Record<string, readonly string[]>>,
+ *   retiredLiterals?: Record<string, Record<string, readonly string[]>> }} input
  */
 export function checkPublicSurface({
   root,
@@ -390,6 +425,7 @@ export function checkPublicSurface({
   paths = {},
   retiredExports = RETIRED_EXPORTS,
   retiredMembers = RETIRED_MEMBERS,
+  retiredLiterals = RETIRED_LITERALS,
 }) {
   const problems = []
   const options = {
@@ -457,6 +493,12 @@ export function checkPublicSurface({
   }
 
   for (const [name, subpaths] of Object.entries(entries)) {
+    const members = retiredMembers[name] ?? {}
+    const literals = retiredLiterals[name] ?? {}
+    const checkedTypes = new Set([
+      ...Object.keys(members),
+      ...Object.keys(literals),
+    ])
     const typesFound = new Set()
     for (const [subpath, file] of Object.entries(subpaths)) {
       const specifier = subpath === '.' ? name : `${name}/${subpath.slice(2)}`
@@ -471,9 +513,7 @@ export function checkPublicSurface({
           problems.push(`${specifier} exports retired ${retired}`)
         }
       }
-      for (const [typeName, members] of Object.entries(
-        retiredMembers[name] ?? {},
-      )) {
+      for (const typeName of checkedTypes) {
         let exported = checker.tryGetMemberInModuleExports(
           typeName,
           moduleSymbol,
@@ -484,23 +524,45 @@ export function checkPublicSurface({
           exported = checker.getAliasedSymbol(exported)
         }
         // A type is read as declared, a value (a paths object) as its type.
-        const type =
-          exported.flags & ts.SymbolFlags.Type
-            ? checker.getDeclaredTypeOfSymbol(exported)
-            : checker.getTypeOfSymbol(exported)
+        const isType = Boolean(exported.flags & ts.SymbolFlags.Type)
+        const type = isType
+          ? checker.getDeclaredTypeOfSymbol(exported)
+          : checker.getTypeOfSymbol(exported)
         if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) {
           problems.push(
             `${specifier} ${typeName} has no type the check can read`,
           )
           continue
         }
+        if (literals[typeName]) {
+          const allowed = isType
+            ? type
+            : checker.getIndexTypeOfType(type, ts.IndexKind.Number)
+          if (!allowed) {
+            problems.push(`${specifier} ${typeName} has no list element type`)
+          } else {
+            for (const literal of literals[typeName]) {
+              if (
+                checker.isTypeAssignableTo(
+                  checker.getStringLiteralType(literal),
+                  allowed,
+                )
+              ) {
+                problems.push(
+                  `${specifier} ${typeName} admits retired literal '${literal}'`,
+                )
+              }
+            }
+          }
+        }
+        if (!members[typeName]) continue
         const { members: found, indexed } = shapeOf(type)
         if (indexed) {
           problems.push(
             `${specifier} ${typeName} has an index signature, so a retired member could return unseen`,
           )
         }
-        for (const member of members) {
+        for (const member of members[typeName]) {
           if (found.includes(member)) {
             problems.push(
               `${specifier} ${typeName} has retired member ${member}`,
@@ -509,7 +571,7 @@ export function checkPublicSurface({
         }
       }
     }
-    for (const typeName of Object.keys(retiredMembers[name] ?? {})) {
+    for (const typeName of checkedTypes) {
       if (!typesFound.has(typeName)) {
         problems.push(
           `${name} exports no ${typeName}; update its retired members`,
@@ -526,11 +588,13 @@ function checkEntryList({
   entries = PACKAGE_ENTRIES,
   retiredExports = RETIRED_EXPORTS,
   retiredMembers = RETIRED_MEMBERS,
+  retiredLiterals = RETIRED_LITERALS,
 }) {
   const problems = []
   const checked = new Set([
     ...Object.keys(retiredExports),
     ...Object.keys(retiredMembers),
+    ...Object.keys(retiredLiterals),
   ])
   for (const name of checked) {
     const dir = `packages/${name.split('/')[1]}`

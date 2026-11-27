@@ -2,15 +2,12 @@ import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
 import { isSelectiveColorNeutral } from '@lumaforge/luma-color-runtime'
 
 import { resolveGpuPreviewLook } from './lut-profile'
-import { BUILTIN_PRESET_UNIFORMS, STYLE_KIND_UNIFORMS } from './uniforms'
 
 export interface ShaderSpecialization {
-  readonly styleKind: 0 | 1 | 2
   readonly useLut: boolean
   readonly selectiveColorActive: boolean
   readonly saturationActive: boolean
   readonly vibranceActive: boolean
-  readonly builtinPreset?: number
   readonly lutRole?: number
   readonly lutInputTransfer?: number
   readonly lutOutputTransfer?: number
@@ -36,22 +33,13 @@ const boundedId = (value: number | undefined, maximum: number) =>
 export function normalizeShaderSpecialization(
   value: ShaderSpecialization,
 ): ShaderSpecialization {
-  const styleKind =
-    value.styleKind === 1
-      ? 1
-      : value.styleKind === 2 && value.useLut === true
-        ? 2
-        : 0
+  const useLut = value.useLut === true
   return Object.freeze({
-    styleKind,
-    useLut: styleKind === 2,
+    useLut,
     selectiveColorActive: value.selectiveColorActive === true,
     saturationActive: value.saturationActive === true,
     vibranceActive: value.vibranceActive === true,
-    ...(styleKind === 1
-      ? { builtinPreset: boundedId(value.builtinPreset, 7) }
-      : {}),
-    ...(styleKind === 2
+    ...(useLut
       ? {
           lutRole: boundedId(value.lutRole, 3),
           lutInputTransfer: boundedId(value.lutInputTransfer, 21),
@@ -68,18 +56,13 @@ export function getShaderSpecialization(
   lut: LUTData | null,
 ): ShaderSpecialization {
   // Key the variant on the look the shader draws, as the uniforms do.
-  const {
-    look,
-    lut: drawnLut,
-    uniforms: resolved,
-  } = resolveGpuPreviewLook(params, lut)
+  const { lut: drawnLut, uniforms: resolved } = resolveGpuPreviewLook(
+    params,
+    lut,
+  )
   return normalizeShaderSpecialization({
-    styleKind: STYLE_KIND_UNIFORMS[look.styleKind],
     useLut: drawnLut !== null,
     selectiveColorActive: !isSelectiveColorNeutral(params.selectiveColor),
-    builtinPreset: look.builtinPreset
-      ? BUILTIN_PRESET_UNIFORMS[look.builtinPreset]
-      : 0,
     lutRole: resolved.lutRole,
     lutInputTransfer: resolved.lutInputTransfer,
     lutOutputTransfer: resolved.lutOutputTransfer,
@@ -97,10 +80,8 @@ export function getShaderSpecializationKey(
 ): string {
   if (!value) return 'generic'
   const normalized = normalizeShaderSpecialization(value)
-  const base = `${normalized.styleKind}:${Number(normalized.selectiveColorActive)}:${Number(normalized.saturationActive)}:${Number(normalized.vibranceActive)}`
-  if (normalized.styleKind === 1)
-    return `${base}:preset:${normalized.builtinPreset ?? '*'}`
-  if (normalized.styleKind === 2)
+  const base = `${Number(normalized.selectiveColorActive)}:${Number(normalized.saturationActive)}:${Number(normalized.vibranceActive)}`
+  if (normalized.useLut)
     return `${base}:lut:${[normalized.lutRole, normalized.lutInputTransfer, normalized.lutOutputTransfer, normalized.lutInputRange, normalized.lutOutputRange].map((value) => value ?? '*').join(':')}`
   return base
 }
@@ -111,7 +92,6 @@ export function specializeProcessShader(
 ): string {
   const normalized = normalizeShaderSpecialization(value)
   let result = code
-    .replaceAll('params.styleKind', String(normalized.styleKind))
     .replaceAll('params.useLut', normalized.useLut ? '1' : '0')
     .replaceAll(
       'params.selectiveColorActive',
@@ -122,7 +102,6 @@ export function specializeProcessShader(
   if (!normalized.vibranceActive)
     result = result.replaceAll('params.userVibrance', '0.0')
   for (const field of [
-    'builtinPreset',
     'lutRole',
     'lutInputTransfer',
     'lutOutputTransfer',

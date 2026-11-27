@@ -70,7 +70,6 @@ export function useExportDerivedState({
       resolvePreviewLookReason({
         intent: params,
         lut: lutData,
-        executor: 'webgpu',
       }),
     [lutData, params],
   )

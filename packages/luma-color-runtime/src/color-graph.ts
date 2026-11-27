@@ -35,8 +35,9 @@ import {
 } from './selective-color'
 import type { LumaColorToneParams } from './tone'
 import { resolveToneParams } from './tone'
-import type { BuiltinStylePreset, LUTData } from './types'
+import type { LUTData } from './types'
 import type { LookSelection } from './user-color-intent'
+import { LOOK_STYLE_KINDS } from './user-color-intent'
 
 export type ExportColorGraphStep =
   | { kind: 'input-linear-prophoto' }
@@ -95,11 +96,6 @@ export type ExportColorGraphStep =
       data: Float32Array
       domainMin: [number, number, number]
       domainMax: [number, number, number]
-    }
-  | {
-      kind: 'builtin-style'
-      preset: BuiltinStylePreset
-      intensity: number
     }
   | {
       kind: 'lut-output-to-srgb'
@@ -207,9 +203,7 @@ export function resolveEffectiveLUTOutputTransfer(
 
 /** The contract gap behind an `UnsupportedLUTOutputReason`. */
 export type UnsupportedLUTOutputCause =
-  | 'output-range-unknown'
-  | 'output-profile-missing'
-  | 'output-transfer-linear'
+  'output-range-unknown' | 'output-profile-missing' | 'output-transfer-linear'
 
 /**
  * Why a confirmed LUT profile cannot feed full-resolution JPEG export:
@@ -277,7 +271,6 @@ export function resolveUnsupportedLUTOutputReason(
 export interface ExportColorGraphInput {
   styleKind: LookSelection['styleKind']
   intensity: LookSelection['intensity']
-  builtinPreset: LookSelection['builtinPreset']
   lut: LUTData | null
   rawRenderExposure?: RawRenderExposure
   userExposureEv?: LumaColorToneParams['userExposureEv']
@@ -296,6 +289,14 @@ export interface ExportColorGraphInput {
 export function resolveExportColorGraph(
   input: ExportColorGraphInput,
 ): ExportColorGraphDescriptor {
+  if (!LOOK_STYLE_KINDS.includes(input.styleKind)) {
+    return {
+      supported: false,
+      reason: 'unsupported-pipeline',
+      message: 'Unknown look style kind.',
+      steps: [],
+    }
+  }
   const rawRenderExposure =
     input.rawRenderExposure ?? IDENTITY_RAW_RENDER_EXPOSURE
   const colorBalance = resolveColorBalanceParams({
@@ -380,17 +381,7 @@ export function resolveExportColorGraph(
     },
   ]
 
-  if (input.styleKind === 'builtin' && input.builtinPreset) {
-    return {
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message:
-        'Built-in styles are not supported by full-resolution JPEG export.',
-      steps: [],
-    }
-  }
-
-  if (input.styleKind !== 'custom' || !input.lut) {
+  if (input.styleKind === 'none' || !input.lut) {
     return {
       supported: true,
       outputGamut: OUTPUT_GAMUT,

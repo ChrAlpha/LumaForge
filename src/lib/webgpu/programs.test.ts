@@ -15,7 +15,7 @@ vi.mock('~/lib/webgpu/shaders', () => ({
     filterable: boolean,
     specialization?: ShaderSpecialization,
   ) =>
-    `process:${filterable}${specialization ? `:${specialization.styleKind}:${Number(specialization.saturationActive)}` : ''}`,
+    `process:${filterable}${specialization ? `:${Number(specialization.useLut)}:${Number(specialization.saturationActive)}` : ''}`,
 }))
 
 function createDevice(filterable = false) {
@@ -51,7 +51,6 @@ let getCacheStats: typeof import('./programs').getWebGPUProgramCacheStats
 
 function profileVariant(index: number): ShaderSpecialization {
   return {
-    styleKind: 2,
     useLut: true,
     selectiveColorActive: false,
     saturationActive: false,
@@ -148,7 +147,6 @@ describe('cached WebGPU programs', () => {
   it('shares common layouts/output and only compiles one process pipeline for each new feature key', async () => {
     const { device, mocks } = createDevice()
     const neutral: ShaderSpecialization = {
-      styleKind: 0,
       useLut: false,
       selectiveColorActive: false,
       saturationActive: false,
@@ -158,7 +156,6 @@ describe('cached WebGPU programs', () => {
     const layouts = mocks.createBindGroupLayout.mock.calls.length
     const active = await getPrograms(device, 'bgra8unorm', {
       ...neutral,
-      styleKind: 1,
       saturationActive: true,
     })
     expect(mocks.createShaderModule).toHaveBeenCalledTimes(4)
@@ -176,7 +173,7 @@ describe('cached WebGPU programs', () => {
       expect(active[field]).toBe(first[field])
     expect(active.processU16).not.toBe(first.processU16)
     expect(
-      await getPrograms(device, 'bgra8unorm', { ...neutral, useLut: true }),
+      await getPrograms(device, 'bgra8unorm', { ...neutral, lutRole: 1 }),
     ).toBe(first)
     const generic = await getPrograms(device, 'bgra8unorm')
     expect(generic.output).toBe(first.output)
@@ -188,7 +185,6 @@ describe('cached WebGPU programs', () => {
     const { device, mocks } = createDevice()
     const generic = await getPrograms(device, 'rgba8unorm')
     const neutral: ShaderSpecialization = {
-      styleKind: 0,
       useLut: false,
       selectiveColorActive: false,
       saturationActive: false,
@@ -243,7 +239,7 @@ describe('cached WebGPU programs', () => {
         {
           binding: 0,
           visibility: 2,
-          buffer: { type: 'uniform', minBindingSize: 240 },
+          buffer: { type: 'uniform', minBindingSize: 224 },
         },
       ])
       expect(layout(programs.inputU16Layout).entries).toEqual([

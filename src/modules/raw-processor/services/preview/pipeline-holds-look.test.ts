@@ -10,7 +10,6 @@ import { pipelineHoldsLook } from './pipeline-holds-look'
 
 const LOOK: ColorGraphIntent = {
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.6,
   ...NEUTRAL_USER_COLOR_INTENT,
 }

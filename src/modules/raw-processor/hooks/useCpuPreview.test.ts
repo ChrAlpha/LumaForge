@@ -43,7 +43,6 @@ const hqExposure: RawRenderExposure = {
 const baseParams: CpuPreviewParams = {
   styleKind: 'custom',
   intensity: 0.8,
-  builtinPreset: null,
   lut: null,
   rawRenderExposure: exposure,
   userExposureEv: 0.7,
@@ -112,7 +111,6 @@ function planGraph(
     intent: params,
     lut: params.lut,
     rawRenderExposure: params.rawRenderExposure,
-    executor: 'cpu',
     variant,
   }).graph
 }
@@ -632,7 +630,6 @@ describe('useCpuPreview renders', () => {
 describe('useCpuPreview look', () => {
   it.each([
     ['a LUT whose contract export refuses', { lut: refusedLut }],
-    ['a built-in preset', { styleKind: 'builtin', builtinPreset: 'mono' }],
     ['a custom look whose LUT has not loaded', {}],
   ] satisfies Array<[string, Partial<CpuPreviewParams>]>)(
     'draws the CPU plan graph for %s once, whatever the strength',

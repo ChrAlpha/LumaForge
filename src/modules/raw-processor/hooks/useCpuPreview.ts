@@ -54,10 +54,9 @@ function neutralFrameCacheKey(
 
 /**
  * What the CPU preview draws for a variant, read from the shared preview
- * color policy. A custom LUT draws only when export would run it; otherwise,
- * and for built-in presets (no TS executor draws one), the look is dropped and
- * the user's tone and color stay. The neutral variant draws no look and
- * neutral user color. Both keep the RAW render exposure.
+ * color policy. A custom LUT draws only when export would run it. The user's
+ * tone and color still apply if the LUT is dropped. The neutral variant draws
+ * neutral user color with no look. Both keep the RAW render exposure.
  */
 function resolveCpuPreviewPlan(
   params: CpuPreviewParams,
@@ -67,7 +66,6 @@ function resolveCpuPreviewPlan(
     intent: params,
     lut: params.lut,
     rawRenderExposure: params.rawRenderExposure,
-    executor: 'cpu',
     variant,
   })
 }
@@ -271,13 +269,10 @@ export function useCpuPreview({
     // The shared preview color policy decides what the CPU draws: a look
     // export would refuse is dropped, keeping user tone and colour, so the
     // photo never blanks. The authoritative export path stays fail-closed.
-    let plan: PreviewColorPlan | null = null
+    let plan: PreviewColorPlan
     try {
       plan = resolveCpuPreviewPlan(params, variant)
     } catch {
-      plan = null
-    }
-    if (!plan?.graph) {
       // Even the look-stripped graph is unsupported — surface a real failure
       // instead of leaving the in-flight spinner armed forever.
       lastRenderKeyRef.current = null
@@ -290,7 +285,7 @@ export function useCpuPreview({
     const drawnHdrView = variant === 'processed' ? hdrView : undefined
 
     // Key the dedup signature on what the plan draws, so a look the preview
-    // drops (a refused or unloaded LUT, its strength, a builtin preset) and
+    // drops (a refused or unloaded LUT and its strength) and
     // edits the original does not draw do not re-request an identical
     // render. The drawn LUT is compared by identity: a new contract on the
     // same bytes is a new LUT.

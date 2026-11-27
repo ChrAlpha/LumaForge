@@ -42,7 +42,6 @@ function rawProcessorViewState(
       userVibrance: 0,
       intensity: 0.7,
       styleKind: 'none',
-      builtinPreset: null,
       selectiveColor: NEUTRAL_SELECTIVE_COLOR,
     },
     loadedImage: { file: null, metadata: null },

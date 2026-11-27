@@ -95,7 +95,6 @@ describe('createImageSession', () => {
     vi.spyOn(Date, 'now').mockReturnValue(12347)
 
     const activeStyle: StyleAsset = {
-      kind: 'custom',
       name: 'Client LUT',
       defaultIntensity: 0.7,
       currentIntensity: 1,

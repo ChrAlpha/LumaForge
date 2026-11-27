@@ -171,7 +171,6 @@ const hqImage = { ...image, source: 'bounded-hq' } as DecodedImage
 const baseParams: ColorGraphIntent = {
   intensity: 1,
   styleKind: 'none',
-  builtinPreset: null,
   userExposureEv: 0,
   userContrast: 0,
   userHighlights: 0,

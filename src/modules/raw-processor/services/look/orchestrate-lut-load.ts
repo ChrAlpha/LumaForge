@@ -158,7 +158,6 @@ function applyLoadedLUT(
     ctx.atoms.setColorIntent((prev) => ({
       ...prev,
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: style.defaultIntensity,
     }))
   }
@@ -372,7 +371,6 @@ export function orchestrateProfileSelection(
     ctx.atoms.setColorIntent((prev) => ({
       ...prev,
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: normalizeLookIntensity(prev.intensity, DEFAULT_LOOK_INTENSITY),
     }))
   }

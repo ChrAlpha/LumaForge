@@ -1,13 +1,10 @@
-import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { inflateRawSync } from 'node:zlib'
 
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
@@ -39,7 +36,6 @@ const output = resolve(
 const iterations = Number(values.iterations)
 if (!Number.isInteger(iterations) || iterations < 1 || iterations > 60)
   throw new Error('ITERATIONS_MUST_BE_1_TO_60')
-const goldensPath = resolve(root, 'scripts/webgpu/goldens.json')
 const git = (...args) =>
   execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
 async function fingerprintSource() {
@@ -78,7 +74,6 @@ async function fingerprintHarness() {
     'browser-suite.mjs',
     'fixtures.mjs',
     'performance.mjs',
-    'goldens.json',
   ]) {
     harnessHash.update(name)
     harnessHash.update(
@@ -182,29 +177,16 @@ try {
   }, 180_000)
   const address = server.httpServer.address()
   await page.goto(`http://127.0.0.1:${address.port}/__validation`)
-  const goldens = existsSync(goldensPath)
-    ? JSON.parse(await readFile(goldensPath, 'utf8'))
-    : null
-  const decodedGoldens = goldens && {
-    ...goldens,
-    frames: Object.fromEntries(
-      Object.entries(goldens.frames).map(([name, base64]) => [
-        name,
-        inflateRawSync(Buffer.from(base64, 'base64')).toString('base64'),
-      ]),
-    ),
-  }
   const suiteUrl = `/@fs/${resolve(root, 'scripts/webgpu/browser-suite.mjs')}`
   report.result = await page.evaluate(
-    async ({ suiteUrl, iterations, unfilterable, goldens }) => {
+    async ({ suiteUrl, iterations, unfilterable }) => {
       const { runAcceptance } = await import(suiteUrl)
-      return runAcceptance({ iterations, unfilterable, goldens })
+      return runAcceptance({ iterations, unfilterable })
     },
     {
       suiteUrl,
       iterations,
       unfilterable: values.unfilterable,
-      goldens: decodedGoldens,
     },
   )
   if (values.hardware && report.result.performance?.software)
@@ -246,7 +228,7 @@ try {
   await mkdir(dirname(output), { recursive: true })
   await writeFile(output, `${JSON.stringify(report, null, 2)}\n`)
   process.stdout.write(
-    `${JSON.stringify({ artifact: output, passed: report.passed, errors: report.errors, tests: report.result?.tests.length, failures: report.result?.tests.filter((test) => !test.passed), uncovered: report.result?.uncovered, performance: report.result?.performance }, null, 2)}\n`,
+    `${JSON.stringify({ artifact: output, passed: report.passed, errors: report.errors, tests: report.result?.tests.length, failures: report.result?.tests.filter((test) => !test.passed), performance: report.result?.performance }, null, 2)}\n`,
   )
   if (!report.passed) process.exitCode = 1
 }

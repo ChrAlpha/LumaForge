@@ -1,8 +1,5 @@
 import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
-import type {
-  PreviewColorExecutor,
-  PreviewColorPlanReason,
-} from '@lumaforge/render-engine/preview'
+import type { PreviewColorPlanReason } from '@lumaforge/render-engine/preview'
 import { resolvePreviewColorPlan } from '@lumaforge/render-engine/preview'
 
 import type { MessageKey, Translate } from '~/lib/i18n'
@@ -63,12 +60,8 @@ export type PreviewLookReason = Exclude<
 export function resolvePreviewLookReason(input: {
   intent: ColorGraphIntent
   lut: LUTData | null
-  executor: PreviewColorExecutor
 }): PreviewLookReason | null {
-  const { reason } = resolvePreviewColorPlan({
-    ...input,
-    variant: 'processed',
-  })
+  const { reason } = resolvePreviewColorPlan(input)
   return reason === 'neutral-variant' ? null : reason
 }
 
@@ -80,8 +73,6 @@ export const PREVIEW_LOOK_REASON_COPY: Record<PreviewLookReason, MessageKey> = {
   'lut-output-profile-missing': 'raw.previewLook.lutOutputProfileMissing',
   'lut-output-transfer-linear': 'raw.previewLook.lutOutputTransferLinear',
   'lut-contract-refused': 'raw.previewLook.lutContractRefused',
-  'builtin-preset-missing': 'raw.previewLook.builtinPresetMissing',
-  'builtin-no-ts-executor': 'raw.previewLook.builtinCpuPreview',
 }
 
 export function previewLookReasonMessageKey(
@@ -92,8 +83,7 @@ export function previewLookReasonMessageKey(
 
 /**
  * The side of the LUT contract a new choice fixes, or null when choosing a
- * contract cannot bring the look back (the LUT is not loaded, or the look is
- * a built-in style).
+ * contract cannot bring the look back (for example, the LUT is not loaded).
  */
 export function previewLookReasonContractSide(
   reason: PreviewLookReason | null | undefined,
@@ -125,7 +115,6 @@ export const FULL_RES_EXPORT_REASON_COPY = {
   'quick-preview-pending': 'raw.export.reason.quickPreviewPending',
   'capability-unchecked': 'raw.export.reason.capabilityUnchecked',
   'capability-probing': 'raw.export.reason.capabilityProbing',
-  'builtin-style': 'raw.export.reason.builtinStyle',
   'lut-input-unconfirmed': 'raw.export.reason.lutInputUnconfirmed',
   'lut-output-unsupported': 'raw.export.reason.lutOutputUnsupported',
   'look-unsupported': 'raw.export.reason.lookUnsupported',

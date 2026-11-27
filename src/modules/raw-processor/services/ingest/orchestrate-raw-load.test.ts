@@ -55,7 +55,6 @@ const INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 function deferred<T>() {
@@ -235,7 +234,6 @@ describe('orchestrateRawLoad', () => {
       ...intent,
       intensity: 0.7,
       styleKind: 'none',
-      builtinPreset: null,
     })
     expect(h.store.get()?.viewState).toMatchObject({
       mode: 'compare',
@@ -263,7 +261,7 @@ describe('orchestrateRawLoad', () => {
 
     expect(h.store.get()).toMatchObject({
       sourceFile: { name: 'second.ARW' },
-      activeStyle: { kind: 'custom', currentIntensity: 0.33 },
+      activeStyle: { currentIntensity: 0.33 },
     })
   })
 

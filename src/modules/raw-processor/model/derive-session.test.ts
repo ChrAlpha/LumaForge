@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   deriveCanEdit,
   deriveExportRefusal,
-  deriveLutContractExportRefusal,
   selectDisplaySource,
 } from './derive-session'
 import type { ImageSession, PreviewBundle } from './session'
@@ -64,17 +63,6 @@ describe('session derivation', () => {
       deriveExportRefusal({
         ...hqFailed,
         exportState: { ...hqFailed.exportState, status: 'ready' },
-      }),
-    ).toBeUndefined()
-  })
-
-  it('names a LUT contract export refusal only for a custom LUT', () => {
-    expect(
-      deriveLutContractExportRefusal({
-        kind: 'builtin',
-        name: 'Neutral',
-        defaultIntensity: 0.7,
-        currentIntensity: 0.7,
       }),
     ).toBeUndefined()
   })

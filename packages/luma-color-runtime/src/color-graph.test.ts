@@ -23,7 +23,6 @@ import {
 import type { LUTContractResolution, LUTData } from './types'
 import type { ColorGraphIntent } from './user-color-intent'
 import {
-  BUILTIN_STYLE_PRESETS,
   NEUTRAL_USER_COLOR_INTENT,
   normalizeColorGraphIntent,
 } from './user-color-intent'
@@ -31,7 +30,6 @@ import {
 /** The complete intent of an untouched photo with no look. */
 const NO_LOOK: ColorGraphIntent = {
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
@@ -72,7 +70,6 @@ function hslBands(
 describe('resolveExportColorGraph with a complete intent', () => {
   const edited: ColorGraphIntent = {
     styleKind: 'custom',
-    builtinPreset: null,
     intensity: 0.37,
     userExposureEv: 1,
     userContrast: 50,
@@ -224,27 +221,6 @@ describe('resolveExportColorGraph with a complete intent', () => {
         message: 'Choose a LUT input profile before full-resolution export.',
         steps: [],
       })
-    }
-  })
-
-  it('keeps every retained built-in preset a refused export look', () => {
-    for (const builtinPreset of BUILTIN_STYLE_PRESETS) {
-      for (const lut of [null, sceneLook]) {
-        expect(
-          resolveExportColorGraph({
-            ...edited,
-            styleKind: 'builtin',
-            builtinPreset,
-            lut,
-          }),
-        ).toEqual({
-          supported: false,
-          reason: 'unsupported-pipeline',
-          message:
-            'Built-in styles are not supported by full-resolution JPEG export.',
-          steps: [],
-        })
-      }
     }
   })
 })

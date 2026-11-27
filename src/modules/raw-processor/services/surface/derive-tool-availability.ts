@@ -1,4 +1,4 @@
-import type { PreviewColorExecutor } from '@lumaforge/render-engine/preview'
+import type { PreviewBackend } from '~/lib/preview/gpu-backend'
 
 import type { ProcessingStatus } from '../../model/workflow'
 import type { TransformExportBlock } from '../transform/transform-state'
@@ -84,7 +84,7 @@ export interface ToolAvailabilityInput {
   /** A source with something on screen to edit. */
   hasImage: boolean
   status: ProcessingStatus
-  executor: PreviewColorExecutor
+  executor: PreviewBackend
   /** Export holds the decoded preview released. */
   previewSuspended: boolean
   /** A committed Transform the preview shows. */

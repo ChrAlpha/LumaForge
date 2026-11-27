@@ -28,7 +28,6 @@ function lutData(profileResolution: LUTContractResolution): LUTData {
 
 const CUSTOM = {
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,
@@ -107,17 +106,5 @@ describe('webGPU LUT uniforms', () => {
     expect(Array.from(uniforms.lutOutputToDisplayGamut)).toEqual(
       IDENTITY_MATRIX,
     )
-  })
-
-  it('keeps a built-in preset, which only the WebGPU preview implements', () => {
-    expect(
-      resolveGpuPreviewLook(
-        { ...CUSTOM, styleKind: 'builtin', builtinPreset: 'fade' },
-        null,
-      ),
-    ).toMatchObject({
-      look: { styleKind: 'builtin', builtinPreset: 'fade', intensity: 0.37 },
-      lut: null,
-    })
   })
 })

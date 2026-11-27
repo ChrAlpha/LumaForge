@@ -17,7 +17,6 @@ import {
 const INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.37,
 }
 
@@ -164,8 +163,7 @@ describe('current-photo transform source', () => {
     expect(
       transformInputKey(FRAME, LUT, {
         ...INTENT,
-        styleKind: 'builtin',
-        builtinPreset: 'warm',
+        styleKind: 'none',
       }),
     ).not.toBe(key)
     expect(

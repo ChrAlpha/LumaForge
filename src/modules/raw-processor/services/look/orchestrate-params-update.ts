@@ -120,12 +120,11 @@ export function computeDetachedClearLUT(
   prevParams: ColorGraphIntent,
   hasLoadedLut: boolean,
 ): { params: ColorGraphIntent; shouldInvalidateExportGraph: boolean } {
-  const hasDetachedStyle =
-    prevParams.styleKind !== 'none' || prevParams.builtinPreset !== null
+  const hasDetachedStyle = prevParams.styleKind !== 'none'
 
   return {
     params: hasDetachedStyle
-      ? { ...prevParams, styleKind: 'none', builtinPreset: null }
+      ? { ...prevParams, styleKind: 'none' }
       : prevParams,
     shouldInvalidateExportGraph: hasDetachedStyle || hasLoadedLut,
   }

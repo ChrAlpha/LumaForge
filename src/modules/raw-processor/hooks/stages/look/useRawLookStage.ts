@@ -103,8 +103,7 @@ export function useRawLookStage({
   const lutProfileSelection =
     session?.lutProfileSelection ||
     (lut ? buildLUTContractSelectionState(lut) : null)
-  const currentLutName =
-    activeStyle?.kind === 'custom' ? activeStyle.name : null
+  const currentLutName = activeStyle?.name ?? null
 
   const params = useMemo(
     () => projectEffectiveColorIntent(baseParams, session),

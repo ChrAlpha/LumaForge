@@ -24,7 +24,6 @@ const rawRenderExposure = { ev: 0.2, source: 'dng-baseline' as const }
 const resolved = resolveExportColorGraph({
   styleKind: 'none',
   intensity: 1,
-  builtinPreset: null,
   lut: null,
   ...userColor,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,

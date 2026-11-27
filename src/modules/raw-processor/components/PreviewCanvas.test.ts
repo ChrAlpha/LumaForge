@@ -57,7 +57,6 @@ const defaultColor: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 const decodedImage = createTestDecodedImage()
