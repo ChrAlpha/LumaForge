@@ -22,7 +22,7 @@ permissions:
 jobs:
   deploy:
     if: ${{ (github.event_name == 'workflow_dispatch' || vars.DEPLOY_TARGET != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     concurrency:
       group: deploy-${{ github.event.inputs.deploy_target || vars.DEPLOY_TARGET }}-${{ github.event.pull_request.number || github.ref_name || github.run_id }}
       cancel-in-progress: true
