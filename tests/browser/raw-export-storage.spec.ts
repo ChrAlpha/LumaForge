@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 
-import type { Page, Route, TestInfo } from '@playwright/test'
+import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 import { downloadJpeg, downloadManifest } from './support/files'
@@ -689,16 +689,8 @@ test.describe('tab-owned OPFS outputs across two pages', () => {
     testInfo.setTimeout(900_000)
     const evidence: Evidence = []
     let untrackedA: string | null = null
-    const heldRuntimeRequests: string[] = []
-    let releaseRuntime = () => {}
-    const runtimeReleased = new Promise<void>((resolve) => {
-      releaseRuntime = resolve
-    })
-    const holdRuntime = async (route: Route) => {
-      heldRuntimeRequests.push(new URL(route.request().url()).pathname)
-      await runtimeReleased
-      await route.continue()
-    }
+    const { promise: runtimeReleased, resolve: releaseRuntime } =
+      Promise.withResolvers<void>()
 
     await context.addInitScript(installLifecycleProbe, LIFECYCLE_LAYOUT)
     await pageA.addInitScript(refuseOwnerTabLock, TAB_LOCK_PREFIX)
@@ -714,21 +706,25 @@ test.describe('tab-owned OPFS outputs across two pages', () => {
       await loadRaw(pageA, rawPath)
 
       // A's export worker opens its output before it loads the RAW runtime.
-      // Holding that one download keeps A's output open and unfinished for
-      // as long as B needs; storage and locks are left alone.
-      await pageA.route(RAW_RUNTIME_WASM, holdRuntime)
-      const planA = await startFullResolutionExport(pageA)
+      // Hold that request until B has collected. Continuing the one-shot
+      // route releases interception while A's export worker is still live.
+      await pageA.route(
+        RAW_RUNTIME_WASM,
+        async (route) => {
+          await runtimeReleased
+          await route.continue()
+        },
+        { times: 1 },
+      )
+      const [heldRuntimeRequest, planA] = await Promise.all([
+        pageA.waitForRequest(RAW_RUNTIME_WASM, { timeout: 60_000 }),
+        startFullResolutionExport(pageA),
+      ])
       const lockFailure = await waitForEventPayload(
         pageA,
         'opfs-output-tab-lock-failed',
         30_000,
       )
-      await expect
-        .poll(() => heldRuntimeRequests.length, {
-          message: 'A export waits on the RAW runtime with its output open',
-          timeout: 60_000,
-        })
-        .toBeGreaterThan(0)
       const temporaryOutputs = (await listActiveTree(pageB)).filter(
         (path) =>
           path.startsWith(UNTRACKED_DIRECTORY_PREFIX) &&
@@ -755,7 +751,7 @@ test.describe('tab-owned OPFS outputs across two pages', () => {
         derivedLabel: planA.derivedLabel,
         lockFailure,
         refusedLocks,
-        heldRuntimeRequests,
+        heldRuntimeRequest: new URL(heldRuntimeRequest.url()).pathname,
         outputDirectory: outputA,
         heldTabLocks: await heldTabLockNames(pageA),
       })
@@ -780,7 +776,6 @@ test.describe('tab-owned OPFS outputs across two pages', () => {
       record(evidence, 'released A RAW runtime')
       // A still finishes and delivers what its manifest names.
       await waitForJpegReady(pageA)
-      await pageA.unroute(RAW_RUNTIME_WASM, holdRuntime)
       const downloadA = await downloadJpeg(pageA)
       const { manifest: manifestA } = await downloadManifest(pageA)
       expect(manifestA.output.sha256).toBe(downloadA.sha256)

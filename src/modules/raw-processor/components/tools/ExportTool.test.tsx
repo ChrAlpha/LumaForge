@@ -6,6 +6,8 @@ import { createStore, Provider } from 'jotai'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createMemoryFileBackedOutputResult } from '~/lib/export/output-result.fixture'
+
 import type { ExportResult } from '../../model/export-result'
 import { createMockExportResultIdentity } from '../../model/export-result.fixture'
 import type { ImageSession } from '../../model/session'
@@ -301,16 +303,27 @@ describe('exportTool', () => {
     expect(onDownloadExportManifest).toHaveBeenCalledTimes(1)
   })
 
-  it('reserves the manifest slot while sealing and explains why it is unavailable', () => {
+  it('offers the ready JPEG while the manifest seals and explains an unavailable manifest', async () => {
+    const user = userEvent.setup()
+    const onDownloadExport = vi.fn()
+    const output = createMemoryFileBackedOutputResult({
+      exportId: 'finished',
+      filename: 'frame_neutral_fullres.jpg',
+      mimeType: 'image/jpeg',
+      bytes: new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]),
+    })
     const { rerender } = render(
       <ExportTool
         canExport
         isProcessing={false}
         onExport={vi.fn()}
-        exportResult={createResult({ manifestState: { status: 'sealing' } })}
+        exportResult={createResult({
+          output,
+          manifestState: { status: 'sealing' },
+        })}
         exportShareCapability={{ available: true }}
         onShareExport={vi.fn()}
-        onDownloadExport={vi.fn()}
+        onDownloadExport={onDownloadExport}
         onDownloadExportManifest={vi.fn()}
         onCopyExport={vi.fn()}
       />,
@@ -319,6 +332,11 @@ describe('exportTool', () => {
     const sealing = screen.getByRole('button', { name: /manifest/i })
     expect(sealing).toBeDisabled()
     expect(sealing).toHaveAttribute('title', 'Sealing the render manifest')
+    expect(screen.getByText('JPEG ready')).toBeInTheDocument()
+    const download = screen.getByRole('button', { name: 'Download' })
+    expect(download).toBeEnabled()
+    await user.click(download)
+    expect(onDownloadExport).toHaveBeenCalledOnce()
 
     rerender(
       <ExportTool
@@ -326,11 +344,12 @@ describe('exportTool', () => {
         isProcessing={false}
         onExport={vi.fn()}
         exportResult={createResult({
+          output,
           manifestState: { status: 'unavailable', reason: 'lut-unconfirmed' },
         })}
         exportShareCapability={{ available: true }}
         onShareExport={vi.fn()}
-        onDownloadExport={vi.fn()}
+        onDownloadExport={onDownloadExport}
         onDownloadExportManifest={vi.fn()}
         onCopyExport={vi.fn()}
       />,
