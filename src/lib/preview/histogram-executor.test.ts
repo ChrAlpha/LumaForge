@@ -1,11 +1,12 @@
 import type {
   CreatePreviewHistogramProcessorInput,
-  LUTData,
   ReadyPreviewHistogram,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { resolvePreviewColorPlan } from '@lumaforge/render-engine/preview'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
 
 import type {
   HistogramExecutor,
@@ -26,40 +27,23 @@ import { createHistogramWorkerRuntime } from './histogram-worker-runtime'
 
 type Graph = CreatePreviewHistogramProcessorInput['graph']
 
-const lut: LUTData = {
-  size: 2,
-  data: new Float32Array([
-    0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
-  ]),
-  domainMin: [0, 0, 0],
-  domainMax: [1, 1, 1],
-  profileResolution: {
-    kind: 'confirmed',
-    confidence: 'metadata',
-    profile: {
-      id: 'test-linear',
-      label: 'Test linear',
-      role: 'scene-creative',
-      inputGamut: 'prophoto-rgb',
-      inputTransfer: 'linear',
-      inputRange: 'full',
-      outputGamut: 'srgb-rec709',
-      outputTransfer: 'srgb',
-      outputRange: 'full',
-      aliases: [],
-    },
-  },
-}
-
+const lut = testLook({
+  role: 'scene-creative',
+  inputGamut: 'prophoto-rgb',
+  inputTransfer: 'linear',
+  inputRange: 'full',
+  outputGamut: 'srgb-rec709',
+  outputTransfer: 'srgb',
+  outputRange: 'full',
+})
 function graphFor(withLut: boolean): Graph {
   const plan = resolvePreviewColorPlan({
     intent: {
       ...NEUTRAL_USER_COLOR_INTENT,
       userExposureEv: 0.4,
       intensity: 0.8,
-      styleKind: withLut ? 'custom' : 'none',
     },
-    lut: withLut ? lut : null,
+    look: withLut ? lut : null,
     rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
   })
   return plan.graph

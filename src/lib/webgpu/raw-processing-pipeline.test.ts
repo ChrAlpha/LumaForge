@@ -1,7 +1,6 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
-import { parseCubeLUT, toLUTData } from '@lumaforge/luma-color-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import {
   reportGpuPreviewFailure,
   resolvePreviewBackend,
@@ -40,12 +39,7 @@ const WEBGPU_FACTS = {
   maxTextureSize: 8192,
   reason: null,
 } as const
-
-const LUT_CUBE = `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-const LUT: LUTData = {
-  ...toLUTData(parseCubeLUT(LUT_CUBE)),
-  profileResolution: { kind: 'unknown' },
-}
+const LUT = testLook()
 
 function captureThrown(action: () => unknown) {
   try {

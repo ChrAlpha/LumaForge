@@ -1,19 +1,17 @@
 import type {
   ColorGraphIntent,
-  LUTData,
+  Look,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import {
   colorGraphIntentSignature,
   normalizeUserColorIntent,
-  pickLookSelection,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 
 import type {
   ExportResultIdentity,
   ExportResultKind,
-  ExportResultLutContract,
   ExportResultLutIdentity,
 } from '../../model/export-result'
 
@@ -27,7 +25,7 @@ export type ExportResultIdentityInput = {
   /** The color intent as given; view fields on the record are not read. */
   intent: ColorGraphIntent
   /** The LUT the pipeline holds; read only when the look draws a LUT. */
-  lut: LUTData | null
+  lut: Look | null
   /** The RAW render exposure pinned for the source. */
   rawRenderExposure: RawRenderExposure | null
   /** The geometry the session committed; null when none is applied. */
@@ -52,30 +50,6 @@ function lutTableGeneration(table: Float32Array): number {
   return generation
 }
 
-function captureLutContract(lut: LUTData): ExportResultLutContract {
-  const resolution = lut.profileResolution
-  if (resolution.kind !== 'confirmed') {
-    return Object.freeze({ status: 'unconfirmed', resolution: resolution.kind })
-  }
-  const { profile } = resolution
-  return Object.freeze({
-    status: 'confirmed',
-    role: profile.role,
-    inputGamut: profile.inputGamut,
-    inputTransfer: profile.inputTransfer,
-    inputRange: profile.inputRange,
-    ...(profile.outputGamut !== undefined
-      ? { outputGamut: profile.outputGamut }
-      : {}),
-    ...(profile.outputTransfer !== undefined
-      ? { outputTransfer: profile.outputTransfer }
-      : {}),
-    ...(profile.outputRange !== undefined
-      ? { outputRange: profile.outputRange }
-      : {}),
-  })
-}
-
 function freezeTriple(
   value: readonly [number, number, number],
 ): readonly [number, number, number] {
@@ -83,17 +57,18 @@ function freezeTriple(
 }
 
 /** The LUT reaches the result only when the look draws one, as in the graph. */
-function captureLut(
-  intent: ColorGraphIntent,
-  lut: LUTData | null,
-): ExportResultLutIdentity | null {
-  if (intent.styleKind !== 'custom' || !lut) return null
+function captureLut(lut: Look | null): ExportResultLutIdentity | null {
+  if (!lut) return null
   return Object.freeze({
-    inMemoryGeneration: lutTableGeneration(lut.data),
-    size: lut.size,
-    domainMin: freezeTriple(lut.domainMin),
-    domainMax: freezeTriple(lut.domainMax),
-    contract: captureLutContract(lut),
+    inMemoryGeneration: lutTableGeneration(lut.operator.data),
+    size: lut.operator.size,
+    domainMin: freezeTriple(lut.operator.domainMin),
+    domainMax: freezeTriple(lut.operator.domainMax),
+    contract: Object.freeze({
+      role: lut.contract.role,
+      input: Object.freeze({ ...lut.contract.input }),
+      output: Object.freeze({ ...lut.contract.output }),
+    }),
   })
 }
 
@@ -107,7 +82,7 @@ function captureColorIntent(
   const user = normalizeUserColorIntent(intent)
   for (const band of Object.values(user.selectiveColor)) Object.freeze(band)
   Object.freeze(user.selectiveColor)
-  return Object.freeze({ ...pickLookSelection(intent), ...user })
+  return Object.freeze({ intensity: intent.intensity, ...user })
 }
 
 /** JSON has no non-finite numbers; spell them out so they stay distinct. */
@@ -131,7 +106,7 @@ export function captureExportResultIdentity(
   const { name, size, lastModified } = input.sourceFile
   const source = Object.freeze({ name, size, lastModified })
   const colorIntent = captureColorIntent(input.intent)
-  const lut = captureLut(input.intent, input.lut)
+  const lut = captureLut(input.lut)
   const rawRenderExposure = input.rawRenderExposure
     ? Object.freeze({
         ev: input.rawRenderExposure.ev,

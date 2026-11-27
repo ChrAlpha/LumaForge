@@ -14,6 +14,7 @@ import { useRef, useState } from 'react'
 import { onTestFinished } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 
 import type { ProcessingStatus } from '../model/workflow'
 import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
@@ -130,9 +131,13 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
     ...COLOR_NEUTRAL,
     ...props.color,
     selectiveColor: props.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
-    ...(lutName ? { styleKind: 'custom' as const, intensity } : {}),
+    ...(lutName ? { intensity } : {}),
   })
-  setLut(lutName ? { ...generateIdentityLUT(2), title: lutName } : null)
+  setLut(
+    lutName
+      ? prepareLoadedLUT({ ...generateIdentityLUT(17), title: lutName })
+      : null,
+  )
   setProcessingStatus(statusFor(props))
   setProgress(props.progress ?? 0)
   setHdrExport(props.hdrExport === true)

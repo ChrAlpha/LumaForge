@@ -186,7 +186,7 @@ describeWithFixture('lmfg agent loop', () => {
       export_supported: true,
     })
     const inspect = await cli.run('lut', 'inspect', 'display.cube')
-    expect(inspect.envelope.result).toMatchObject({ valid: false })
+    expect(inspect.envelope.result).toMatchObject({ valid: true, size: 17 })
   })
 
   it('lut fetch verifies and caches a LUT that renders from the cache', async () => {

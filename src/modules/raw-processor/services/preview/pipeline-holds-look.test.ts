@@ -1,26 +1,21 @@
 import type {
   ColorGraphIntent,
-  LUTData,
+  Look,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
+
 import { pipelineHoldsLook } from './pipeline-holds-look'
 
 const LOOK: ColorGraphIntent = {
-  styleKind: 'custom',
   intensity: 0.6,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
 
-const LUT: LUTData = {
-  size: 2,
-  data: new Float32Array(2 ** 3 * 3),
-  domainMin: [0, 0, 0],
-  domainMax: [1, 1, 1],
-  profileResolution: { kind: 'unknown' },
-}
+const LUT = testLook()
 
 const EXPOSURE: RawRenderExposure = {
   ev: 0.5,
@@ -29,7 +24,7 @@ const EXPOSURE: RawRenderExposure = {
 }
 
 function createPipeline(
-  held: { params?: ColorGraphIntent; lut?: LUTData | null } = {},
+  held: { params?: ColorGraphIntent; lut?: Look | null } = {},
 ) {
   return {
     getParams: () => ({
@@ -73,33 +68,25 @@ describe('pipelineHoldsLook', () => {
       holds({ pipeline: createPipeline({ params }) })
     expect(lagging({ ...LOOK, userExposureEv: 0.4 })).toBe(false)
     expect(lagging({ ...LOOK, intensity: 0.61 })).toBe(false)
-    expect(lagging({ ...LOOK, styleKind: 'none' })).toBe(false)
   })
 
   it('refuses a pipeline lagging the LUT a custom look draws', () => {
-    const lagging = (lut: LUTData | null) =>
+    const lagging = (lut: Look | null) =>
       holds({ pipeline: createPipeline({ lut }) })
     expect(lagging(null)).toBe(false)
-    expect(lagging({ ...LUT, data: LUT.data.slice() })).toBe(false)
-    expect(lagging({ ...LUT, domainMax: [2, 2, 2] })).toBe(false)
-    expect(
-      lagging({
-        ...LUT,
-        profileResolution: { kind: 'unknown' },
-      }),
-    ).toBe(false)
+    expect(lagging(testLook())).toBe(false)
     expect(holds({ lut: null, pipeline: createPipeline({ lut: null }) })).toBe(
       true,
     )
   })
 
   it('reads no LUT for a look that draws none', () => {
-    const neutral: ColorGraphIntent = { ...LOOK, styleKind: 'none' }
+    const neutral: ColorGraphIntent = { ...LOOK }
     expect(
       holds({
         intent: neutral,
         lut: null,
-        pipeline: createPipeline({ params: neutral }),
+        pipeline: createPipeline({ params: neutral, lut: null }),
       }),
     ).toBe(true)
   })

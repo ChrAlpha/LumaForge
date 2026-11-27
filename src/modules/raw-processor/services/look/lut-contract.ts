@@ -6,6 +6,7 @@ import type {
   TransferFunctionId,
 } from '@lumaforge/luma-color-runtime'
 import {
+  describeContractInput,
   getLUTColorProfile,
   hasDisplayLikeInput,
 } from '@lumaforge/luma-color-runtime'
@@ -38,7 +39,13 @@ export function getResolvedProfile(
   selection?: LUTContractSelectionState | null,
   resolution?: LUTContractResolution | null,
 ) {
-  if (resolution?.kind === 'confirmed') return resolution.profile
+  if (resolution?.kind === 'confirmed') {
+    const { contract } = resolution
+    const names = describeContractInput(contract)
+    const input = getLUTColorProfile(names.id)
+    const { inputProfile: _inputProfile, ...fields } = contract
+    return { aliases: [], ...input, ...fields, ...names }
+  }
   if (selection?.status === 'confirmed') {
     return getLUTColorProfile(selection.profileId)
   }

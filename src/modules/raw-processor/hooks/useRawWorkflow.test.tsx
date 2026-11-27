@@ -1003,7 +1003,7 @@ describe('useRawWorkflow', () => {
 
       expect(session()).toBeNull()
       expect(result.current.currentLutName).toBe('Reset Look')
-      expect(getProcessingParams()).toMatchObject({ styleKind: 'custom' })
+      expect(getProcessingParams()).toMatchObject({})
 
       await load(result, 'second.ARW')
       expect(session()).toMatchObject({
@@ -1072,7 +1072,7 @@ describe('useRawWorkflow', () => {
           ]),
         )
       })
-      await waitFor(() => expect(result.current.lutData?.title).toBe('Look A'))
+      await waitFor(() => expect(result.current.currentLutName).toBe('Look A'))
 
       const { loadLUT, exportImage: exportFromOlderRender } = result.current
       await act(async () => {
@@ -1096,7 +1096,7 @@ describe('useRawWorkflow', () => {
       })
 
       const lutB = result.current.lutData!
-      expect(lutB.title).toBe('Look B')
+      expect(result.current.currentLutName).toBe('Look B')
       expect(exportSystemMock.runFullResolutionExportJob).toHaveBeenCalledTimes(
         1,
       )
@@ -1108,7 +1108,9 @@ describe('useRawWorkflow', () => {
       ).toMatchObject({ gamut: 'v-gamut' })
       const lut3d = steps.find((step) => step.kind === 'lut3d')
       expect(lut3d).toMatchObject({ size: 33 })
-      expect(lut3d?.kind === 'lut3d' ? lut3d.data : null).toBe(lutB.data)
+      expect(lut3d?.kind === 'lut3d' ? lut3d.data : null).toBe(
+        lutB.operator.data,
+      )
 
       await waitFor(() =>
         expect(session()?.exportState.result?.manifestState?.status).toBe(
@@ -1118,7 +1120,7 @@ describe('useRawWorkflow', () => {
       const sealed = session()!.exportState.result!
       expect(sealed.identity?.lut).toMatchObject({
         size: 33,
-        contract: { status: 'confirmed', inputGamut: 'v-gamut' },
+        contract: { input: { gamut: 'v-gamut' } },
       })
       const lutBSha256 = session()?.activeStyle?.lutAsset?.sha256
       expect(lutBSha256).toMatch(/^[0-9a-f]{64}$/)

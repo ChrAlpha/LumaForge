@@ -109,7 +109,7 @@ const GRAPH: FullResExportWorkerStartMessage['graph'] = {
   supported: true,
   outputGamut: 'srgb-rec709',
   outputTransfer: 'srgb',
-  lutProfile: null,
+  lookContract: null,
   steps: [{ kind: 'input-linear-prophoto' }, { kind: 'output-srgb' }],
 }
 const OPFS_PLAN: FullResExportWorkerStartMessage['executionPlan'] = {
@@ -305,9 +305,8 @@ describe('full-resolution export worker delivered JPEG metadata', () => {
     timings: { total: 1 },
   }
   const graph = resolveExportColorGraph({
-    styleKind: 'none',
     intensity: 1,
-    lut: null,
+    look: null,
     selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   })
 

@@ -173,7 +173,7 @@ describe('runFullResolutionJpegExport with geometry', () => {
       supported: true,
       outputGamut: 'srgb-rec709',
       outputTransfer: 'srgb',
-      lutProfile: null,
+      lookContract: null,
       steps: [
         ...neutralSceneSteps(),
         {

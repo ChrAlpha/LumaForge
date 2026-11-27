@@ -111,25 +111,6 @@ export function computeSessionClearLUT(
   }
 }
 
-/**
- * Clears the look from the detached color intent, keeping its strength. A
- * detached style or a still-loaded LUT means the graph changes; an intent
- * that already carries no style is returned itself.
- */
-export function computeDetachedClearLUT(
-  prevParams: ColorGraphIntent,
-  hasLoadedLut: boolean,
-): { params: ColorGraphIntent; shouldInvalidateExportGraph: boolean } {
-  const hasDetachedStyle = prevParams.styleKind !== 'none'
-
-  return {
-    params: hasDetachedStyle
-      ? { ...prevParams, styleKind: 'none' }
-      : prevParams,
-    shouldInvalidateExportGraph: hasDetachedStyle || hasLoadedLut,
-  }
-}
-
 export function computeToneParams(
   prevParams: ColorGraphIntent,
   toneParams: Partial<

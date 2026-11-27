@@ -1,7 +1,3 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
-import type { PreviewColorPlanReason } from '@lumaforge/render-engine/preview'
-import { resolvePreviewColorPlan } from '@lumaforge/render-engine/preview'
-
 import type { MessageKey, Translate } from '~/lib/i18n'
 
 import type {
@@ -13,7 +9,7 @@ import type {
   FullResExportReasonCode,
   HqPreviewExportReasonCode,
 } from '../../model/export-result'
-import type { SupportLevel } from '../../model/session'
+import type { StyleAsset, SupportLevel } from '../../model/session'
 
 /** Each surface reason reads as the copy the surfaces already show for it. */
 export const RAW_REASON_COPY = {
@@ -46,23 +42,35 @@ export type RawReasonCode = keyof typeof RAW_REASON_COPY
  * Why the processed preview does not draw the look as selected. The neutral
  * original is a view, not a look the preview leaves out, so it has no copy.
  */
-export type PreviewLookReason = Exclude<
-  PreviewColorPlanReason,
-  'neutral-variant'
->
+export type PreviewLookReason =
+  | 'lut-not-loaded'
+  | 'lut-input-unconfirmed'
+  | 'lut-output-unsupported'
+  | 'lut-output-range-unknown'
+  | 'lut-output-profile-missing'
+  | 'lut-output-transfer-linear'
+  | 'lut-contract-refused'
 
-/**
- * The reason the processed preview reports for the selected look, or null
- * when it draws the look as selected. Read from the shared preview color
- * policy, never from export error text: the selection, its strength, and the
- * LUT stay as chosen, and only the drawn look differs.
- */
-export function resolvePreviewLookReason(input: {
-  intent: ColorGraphIntent
-  lut: LUTData | null
-}): PreviewLookReason | null {
-  const { reason } = resolvePreviewColorPlan(input)
-  return reason === 'neutral-variant' ? null : reason
+export function resolvePreviewLookReason(
+  style: StyleAsset | null | undefined,
+): PreviewLookReason | null {
+  if (!style) return null
+  const { profileResolution, lookResult } = style.lutAsset
+  if (profileResolution.kind === 'unsupported-output')
+    return 'lut-output-unsupported'
+  if (profileResolution.kind !== 'confirmed') return 'lut-input-unconfirmed'
+  if (!lookResult) return 'lut-not-loaded'
+  if (lookResult.ok) return null
+  switch (lookResult.issues[0].code) {
+    case 'output-profile-missing':
+      return 'lut-output-profile-missing'
+    case 'output-range-unknown':
+      return 'lut-output-range-unknown'
+    case 'output-transfer-linear':
+      return 'lut-output-transfer-linear'
+    default:
+      return 'lut-contract-refused'
+  }
 }
 
 export const PREVIEW_LOOK_REASON_COPY: Record<PreviewLookReason, MessageKey> = {

@@ -5,21 +5,12 @@ import type { LUTColorProfile, SignalRange } from './registry'
 export type LUTContractResolution =
   | {
       kind: 'confirmed'
-      profile: LUTColorProfile
+      contract: StoredLUTContractSelection
       confidence: 'metadata' | 'user' | 'persisted-user'
     }
   | { kind: 'recommended'; recommendations: LUTColorProfile[] }
   | { kind: 'unknown' }
   | { kind: 'unsupported-output'; recommendations: LUTColorProfile[] }
-
-export interface LUTData {
-  size: number
-  data: Float32Array
-  domainMin: [number, number, number]
-  domainMax: [number, number, number]
-  title?: string
-  profileResolution: LUTContractResolution
-}
 
 export interface LUTContractSelection {
   inputProfile?: string

@@ -52,7 +52,6 @@ const decodedFrame: DecodedPreviewFrame = {
 }
 
 const color: ColorGraphIntent = {
-  styleKind: 'none',
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,

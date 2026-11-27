@@ -3,6 +3,7 @@ import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import { getStoredLUTContractSelection } from '~/lib/lut/profile-resolution'
 import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
 import {
@@ -40,7 +41,7 @@ function buildCtx() {
   // Stands in for the session and LUT stores: the orchestrator reads them
   // through the getters each time, never through a copy taken when the load
   // or the caller began.
-  const store: { session: ImageSession | null; lut: ParsedLUT | null } = {
+  const store: { session: ImageSession | null; lut: LoadedLUT | null } = {
     session: null,
     lut: null,
   }
@@ -48,7 +49,7 @@ function buildCtx() {
     atoms: {
       getSession: vi.fn(() => store.session),
       getLut: vi.fn(() => store.lut),
-      setLut: vi.fn((lut: ParsedLUT | null) => {
+      setLut: vi.fn((lut: LoadedLUT | null) => {
         store.lut = lut
       }),
       setSession: vi.fn(),
@@ -349,7 +350,10 @@ describe('lUT contract provenance', () => {
     expect(loaded.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: { id: 'panasonic-vgamut-vlog', outputTransfer: 'bt709' },
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
+        outputTransfer: 'bt709',
+      },
     })
     expect(selectionWrites(setItem)).toHaveLength(0)
     expect(getStoredLUTContractSelection(loaded.fingerprint)).toBeUndefined()
@@ -432,7 +436,7 @@ describe('lUT contract provenance', () => {
     expect(selected.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'user',
-      profile: { id: 'panasonic-vgamut-vlog' },
+      contract: { inputProfile: 'panasonic-vgamut-vlog' },
     })
     expect(selectionWrites(setItem)).toHaveLength(1)
     expect(getStoredLUTContractSelection(selected.fingerprint)).toMatchObject({
@@ -448,7 +452,7 @@ describe('lUT contract provenance', () => {
     expect(lastLoadedLut(reloadCtx).profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'persisted-user',
-      profile: { id: 'panasonic-vgamut-vlog' },
+      contract: { inputProfile: 'panasonic-vgamut-vlog' },
     })
   })
 })

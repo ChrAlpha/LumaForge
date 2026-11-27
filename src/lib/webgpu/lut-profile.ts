@@ -6,8 +6,7 @@
 import type {
   ColorGraphIntent,
   ExportColorGraphStep,
-  LookSelection,
-  LUTData,
+  Look,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -34,9 +33,9 @@ export interface LUTPipelineProfileUniforms {
 
 export interface GpuPreviewLook {
   /** The look the shader draws: the selection, or no look. */
-  look: LookSelection
+  intensity: number
   /** The LUT the shader samples; null unless a custom look is drawn. */
-  lut: LUTData | null
+  lut: Look | null
   uniforms: LUTPipelineProfileUniforms
   /**
    * Whether the drawn look has the HDR rendition a gain-map export stores.
@@ -79,13 +78,13 @@ function graphStep<Kind extends ExportColorGraphStep['kind']>(
  */
 export function resolveGpuPreviewLook(
   intent: ColorGraphIntent,
-  lut: LUTData | null,
+  lut: Look | null,
 ): GpuPreviewLook {
-  const plan = resolvePreviewColorPlan({ intent, lut })
+  const plan = resolvePreviewColorPlan({ intent, look: lut })
   const hdrRendition = resolveHdrGainMapSupport(plan.graph).supported
-  if (!plan.lut)
+  if (!plan.look)
     return {
-      look: plan.effective,
+      intensity: plan.effectiveIntent.intensity,
       lut: null,
       uniforms: NO_LUT_UNIFORMS,
       hdrRendition,
@@ -98,8 +97,8 @@ export function resolveGpuPreviewLook(
     'lut-hdr-output-to-srgb',
   )
   return {
-    look: plan.effective,
-    lut: plan.lut,
+    intensity: plan.effectiveIntent.intensity,
+    lut: plan.look,
     uniforms: {
       inputToLutGamut: mat3ToColumnMajor(input.matrix),
       lutOutputToDisplayGamut: mat3ToColumnMajor(output.matrix),

@@ -178,7 +178,7 @@ describe('projectManifestRenderParams canonical bytes', () => {
   it('accepts the app processing params as user color', () => {
     const processing: ColorGraphIntent = {
       intensity: 0.7,
-      styleKind: 'custom',
+
       ...NEUTRAL_USER_COLOR_INTENT,
       ...nonNeutralUserColor,
     }

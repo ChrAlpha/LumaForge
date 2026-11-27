@@ -1,6 +1,6 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
+import type { Look } from '@lumaforge/luma-color-runtime'
 
-const recordKeys = new WeakMap<LUTData, string>()
+const recordKeys = new WeakMap<Look, string>()
 let lastRecord = 0
 
 /**
@@ -10,7 +10,7 @@ let lastRecord = 0
  * first time it is asked for and lasts as long as the record. It tells
  * records apart on this page only and is never a content hash.
  */
-export function lutRecordKey(lut: LUTData | null): string {
+export function lutRecordKey(lut: Look | null): string {
   if (!lut) return 'no-lut'
   let key = recordKeys.get(lut)
   if (key === undefined) {

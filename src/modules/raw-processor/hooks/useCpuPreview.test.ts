@@ -1,10 +1,11 @@
 import type {
   LUTColorProfile,
-  LUTData,
+  LUTContractResolution,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import {
   exposureMultiplierFromEv,
+  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
 } from '@lumaforge/luma-color-runtime'
 import type {
@@ -18,6 +19,7 @@ import type { ComponentType, PropsWithChildren } from 'react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
@@ -41,7 +43,6 @@ const hqExposure: RawRenderExposure = {
 
 // A look and user tone and color the original must leave out.
 const baseParams: CpuPreviewParams = {
-  styleKind: 'custom',
   intensity: 0.8,
   lut: null,
   rawRenderExposure: exposure,
@@ -71,31 +72,25 @@ const displayProfile: LUTColorProfile = {
   aliases: [],
 }
 
-const LUT_BYTES = new Float32Array(2 * 2 * 2 * 3)
-
-/** The same LUT bytes under another contract: a new LUT object each time. */
-function lutUnder(profileResolution: LUTData['profileResolution']): LUTData {
-  return {
-    size: 2,
-    data: LUT_BYTES,
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    profileResolution,
-  }
+const sharedTable = generateIdentityLUT(17)
+function lutUnder(resolution: LUTContractResolution) {
+  return resolution.kind === 'confirmed'
+    ? testLook(resolution.contract, sharedTable)
+    : null
 }
 
 const refusedLut = lutUnder({ kind: 'unknown' })
 const displayLut = lutUnder({
   kind: 'confirmed',
-  profile: displayProfile,
+  contract: displayProfile,
   confidence: 'user',
 })
 const sceneLut = lutUnder({
   kind: 'confirmed',
   confidence: 'user',
-  profile: {
+  contract: {
     ...displayProfile,
-    id: 'test-scene-look',
+    inputProfile: 'test-scene-look',
     role: 'scene-creative',
     inputGamut: 'prophoto-rgb',
     inputTransfer: 'linear',
@@ -109,7 +104,7 @@ function planGraph(
 ) {
   return resolvePreviewColorPlan({
     intent: params,
-    lut: params.lut,
+    look: params.lut,
     rawRenderExposure: params.rawRenderExposure,
     variant,
   }).graph
@@ -659,18 +654,18 @@ describe('useCpuPreview look', () => {
 
     // The same bytes take a contract export accepts.
     view.edit({ lut: displayLut })
-    expect(lastGraph()?.lutProfile?.id).toBe('test-display-look')
+    expect(lastGraph()?.lookContract?.role).toBe('display-look')
     view.answer()
     view.edit({ intensity: 0.37 })
     expect(lastGraph()).toEqual(planGraph(view.params()))
     view.answer()
     // Another accepted contract on the same bytes is another LUT.
     view.edit({ lut: sceneLut })
-    expect(lastGraph()?.lutProfile?.id).toBe('test-scene-look')
+    expect(lastGraph()?.lookContract?.role).toBe('scene-creative')
     view.answer()
     view.edit({ lut: refusedLut })
     expect(view.renders()).toHaveLength(5)
     expect(lastGraph()).toEqual(planGraph(view.params()))
-    expect(lastGraph()?.lutProfile).toBeNull()
+    expect(lastGraph()?.lookContract).toBeNull()
   })
 })

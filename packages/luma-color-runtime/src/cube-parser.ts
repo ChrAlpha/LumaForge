@@ -1,5 +1,5 @@
 import { resolveLUTProfile } from './lut-profile-resolution'
-import type { LUTContractResolution, LUTData } from './types'
+import type { LUTContractResolution } from './types'
 
 export interface ParsedLUT {
   title: string
@@ -252,23 +252,13 @@ export function parseCubeLUT(
   }
 }
 
-export function toLUTData(parsed: ParsedLUT): LUTData {
-  return {
-    size: parsed.size,
-    data: parsed.data,
-    domainMin: parsed.domainMin,
-    domainMax: parsed.domainMax,
-    title: parsed.title,
-    profileResolution: parsed.profileResolution,
-  }
-}
-
 export function validateLUT(
   lut: Pick<ParsedLUT, 'size' | 'data' | 'domainMin' | 'domainMax'>,
 ): {
   valid: boolean
   errors: string[]
 } {
+  if (!lut) return { valid: false, errors: ['A LUT table is required.'] }
   const errors: string[] = []
 
   if (![17, 33, 65].includes(lut.size)) {
@@ -278,6 +268,8 @@ export function validateLUT(
   }
 
   if (
+    !Array.isArray(lut.domainMin) ||
+    !Array.isArray(lut.domainMax) ||
     lut.domainMin.length !== 3 ||
     lut.domainMax.length !== 3 ||
     [0, 1, 2].some(
@@ -290,6 +282,15 @@ export function validateLUT(
     errors.push(
       'Every LUT domain minimum must be finite and below its finite maximum.',
     )
+  }
+
+  // Also accept Float32Arrays produced in another browser realm.
+  if (
+    !ArrayBuffer.isView(lut.data) ||
+    Object.prototype.toString.call(lut.data) !== '[object Float32Array]'
+  ) {
+    errors.push('LUT samples must be a Float32Array.')
+    return { valid: false, errors }
   }
 
   const expectedLength = lut.size * lut.size * lut.size * 3

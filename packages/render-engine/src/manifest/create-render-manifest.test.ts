@@ -22,9 +22,8 @@ const userColor = { userExposureEv: 0.5, userContrast: 10, userVibrance: 12 }
 const rawRenderExposure = { ev: 0.2, source: 'dng-baseline' as const }
 
 const resolved = resolveExportColorGraph({
-  styleKind: 'none',
   intensity: 1,
-  lut: null,
+  look: null,
   ...userColor,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   rawRenderExposure: {
@@ -32,7 +31,6 @@ const resolved = resolveExportColorGraph({
     multiplier: 2 ** rawRenderExposure.ev,
   },
 })
-if (!resolved.supported) throw new Error(resolved.message)
 const graph = resolved
 
 function sealedExport(overrides: Partial<CreateRenderManifestInput> = {}) {
@@ -178,8 +176,6 @@ describe('lutIdentityFromProfile', () => {
       filename: 'look.cube',
       sha256: 'c'.repeat(64),
       profile: {
-        id: 'panasonic-vgamut-vlog',
-        label: 'Panasonic V-Gamut / V-Log',
         role: 'combined-look-output',
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
@@ -187,7 +183,6 @@ describe('lutIdentityFromProfile', () => {
         outputGamut: 'srgb-rec709',
         outputTransfer: 'bt709',
         outputRange: 'full',
-        aliases: [],
       },
     })
     expect(result.identity).toEqual({
@@ -209,13 +204,10 @@ describe('lutIdentityFromProfile', () => {
       filename: 'x.cube',
       sha256: 'd'.repeat(64),
       profile: {
-        id: 'x',
-        label: 'x',
         role: 'scene-creative',
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
         inputRange: 'full',
-        aliases: [],
       },
     })
     expect(result.identity).toBeNull()

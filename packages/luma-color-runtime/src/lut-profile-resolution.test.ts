@@ -99,8 +99,8 @@ describe('lUT explicit profile labels', () => {
     expect(resolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
-        id: 'panasonic-vgamut-vlog',
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
         role: 'combined-look-output',
@@ -299,8 +299,8 @@ describe('lUT structured input profile ids', () => {
       expect(resolveInputProfile(inputProfile)).toMatchObject({
         kind: 'confirmed',
         confidence: 'metadata',
-        profile: {
-          id: 'panasonic-vgamut-vlog',
+        contract: {
+          inputProfile: 'panasonic-vgamut-vlog',
           inputGamut: 'v-gamut',
           inputTransfer: 'v-log',
         },
@@ -327,7 +327,7 @@ describe('lUT structured input profile ids', () => {
       }),
     ).toMatchObject({
       kind: 'confirmed',
-      profile: { inputGamut: 'v-gamut', inputTransfer: 'v-log' },
+      contract: { inputGamut: 'v-gamut', inputTransfer: 'v-log' },
     })
   })
 })

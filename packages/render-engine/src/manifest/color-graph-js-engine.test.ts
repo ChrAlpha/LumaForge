@@ -2,19 +2,17 @@
 import type {
   ColorGraphIntentInput,
   ExportColorGraphStep,
-  LUTColorProfile,
-  LUTData,
+  Look,
 } from '@lumaforge/luma-color-runtime'
 import {
-  generateIdentityLUT,
   getLUTColorProfile,
   normalizeColorGraphIntent,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { expect, it } from 'vitest'
 
 import { colorGraphIdentity } from './color-graph-descriptor'
+import { tableLook } from './look.fixture'
 
 // These paths name the numeric inputs that descriptor v3 records. Any
 // other numeric value an executor carries must have no effect on identity.
@@ -124,14 +122,7 @@ function* numericFields(
   }
 }
 
-function lutWith(profile: LUTColorProfile): LUTData {
-  return {
-    ...toLUTData(generateIdentityLUT(17)),
-    profileResolution: { kind: 'confirmed', confidence: 'user', profile },
-  }
-}
-
-const logLut = lutWith({
+const logLut = tableLook({
   ...getLUTColorProfile('panasonic-vgamut-vlog')!,
   role: 'technical-output',
   outputGamut: 'display-p3',
@@ -142,7 +133,7 @@ const logLut = lutWith({
 const cases: {
   name: string
   intent?: ColorGraphIntentInput
-  lut?: LUTData
+  lut?: Look
   rawEv?: number
 }[] = [
   { name: 'neutral color' },
@@ -173,7 +164,7 @@ const cases: {
   },
   {
     name: 'a scene-creative log LUT with an HDR rendition',
-    lut: lutWith({
+    lut: tableLook({
       ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
       role: 'scene-creative',
       outputGamut: 's-gamut3-cine',
@@ -183,7 +174,7 @@ const cases: {
   },
   ...(['pq', 'hlg'] as const).map((transfer) => ({
     name: `a LUT with a ${transfer.toUpperCase()} output`,
-    lut: lutWith({
+    lut: tableLook({
       ...getLUTColorProfile('panasonic-vgamut-vlog')!,
       role: 'combined-look-output',
       outputGamut: 'rec2020',
@@ -199,18 +190,14 @@ it.each(cases)(
   'fingerprints exactly the declared numbers of $name across JS engine rounding differences',
   ({ intent, lut = null, rawEv = 0 }) => {
     const graph = resolveExportColorGraph({
-      ...normalizeColorGraphIntent(
-        { ...intent, styleKind: lut ? 'custom' : 'none' },
-        { defaultIntensity: 1 },
-      ),
-      lut,
+      ...normalizeColorGraphIntent({ ...intent }, { defaultIntensity: 1 }),
+      look: lut,
       rawRenderExposure: {
         ev: rawEv,
         multiplier: 2 ** rawEv,
         source: 'dng-baseline',
       },
     })
-    if (!graph.supported) throw new Error(graph.message)
     // Executors share literal coefficient vectors across steps. Clone each
     // step separately so a mutation changes one numeric leaf at a time.
     const probe = {

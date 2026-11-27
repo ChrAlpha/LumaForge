@@ -1,4 +1,5 @@
 import type {
+  LookResult,
   LUTColorProfile,
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
@@ -80,7 +81,7 @@ export type StyleAsset = {
   currentIntensity: number
   /** The amount a fresh look starts at and a Strength reset returns to. */
   defaultIntensity: number
-  lutAsset?: {
+  lutAsset: {
     format: 'cube'
     dimension: 17 | 33 | 65
     title?: string
@@ -88,7 +89,8 @@ export type StyleAsset = {
     fingerprint?: string
     /** SHA-256 of the .cube bytes; recorded in export manifests. */
     sha256?: string
-    profileResolution?: LUTContractResolution
+    profileResolution: LUTContractResolution
+    lookResult: LookResult | null
   }
 }
 

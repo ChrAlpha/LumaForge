@@ -1,4 +1,7 @@
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import {
   act,
   fireEvent,
@@ -95,13 +98,13 @@ const confirmedLook: MobileLookControls = {
   },
   lutProfileResolution: {
     kind: 'confirmed',
-    profile: {
+    contract: toLUTContractSelection({
       ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
       role: 'combined-look-output',
       outputGamut: 'srgb-rec709',
       outputTransfer: 'srgb',
       outputRange: 'full',
-    },
+    }),
     confidence: 'metadata',
   },
 }

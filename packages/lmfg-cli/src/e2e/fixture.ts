@@ -58,15 +58,15 @@ export function createCliHarness(cwd: string) {
 
 export function identityCube(comments: string[]): string {
   const rows: string[] = []
-  for (let b = 0; b < 2; b += 1) {
-    for (let g = 0; g < 2; g += 1) {
-      for (let r = 0; r < 2; r += 1) rows.push(`${r} ${g} ${b}`)
+  for (let b = 0; b < 17; b += 1) {
+    for (let g = 0; g < 17; g += 1) {
+      for (let r = 0; r < 17; r += 1) rows.push(`${r / 16} ${g / 16} ${b / 16}`)
     }
   }
   return [
     'TITLE "Identity"',
     ...comments.map((c) => `# ${c}`),
-    'LUT_3D_SIZE 2',
+    'LUT_3D_SIZE 17',
     ...rows,
   ].join('\n')
 }

@@ -1,7 +1,7 @@
 import type {
   ColorGraphIntent,
   CreatePreviewHistogramProcessorInput,
-  LUTData,
+  Look,
   PreviewHistogramState,
   ReadyPreviewHistogram,
 } from '@lumaforge/luma-color-runtime'
@@ -76,7 +76,7 @@ type PreviewHistogramInput = {
    */
   frame: DecodedPreviewFrame | null
   params: ColorGraphIntent
-  lutData: LUTData | null
+  lutData: Look | null
   displaySource: DisplaySource
 }
 
@@ -175,7 +175,7 @@ function createHistogramJob({
   // adjustments when a selected LUT cannot be drawn.
   const plan = resolvePreviewColorPlan({
     intent,
-    lut: lutData,
+    look: lutData,
     rawRenderExposure: image.renderExposure,
   })
 
@@ -184,7 +184,7 @@ function createHistogramJob({
   // contract on the same bytes counts.
   const drawnKey = [
     colorGraphIntentSignature(plan.effectiveIntent),
-    lutRecordKey(plan.lut),
+    lutRecordKey(plan.look),
   ].join('|')
   const key = ['compute', frameKey, displaySource, drawnKey].join('|')
 

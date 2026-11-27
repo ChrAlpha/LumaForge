@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_USER_COLOR_INTENT,
   pickColorGraphIntent,
@@ -8,6 +8,7 @@ import { atom, useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 
 import { createAtomHooks, jotaiStore } from '~/lib/jotai'
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 
 import type { ProcessingStatus } from '../model/workflow'
@@ -32,7 +33,6 @@ import {
  */
 export const DEFAULT_COLOR_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'none',
   intensity: DEFAULT_LOOK_INTENSITY,
 })
 
@@ -85,10 +85,22 @@ export function getEffectiveColorIntent(): ColorGraphIntent {
   return jotaiStore.get(effectiveColorIntentAtom)
 }
 
-const baseLutAtom = atom<ParsedLUT | null>(null)
+const baseLutAtom = atom<LoadedLUT | null>(null)
 
 export const [lutAtom, , useLutValue, , getLut, setLut] =
   createAtomHooks(baseLutAtom)
+
+export const activeLookResultAtom = atom((get) => {
+  const session = get(currentSessionAtom)
+  return session
+    ? session.activeStyle?.lutAsset.lookResult
+    : get(lutAtom)?.lookResult
+})
+
+export function getActiveLook() {
+  const result = jotaiStore.get(activeLookResultAtom)
+  return result?.ok ? result.look : null
+}
 
 const baseProcessingStatusAtom = atom<ProcessingStatus>('idle')
 

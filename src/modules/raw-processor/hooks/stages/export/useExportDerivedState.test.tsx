@@ -2,13 +2,13 @@ import type {
   ColorGraphIntent,
   LUTColorProfile,
   LUTContractResolution,
-  LUTData,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { DecodedImage } from '~/lib/raw/decoder'
+import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
 
 import type {
   ExportResult,
@@ -18,20 +18,14 @@ import type { ImageSession } from '../../../model/session'
 import { createTransformState } from '../../../model/session-factory'
 import { encodeExportSourceHint } from '../../../services/export/export-interruption'
 import { captureExportResultIdentity } from '../../../services/export/export-result-identity'
+import { toCustomStyle } from '../../../services/look/style-system'
 import type { PipelineFacts } from '../../../services/preview/pipeline-stats'
 import { createTestDecodedImage } from '../../../test-support/builders'
 import { useExportDerivedState } from './useExportDerivedState'
 
 const NO_LOOK: ColorGraphIntent = {
-  styleKind: 'none',
   intensity: 0,
   ...NEUTRAL_USER_COLOR_INTENT,
-}
-
-const CUSTOM_LOOK: ColorGraphIntent = {
-  ...NO_LOOK,
-  styleKind: 'custom',
-  intensity: 0.8,
 }
 
 function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
@@ -50,31 +44,20 @@ function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lutData(profileResolution: LUTContractResolution): LUTData {
-  return {
-    size: 2,
-    data: new Float32Array(2 ** 3 * 3),
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    profileResolution,
-  }
+function lutData(profileResolution: LUTContractResolution) {
+  return toCustomStyle(testLoadedLut(profileResolution))
 }
 
 /** Confirmed, but with a linear output export refuses. */
 const LINEAR_OUTPUT_LUT = lutData({
   kind: 'confirmed',
   confidence: 'user',
-  profile: lutProfile({ outputGamut: 'rec2020', outputTransfer: 'linear' }),
+  contract: lutProfile({ outputGamut: 'rec2020', outputTransfer: 'linear' }),
 })
 /** A recommended contract the user has not confirmed. */
 const UNCONFIRMED_LUT = lutData({
   kind: 'recommended',
   recommendations: [lutProfile()],
-})
-const ACCEPTED_LUT = lutData({
-  kind: 'confirmed',
-  confidence: 'user',
-  profile: lutProfile(),
 })
 
 function createExportResult(session: ImageSession): ExportResult {
@@ -170,8 +153,6 @@ describe('useExportDerivedState', () => {
         displaySource: 'bounded-hq',
         sourceFile: session.sourceFile.file ?? null,
         rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-        params: NO_LOOK,
-        lutData: null,
         previewFacts: {
           inputSize: { width: 800, height: 600 },
         } as PipelineFacts,
@@ -203,8 +184,6 @@ describe('useExportDerivedState', () => {
         displaySource: 'bounded-hq',
         sourceFile: session.sourceFile.file ?? null,
         rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-        params: NO_LOOK,
-        lutData: null,
         previewFacts,
       }),
     )
@@ -218,10 +197,10 @@ describe('useExportDerivedState', () => {
 
   it('refuses HQ preview export while the WebGPU preview leaves out the selected LUT', () => {
     const session = createSession()
-    for (const selectedLut of [LINEAR_OUTPUT_LUT, UNCONFIRMED_LUT, null]) {
+    for (const selectedLut of [LINEAR_OUTPUT_LUT, UNCONFIRMED_LUT]) {
       const { result } = renderHook(() =>
         useExportDerivedState({
-          session,
+          session: { ...session, activeStyle: selectedLut },
           exportInterruption: null,
           decodedImageRef: { current: createBoundedHqImage() },
           status: 'ready',
@@ -229,8 +208,6 @@ describe('useExportDerivedState', () => {
           displaySource: 'bounded-hq',
           sourceFile: session.sourceFile.file ?? null,
           rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-          params: CUSTOM_LOOK,
-          lutData: selectedLut,
           previewFacts: {
             inputSize: { width: 800, height: 600 },
           } as PipelineFacts,
@@ -255,8 +232,6 @@ describe('useExportDerivedState', () => {
         displaySource: 'bounded-hq',
         sourceFile: session.sourceFile.file ?? null,
         rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-        params: CUSTOM_LOOK,
-        lutData: ACCEPTED_LUT,
         previewFacts: {
           inputSize: { width: 800, height: 600 },
         } as PipelineFacts,
@@ -294,8 +269,6 @@ describe('useExportDerivedState', () => {
         displaySource: 'bounded-hq',
         sourceFile: session.sourceFile.file ?? null,
         rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-        params: NO_LOOK,
-        lutData: null,
         previewFacts: {
           inputSize: { width: 800, height: 600 },
         } as PipelineFacts,
@@ -319,8 +292,6 @@ describe('useExportDerivedState', () => {
       displaySource: 'bounded-hq' as const,
       sourceFile: session.sourceFile.file ?? null,
       rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' as const },
-      params: NO_LOOK,
-      lutData: null,
       previewFacts: { inputSize: { width: 800, height: 600 } } as PipelineFacts,
     }
     const released: ImageSession = {
@@ -352,18 +323,21 @@ describe('useExportDerivedState', () => {
         },
         'transform-held',
       ],
-      [{ ...ready, hasImage: false, params: CUSTOM_LOOK }, 'no-source'],
+      [{ ...ready, hasImage: false, session: null }, 'no-source'],
       [
         {
           ...ready,
           session: released,
           decodedImageRef: { current: null },
-          params: CUSTOM_LOOK,
         },
         'preview-released',
       ],
       [
-        { ...ready, params: CUSTOM_LOOK, displaySource: 'quick' },
+        {
+          ...ready,
+          session: { ...session, activeStyle: UNCONFIRMED_LUT },
+          displaySource: 'quick',
+        },
         'look-dropped',
       ],
       [
@@ -391,8 +365,6 @@ describe('useExportDerivedState', () => {
       displaySource: 'bounded-hq' as const,
       sourceFile: session.sourceFile.file ?? null,
       rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' as const },
-      params: NO_LOOK,
-      lutData: null,
       previewFacts: { inputSize: { width: 800, height: 600 } } as PipelineFacts,
     }
 
@@ -441,8 +413,6 @@ describe('useExportDerivedState', () => {
         displaySource: 'quick',
         sourceFile: session.sourceFile.file ?? null,
         rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-        params: NO_LOOK,
-        lutData: null,
         previewFacts: null,
       }),
     )
@@ -476,8 +446,6 @@ describe('useExportDerivedState', () => {
           displaySource: 'quick',
           sourceFile: file,
           rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
-          params: NO_LOOK,
-          lutData: null,
           previewFacts: null,
         }),
       ).result.current.exportInterrupted

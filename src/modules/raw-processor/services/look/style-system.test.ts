@@ -1,12 +1,18 @@
 import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+
 import {
   buildLUTContractSelectionState,
   DEFAULT_LOOK_INTENSITY,
   LOOK_INTENSITY_PRESETS,
   toCustomStyle,
 } from './style-system'
+
+function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
+  return prepareLoadedLUT(parseCubeLUT(...args))
+}
 
 function makeCube(title: string, comments: string[] = []) {
   const lines = [
@@ -34,7 +40,7 @@ describe('style-system', () => {
       strong: 1,
     })
     expect(DEFAULT_LOOK_INTENSITY).toBe(0.7)
-    const style = toCustomStyle(parseCubeLUT(makeCube('Any')))
+    const style = toCustomStyle(parseLoadedCube(makeCube('Any')))
     expect(style).toMatchObject({
       currentIntensity: 0.7,
       defaultIntensity: 0.7,
@@ -42,7 +48,7 @@ describe('style-system', () => {
   })
 
   it('carries the parsed contract and identity as the LUT asset', () => {
-    const lut = parseCubeLUT(
+    const lut = parseLoadedCube(
       makeCube('Camera LUT', [
         'LUMAFORGE_INPUT_PROFILE=panasonic-vgamut-vlog',
         'LUMAFORGE_ROLE=combined-look-output',
@@ -60,6 +66,7 @@ describe('style-system', () => {
       dimension: 2,
       title: 'Camera LUT',
       profileResolution: lut.profileResolution,
+      lookResult: lut.lookResult,
       fingerprint: lut.fingerprint,
       sha256: 'a'.repeat(64),
       sourceName: 'Panasonic_VLog_to_Rec709.cube',
@@ -67,12 +74,12 @@ describe('style-system', () => {
     expect(style.lutAsset.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: { id: 'panasonic-vgamut-vlog' },
+      contract: { inputProfile: 'panasonic-vgamut-vlog' },
     })
   })
 
   it('builds an unknown LUT profile selection state for unresolved LUTs', () => {
-    const lut = parseCubeLUT(makeCube('Client Secret Sauce'), {
+    const lut = parseLoadedCube(makeCube('Client Secret Sauce'), {
       sourceName: 'unknown-look.cube',
     })
 

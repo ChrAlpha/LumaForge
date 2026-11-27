@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { isSelectiveColorNeutral } from '@lumaforge/luma-color-runtime'
 
 import { resolveGpuPreviewLook } from './lut-profile'
@@ -53,7 +53,7 @@ export function normalizeShaderSpecialization(
 
 export function getShaderSpecialization(
   params: ColorGraphIntent,
-  lut: LUTData | null,
+  lut: Look | null,
 ): ShaderSpecialization {
   // Key the variant on the look the shader draws, as the uniforms do.
   const { lut: drawnLut, uniforms: resolved } = resolveGpuPreviewLook(

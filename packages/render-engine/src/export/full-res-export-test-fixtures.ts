@@ -145,12 +145,11 @@ export function neutralGraph(
 ): SupportedExportColorGraphDescriptor {
   const graph = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
-    styleKind: 'none',
+
     intensity: 1,
-    lut: null,
+    look: null,
     ...overrides,
   })
-  if (!graph.supported) throw new Error(graph.message)
   return graph
 }
 

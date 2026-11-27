@@ -122,7 +122,6 @@ const RESULT = createExportResult({
     sessionId: SESSION_ID,
     sourceFile: new File(['raw'], 'frame.ARW'),
     intent: {
-      styleKind: 'none',
       intensity: 0,
       ...NEUTRAL_USER_COLOR_INTENT,
     },

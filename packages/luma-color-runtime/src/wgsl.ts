@@ -40,6 +40,12 @@ fn removeSignalRangeFromLutOutput(color: vec3f, range: i32) -> vec3f {
 }
 `
 
+export const LUMA_COLOR_DISPLAY_BASE_WGSL = /* wgsl */ `
+fn baseDisplayLinear(scene: vec3f) -> vec3f {
+  return max(linearProPhotoToLinearSrgb(scene), vec3f(0.0));
+}
+`
+
 export const LUMA_COLOR_BALANCE_WGSL = /* wgsl */ `
 fn applyUserColorBalance(color: vec3f, gain: vec3f) -> vec3f {
   return color * gain;

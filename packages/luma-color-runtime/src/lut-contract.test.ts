@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildStoredContractSelection,
-  contractToLUTColorProfile,
+  describeContractInput,
   hasCompleteOutputContract,
   hasDisplayLikeInput,
   isLUTRole,
@@ -10,17 +10,13 @@ import {
   mapProfileLUTContract,
   resolveColorGamutId,
   resolveTransferFunctionId,
-  storedContractToLUTColorProfile,
   toLUTContractSelection,
 } from './lut-contract'
 import { getLUTColorProfile } from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
 
 type DisplayLabelField =
-  | 'inputGamut'
-  | 'inputTransfer'
-  | 'outputGamut'
-  | 'outputTransfer'
+  'inputGamut' | 'inputTransfer' | 'outputGamut' | 'outputTransfer'
 
 // buildStoredContractSelection re-resolves gamut and transfer through the
 // alias tables, so selections from untyped sources (persisted JSON, JS
@@ -170,31 +166,6 @@ describe('generic LUT contract validation', () => {
     })
   })
 
-  it('converts a stored contract into a LUT color profile with caller-owned id', () => {
-    const contract: StoredLUTContractSelection = {
-      inputProfile: 'sony-sgamut3cine-slog3',
-      role: 'combined-look-output',
-      inputGamut: 's-gamut3-cine',
-      inputTransfer: 's-log3',
-      inputRange: 'full',
-      outputGamut: 'srgb-rec709',
-      outputTransfer: 'bt709',
-      outputRange: 'full',
-    }
-
-    expect(
-      contractToLUTColorProfile('stored-fingerprint-profile', contract),
-    ).toMatchObject({
-      id: 'stored-fingerprint-profile',
-      label: 'Sony S-Gamut3.Cine / S-Log3',
-      role: 'combined-look-output',
-      inputGamut: 's-gamut3-cine',
-      inputTransfer: 's-log3',
-      outputGamut: 'srgb-rec709',
-      outputTransfer: 'bt709',
-    })
-  })
-
   it('names a stored contract profile by its canonical input profile, or by its input when it names none', () => {
     const contract: StoredLUTContractSelection = {
       inputProfile: 'sony-sgamut3cine-slog3',
@@ -207,22 +178,21 @@ describe('generic LUT contract validation', () => {
       outputRange: 'full',
     }
 
-    expect(storedContractToLUTColorProfile(contract)).toEqual(
-      contractToLUTColorProfile('sony-sgamut3cine-slog3', contract),
-    )
+    expect(describeContractInput(contract)).toEqual({
+      id: 'sony-sgamut3cine-slog3',
+      label: 'Sony S-Gamut3.Cine / S-Log3',
+    })
     expect(
-      storedContractToLUTColorProfile({
+      describeContractInput({
         ...contract,
         inputProfile: 'S-Gamut3.Cine S-Log3',
       }).id,
     ).toBe('sony-sgamut3cine-slog3')
 
     const { inputProfile: _named, ...unnamed } = contract
-    expect(storedContractToLUTColorProfile(unnamed)).toMatchObject({
+    expect(describeContractInput(unnamed)).toMatchObject({
       id: 's-gamut3-cine-s-log3',
       label: 's-gamut3-cine / s-log3',
-      inputGamut: 's-gamut3-cine',
-      inputTransfer: 's-log3',
     })
   })
 

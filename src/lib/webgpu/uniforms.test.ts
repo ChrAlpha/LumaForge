@@ -1,18 +1,17 @@
 import type {
   ColorGraphIntent,
+  Look,
   LUTColorProfile,
-  LUTContractResolution,
-  LUTData,
 } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
   pickColorGraphIntent,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, expectTypeOf, it } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
 
 import type { WebGPUImages } from './images'
 import { resolveGpuPreviewLook } from './lut-profile'
@@ -33,7 +32,7 @@ function packedBytes(pack: (view: DataView) => void): number[] {
 
 const LOOK: ColorGraphIntent = {
   ...pickColorGraphIntent(DEFAULT_PARAMS),
-  styleKind: 'custom',
+
   intensity: 0.37,
   userContrast: 12,
   userSaturation: -8,
@@ -111,10 +110,7 @@ describe('webGPU uniform ABI', () => {
   })
 
   it('sends an HDR view only for a drawn look with an HDR rendition', () => {
-    const hdrView = (
-      params: Partial<GpuPreviewParams>,
-      lut: LUTData | null,
-    ) => {
+    const hdrView = (params: Partial<GpuPreviewParams>, lut: Look | null) => {
       const view = new DataView(new ArrayBuffer(UNIFORM_BUFFER_SIZE))
       packUniforms(view, { ...DEFAULT_PARAMS, ...params }, lut, 1, false)
       return view.getInt32(UNIFORM_FIELDS.hdrView.offset, true)
@@ -124,7 +120,7 @@ describe('webGPU uniform ABI', () => {
     expect(hdrView({ hdrOutput: 'stop-down' }, null)).toBe(2)
     expect(hdrView({ hdrOutput: 'extended' }, null)).toBe(3)
     // A display look has only SDR output. A scene-creative log LUT keeps HDR.
-    const custom = { hdrOutput: 'stop-down', styleKind: 'custom' } as const
+    const custom = { hdrOutput: 'stop-down' } as const
     expect(hdrView(custom, confirmed())).toBe(0)
     expect(
       hdrView(
@@ -199,7 +195,7 @@ describe('webGPU color intent', () => {
 const ADJUSTED: GpuPreviewParams = {
   ...DEFAULT_PARAMS,
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'custom',
+
   userExposureEv: 0.6,
   userContrast: 22,
   userHighlights: -30,
@@ -230,87 +226,26 @@ function profile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lutData(profileResolution: LUTContractResolution): LUTData {
-  const cube = `LUT_3D_SIZE 2\n${'0.5 0.5 0.5\n'.repeat(8)}`
-  return { ...toLUTData(parseCubeLUT(cube)), profileResolution }
-}
-
-const confirmed = (overrides: Partial<LUTColorProfile> = {}) =>
-  lutData({
-    kind: 'confirmed',
-    confidence: 'user',
-    profile: profile(overrides),
-  })
-
-const REFUSED_LUTS: Array<[string, LUTData]> = [
-  [
-    'a display look with a linear output',
-    confirmed({ outputTransfer: 'linear' }),
-  ],
-  [
-    'a technical output with a linear output',
-    confirmed({
-      role: 'technical-output',
-      inputGamut: 'rec2020',
-      inputTransfer: 'acescct',
-      outputGamut: 'rec2020',
-      outputTransfer: 'linear',
-    }),
-  ],
-  [
-    'a display look with an unknown output range',
-    confirmed({ outputRange: 'unknown' }),
-  ],
-  [
-    'a combined output without an output transfer',
-    confirmed({
-      role: 'combined-look-output',
-      inputGamut: 'rec2020',
-      inputTransfer: 's-log3',
-      outputTransfer: undefined,
-    }),
-  ],
-  [
-    'an unconfirmed contract',
-    lutData({ kind: 'recommended', recommendations: [profile()] }),
-  ],
-  ['an unknown contract', lutData({ kind: 'unknown' })],
-  [
-    'an unsupported output',
-    lutData({ kind: 'unsupported-output', recommendations: [] }),
-  ],
-]
-
 /** The selection with the look removed: what the preview draws for it. */
-function stripped(params: GpuPreviewParams): GpuPreviewParams {
-  return { ...params, styleKind: 'none', intensity: 0 }
+function confirmed(overrides: Partial<LUTColorProfile> = {}) {
+  return testLook(profile(overrides))
 }
 
-function packed(params: GpuPreviewParams, lut: LUTData | null) {
+function stripped(params: GpuPreviewParams): GpuPreviewParams {
+  return { ...params, intensity: 0 }
+}
+
+function packed(params: GpuPreviewParams, lut: Look | null) {
   return packedBytes((view) => packUniforms(view, params, lut, 1.7, true))
 }
 
 describe('webGPU preview of a look export refuses', () => {
-  for (const [label, lut] of REFUSED_LUTS) {
-    for (const intensity of [0, 0.37, 1]) {
-      it(`drops ${label} at strength ${intensity} and keeps the user color`, () => {
-        const params = Object.freeze({ ...ADJUSTED, intensity })
-        // Export keeps refusing the selection the preview leaves out.
-        expect(resolveExportColorGraph({ ...params, lut }).supported).toBe(
-          false,
-        )
-        expect(packed(params, lut)).toEqual(packed(stripped(params), null))
-        expect(getShaderSpecialization(params, lut)).toEqual(
-          getShaderSpecialization(stripped(params), null),
-        )
-      })
-    }
-  }
-
   it('draws a contract export accepts at a continuous strength', () => {
-    const lut = confirmed()
+    const lut = testLook(profile())
     const params = { ...ADJUSTED, intensity: 0.37 }
-    expect(resolveExportColorGraph({ ...params, lut }).supported).toBe(true)
+    expect(resolveExportColorGraph({ ...params, look: lut }).supported).toBe(
+      true,
+    )
     const view = new DataView(new Uint8Array(packed(params, lut)).buffer)
     const i = (name: string) => view.getInt32(UNIFORM_FIELDS[name].offset, true)
     expect(i('useLut')).toBe(1)

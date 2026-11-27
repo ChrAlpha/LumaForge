@@ -27,7 +27,6 @@ import { ExportResultSchema } from '../schemas/results'
 import {
   buildColorGraph,
   manifestToRenderParams,
-  requireSupportedGraph,
 } from '../services/color-graph'
 import { exposureFromManifest } from '../services/export'
 import { resolveLutForParams } from '../services/lut'
@@ -115,9 +114,7 @@ beforeEach(async () => {
     kind: 'candidate',
     source: toSourceIdentity(source, { width: 4, height: 2 }),
     lut: lut!.identity,
-    graph: requireSupportedGraph(
-      buildColorGraph(params, lut!.lutData, exposure),
-    ),
+    graph: buildColorGraph(params, lut!.look, exposure),
     params,
     exposure,
     policy: {
@@ -339,12 +336,10 @@ describe('candidate export input integrity', () => {
   })
 
   it('ignores an injected sidecar LUT when the selected candidate has no LUT', async () => {
-    const graph = requireSupportedGraph(
-      buildColorGraph(
-        manifestToRenderParams(manifest.render_params),
-        null,
-        exposureFromManifest(manifest)!,
-      ),
+    const graph = buildColorGraph(
+      manifestToRenderParams(manifest.render_params),
+      null,
+      exposureFromManifest(manifest)!,
     )
     await writeJsonAtomic(
       paths.manifest,

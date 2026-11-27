@@ -1,5 +1,8 @@
 import type { NormalizedSelectiveColorBands } from '@lumaforge/luma-color-runtime'
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { Translate } from '~/lib/i18n'
@@ -109,7 +112,7 @@ describe('getLutContractStatus', () => {
         currentLutName: 'Film.cube',
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: displayLook,
+          contract: toLUTContractSelection(displayLook),
           confidence: 'user',
         },
       }),
@@ -122,7 +125,9 @@ describe('getLutContractStatus', () => {
         currentLutName: 'Film.cube',
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: getLUTColorProfile('sony-sgamut3cine-slog3')!,
+          contract: toLUTContractSelection(
+            getLUTColorProfile('sony-sgamut3cine-slog3')!,
+          ),
           confidence: 'metadata',
         },
       }),
@@ -180,7 +185,7 @@ describe('buildMobileDetailsSheet', () => {
         currentLutName: 'Film.cube',
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: displayLook,
+          contract: toLUTContractSelection(displayLook),
           confidence: 'user',
         },
         transformActive: true,
@@ -230,7 +235,7 @@ describe('buildMobileDetailsSheet', () => {
         currentLutName: 'Linear.cube',
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: linear,
+          contract: toLUTContractSelection(linear),
           confidence: 'user',
         },
         previewLookReason: 'lut-output-transfer-linear',

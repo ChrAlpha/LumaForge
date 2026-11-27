@@ -23,8 +23,7 @@ export interface LUTContractIssue {
 }
 
 export type LUTContractResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; issues: LUTContractIssue[] }
+  { ok: true; value: T } | { ok: false; issues: LUTContractIssue[] }
 
 function issue(message: string): LUTContractIssue {
   return { code: 'unsupported-contract', message }
@@ -162,6 +161,9 @@ function hasAnyOutputContractField(selection: {
 export function buildStoredContractSelection(
   selection: LUTContractSelection,
 ): LUTContractResult<StoredLUTContractSelection> {
+  if (!selection)
+    return { ok: false, issues: [issue('A LUT contract is required.')] }
+
   const issues: LUTContractIssue[] = []
   const role = isLUTRole(selection.role) ? selection.role : undefined
   if (!role) issues.push(issue('LUT role is unsupported.'))
@@ -205,6 +207,10 @@ export function buildStoredContractSelection(
     issues.push(issue('Output range is unsupported.'))
   }
 
+  if (selection.outputGamut !== undefined && !outputGamut)
+    issues.push(issue('Output gamut is unsupported.'))
+  if (selection.outputTransfer !== undefined && !outputTransfer)
+    issues.push(issue('Output transfer is unsupported.'))
   const output = { outputGamut, outputTransfer, outputRange }
   if (
     role === 'display-look' &&
@@ -263,7 +269,7 @@ export function buildStoredContractSelection(
 
 export function toLUTContractSelection(
   profile: LUTColorProfile,
-): LUTContractSelection {
+): StoredLUTContractSelection {
   return {
     inputProfile: profile.id,
     role: profile.role,
@@ -276,46 +282,18 @@ export function toLUTContractSelection(
   }
 }
 
-export function contractToLUTColorProfile(
-  id: string,
-  contract: StoredLUTContractSelection,
-): LUTColorProfile {
-  const baseProfile = contract.inputProfile
-    ? getLUTColorProfile(contract.inputProfile)
-    : undefined
-
-  return {
-    id,
-    label:
-      baseProfile?.label ??
-      `${contract.inputGamut} / ${contract.inputTransfer}`,
-    aliases: baseProfile?.aliases ?? [],
-    source: baseProfile?.source,
-    role: contract.role,
-    inputGamut: contract.inputGamut,
-    inputTransfer: contract.inputTransfer,
-    inputRange: contract.inputRange,
-    outputGamut: contract.outputGamut,
-    outputTransfer: contract.outputTransfer,
-    outputRange: contract.outputRange,
-  }
-}
-
-/**
- * The LUT color profile a stored contract confirms. Its ID is the contract's
- * input profile, canonicalized through the registry, or
- * `${inputGamut}-${inputTransfer}` when the contract names no input profile.
- */
-export function storedContractToLUTColorProfile(
-  contract: StoredLUTContractSelection,
-): LUTColorProfile {
-  const id =
-    (contract.inputProfile
-      ? getLUTColorProfile(contract.inputProfile)?.id
-      : undefined) ??
-    contract.inputProfile ??
-    `${contract.inputGamut}-${contract.inputTransfer}`
-  return contractToLUTColorProfile(id, contract)
+export function describeContractInput(contract: StoredLUTContractSelection): {
+  id: string
+  label: string
+} {
+  const profile =
+    contract.inputProfile && getLUTColorProfile(contract.inputProfile)
+  return profile
+    ? { id: profile.id, label: profile.label }
+    : {
+        id: `${contract.inputGamut}-${contract.inputTransfer}`,
+        label: `${contract.inputGamut} / ${contract.inputTransfer}`,
+      }
 }
 
 function resolveRole(

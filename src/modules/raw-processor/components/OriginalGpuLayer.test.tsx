@@ -158,7 +158,7 @@ describe('originalGpuLayer', () => {
     expect(setParams).toHaveBeenCalledWith(
       expect.objectContaining({
         output: 'technical-original',
-        styleKind: 'none',
+
         intensity: 0,
       }),
     )
@@ -207,7 +207,7 @@ describe('originalGpuLayer', () => {
     // Every user field is set neutral; none is left to the pipeline default.
     expect(setParams).toHaveBeenCalledExactlyOnceWith({
       output: 'technical-original',
-      styleKind: 'none',
+
       intensity: 0,
       ...NEUTRAL_USER_COLOR_INTENT,
     })

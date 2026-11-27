@@ -6,9 +6,7 @@
 // preview-color-plan.ts resolves the shared graph for the selected look.
 
 export {
-  PREVIEW_COLOR_PLAN_REASONS,
   type PreviewColorPlan,
-  type PreviewColorPlanReason,
   resolvePreviewColorPlan,
   type ResolvePreviewColorPlanInput,
 } from './preview-color-plan'

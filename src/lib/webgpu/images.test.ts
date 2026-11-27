@@ -1,9 +1,10 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
 import {
   LUT_SIZE,
   NEUTRAL_SELECTIVE_COLOR,
 } from '@lumaforge/luma-color-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
 
 import { WebGPUImages } from './images'
 import type { WebGPUPrograms } from './programs'
@@ -117,24 +118,22 @@ describe('webGPU image lifecycle and memory', () => {
     (failure) => {
       const { images, upload, textures, writeTexture, device } = fixture()
       images.uploadImage(upload)
-      const originalLut = {
-        size: 2,
-        data: new Float32Array(24),
-        domainMin: [0, 0, 0],
-        domainMax: [1, 1, 1],
-      } as LUTData
+      const originalLut = testLook()
       images.uploadLUT(originalLut)
       const source = images.input
       const processed = images.processed
       const previousTexture = textures.at(-1)!
-      const replacementSize = failure === 'reused-upload' ? 2 : 3
+      const replacementSize = failure === 'reused-upload' ? 17 : 33
       const replacement = {
         ...originalLut,
-        size: replacementSize,
-        data: new Float32Array(replacementSize ** 3 * 3),
+        operator: {
+          ...originalLut.operator,
+          size: replacementSize,
+          data: new Float32Array(replacementSize ** 3 * 3),
+        },
       }
       const expected = new Error(`replacement ${failure} failed`)
-      if (failure === 'validation') replacement.size = 257
+      if (failure === 'validation') replacement.operator.size = 257
       else if (failure === 'allocation')
         vi.mocked(device.createTexture).mockImplementationOnce(() => {
           throw expected
@@ -233,13 +232,7 @@ describe('webGPU image lifecycle and memory', () => {
   })
   it('avoids LUT and selective-color uploads when content is unchanged', () => {
     const { images, writeTexture } = fixture()
-    const lut = {
-      size: 2,
-      data: new Float32Array(24),
-      domainMin: [0, 0, 0],
-      domainMax: [1, 1, 1],
-      title: 'identity',
-    } as LUTData
+    const lut = testLook()
     images.uploadLUT(lut)
     const count = writeTexture.mock.calls.length
     const allocationCount = images.textureAllocations

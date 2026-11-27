@@ -4,9 +4,9 @@ import type { ExportColorGraphInput, ExportColorGraphStep } from './color-graph'
 import {
   EXPORT_HDR_LUT_STEP_KINDS,
   resolveExportColorGraph,
-  resolveUnsupportedLUTOutputReason,
 } from './color-graph'
-import { generateIdentityLUT, toLUTData } from './cube-parser'
+import { resolveUnsupportedLUTOutputReason } from './look'
+import { tableLook } from './look.fixture'
 import { getGamutMatrix } from './matrix'
 import type { LUTColorProfile } from './registry'
 import { getLUTColorProfile } from './registry'
@@ -20,7 +20,6 @@ import {
   NEUTRAL_SELECTIVE_COLOR,
   resolveSelectiveColorParams,
 } from './selective-color'
-import type { LUTContractResolution, LUTData } from './types'
 import type { ColorGraphIntent } from './user-color-intent'
 import {
   NEUTRAL_USER_COLOR_INTENT,
@@ -29,7 +28,6 @@ import {
 
 /** The complete intent of an untouched photo with no look. */
 const NO_LOOK: ColorGraphIntent = {
-  styleKind: 'none',
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
@@ -38,22 +36,13 @@ const NO_LOOK: ColorGraphIntent = {
 function graphInput(
   overrides: Partial<ExportColorGraphInput> = {},
 ): ExportColorGraphInput {
-  return { ...NO_LOOK, lut: null, ...overrides }
+  return { ...NO_LOOK, look: null, ...overrides }
 }
 
 function registryProfile(id: string): LUTColorProfile {
   const profile = getLUTColorProfile(id)
   if (!profile) throw new Error(`Missing registry profile ${id}`)
   return profile
-}
-
-/** A 2-point identity LUT whose contract is `profileResolution`. */
-function lutWith(profileResolution: LUTContractResolution): LUTData {
-  return { ...toLUTData(generateIdentityLUT(2)), profileResolution }
-}
-
-function confirmed(profile: LUTColorProfile): LUTContractResolution {
-  return { kind: 'confirmed', confidence: 'user', profile }
 }
 
 function hslBands(
@@ -69,7 +58,6 @@ function hslBands(
 
 describe('resolveExportColorGraph with a complete intent', () => {
   const edited: ColorGraphIntent = {
-    styleKind: 'custom',
     intensity: 0.37,
     userExposureEv: 1,
     userContrast: 50,
@@ -86,17 +74,15 @@ describe('resolveExportColorGraph with a complete intent', () => {
       aqua: { hue: -30, saturation: 15, lightness: -5 },
     }),
   }
-  const sceneLook = lutWith(
-    confirmed({
-      ...registryProfile('sony-sgamut3cine-slog3'),
-      outputGamut: 's-gamut3-cine',
-      outputTransfer: 's-log3',
-      outputRange: 'full',
-    }),
-  )
+  const sceneLook = tableLook({
+    ...registryProfile('sony-sgamut3cine-slog3'),
+    outputGamut: 's-gamut3-cine',
+    outputTransfer: 's-log3',
+    outputRange: 'full',
+  })
 
   it('carries every user field and the look strength into its step as given', () => {
-    const graph = resolveExportColorGraph({ ...edited, lut: sceneLook })
+    const graph = resolveExportColorGraph({ ...edited, look: sceneLook })
 
     expect(graph).toMatchObject({
       supported: true,
@@ -125,7 +111,7 @@ describe('resolveExportColorGraph with a complete intent', () => {
         },
         { kind: 'gamut-to-lut-input', gamut: 's-gamut3-cine' },
         { kind: 'encode-lut-transfer', transfer: 's-log3', range: 'full' },
-        { kind: 'lut3d', size: 2 },
+        { kind: 'lut3d', size: 17 },
         {
           kind: 'lut-output-to-srgb',
           transfer: 's-log3',
@@ -161,27 +147,27 @@ describe('resolveExportColorGraph with a complete intent', () => {
   it('takes HSL only as complete bands, normalized before it arrives', () => {
     const { selectiveColor: _omitted, ...withoutHsl } = NO_LOOK
     // @ts-expect-error the graph input requires selectiveColor
-    const partial: ExportColorGraphInput = { ...withoutHsl, lut: null }
+    const partial: ExportColorGraphInput = { ...withoutHsl, look: null }
     const normalized = normalizeColorGraphIntent(withoutHsl, {
       defaultIntensity: 0.7,
     })
 
     expect(partial).not.toHaveProperty('selectiveColor')
-    expect(resolveExportColorGraph({ ...normalized, lut: null })).toEqual(
+    expect(resolveExportColorGraph({ ...normalized, look: null })).toEqual(
       resolveExportColorGraph(graphInput()),
     )
   })
 
   it('routes the same LUT bytes by their contract resolution', () => {
-    const vlogLook = confirmed({
+    const vlogLook: LUTColorProfile = {
       ...registryProfile('panasonic-vgamut-vlog'),
       role: 'combined-look-output',
       outputGamut: 'srgb-rec709',
       outputTransfer: 'bt709',
       outputRange: 'full',
-    })
+    }
     expect(
-      resolveExportColorGraph({ ...edited, lut: lutWith(vlogLook) }),
+      resolveExportColorGraph({ ...edited, look: tableLook(vlogLook) }),
     ).toMatchObject({
       supported: true,
       steps: expect.arrayContaining([
@@ -202,26 +188,6 @@ describe('resolveExportColorGraph with a complete intent', () => {
         }),
       ]),
     })
-    for (const unresolved of [
-      { kind: 'unknown' },
-      {
-        kind: 'recommended',
-        recommendations: [registryProfile('panasonic-vgamut-vlog')],
-      },
-      {
-        kind: 'unsupported-output',
-        recommendations: [registryProfile('sony-sgamut3cine-slog3')],
-      },
-    ] satisfies LUTContractResolution[]) {
-      expect(
-        resolveExportColorGraph({ ...edited, lut: lutWith(unresolved) }),
-      ).toEqual({
-        supported: false,
-        reason: 'unsupported-pipeline',
-        message: 'Choose a LUT input profile before full-resolution export.',
-        steps: [],
-      })
-    }
   })
 })
 
@@ -254,21 +220,17 @@ describe('resolveExportColorGraph', () => {
   })
 
   it('reads partial input once normalization has completed it', () => {
-    const noLook = normalizeColorGraphIntent(
-      { styleKind: 'none' },
-      { defaultIntensity: 0.7 },
-    )
+    const noLook = normalizeColorGraphIntent({}, { defaultIntensity: 0.7 })
     const warmRed = normalizeColorGraphIntent(
       {
-        styleKind: 'none',
         userTemperature: 40,
         selectiveColor: { red: { hue: 50 } },
       },
       { defaultIntensity: 0.7 },
     )
 
-    expect({ ...noLook, lut: null }).toEqual(graphInput())
-    expect({ ...warmRed, lut: null }).toEqual(
+    expect({ ...noLook, look: null }).toEqual(graphInput())
+    expect({ ...warmRed, look: null }).toEqual(
       graphInput({
         userTemperature: 40,
         selectiveColor: hslBands({
@@ -276,7 +238,7 @@ describe('resolveExportColorGraph', () => {
         }),
       }),
     )
-    expect(resolveExportColorGraph({ ...warmRed, lut: null })).toMatchObject({
+    expect(resolveExportColorGraph({ ...warmRed, look: null })).toMatchObject({
       supported: true,
       steps: [
         { kind: 'input-linear-prophoto' },
@@ -363,15 +325,12 @@ describe('resolveExportColorGraph', () => {
   it('resolves scene creative LUTs with explicit input and output contracts', () => {
     const graph = resolveExportColorGraph(
       graphInput({
-        styleKind: 'custom',
-        lut: lutWith(
-          confirmed({
-            ...registryProfile('sony-sgamut3cine-slog3'),
-            outputGamut: 's-gamut3-cine',
-            outputTransfer: 's-log3',
-            outputRange: 'full',
-          }),
-        ),
+        look: tableLook({
+          ...registryProfile('sony-sgamut3cine-slog3'),
+          outputGamut: 's-gamut3-cine',
+          outputTransfer: 's-log3',
+          outputRange: 'full',
+        }),
       }),
     )
 
@@ -413,18 +372,13 @@ describe('resolveExportColorGraph', () => {
   it('routes V-Log input and BT.709 Rec.709 output as a combined output LUT', () => {
     const graph = resolveExportColorGraph(
       graphInput({
-        styleKind: 'custom',
         intensity: 1,
-        lut: lutWith({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          profile: {
-            ...registryProfile('panasonic-vgamut-vlog'),
-            role: 'combined-look-output',
-            outputGamut: 'srgb-rec709',
-            outputTransfer: 'bt709',
-            outputRange: 'full',
-          },
+        look: tableLook({
+          ...registryProfile('panasonic-vgamut-vlog'),
+          role: 'combined-look-output',
+          outputGamut: 'srgb-rec709',
+          outputTransfer: 'bt709',
+          outputRange: 'full',
         }),
       }),
     )
@@ -445,17 +399,14 @@ describe('resolveExportColorGraph', () => {
     for (const transfer of ['pq', 'hlg'] as const) {
       const graph = resolveExportColorGraph(
         graphInput({
-          styleKind: 'custom',
           intensity: 0.7,
-          lut: lutWith(
-            confirmed({
-              ...registryProfile('sony-sgamut3cine-slog3'),
-              role: 'combined-look-output',
-              outputGamut: 'rec2020',
-              outputTransfer: transfer,
-              outputRange: 'legal',
-            }),
-          ),
+          look: tableLook({
+            ...registryProfile('sony-sgamut3cine-slog3'),
+            role: 'combined-look-output',
+            outputGamut: 'rec2020',
+            outputTransfer: transfer,
+            outputRange: 'legal',
+          }),
         }),
       )
 
@@ -487,9 +438,8 @@ describe('resolveExportColorGraph', () => {
 
     const graph = resolveExportColorGraph(
       graphInput({
-        styleKind: 'custom',
         intensity: 1,
-        lut: lutWith(confirmed(profile)),
+        look: tableLook(profile),
       }),
     )
 
@@ -504,121 +454,6 @@ describe('resolveExportColorGraph', () => {
       role: 'display-look',
       intensity: 1,
     })
-  })
-
-  it('fails closed for unresolved LUT profiles', () => {
-    const graph = resolveExportColorGraph(
-      graphInput({ styleKind: 'custom', lut: lutWith({ kind: 'unknown' }) }),
-    )
-
-    expect(graph.supported).toBe(false)
-    if (graph.supported) {
-      throw new Error('Expected unsupported graph')
-    }
-    expect(graph.reason).toBe('unsupported-pipeline')
-    expect(graph.message).toBe(
-      'Choose a LUT input profile before full-resolution export.',
-    )
-    expect(graph.steps).toEqual([])
-  })
-
-  it('fails closed when a non-display LUT has no declared output contract', () => {
-    const graph = resolveExportColorGraph(
-      graphInput({
-        styleKind: 'custom',
-        intensity: 1,
-        lut: lutWith(confirmed(registryProfile('panasonic-vgamut-vlog'))),
-      }),
-    )
-
-    expect(graph).toMatchObject({
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message: 'Choose a LUT output profile before full-resolution export.',
-    })
-  })
-
-  it('fails closed for resolved technical output LUTs with explicit linear output transfer', () => {
-    const graph = resolveExportColorGraph(
-      graphInput({
-        styleKind: 'custom',
-        lut: lutWith({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          profile: {
-            ...registryProfile('panasonic-vgamut-vlog'),
-            role: 'technical-output',
-            outputGamut: 'v-gamut',
-            outputTransfer: 'linear',
-            outputRange: 'full',
-          },
-        }),
-      }),
-    )
-
-    expect(graph.supported).toBe(false)
-    if (graph.supported) {
-      throw new Error('Expected unsupported graph')
-    }
-    expect(graph.reason).toBe('unsupported-pipeline')
-    expect(graph.message).toBe(
-      'This LUT output transfer is not supported by full-resolution JPEG export.',
-    )
-  })
-
-  it('fails closed for resolved technical output LUTs with unknown output range', () => {
-    const graph = resolveExportColorGraph(
-      graphInput({
-        styleKind: 'custom',
-        lut: lutWith({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          profile: {
-            ...registryProfile('panasonic-vgamut-vlog'),
-            role: 'technical-output',
-            outputGamut: 'v-gamut',
-            outputTransfer: 'v-log',
-            outputRange: 'unknown',
-          },
-        }),
-      }),
-    )
-
-    expect(graph.supported).toBe(false)
-    if (graph.supported) {
-      throw new Error('Expected unsupported graph')
-    }
-    expect(graph.reason).toBe('unsupported-pipeline')
-    expect(graph.message).toBe(
-      'This LUT output range must be explicit before full-resolution JPEG export.',
-    )
-  })
-
-  it('fails closed for combined output LUTs with incomplete output contracts', () => {
-    const graph = resolveExportColorGraph(
-      graphInput({
-        styleKind: 'custom',
-        lut: lutWith({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          profile: {
-            ...registryProfile('sony-sgamut3cine-slog3'),
-            role: 'combined-look-output',
-            outputGamut: undefined,
-            outputTransfer: undefined,
-          },
-        }),
-      }),
-    )
-
-    expect(graph.supported).toBe(false)
-    if (graph.supported) {
-      throw new Error('Expected unsupported graph')
-    }
-    expect(graph.reason).toBe('unsupported-pipeline')
-    expect(graph.message).toBe(
-      'Choose a LUT output profile before full-resolution export.',
-    )
   })
 
   describe('user-selective-color graph step', () => {

@@ -17,9 +17,8 @@ function buildGraph(
   over: Partial<Parameters<typeof resolveExportColorGraph>[0]>,
 ) {
   const g = resolveExportColorGraph({
-    styleKind: 'none',
     intensity: 0,
-    lut: null,
+    look: null,
     ...over,
     selectiveColor: over.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
   })

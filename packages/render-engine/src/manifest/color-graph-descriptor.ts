@@ -3,13 +3,11 @@
 
 import type {
   ExportColorGraphStep,
-  LUTColorProfile,
+  LookContract,
+  LookSignal,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
-import {
-  HSL_BAND_IDS,
-  resolveEffectiveLUTOutputTransfer,
-} from '@lumaforge/luma-color-runtime'
+import { HSL_BAND_IDS } from '@lumaforge/luma-color-runtime'
 
 import { canonicalizeJson } from './canonicalize'
 import type { ColorGraphIdentity } from './render-manifest'
@@ -17,17 +15,11 @@ import { createStreamingSha256, sha256Hex } from './streaming-sha256'
 
 export const COLOR_GRAPH_DESCRIPTOR_VERSION = 3 as const
 
-export type ColorGraphLutProfileDescriptor = {
-  role: string
-  input: { gamut: string; transfer: string; range: string }
-  output: { gamut: string; transfer: string; range: string }
-}
-
 export type ColorGraphDescriptor = {
   descriptor_version: typeof COLOR_GRAPH_DESCRIPTOR_VERSION
   output_gamut: string
   output_transfer: string
-  lut_profile: ColorGraphLutProfileDescriptor | null
+  lut_profile: LookContract | null
   steps: unknown[]
 }
 
@@ -151,25 +143,19 @@ function describeStep(step: ExportColorGraphStep): object {
   }
 }
 
+function describeSignal({ gamut, transfer, range }: LookSignal): LookSignal {
+  return { gamut, transfer, range }
+}
+
+/** Copy the declared identifiers that descriptor v3 hashes. */
 export function describeLutProfile(
-  profile: LUTColorProfile | null,
-): ColorGraphLutProfileDescriptor | null {
-  if (!profile) return null
-  const outputTransfer = resolveEffectiveLUTOutputTransfer(profile) ?? 'unknown'
+  contract: LookContract | null,
+): LookContract | null {
+  if (!contract) return null
   return {
-    role: profile.role,
-    input: {
-      gamut: profile.inputGamut,
-      transfer: profile.inputTransfer,
-      // The row processor only special-cases 'legal'; unspecified or unknown
-      // input ranges render as full, so the descriptor records that value.
-      range: profile.inputRange === 'legal' ? 'legal' : 'full',
-    },
-    output: {
-      gamut: profile.outputGamut ?? profile.inputGamut,
-      transfer: outputTransfer,
-      range: profile.outputRange ?? 'full',
-    },
+    role: contract.role,
+    input: describeSignal(contract.input),
+    output: describeSignal(contract.output),
   }
 }
 
@@ -180,7 +166,7 @@ export function describeColorGraph(
     descriptor_version: COLOR_GRAPH_DESCRIPTOR_VERSION,
     output_gamut: graph.outputGamut,
     output_transfer: graph.outputTransfer,
-    lut_profile: describeLutProfile(graph.lutProfile),
+    lut_profile: describeLutProfile(graph.lookContract),
     steps: graph.steps.map(describeStep),
   }
 }

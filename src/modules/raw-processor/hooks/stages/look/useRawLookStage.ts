@@ -1,12 +1,12 @@
 import type {
   ColorGraphIntent,
   LUTColorProfile,
-  ParsedLUT,
 } from '@lumaforge/luma-color-runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
 import type { Translate } from '~/lib/i18n'
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
 
 import type {
@@ -26,7 +26,6 @@ import {
   orchestrateProfileSelection,
 } from '../../../services/look/orchestrate-lut-load'
 import {
-  computeDetachedClearLUT,
   computeDetachedIntensityChange,
   computeSessionClearLUT,
   computeSessionIntensityChange,
@@ -40,7 +39,7 @@ type UseRawLookStageInput = {
   /** The color intent the photo renders with, before the session look is projected. */
   baseParams: ColorGraphIntent
   session: ImageSession | null
-  lut: ParsedLUT | null
+  lut: LoadedLUT | null
   scheduleToast: (notify: () => void) => void
   invalidateExportGraph: () => void
   canApplyLoadedLut: () => boolean
@@ -217,27 +216,15 @@ export function useRawLookStage({
 
   const clearLUT = useCallback(() => {
     const hasLoadedLut = rawWorkflowStore.getLut() !== null
-    let hasSession = false
-    let shouldInvalidateExportGraph = false
+    let shouldInvalidateExportGraph = hasLoadedLut
 
     rawWorkflowStore.setSession((prev) => {
       if (!prev) return prev
 
       const change = computeSessionClearLUT(prev, hasLoadedLut)
-      hasSession = true
       shouldInvalidateExportGraph = change.shouldInvalidateExportGraph
       return change.session
     })
-    // The session owns the look once it exists; before that, the detached
-    // intent does.
-    if (!hasSession) {
-      rawWorkflowStore.setColorIntent((prev) => {
-        const change = computeDetachedClearLUT(prev, hasLoadedLut)
-        shouldInvalidateExportGraph = change.shouldInvalidateExportGraph
-        return change.params
-      })
-    }
-
     rawWorkflowStore.setLut(null)
     if (shouldInvalidateExportGraph) {
       invalidateExportGraph()

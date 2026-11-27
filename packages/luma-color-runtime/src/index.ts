@@ -7,7 +7,6 @@ export {
   isSupportedLUT,
   parseCubeLUT,
   SUPPORTED_LUT_EXTENSIONS,
-  toLUTData,
   validateLUT,
 } from './cube-parser'
 export type {
@@ -27,7 +26,6 @@ export {
   HDR_GAIN_MAP_NEUTRAL_CODE,
   HDR_GAIN_MAP_OFFSET,
   hdrGainMapLog2FromCode,
-  lutHasHdrRendition,
   resolveHdrGainMapSupport,
   resolveLutHdrGainMapSupport,
 } from './hdr-gain-map'

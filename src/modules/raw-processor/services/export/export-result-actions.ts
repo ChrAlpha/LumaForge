@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { materializeOutputBlob } from '@lumaforge/render-engine/export'
 
 import type {
@@ -30,10 +30,7 @@ type ClipboardEnvironment = {
 }
 
 export type ExportOutputMaterializationAction =
-  | 'download'
-  | 'share'
-  | 'copy'
-  | 'manifest'
+  'download' | 'share' | 'copy' | 'manifest'
 
 export type ExportOutputMaterializationEvent = {
   action: ExportOutputMaterializationAction
@@ -51,8 +48,7 @@ type MaterializationDiagnostics = {
 
 /** Why a copy or share cannot run. */
 export type ExportActionReasonCode =
-  | ExportCopyReasonCode
-  | ExportShareReasonCode
+  ExportCopyReasonCode | ExportShareReasonCode
 
 type ExportCopyUnavailable = Extract<
   ExportCopyCapability,
@@ -117,7 +113,7 @@ export type ExportDeliveryLiveState = {
   /** The color intent the workflow holds; view fields are not read. */
   intent: ColorGraphIntent
   /** The LUT the workflow holds. */
-  lut: LUTData | null
+  lut: Look | null
 }
 
 /**

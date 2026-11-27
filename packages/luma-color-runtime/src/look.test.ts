@@ -30,6 +30,11 @@ describe('createTableLook', () => {
   })
 
   it.each([
+    [
+      { data: Array.from(table.data) as unknown as Float32Array },
+      'Float32Array',
+    ],
+    [{ domainMax: null as unknown as [number, number, number] }, 'domain'],
     [{ size: 5 }, 'size'],
     [{ data: new Float32Array(3) }, 'length'],
     [
@@ -44,12 +49,12 @@ describe('createTableLook', () => {
     const result = createTableLook({ ...table, ...invalid }, display)
     expect(result).toMatchObject({
       ok: false,
-      issues: [
+      issues: expect.arrayContaining([
         expect.objectContaining({
           code: 'invalid-table',
           message: expect.stringMatching(new RegExp(detail, 'i')),
         }),
-      ],
+      ]),
     })
   })
 

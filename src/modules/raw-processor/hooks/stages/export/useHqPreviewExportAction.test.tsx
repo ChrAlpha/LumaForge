@@ -1,8 +1,8 @@
 import type {
   ColorGraphIntent,
+  Look,
   LUTColorProfile,
   LUTContractResolution,
-  LUTData,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
@@ -13,8 +13,13 @@ import type { ComponentType, PropsWithChildren, SetStateAction } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import enMessages from '~/locales/en.json'
+import {
+  testLoadedLut,
+  testLutAsset,
+} from '~/modules/raw-processor/test-support/builders'
 
 import type { ExportResult } from '../../../model/export-result'
 import { createExportResult } from '../../../model/export-result'
@@ -23,6 +28,7 @@ import {
   captureExportResultIdentity,
   isSameExportResult,
 } from '../../../services/export/export-result-identity'
+import { toCustomStyle } from '../../../services/look/style-system'
 import { reduceTransformState } from '../../../services/transform/transform-state'
 import {
   createTestDecodedImage,
@@ -32,14 +38,12 @@ import {
 import { useHqPreviewExportAction } from './useHqPreviewExportAction'
 
 const NO_LOOK: ColorGraphIntent = {
-  styleKind: 'none',
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
 
 const CUSTOM_LOOK: ColorGraphIntent = {
   ...NO_LOOK,
-  styleKind: 'custom',
 }
 
 function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
@@ -58,37 +62,21 @@ function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lutData(profileResolution: LUTContractResolution): LUTData {
-  return {
-    size: 2,
-    data: new Float32Array(2 ** 3 * 3),
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    profileResolution,
-  }
+function lutData(profileResolution: LUTContractResolution) {
+  const result = testLoadedLut(profileResolution).lookResult
+  return result?.ok ? result.look : null
 }
-
-/** Confirmed, but with a linear output export refuses. */
-const LINEAR_OUTPUT_LUT = lutData({
-  kind: 'confirmed',
-  confidence: 'user',
-  profile: lutProfile({ outputGamut: 'rec2020', outputTransfer: 'linear' }),
-})
-/** A recommended contract the user has not confirmed. */
-const UNCONFIRMED_LUT = lutData({
-  kind: 'recommended',
-  recommendations: [lutProfile()],
-})
 const ACCEPTED_LUT = lutData({
   kind: 'confirmed',
   confidence: 'user',
-  profile: lutProfile(),
+  contract: lutProfile(),
 })
 
 function createCustomLutSession(): ImageSession {
   return {
     ...createSession(),
     activeStyle: {
+      lutAsset: testLutAsset(),
       name: 'kodak-2383',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,
@@ -127,7 +115,7 @@ function createDecodedImage(): DecodedImage {
 function createDeliveredFullResolution(
   session: ImageSession,
   intent: ColorGraphIntent,
-  lut: LUTData | null,
+  lut: Look | null,
   filename: string,
 ): ExportResult {
   return createExportResult({
@@ -175,7 +163,7 @@ function editTransform(state: TransformState, rotate: number) {
  */
 function createPipeline(
   params: ColorGraphIntent,
-  lut: LUTData | null,
+  lut: Look | null,
   renderToHiddenCanvas: (size: {
     width: number
     height: number
@@ -201,13 +189,13 @@ function createPipeline(
  */
 function setupHq(
   initial: ImageSession = createSession(),
-  look: { params?: ColorGraphIntent; lut?: LUTData | null } = {},
+  look: { params?: ColorGraphIntent; lut?: Look | null } = {},
   wrapper?: ComponentType<PropsWithChildren>,
 ) {
   const store = createStore()
   const sessionAtom = atom<ImageSession | null>(initial)
   const intentAtom = atom<ColorGraphIntent>(look.params ?? NO_LOOK)
-  const lutAtom = atom<LUTData | null>(look.lut ?? null)
+  const lutAtom = atom<Look | null>(look.lut ?? null)
   const getSession = () => store.get(sessionAtom)
   const writeSession = (update: SetStateAction<ImageSession | null>) =>
     store.set(sessionAtom, update)
@@ -290,7 +278,7 @@ function setupHq(
     session: getSession,
     writeSession,
     writeIntent: (intent: ColorGraphIntent) => store.set(intentAtom, intent),
-    writeLut: (lut: LUTData | null) => store.set(lutAtom, lut),
+    writeLut: (lut: Look | null) => store.set(lutAtom, lut),
     /** The preview's effects run: the pipeline takes the stored look. */
     drawStoredLook() {
       held.params = store.get(intentAtom)
@@ -476,21 +464,31 @@ describe('useHqPreviewExportAction live store reads', () => {
   })
 
   it.each([
-    { name: 'a linear output', lut: LINEAR_OUTPUT_LUT },
-    { name: 'an unconfirmed contract', lut: UNCONFIRMED_LUT },
+    {
+      name: 'a linear output',
+      selection: {
+        kind: 'confirmed',
+        confidence: 'user',
+        contract: lutProfile({ outputTransfer: 'linear' }),
+      } as const,
+    },
+    {
+      name: 'an unconfirmed contract',
+      selection: { kind: 'unknown' } as const,
+    },
   ])(
     'refuses a captured action once the store selects a LUT with $name the preview leaves out',
-    async ({ lut }) => {
+    async ({ selection }) => {
       const h = setupHq()
       const exportPreviewImage = h.result.current.exportPreviewImage
       // A LUT apply writes the session look, the color and the LUT in the
       // same tick, before any rerender or LUT effect.
       h.writeSession((live) => ({
         ...live!,
-        activeStyle: createCustomLutSession().activeStyle,
+        activeStyle: toCustomStyle(testLoadedLut(selection)),
       }))
       h.writeIntent(CUSTOM_LOOK)
-      h.writeLut(lut)
+      h.writeLut(null)
       await exportPreviewImage()
 
       expect(h.trace).toEqual(['toast:error:HQ preview export is not ready'])
@@ -538,14 +536,10 @@ describe('useHqPreviewExportAction live store reads', () => {
   })
 
   /** The LUT the session holds, under a table of its own. */
-  const ANOTHER_ACCEPTED_LUT: LUTData = {
-    ...ACCEPTED_LUT,
-    data: new Float32Array(ACCEPTED_LUT.data.length).fill(0.5),
-  }
-
+  const ANOTHER_ACCEPTED_LUT = testLook()
   const undrawnWrites: Array<{
     name: string
-    initial: [ImageSession, { params: ColorGraphIntent; lut: LUTData | null }]
+    initial: [ImageSession, { params: ColorGraphIntent; lut: Look | null }]
     write: (h: ReturnType<typeof setupHq>) => void
   }> = [
     {
@@ -568,14 +562,13 @@ describe('useHqPreviewExportAction live store reads', () => {
         { params: CUSTOM_LOOK, lut: ACCEPTED_LUT },
       ],
       write: (h) =>
-        h.writeLut({
-          ...ACCEPTED_LUT,
-          profileResolution: {
-            kind: 'confirmed',
-            confidence: 'user',
-            profile: lutProfile({ id: 'other-profile' }),
-          },
-        }),
+        h.writeLut(
+          testLook({
+            role: 'display-look',
+            inputProfile: 'display-srgb',
+            inputRange: 'legal',
+          }),
+        ),
     },
   ]
 
@@ -888,9 +881,7 @@ describe('useHqPreviewExportAction result identity', () => {
       // exposure), the view.
       Object.assign(look, { intensity: 0.1, userExposureEv: 1.5 })
       h.writeIntent({ ...params, intensity: 0.2 })
-      h.writeLut(
-        lut && { ...lut, data: new Float32Array(lut.data.length).fill(1) },
-      )
+      h.writeLut(lut && testLook())
       h.decodedImageRef.current = { ...createDecodedImage(), width: 400 }
       h.writeSession((live) => ({
         ...live!,

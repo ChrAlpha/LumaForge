@@ -1,8 +1,4 @@
-import type {
-  ColorGraphIntent,
-  LUTData,
-  RawRenderExposure,
-} from '@lumaforge/luma-color-runtime'
+import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type { MutableRefObject } from 'react'
 import { useMemo } from 'react'
 
@@ -38,10 +34,6 @@ type UseExportDerivedStateInput = {
   displaySource: DisplaySource
   sourceFile: File | null
   rawRenderExposure: RawRenderExposure | null
-  /** The selected look and user color the preview pipeline holds. */
-  params: ColorGraphIntent
-  /** The selected custom LUT's data the preview pipeline holds. */
-  lutData: LUTData | null
   previewFacts: PipelineFacts | null
   /** The export option to also write the HDR gain map; off when absent. */
   hdrGainMap?: boolean
@@ -56,8 +48,6 @@ export function useExportDerivedState({
   displaySource,
   sourceFile,
   rawRenderExposure,
-  params,
-  lutData,
   previewFacts,
   hdrGainMap = false,
 }: UseExportDerivedStateInput) {
@@ -65,14 +55,7 @@ export function useExportDerivedState({
   // preview leaves out the selected look its name would claim. Only that
   // answer reaches the state below, so a scrub that keeps it rebuilds none
   // of the export decisions.
-  const hqPreviewLookRefusal = useMemo(
-    () =>
-      resolvePreviewLookReason({
-        intent: params,
-        lut: lutData,
-      }),
-    [lutData, params],
-  )
+  const hqPreviewLookRefusal = resolvePreviewLookReason(session?.activeStyle)
   // The HQ export reads only whether the preview has measured its input.
   const previewMeasured = Boolean(previewFacts?.inputSize)
   const exportResult = session?.exportState.result ?? null
@@ -114,6 +97,7 @@ export function useExportDerivedState({
       : false
     const hqPreviewImage = decodedImage
     const canPreviewExport =
+      hasImage &&
       !session?.exportGeometry &&
       status === 'ready' &&
       !previewSuspended &&

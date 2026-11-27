@@ -1,12 +1,4 @@
-import type {
-  ColorGraphIntent,
-  HdrPreviewView,
-  LUTData,
-} from '@lumaforge/luma-color-runtime'
-import {
-  resolveExportColorGraph,
-  resolveHdrGainMapSupport,
-} from '@lumaforge/luma-color-runtime'
+import type { HdrPreviewView } from '@lumaforge/luma-color-runtime'
 
 import type { PreviewHdrOutput } from '~/lib/preview/preview-view'
 
@@ -36,19 +28,6 @@ export function resolveHdrPreviewChoice(
   choices: readonly HdrPreviewChoice[],
 ): HdrPreviewChoice {
   return made !== null && choices.includes(made) ? made : choices[0]
-}
-
-/**
- * Whether the look has the HDR rendition the gain-map export would write:
- * the export's own rule, so the preview never shows a rendition the export
- * refuses.
- */
-export function hasHdrRendition(
-  intent: ColorGraphIntent,
-  lut: LUTData | null,
-): boolean {
-  return resolveHdrGainMapSupport(resolveExportColorGraph({ ...intent, lut }))
-    .supported
 }
 
 /**

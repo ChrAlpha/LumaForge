@@ -2,32 +2,32 @@
 import { createHash } from 'node:crypto'
 
 import {
+  createTableLook,
   generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { renderCpuPreviewFrame } from '../preview/preview-render'
 import {
   COLOR_GRAPH_DESCRIPTOR_VERSION,
   colorGraphIdentity,
   describeColorGraph,
   fingerprintColorGraph,
 } from './color-graph-descriptor'
+import { tableLook } from './look.fixture'
 
 const exposure = { ev: 0, multiplier: 1, source: 'identity' as const }
 
 function graphFor(input: { contrast?: number; lut?: boolean }) {
   const graph = resolveExportColorGraph({
-    styleKind: input.lut ? 'custom' : 'none',
     intensity: 1,
-    lut: input.lut ? toLUTData(generateIdentityLUT(17)) : null,
+    look: input.lut ? tableLook() : null,
     rawRenderExposure: exposure,
     userContrast: input.contrast ?? 0,
     selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   })
-  if (!graph.supported) throw new Error(graph.message)
   return graph
 }
 
@@ -57,6 +57,40 @@ describe('color-graph descriptor', () => {
       'user-selective-color',
       'output-srgb',
     ])
+  })
+
+  it('records the effective full range on both sides of the descriptor and in the rendered pixels', () => {
+    const table = generateIdentityLUT(17)
+    const data = Uint16Array.from(
+      { length: 16 * 16 * 3 },
+      (_, i) => (373 * i) % 65536,
+    )
+    function render(inputRange: 'unknown' | 'full') {
+      const result = createTableLook(table, {
+        role: 'display-look',
+        inputProfile: 'display-srgb',
+        inputRange,
+      })
+      if (!result.ok) throw new Error(result.issues[0].message)
+      const graph = resolveExportColorGraph({
+        look: result.look,
+        intensity: 1,
+        selectiveColor: NEUTRAL_SELECTIVE_COLOR,
+      })
+      const descriptor = describeColorGraph(graph)
+      expect(descriptor.lut_profile?.input.range).toBe('full')
+      expect(descriptor.steps).toContainEqual({
+        kind: 'encode-lut-transfer',
+        transfer: 'srgb',
+        range: 'full',
+      })
+      return {
+        descriptor,
+        fingerprint: fingerprintColorGraph(descriptor),
+        pixels: renderCpuPreviewFrame({ width: 16, height: 16, data, graph }),
+      }
+    }
+    expect(render('unknown')).toEqual(render('full'))
   })
 
   it('keeps the fingerprint of a current descriptor', () => {

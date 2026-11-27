@@ -1,5 +1,3 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
-import { toLUTData } from '@lumaforge/luma-color-runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
@@ -11,7 +9,7 @@ import {
 } from '../state/preview-view.atoms'
 import { useCurrentSession } from '../state/session.atoms'
 import {
-  getLut,
+  getActiveLook,
   getPipelineStats,
   rawWorkflowStore,
   useErrorMessageValue,
@@ -43,16 +41,6 @@ import { useRawPreviewTransform } from './useRawPreviewTransform'
 import type { UseRawWorkflowReturn } from './useRawWorkflow.types'
 import { useRawWorkflowActions } from './useRawWorkflowActions'
 import { useRawWorkflowRefs } from './useRawWorkflowRefs'
-
-/**
- * The LUT the store holds, in the shape the export reads, read when called.
- * It shares the parsed table with the stored record the preview draws, so a
- * request that names the table here names the one on screen.
- */
-function getStoredLutData(): LUTData | null {
-  const lut = getLut()
-  return lut ? toLUTData(lut) : null
-}
 
 /** A frame belongs to the session the store holds when it is accepted. */
 function getCurrentSessionId(): string | null {
@@ -154,7 +142,9 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
   // The color the photo renders with is read from the store wherever a
   // command needs it; only the view it is shown in is published here, and
   // never through a color setter.
-  const { params } = lookStage
+  const { activeStyle } = lookStage
+  const result = activeStyle?.lutAsset.lookResult
+  const look = result?.ok ? result.look : null
 
   // Embedded URL cleanup and restore read the session in the store when they
   // run, so a load or reset landing before this rerenders is the source they
@@ -206,7 +196,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
   const exportCommandInput = {
     ...runtime,
     ...rawWorkflowStore,
-    getLutData: getStoredLutData,
+    getLutData: getActiveLook,
     scheduleToast,
     abortExportWork,
     registerExportResultResource,
@@ -230,8 +220,6 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     displaySource,
     sourceFile: loadedImage.file,
     rawRenderExposure,
-    params,
-    lutData: lut,
     previewFacts,
     hdrGainMap: useHdrExportValue(),
   })
@@ -289,7 +277,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     status,
     error,
     progress,
-    lutData: lut,
+    lutData: look,
     previewFacts,
     exportImage: exportWithInterruptionHistory,
     exportPreviewImage,

@@ -10,7 +10,6 @@ export {
   COLOR_GRAPH_DESCRIPTOR_VERSION,
   type ColorGraphDescriptor,
   colorGraphIdentity,
-  type ColorGraphLutProfileDescriptor,
   describeColorGraph,
   describeLutProfile,
   fingerprintColorGraph,

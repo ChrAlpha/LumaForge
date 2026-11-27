@@ -6,6 +6,10 @@ import {
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
 import { describe, expect, it } from 'vitest'
 
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+
 import { createExportResult } from '../../model/export-result'
 import type { ImageSession, StyleAsset } from '../../model/session'
 import type { TestSessionOverrides } from '../../test-support/builders'
@@ -25,12 +29,12 @@ function createStyle(overrides: Partial<StyleAsset> = {}): StyleAsset {
     name: 'Client LUT',
     defaultIntensity: 0.7,
     currentIntensity: 0.7,
-    lutAsset: {
+    lutAsset: testLutAsset({
       format: 'cube',
       dimension: 17,
       title: 'Client LUT',
       fingerprint: 'lut-fingerprint',
-    },
+    }),
     ...overrides,
   }
 }
@@ -61,7 +65,6 @@ function readyExportState(): ImageSession['exportState'] {
         sessionId: 'session-look-state',
         sourceFile: new File(['raw'], 'frame.ARW'),
         intent: {
-          styleKind: 'none',
           intensity: 0,
           ...NEUTRAL_USER_COLOR_INTENT,
         },
@@ -152,14 +155,14 @@ describe('look session state transitions', () => {
   })
 })
 
-function createParsedLut(overrides: Partial<ParsedLUT> = {}): ParsedLUT {
+function createParsedLut(overrides: Partial<ParsedLUT> = {}): LoadedLUT {
   const cube = `TITLE "Detached Look"\nLUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-  return {
+  return prepareLoadedLUT({
     ...parseCubeLUT(cube, { sourceName: 'detached-look.cube' }),
     fingerprint: 'detached-fingerprint',
     profileResolution: { kind: 'unknown' },
     ...overrides,
-  }
+  })
 }
 
 describe('resolveActiveLook', () => {

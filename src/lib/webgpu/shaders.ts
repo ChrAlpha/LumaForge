@@ -1,5 +1,6 @@
 import {
   LUMA_COLOR_BALANCE_WGSL,
+  LUMA_COLOR_DISPLAY_BASE_WGSL,
   LUMA_COLOR_HDR_OUTPUT_WGSL,
   LUMA_COLOR_HDR_PREVIEW_WGSL,
   LUMA_COLOR_LUT_WGSL,
@@ -88,6 +89,7 @@ ${LUMA_COLOR_TRANSFER_WGSL}
 ${LUMA_COLOR_RANGE_WGSL}
 ${LUMA_COLOR_LUT_WGSL}
 ${LUMA_COLOR_BALANCE_WGSL}
+${LUMA_COLOR_DISPLAY_BASE_WGSL}
 ${LUMA_COLOR_TONE_WGSL}
 ${LUMA_COLOR_OKLAB_WGSL}
 ${LUMA_COLOR_SELECTIVE_COLOR_WGSL}
@@ -119,9 +121,9 @@ fn processColor(technicalBaseSceneLinearProPhoto: vec3f) -> vec4f {
     editedBaseSceneLinearProPhoto = applyUserSelectiveColor(editedBaseSceneLinearProPhoto);
   }
   let technicalBaseDisplayLinear =
-    max(linearProPhotoToLinearSrgb(technicalBaseSceneLinearProPhoto), vec3f(0.0));
+    baseDisplayLinear(technicalBaseSceneLinearProPhoto);
   let editedBaseDisplayLinear =
-    max(linearProPhotoToLinearSrgb(editedBaseSceneLinearProPhoto), vec3f(0.0));
+    baseDisplayLinear(editedBaseSceneLinearProPhoto);
   let technicalBaseDisplayColor = linearToSrgb(technicalBaseDisplayLinear);
   let editedBaseDisplayColor = linearToSrgb(editedBaseDisplayLinear);
   // Export blends display-domain LUT looks against the unclamped encoded base.

@@ -55,7 +55,6 @@ function createReadyExportResult() {
       sessionId: 'session-export-state',
       sourceFile: new File(['raw'], 'frame.ARW'),
       intent: {
-        styleKind: 'none',
         intensity: 0,
         ...NEUTRAL_USER_COLOR_INTENT,
       },
@@ -100,7 +99,7 @@ function createCapability(
 // neutral HSL bands.
 const DEFAULT_PARAMS: ColorGraphIntent = {
   intensity: 0.7,
-  styleKind: 'none',
+
   ...NEUTRAL_USER_COLOR_INTENT,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
 }
@@ -112,7 +111,6 @@ const NEUTRAL_HSL_BAND = { hue: 0, saturation: 0, lightness: 0 } as const
 const NON_DEFAULT_VALUES: {
   [K in keyof ColorGraphIntent]-?: NonNullable<ColorGraphIntent[K]>
 } = {
-  styleKind: 'custom',
   intensity: 0.35,
   userExposureEv: 0.5,
   userContrast: 20,
@@ -167,7 +165,7 @@ describe('continuous look strength', () => {
   // Light 0.4, Standard 0.7 and Strong 1 are only detents on the Strength
   // row; any amount in between is a distinct render graph input.
   function withIntensity(intensity: number): ColorGraphIntent {
-    return { ...DEFAULT_PARAMS, styleKind: 'custom', intensity }
+    return { ...DEFAULT_PARAMS, intensity }
   }
 
   it.each([

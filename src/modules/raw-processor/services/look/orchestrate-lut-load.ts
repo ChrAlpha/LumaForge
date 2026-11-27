@@ -14,9 +14,11 @@ import {
 import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
 
 import { parseCubeLUTOffThread } from '~/lib/lut/cube-parse-async'
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import {
   applyLUTContractSelection,
   applyTrustedLUTContract,
+  prepareLoadedLUT,
 } from '~/lib/lut/profile-resolution'
 import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
 import type { OnlineProfileFetchProgress } from '~/lib/profiles/fetch'
@@ -105,8 +107,8 @@ export interface LutLoadContext {
      * to the LUT current when it runs, never to one replaced or cleared since
      * the caller last rendered.
      */
-    getLut: () => ParsedLUT | null
-    setLut: (lut: ParsedLUT | null) => void
+    getLut: () => LoadedLUT | null
+    setLut: (lut: LoadedLUT | null) => void
     setSession: (
       value:
         | ImageSession
@@ -139,7 +141,7 @@ function reportLUTLoadFailure(error: unknown, ctx: LutLoadContext): void {
 }
 
 function applyLoadedLUT(
-  parsed: ParsedLUT,
+  parsed: LoadedLUT,
   ctx: LutLoadContext,
   sha256?: string,
 ): void {
@@ -157,7 +159,7 @@ function applyLoadedLUT(
   if (!ctx.atoms.getSession()) {
     ctx.atoms.setColorIntent((prev) => ({
       ...prev,
-      styleKind: 'custom',
+
       intensity: style.defaultIntensity,
     }))
   }
@@ -183,15 +185,17 @@ async function loadLUTContent(
     : parsed
   if (!contracted) throw new UnsupportedLUTContractError()
 
-  const validation = validateLUT(contracted)
-  if (!validation.valid) {
-    throw new Error(validation.errors[0] ?? 'Invalid LUT file.')
+  const loaded = prepareLoadedLUT(contracted)
+  if (!loaded.lookResult?.ok) {
+    // An unresolved contract can still be edited, provided the table is valid.
+    const [error] = validateLUT(contracted).errors
+    if (error) throw new Error(error)
   }
 
   if (!options.mayApply()) {
     throw new DOMException('LUT load aborted.', 'AbortError')
   }
-  applyLoadedLUT(contracted, ctx, options.sha256)
+  applyLoadedLUT(loaded, ctx, options.sha256)
 }
 
 /** Browsers expose `arrayBuffer()`; older DOM shims (jsdom) only expose `text()`. */
@@ -337,10 +341,10 @@ export function orchestrateProfileSelection(
   const contractProfile =
     typeof profile === 'string' ? getLUTColorProfile(profile) : profile
   // An explicit user choice is the only contract persisted for later loads.
-  const updatedLut = contractProfile
+  const selected = contractProfile
     ? applyLUTContractSelection(lut, toLUTContractSelection(contractProfile))
     : undefined
-  if (!updatedLut) {
+  if (!selected) {
     ctx.services.notify({
       kind: 'incomplete-contract',
       profileId: typeof profile === 'string' ? profile : profile.id,
@@ -348,6 +352,7 @@ export function orchestrateProfileSelection(
     return
   }
 
+  const updatedLut = prepareLoadedLUT(selected)
   ctx.atoms.setLut(updatedLut)
   ctx.services.invalidateExportGraph()
   // The look keeps the strength it holds when the choice lands, so a Strength
@@ -370,7 +375,7 @@ export function orchestrateProfileSelection(
   if (!ctx.atoms.getSession()) {
     ctx.atoms.setColorIntent((prev) => ({
       ...prev,
-      styleKind: 'custom',
+
       intensity: normalizeLookIntensity(prev.intensity, DEFAULT_LOOK_INTENSITY),
     }))
   }

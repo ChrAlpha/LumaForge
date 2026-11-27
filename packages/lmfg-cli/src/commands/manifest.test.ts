@@ -11,7 +11,7 @@ import { EXIT_CODES } from '../protocol/exit-codes'
 import { resolveRenderEnvironment } from '../runtime/versions'
 import { parseRenderParams } from '../schemas/params'
 import { ManifestVerifyResultSchema } from '../schemas/results'
-import { buildColorGraph, requireSupportedGraph } from '../services/color-graph'
+import { buildColorGraph } from '../services/color-graph'
 import { buildRenderManifest } from '../services/manifest'
 
 let dir: string
@@ -53,7 +53,7 @@ function sealed(kind: Kind, edit: (manifest: Json) => void = () => {}): Json {
           decoded_dimensions: SOURCE,
         },
         lut: null,
-        graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+        graph: buildColorGraph(params, null, exposure),
         params,
         exposure,
         policy:

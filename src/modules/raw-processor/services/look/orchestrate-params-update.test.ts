@@ -2,14 +2,14 @@ import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+
 import type { ImageSession } from '../../model/session'
 import { createImageSession } from '../../model/session-factory'
 import { projectSessionLookIntensity } from './effective-color-intent'
 import {
   computeColorParams,
-  computeDetachedClearLUT,
   computeDetachedIntensityChange,
-  computeSessionClearLUT,
   computeSessionIntensityChange,
   computeToneParams,
 } from './orchestrate-params-update'
@@ -17,7 +17,7 @@ import { DEFAULT_LOOK_INTENSITY, LOOK_INTENSITY_PRESETS } from './style-system'
 
 const NEUTRAL_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'none',
+
   intensity: DEFAULT_LOOK_INTENSITY,
 })
 
@@ -32,6 +32,7 @@ function createSessionWithLook(currentIntensity: number): ImageSession {
   return {
     ...session,
     activeStyle: {
+      lutAsset: testLutAsset(),
       name: 'Client Look',
       defaultIntensity: DEFAULT_LOOK_INTENSITY,
       currentIntensity,
@@ -115,43 +116,6 @@ describe('look strength stays continuous', () => {
     }
 
     expect(projectSessionLookIntensity(session)).toBe(DEFAULT_LOOK_INTENSITY)
-  })
-})
-
-describe('clearing the look', () => {
-  it('drops a detached style but keeps the continuous strength', () => {
-    const intent = createIntent({ styleKind: 'custom', intensity: 0.37 })
-    const change = computeDetachedClearLUT(intent, true)
-
-    expect(change.params).toEqual({
-      ...intent,
-      styleKind: 'none',
-    })
-    expect(change.params.intensity).toBe(0.37)
-    expect(change.shouldInvalidateExportGraph).toBe(true)
-    expectNoViewFields(change.params)
-  })
-
-  it('returns a style-less intent itself and invalidates only for a loaded LUT', () => {
-    const intent = createIntent({ intensity: 0.62 })
-
-    expect(computeDetachedClearLUT(intent, false)).toEqual({
-      params: intent,
-      shouldInvalidateExportGraph: false,
-    })
-    expect(computeDetachedClearLUT(intent, false).params).toBe(intent)
-    expect(
-      computeDetachedClearLUT(intent, true).shouldInvalidateExportGraph,
-    ).toBe(true)
-  })
-
-  it('clears the session look without touching its view', () => {
-    const session = createSessionWithLook(0.37)
-    const change = computeSessionClearLUT(session, false)
-
-    expect(change.session.activeStyle).toBeNull()
-    expect(change.session.viewState).toBe(session.viewState)
-    expect(change.shouldInvalidateExportGraph).toBe(true)
   })
 })
 

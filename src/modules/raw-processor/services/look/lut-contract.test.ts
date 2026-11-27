@@ -1,5 +1,8 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -146,7 +149,7 @@ describe('describeLUTContractOutput', () => {
 describe('toSelectableContract', () => {
   it('accepts profiles whose output side is known', () => {
     expect(toSelectableContract(displaySrgb)).toBe(displaySrgb)
-    expect(toSelectableContract(vlogTo709)).toBe(vlogTo709)
+    expect(toSelectableContract(vlogTo709)).toEqual(vlogTo709)
   })
 
   it('rejects profiles that still need an output', () => {
@@ -167,9 +170,13 @@ describe('getResolvedProfile', () => {
           profileId: 'display-srgb',
           confidence: 'user',
         },
-        { kind: 'confirmed', confidence: 'user', profile: vlogTo709 },
+        {
+          kind: 'confirmed',
+          confidence: 'user',
+          contract: toLUTContractSelection(vlogTo709),
+        },
       ),
-    ).toBe(vlogTo709)
+    ).toEqual(vlogTo709)
   })
 
   it('falls back to a confirmed selection when the resolution is not confirmed', () => {
@@ -219,7 +226,7 @@ describe('deriveLUTContractView', () => {
     const view = deriveLUTContractView(null, {
       kind: 'confirmed',
       confidence: 'user',
-      profile: vlogTo709,
+      contract: toLUTContractSelection(vlogTo709),
     })
     expect(view.status).toBe('confirmed')
     if (view.status === 'confirmed') {
@@ -237,7 +244,7 @@ describe('deriveLUTContractView', () => {
     const view = deriveLUTContractView(null, {
       kind: 'confirmed',
       confidence: 'user',
-      profile: vlog,
+      contract: toLUTContractSelection(vlog),
     })
     expect(view).toEqual({ status: 'incomplete-output', profile: vlog })
   })
@@ -248,7 +255,7 @@ describe('deriveLUTContractView', () => {
       deriveLUTContractView(null, {
         kind: 'confirmed',
         confidence: 'user',
-        profile: relabelled,
+        contract: toLUTContractSelection(relabelled),
       }).status,
     ).toBe('incomplete-output')
 
@@ -260,7 +267,7 @@ describe('deriveLUTContractView', () => {
       deriveLUTContractView(null, {
         kind: 'confirmed',
         confidence: 'user',
-        profile: relabelledComplete,
+        contract: toLUTContractSelection(relabelledComplete),
       }).status,
     ).toBe('confirmed')
   })

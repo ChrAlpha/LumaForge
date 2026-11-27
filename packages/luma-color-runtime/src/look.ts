@@ -4,6 +4,7 @@ import { validateLUT } from './cube-parser'
 import type { TransferFunctionId } from './log-encoding'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
 import { buildStoredContractSelection } from './lut-contract'
+import { getGamutMatrix } from './matrix'
 import type { LUTRole } from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
 
@@ -47,6 +48,35 @@ export type LookResult =
 
 export const DISPLAY_BASE_RENDERING = 'linear-clip-srgb'
 
+const PROPHOTO_TO_SRGB_MATRIX = getGamutMatrix('prophoto-rgb', 'srgb-rec709')
+
+/** The edited scene (linear ProPhoto) as SDR display light, at or above zero. */
+export function writeBaseDisplayLinear(
+  sceneR: number,
+  sceneG: number,
+  sceneB: number,
+  out: [number, number, number],
+) {
+  out[0] = Math.max(
+    0,
+    PROPHOTO_TO_SRGB_MATRIX[0] * sceneR +
+      PROPHOTO_TO_SRGB_MATRIX[1] * sceneG +
+      PROPHOTO_TO_SRGB_MATRIX[2] * sceneB,
+  )
+  out[1] = Math.max(
+    0,
+    PROPHOTO_TO_SRGB_MATRIX[3] * sceneR +
+      PROPHOTO_TO_SRGB_MATRIX[4] * sceneG +
+      PROPHOTO_TO_SRGB_MATRIX[5] * sceneB,
+  )
+  out[2] = Math.max(
+    0,
+    PROPHOTO_TO_SRGB_MATRIX[6] * sceneR +
+      PROPHOTO_TO_SRGB_MATRIX[7] * sceneG +
+      PROPHOTO_TO_SRGB_MATRIX[8] * sceneB,
+  )
+}
+
 export interface LookRenditions {
   readonly sdr:
     'look-output' | typeof DISPLAY_BASE_RENDERING | 'bt2390-eetf-maxrgb'
@@ -81,10 +111,13 @@ export interface UnsupportedLUTOutputReason {
   message: string
 }
 
-export function resolveUnsupportedLUTOutputReason(
+function resolveLookOutput(
   profile: StoredLUTContractSelection,
-): UnsupportedLUTOutputReason | undefined {
-  if (profile.outputRange === 'unknown') {
+): LookSignal | UnsupportedLUTOutputReason {
+  const gamut = profile.outputGamut ?? profile.inputGamut
+  const transfer = resolveEffectiveLUTOutputTransfer(profile)
+  const range = profile.outputRange ?? 'full'
+  if (range === 'unknown') {
     return {
       code: 'incomplete-output',
       cause: 'output-range-unknown',
@@ -94,8 +127,9 @@ export function resolveUnsupportedLUTOutputReason(
   }
 
   if (
-    profile.role !== 'display-look' &&
-    (!profile.outputGamut || !profile.outputTransfer || !profile.outputRange)
+    !transfer ||
+    (profile.role !== 'display-look' &&
+      (!profile.outputGamut || !profile.outputTransfer || !profile.outputRange))
   ) {
     return {
       code: 'incomplete-output',
@@ -104,16 +138,7 @@ export function resolveUnsupportedLUTOutputReason(
     }
   }
 
-  const effectiveOutputTransfer = resolveEffectiveLUTOutputTransfer(profile)
-  if (!effectiveOutputTransfer) {
-    return {
-      code: 'incomplete-output',
-      cause: 'output-profile-missing',
-      message: 'Choose a LUT output profile before full-resolution export.',
-    }
-  }
-
-  if (effectiveOutputTransfer === 'linear') {
+  if (transfer === 'linear') {
     return {
       code: 'unsupported-output',
       cause: 'output-transfer-linear',
@@ -122,7 +147,14 @@ export function resolveUnsupportedLUTOutputReason(
     }
   }
 
-  return undefined
+  return { gamut, transfer, range }
+}
+
+export function resolveUnsupportedLUTOutputReason(
+  profile: StoredLUTContractSelection,
+): UnsupportedLUTOutputReason | undefined {
+  const output = resolveLookOutput(profile)
+  return 'cause' in output ? output : undefined
 }
 
 export function createTableLook(
@@ -133,26 +165,12 @@ export function createTableLook(
   if (!stored.ok) return stored
 
   const declared = stored.value
-  const gamut = declared.outputGamut ?? declared.inputGamut
-  const transfer = resolveEffectiveLUTOutputTransfer(declared)
-  const range = declared.outputRange ?? 'full'
-  const refusal = resolveUnsupportedLUTOutputReason(declared)
-  if (refusal)
+  const output = resolveLookOutput(declared)
+  if ('cause' in output)
     return {
       ok: false,
-      issues: [{ code: refusal.cause, message: refusal.message }],
+      issues: [{ code: output.cause, message: output.message }],
     }
-  if (!transfer || range === 'unknown') {
-    return {
-      ok: false,
-      issues: [
-        {
-          code: 'output-profile-missing',
-          message: 'Choose a complete LUT output profile.',
-        },
-      ],
-    }
-  }
   const validation = validateLUT(table)
   if (!validation.valid) {
     return {
@@ -174,7 +192,7 @@ export function createTableLook(
           transfer: declared.inputTransfer,
           range: declared.inputRange === 'legal' ? 'legal' : 'full',
         },
-        output: { gamut, transfer, range },
+        output,
       },
       operator: { kind: 'table3d', size, data, domainMin, domainMax },
     },

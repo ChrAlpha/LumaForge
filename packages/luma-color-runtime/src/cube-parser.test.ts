@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveExportColorGraph } from './color-graph'
-import {
-  generateIdentityLUT,
-  parseCubeLUT,
-  toLUTData,
-  validateLUT,
-} from './cube-parser'
-import { NEUTRAL_USER_COLOR_INTENT } from './user-color-intent'
+import { parseCubeLUT, validateLUT } from './cube-parser'
 
 const V_LOG_TO_REC709_METADATA = [
   'LUMAFORGE_INPUT_PROFILE=panasonic-vgamut-vlog',
@@ -231,10 +224,6 @@ describe('parseCubeLUT DOMAIN', () => {
 
     expect(lut.domainMin).toEqual([-0.125, 0, -0.15])
     expect(lut.domainMax).toEqual([1.5, 2, 4])
-    expect(toLUTData(lut)).toMatchObject({
-      domainMin: [-0.125, 0, -0.15],
-      domainMax: [1.5, 2, 4],
-    })
   })
 
   it('keeps the default domain when a DOMAIN line is malformed', () => {
@@ -470,7 +459,7 @@ describe('parseCubeLUT profile metadata', () => {
     expect(lut.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
+      contract: {
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
         role: 'combined-look-output',
@@ -515,65 +504,5 @@ describe('parseCubeLUT profile metadata', () => {
         expect.objectContaining({ id: 'sony-sgamut3cine-slog3' }),
       ]),
     })
-  })
-})
-
-describe('toLUTData', () => {
-  it('projects the parsed LUT onto the runtime LUT data contract', () => {
-    const lut = parseCubeLUT(
-      cubeText({
-        title: 'Projected',
-        comments: V_LOG_TO_REC709_METADATA,
-        domainMax: '2 2 2',
-      }),
-      { sourceName: 'projected.cube' },
-    )
-    const data = toLUTData(lut)
-
-    expect(data).toMatchObject({
-      size: 2,
-      data: lut.data,
-      domainMin: [0, 0, 0],
-      domainMax: [2, 2, 2],
-      title: 'Projected',
-      profileResolution: lut.profileResolution,
-    })
-    expect(data.data).toBe(lut.data)
-    expect(data).not.toHaveProperty('comments')
-    expect(data).not.toHaveProperty('fingerprint')
-  })
-})
-
-describe('lUT contract carrier', () => {
-  it('carries the contract only as the profile resolution', () => {
-    const parsed = [
-      parseCubeLUT(cubeText({ comments: V_LOG_TO_REC709_METADATA })),
-      parseCubeLUT(cubeText({ title: 'Client Look' })),
-      generateIdentityLUT(2),
-    ]
-
-    for (const lut of parsed) {
-      expect(lut).not.toHaveProperty('inputProfile')
-      expect(toLUTData(lut)).not.toHaveProperty('inputProfile')
-    }
-  })
-
-  it('lets the export graph read the profile resolution alone', () => {
-    const lut = toLUTData(
-      parseCubeLUT(cubeText({ comments: V_LOG_TO_REC709_METADATA })),
-    )
-    const intent = {
-      ...NEUTRAL_USER_COLOR_INTENT,
-      styleKind: 'custom',
-      intensity: 1,
-    } as const
-
-    expect(resolveExportColorGraph({ ...intent, lut }).supported).toBe(true)
-    expect(
-      resolveExportColorGraph({
-        ...intent,
-        lut: { ...lut, profileResolution: { kind: 'unknown' } },
-      }),
-    ).toMatchObject({ supported: false, reason: 'unsupported-pipeline' })
   })
 })

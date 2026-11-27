@@ -1,7 +1,7 @@
-// Build a `LutLocalFileIdentity` from a resolved `LUTColorProfile`, recording
+// Build a `LutLocalFileIdentity` from a resolved `StoredLUTContractSelection`, recording
 // the effective input/output color contracts the graph will apply.
 
-import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
+import type { StoredLUTContractSelection } from '@lumaforge/luma-color-runtime'
 import { resolveEffectiveLUTOutputTransfer } from '@lumaforge/luma-color-runtime'
 
 import type { LutColorContract, LutLocalFileIdentity } from './render-manifest'
@@ -26,10 +26,10 @@ function contractRange(range: string | undefined): LutColorContract['range'] {
 export function lutIdentityFromProfile(input: {
   readonly filename: string
   readonly sha256: string
-  readonly profile: LUTColorProfile
+  readonly profile: StoredLUTContractSelection
   /**
    * Refuse profiles whose signal ranges are unspecified instead of recording
-   * `'unknown'`; renderers that never guess a contract (the CLI) set this.
+   * `'unknown'` in this manifest record.
    */
   readonly requireExplicitRange?: boolean
 }):

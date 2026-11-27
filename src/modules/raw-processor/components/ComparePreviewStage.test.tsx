@@ -50,7 +50,6 @@ function stage(
       imageRef={{ current: null }}
       decodedFrame={null}
       color={{
-        styleKind: 'none',
         intensity: 0.7,
         ...NEUTRAL_USER_COLOR_INTENT,
       }}

@@ -27,7 +27,7 @@ const GRAPH: ExportColorGraphDescriptor = {
   supported: true,
   outputGamut: 'srgb-rec709',
   outputTransfer: 'srgb',
-  lutProfile: null,
+  lookContract: null,
   steps: [{ kind: 'input-linear-prophoto' }, { kind: 'output-srgb' }],
 }
 const OUTPUT = createBlobOutputResult({

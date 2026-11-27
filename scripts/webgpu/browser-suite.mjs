@@ -7,6 +7,7 @@ import {
   pixelDiff,
   readCanvas,
   readPresentedCanvas,
+  resolveFixtureLook,
   scenarios,
   toDisplayBytes,
 } from './fixtures.mjs'
@@ -63,7 +64,7 @@ export async function runAcceptance({ iterations, unfilterable }) {
     max: LIMITS.referenceMaxByteError,
     mean: LIMITS.referenceMeanByteError,
   }
-  const NO_LOOK = { styleKind: 'none', intensity: 0 }
+  const NO_LOOK = { intensity: 0 }
   const renderReference = (fixture, params, lut, variant) => {
     if (fixture.layout !== 'rgb-u16')
       throw new Error('REFERENCE_REQUIRES_LINEAR_PROPHOTO_INPUT')
@@ -74,13 +75,18 @@ export async function runAcceptance({ iterations, unfilterable }) {
     }
     const input =
       variant === 'technical-base'
-        ? { ...NO_LOOK, lut: null, rawRenderExposure }
+        ? { ...NO_LOOK, look: null, rawRenderExposure }
         : variant === 'stripped'
           ? // The look removed; user color and RAW render exposure kept.
-            { ...graphParams(params), ...NO_LOOK, lut: null, rawRenderExposure }
+            {
+              ...graphParams(params),
+              ...NO_LOOK,
+              look: null,
+              rawRenderExposure,
+            }
           : {
               ...graphParams(params),
-              lut: lut ?? null,
+              look: lut ?? null,
               rawRenderExposure,
             }
     const graph = resolveExportColorGraph(input)
@@ -93,18 +99,11 @@ export async function runAcceptance({ iterations, unfilterable }) {
       graph,
     })
   }
-  const exportRefusal = (params, lut) => {
-    const graph = resolveExportColorGraph({
-      ...graphParams(params),
-      lut: lut ?? null,
-    })
-    return graph.supported ? null : graph.message
-  }
   // An HDR view of the edited image, as the CPU preview draws it.
   const renderHdrReference = (fixture, params, hdrView, lut) => {
     const graph = resolveExportColorGraph({
       ...graphParams(params),
-      lut: lut ?? null,
+      look: lut ?? null,
       rawRenderExposure: {
         ev: fixture.renderExposureEv,
         multiplier: fixture.renderExposureMultiplier,
@@ -163,7 +162,7 @@ export async function runAcceptance({ iterations, unfilterable }) {
     ...gpu.getParams(),
     output: 'processed',
     hdrOutput: undefined,
-    styleKind: 'none',
+
     intensity: 1,
     selectiveColor: undefined,
   }
@@ -197,7 +196,9 @@ export async function runAcceptance({ iterations, unfilterable }) {
       const name = `u16/${scenario.name}`
       try {
         const params = reset(fixture, scenario.params)
-        if (scenario.lut) gpu.uploadLUT(scenario.lut)
+        const { look, refusal } = resolveFixtureLook(scenario.lut)
+        if (refusal && !scenario.exportRefused) throw new Error(refusal)
+        if (look) gpu.uploadLUT(look)
         await render()
         const processed = await readProcessedBytes()
         // Presentation must show exactly what the process pass produced.
@@ -209,7 +210,6 @@ export async function runAcceptance({ iterations, unfilterable }) {
         )
         if (scenario.exportRefused) {
           // Export keeps refusing the custom LUT the preview leaves out.
-          const refusal = exportRefusal(params, scenario.lut)
           add(`${name}/export-refused`, refusal !== null, { refusal })
           // The preview drops only the look: it must equal the same scene
           // drawn with no look, and the TS executor's graph with the look
@@ -233,7 +233,7 @@ export async function runAcceptance({ iterations, unfilterable }) {
           check(
             `${name}/reference`,
             processed,
-            referenceFrame(fixture, params, scenario.lut),
+            referenceFrame(fixture, params, look),
             REFERENCE,
           )
         }
@@ -257,9 +257,9 @@ export async function runAcceptance({ iterations, unfilterable }) {
     const encodeSrgb = (value) =>
       value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055
     const sceneLut = makeLut('scene-creative', 'n-log')
-    sceneLut.profileResolution.profile.outputGamut = 'rec2020'
-    sceneLut.profileResolution.profile.outputTransfer = 'n-log'
-    for (const [label, hdrParams, hdrLut] of [
+    sceneLut.selection.outputGamut = 'rec2020'
+    sceneLut.selection.outputTransfer = 'n-log'
+    for (const [label, hdrParams, candidate] of [
       ['bright', { userExposureEv: 2 }, null],
       ['clipped', { ...ADJUSTED_USER_COLOR, userExposureEv: 3 }, null],
       [
@@ -267,7 +267,7 @@ export async function runAcceptance({ iterations, unfilterable }) {
         {
           ...ADJUSTED_USER_COLOR,
           userExposureEv: 2,
-          styleKind: 'custom',
+
           intensity: 0.71,
         },
         sceneLut,
@@ -277,12 +277,14 @@ export async function runAcceptance({ iterations, unfilterable }) {
         {
           ...ADJUSTED_USER_COLOR,
           userExposureEv: 1,
-          styleKind: 'custom',
+
           intensity: 0.71,
         },
         makeHdrOutputLut(transfer),
       ]),
     ]) {
+      const { look: hdrLut, refusal } = resolveFixtureLook(candidate)
+      if (refusal) throw new Error(refusal)
       for (const hdrView of ['above-sdr', 'stop-down']) {
         const name = `u16/hdr-${hdrView}/${label}`
         try {
@@ -452,12 +454,12 @@ export async function runAcceptance({ iterations, unfilterable }) {
     const failedLutFixture = makeImage()
     const failedLutParams = reset(failedLutFixture, {
       ...ADJUSTED_USER_COLOR,
-      styleKind: 'custom',
+
       intensity: 0.66,
     })
-    gpu.uploadLUT(makeLut())
-    const brokenLut = makeLut()
-    brokenLut.data = brokenLut.data.subarray(3)
+    gpu.uploadLUT(resolveFixtureLook(makeLut()).look)
+    const brokenLut = resolveFixtureLook(makeLut()).look
+    brokenLut.operator.data = brokenLut.operator.data.subarray(3)
     let lutUploadError
     try {
       gpu.uploadLUT(brokenLut)

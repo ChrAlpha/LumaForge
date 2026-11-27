@@ -1,11 +1,10 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
 import {
   getGamutMatrix,
   getLUTColorProfile,
-  parseCubeLUT,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
 
 import {
   createProcessShader,
@@ -56,14 +55,10 @@ describe('webGPU display-domain LUT blending', () => {
 describe('webGPU shader variants', () => {
   it('folds resolved LUT contracts while keeping data and tone live', () => {
     const profile = getLUTColorProfile('display-srgb')!
-    const cube = `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-    const lut: LUTData = {
-      ...toLUTData(parseCubeLUT(cube)),
-      profileResolution: { kind: 'confirmed', confidence: 'user', profile },
-    }
+    const lut = testLook(profile)
     const custom = createProcessShader(
       false,
-      getShaderSpecialization({ ...DEFAULT_PARAMS, styleKind: 'custom' }, lut),
+      getShaderSpecialization({ ...DEFAULT_PARAMS }, lut),
     )
     for (const field of [
       'lutRole',

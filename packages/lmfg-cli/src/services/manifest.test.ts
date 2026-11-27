@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { resolveRenderEnvironment } from '../runtime/versions'
 import { parseRenderParams } from '../schemas/params'
-import { buildColorGraph, requireSupportedGraph } from './color-graph'
+import { buildColorGraph } from './color-graph'
 import {
   buildRenderManifest,
   percentToQuality,
@@ -44,7 +44,7 @@ function build(kind: 'preview' | 'candidate' | 'export' = 'preview') {
     kind,
     source,
     lut: null,
-    graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+    graph: buildColorGraph(params, null, exposure),
     params,
     exposure,
     policy: { kind: 'preview-quick', row_slice: 32, concurrency: 1 },

@@ -55,16 +55,16 @@ function lutIdentityForStyle(style: StyleAsset | null | undefined): {
 } {
   if (!style) return { identity: null }
   const asset = style.lutAsset
-  if (!asset?.sha256) {
+  if (!asset.sha256) {
     return { identity: null, reason: 'lut-unhashed' }
   }
-  if (asset.profileResolution?.kind !== 'confirmed') {
+  if (asset.profileResolution.kind !== 'confirmed') {
     return { identity: null, reason: 'lut-unconfirmed' }
   }
   const result = lutIdentityFromProfile({
     filename: asset.sourceName ?? asset.title ?? style.name,
     sha256: asset.sha256,
-    profile: asset.profileResolution.profile,
+    profile: asset.profileResolution.contract,
   })
   return result.identity
     ? { identity: result.identity }

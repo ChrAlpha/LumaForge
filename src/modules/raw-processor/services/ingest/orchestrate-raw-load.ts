@@ -1,7 +1,8 @@
-import type { ColorGraphIntent, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { deriveInteractivePolicy } from '@lumaforge/render-engine/policy'
 import { createProgressivePreviewPlan } from '@lumaforge/render-engine/preview'
 
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import { resolvePreviewBackend } from '~/lib/preview/gpu-backend'
 import type { PreviewView } from '~/lib/preview/preview-view'
 import type { DecodedImage } from '~/lib/raw/decoder'
@@ -75,7 +76,7 @@ export interface RawLoadContext {
     getColorIntent: () => ColorGraphIntent
     /** The view in effect when the load starts; its split carries over. */
     getView: () => PreviewView
-    getLut: () => ParsedLUT | null
+    getLut: () => LoadedLUT | null
     /** Writes the detached color intent; it never carries view state. */
     setColorIntent: (
       value: ColorGraphIntent | ((prev: ColorGraphIntent) => ColorGraphIntent),

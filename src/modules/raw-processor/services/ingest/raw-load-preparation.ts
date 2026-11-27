@@ -1,5 +1,6 @@
-import type { LookSelection, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PreviewView } from '~/lib/preview/preview-view'
 
 import type { StyleAsset } from '../../model/session'
@@ -20,12 +21,12 @@ import {
  */
 export function prepareRawLoadState(input: {
   view: PreviewView
-  lut: ParsedLUT | null
+  lut: LoadedLUT | null
   activeStyle: StyleAsset | null | undefined
 }): {
   compareSplit: number
   retainedSessionState: RetainedSessionState
-  lookSelectionPatch: Partial<LookSelection>
+  lookSelectionPatch: Partial<Pick<ColorGraphIntent, 'intensity'>>
 } {
   const compareSplit = clampCompareSplit(input.view.compareSplit)
   const preservedCustomStyle = input.lut
@@ -45,7 +46,6 @@ export function prepareRawLoadState(input: {
       ? {}
       : {
           intensity: DEFAULT_LOOK_INTENSITY,
-          styleKind: 'none',
         },
   }
 }

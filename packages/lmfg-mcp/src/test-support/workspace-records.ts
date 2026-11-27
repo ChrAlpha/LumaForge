@@ -99,11 +99,10 @@ export function contactSheetMap(
 
 const neutralGraph = resolveExportColorGraph({
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'none',
+
   intensity: 1,
-  lut: null,
+  look: null,
 })
-if (!neutralGraph.supported) throw new Error(neutralGraph.message)
 
 /** The color graph lmfg records for a neutral render without a LUT at 0 EV. */
 const NEUTRAL_COLOR_GRAPH = colorGraphIdentity(neutralGraph)

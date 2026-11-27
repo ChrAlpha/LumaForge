@@ -5,7 +5,7 @@ import type {
   SupportedExportColorGraphDescriptor,
 } from './color-graph'
 import { resolveExportColorGraph } from './color-graph'
-import { generateIdentityLUT, toLUTData } from './cube-parser'
+import { generateIdentityLUT } from './cube-parser'
 import {
   encodeHdrGainMapRows,
   HDR_GAIN_MAP_ALTERNATE_HEADROOM,
@@ -14,11 +14,13 @@ import {
   HDR_GAIN_MAP_NEUTRAL_CODE,
   HDR_GAIN_MAP_OFFSET,
   hdrGainMapLog2FromCode,
-  lutHasHdrRendition,
   resolveHdrGainMapSupport,
 } from './hdr-gain-map'
 import { HDR_NOMINAL_PEAK_LINEAR } from './hdr-reference'
 import { logC3Decode, logC3Encode } from './log-encoding'
+import type { Look } from './look'
+import { resolveLookRenditions } from './look'
+import { tableLook } from './look.fixture'
 import { getGamutMatrix } from './matrix'
 import type { LUTColorProfile } from './registry'
 import { getLUTColorProfile } from './registry'
@@ -26,7 +28,6 @@ import {
   createHdrGainMapRowBandProcessor,
   createRowBandProcessor,
 } from './row-band-processor'
-import type { LUTData } from './types'
 import { NEUTRAL_USER_COLOR_INTENT } from './user-color-intent'
 
 function resolvedGraph(
@@ -34,19 +35,18 @@ function resolvedGraph(
 ): SupportedExportColorGraphDescriptor {
   const graph = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
-    styleKind: 'none',
+
     intensity: 1,
-    lut: null,
+    look: null,
     ...overrides,
   })
-  if (!graph.supported) throw new Error(graph.message)
   return graph
 }
 
 /** A graph that claims a LUT look; only its profile matters here. */
 const lutLookGraph: SupportedExportColorGraphDescriptor = {
   ...resolvedGraph(),
-  lutProfile: getLUTColorProfile('display-srgb')!,
+  lookContract: tableLook().contract,
 }
 
 /** A scene-creative LUT from ARRI LogC3 to LogC3, in ARRI Wide Gamut 3. */
@@ -62,39 +62,31 @@ const LOGC3_CREATIVE_PROFILE: LUTColorProfile = {
  * A 33-point LogC3 lattice that scales scene light by `gain` (1: identity),
  * confirmed as `profile`.
  */
-function logC3Lut(gain: number, profile = LOGC3_CREATIVE_PROFILE): LUTData {
-  const lut = toLUTData(generateIdentityLUT(33))
+function logC3Lut(gain: number, profile = LOGC3_CREATIVE_PROFILE): Look {
+  const lut = generateIdentityLUT(33)
   const data = lut.data.map((code) => logC3Encode(logC3Decode(code) * gain))
-  return {
-    ...lut,
-    data,
-    profileResolution: { kind: 'confirmed', confidence: 'user', profile },
-  }
+  return tableLook(profile, { ...lut, data })
 }
 
 /** A LUT from Rec.2100 to Rec.2100 in `transfer` that keeps the signal. */
-function rec2100IdentityLut(transfer: 'pq' | 'hlg'): LUTData {
-  return {
-    ...toLUTData(generateIdentityLUT(33)),
-    profileResolution: {
-      kind: 'confirmed',
-      confidence: 'user',
-      profile: {
-        ...getLUTColorProfile(`rec2100-${transfer}`)!,
-        role: 'combined-look-output',
-        outputGamut: 'rec2020',
-        outputTransfer: transfer,
-        outputRange: 'full',
-      },
+function rec2100IdentityLut(transfer: 'pq' | 'hlg'): Look {
+  return tableLook(
+    {
+      inputProfile: `rec2100-${transfer}`,
+      role: 'combined-look-output',
+      outputGamut: 'rec2020',
+      outputTransfer: transfer,
+      outputRange: 'full',
     },
-  }
+    generateIdentityLUT(33),
+  )
 }
 
 function lutGraph(
-  lut: LUTData,
+  lut: Look,
   overrides: Partial<ExportColorGraphInput> = {},
 ): SupportedExportColorGraphDescriptor {
-  return resolvedGraph({ styleKind: 'custom', lut, ...overrides })
+  return resolvedGraph({ look: lut, ...overrides })
 }
 
 function seededSamples(count: number, seed: number) {
@@ -193,7 +185,9 @@ describe('resolveHdrGainMapSupport', () => {
       },
     ]
     for (const profile of displayOutputs) {
-      expect(lutHasHdrRendition(profile), profile.role).toBe(false)
+      expect(resolveLookRenditions(tableLook(profile)).hdr, profile.role).toBe(
+        'none',
+      )
     }
     expect(resolveHdrGainMapSupport(lutLookGraph)).toEqual({
       supported: false,
@@ -218,7 +212,13 @@ describe('resolveHdrGainMapSupport', () => {
     'combined-look-output',
     'display-look',
   ] as const)('refuses a log output with role %s for its role', (role) => {
-    const graph = lutGraph(logC3Lut(1, { ...LOGC3_CREATIVE_PROFILE, role }))
+    const graph = lutGraph(
+      logC3Lut(1, {
+        ...LOGC3_CREATIVE_PROFILE,
+        ...(role === 'display-look' ? getLUTColorProfile('display-srgb') : {}),
+        role,
+      }),
+    )
     expect(resolveHdrGainMapSupport(graph)).toEqual({
       supported: false,
       reason: 'lut-log-output-role',
@@ -228,18 +228,7 @@ describe('resolveHdrGainMapSupport', () => {
   it('gives a LUT with an HDR (PQ or HLG) output an HDR rendition', () => {
     for (const transfer of ['pq', 'hlg'] as const) {
       const lut = rec2100IdentityLut(transfer)
-      if (lut.profileResolution.kind !== 'confirmed')
-        throw new Error('confirmed')
-      for (const role of [
-        'display-look',
-        'scene-creative',
-        'technical-output',
-        'combined-look-output',
-      ] as const) {
-        expect(
-          lutHasHdrRendition({ ...lut.profileResolution.profile, role }),
-        ).toBe(true)
-      }
+      expect(resolveLookRenditions(lut).hdr).toBe('display-light')
       expect(resolveHdrGainMapSupport(lutGraph(lut))).toEqual({
         supported: true,
       })
@@ -464,9 +453,18 @@ describe('createHdrGainMapRowBandProcessor', () => {
   })
 
   it('shows an HLG output on its reference display', () => {
-    const lut = rec2100IdentityLut('hlg')
     // A LUT that outputs 75% HLG everywhere: HDR Reference White.
-    const white = { ...lut, data: lut.data.map(() => 0.75) }
+    const table = generateIdentityLUT(33)
+    const white = tableLook(
+      {
+        inputProfile: 'rec2100-hlg',
+        role: 'combined-look-output',
+        outputGamut: 'rec2020',
+        outputTransfer: 'hlg',
+        outputRange: 'full',
+      },
+      { ...table, data: table.data.fill(0.75) },
+    )
     const pixel = processPixel([0.1, 0.1, 0.1], lutGraph(white))
     for (const value of reconstructHdr(pixel.sdr, pixel.gainMap)) {
       expect(value).toBeCloseTo(1, 1)

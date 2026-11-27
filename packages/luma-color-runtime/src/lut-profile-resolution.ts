@@ -4,11 +4,10 @@ import {
   isSignalRange,
   resolveColorGamutId,
   resolveTransferFunctionId,
-  storedContractToLUTColorProfile,
 } from './lut-contract'
 import type { LUTColorProfile } from './registry'
 import { getLUTColorProfile, inferLUTColorProfileHints } from './registry'
-import type { LUTContractResolution } from './types'
+import type { LUTContractResolution, StoredLUTContractSelection } from './types'
 
 export interface ResolveLUTProfileInput {
   title: string
@@ -46,7 +45,7 @@ function readStructuredMetadata(comments: string[]): Map<string, string> {
 
 function resolveStructuredMetadataContract(
   comments: string[],
-): LUTColorProfile | undefined {
+): StoredLUTContractSelection | undefined {
   const metadata = readStructuredMetadata(comments)
   const role = metadata.get('ROLE')
   if (!isLUTRole(role)) return undefined
@@ -63,6 +62,18 @@ function resolveStructuredMetadataContract(
   )
   const outputRange = metadata.get('OUTPUT_RANGE')
 
+  // An explicitly named but unrecognized field must not become an implied
+  // display output or an input default from the registry.
+  if (
+    (metadata.has('INPUT_GAMUT') && !inputGamut) ||
+    (metadata.has('INPUT_TRANSFER') && !inputTransfer) ||
+    (metadata.has('OUTPUT_GAMUT') && !outputGamut) ||
+    (metadata.has('OUTPUT_TRANSFER') && !outputTransfer) ||
+    (inputRange !== undefined && !isSignalRange(inputRange)) ||
+    (outputRange !== undefined && !isSignalRange(outputRange))
+  )
+    return undefined
+
   const contract = buildStoredContractSelection({
     inputProfile: inputProfile
       ? getLUTColorProfile(inputProfile)?.id
@@ -76,9 +87,7 @@ function resolveStructuredMetadataContract(
     outputRange: isSignalRange(outputRange) ? outputRange : undefined,
   })
 
-  return contract.ok
-    ? storedContractToLUTColorProfile(contract.value)
-    : undefined
+  return contract.ok ? contract.value : undefined
 }
 
 function buildProfileSignature(input: {
@@ -258,7 +267,7 @@ export function resolveLUTProfile(
     return {
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: metadataProfile,
+      contract: metadataProfile,
     }
   }
 

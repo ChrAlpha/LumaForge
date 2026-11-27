@@ -1,4 +1,4 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
+import type { Look } from '@lumaforge/luma-color-runtime'
 import { pickColorGraphIntent } from '@lumaforge/luma-color-runtime'
 
 import { isHdrDisplay } from '~/lib/preview/hdr-display'
@@ -168,7 +168,7 @@ export class WebGPUProcessingPipeline {
     this.images?.clearImage()
     this.dirty = true
   }
-  uploadLUT(lut: LUTData) {
+  uploadLUT(lut: Look) {
     this.dirty = true
     try {
       this.assertReady().images.uploadLUT(lut)
@@ -203,7 +203,7 @@ export class WebGPUProcessingPipeline {
     return { ...this.params }
   }
   /** The LUT the pipeline holds, as its last successful upload left it. */
-  getLutData(): LUTData | null {
+  getLutData(): Look | null {
     return this.images?.lutData ?? null
   }
 
@@ -298,7 +298,7 @@ export class WebGPUProcessingPipeline {
       width,
       height,
       maxTextureSize: device.limits.maxTextureDimension2D,
-      lutSize: images.lutData?.size ?? 0,
+      lutSize: images.lutData?.operator.size ?? 0,
       budgetBytes,
     })
     this.lastSnapshotPlan = {

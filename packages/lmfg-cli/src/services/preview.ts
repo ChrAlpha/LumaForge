@@ -21,11 +21,7 @@ import { writeFileAtomic, writeJsonAtomic } from '../workspace/atomic-fs'
 import { formatPreviewId } from '../workspace/ids'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import {
-  buildColorGraph,
-  requireSupportedGraph,
-  resolveExposure,
-} from './color-graph'
+import { buildColorGraph, resolveExposure } from './color-graph'
 import { decodedDimensions } from './inspect'
 import type { ResolvedLut } from './lut'
 import {
@@ -215,8 +211,10 @@ export async function renderPreview(
         timings,
         signal: input.signal,
       })(input.params))
-    const graph = requireSupportedGraph(
-      buildColorGraph(input.params, input.lut?.lutData ?? null, exposure),
+    const graph = buildColorGraph(
+      input.params,
+      input.lut?.look ?? null,
+      exposure,
     )
     const rendered = await renderFrameToJpeg({
       frame,

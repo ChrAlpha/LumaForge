@@ -53,7 +53,6 @@ import { fileExists } from '../workspace/atomic-fs'
 import {
   buildColorGraph,
   manifestToRenderParams,
-  requireSupportedGraph,
   toManifestRenderParams,
 } from './color-graph'
 import { runFullResolutionExport } from './export'
@@ -117,7 +116,7 @@ function manifestFor(
       decoded_dimensions: { width: 4, height: 2 },
     },
     lut: null,
-    graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+    graph: buildColorGraph(params, null, exposure),
     params,
     exposure,
     policy: {
@@ -195,7 +194,7 @@ function geometryManifestFor(options: GeometryManifestOptions = {}) {
       decoded_dimensions: source,
     },
     lut: null,
-    graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+    graph: buildColorGraph(params, null, exposure),
     render_params: {
       ...toManifestRenderParams(params, exposure),
       geometry: {
@@ -501,8 +500,10 @@ describe('prepareReplay with a recorded geometry', () => {
       kind: 'export',
       source_raw: { ...manifest.source_raw, decoded_dimensions: SENSOR },
       lut: null,
-      graph: requireSupportedGraph(
-        buildColorGraph(parseRenderParams({ contrast: 5 }), null, exposure),
+      graph: buildColorGraph(
+        parseRenderParams({ contrast: 5 }),
+        null,
+        exposure,
       ),
       render_params: manifest.render_params,
       policy: manifest.policy,
@@ -567,9 +568,7 @@ describe('replaying a sealed manifest that records out-of-schema params', () => 
       kind: unsealed.kind,
       source_raw: unsealed.source_raw,
       lut: null,
-      graph: requireSupportedGraph(
-        buildColorGraph(parseRenderParams(graphParams), null, exposure),
-      ),
+      graph: buildColorGraph(parseRenderParams(graphParams), null, exposure),
       render_params: {
         ...unsealed.render_params,
         ...renderParams,
@@ -721,7 +720,7 @@ describe('replaying an explicit zero raw-render exposure', () => {
       kind: 'preview',
       source_raw: manifestFor().source_raw,
       lut: null,
-      graph: requireSupportedGraph(buildColorGraph(params, null, zero)),
+      graph: buildColorGraph(params, null, zero),
       render_params: toManifestRenderParams(params, zero),
       policy: manifestFor().policy,
       environment,
@@ -789,8 +788,10 @@ describe('runReplay with a geometry', () => {
   }) {
     return renderEngineExportReference({
       capability: syntheticExportCapability(decoded),
-      graph: requireSupportedGraph(
-        buildColorGraph(parseRenderParams({ contrast: 5 }), null, exposure),
+      graph: buildColorGraph(
+        parseRenderParams({ contrast: 5 }),
+        null,
+        exposure,
       ),
       readProcessedWindow: readWindow,
       quality: 0.92,
@@ -907,8 +908,10 @@ describe('runReplay with a geometry', () => {
       kind: 'export',
       source_raw: manifest.source_raw,
       lut: null,
-      graph: requireSupportedGraph(
-        buildColorGraph(parseRenderParams({ contrast: 5 }), null, exposure),
+      graph: buildColorGraph(
+        parseRenderParams({ contrast: 5 }),
+        null,
+        exposure,
       ),
       render_params: renderParams,
       policy: manifest.policy,
@@ -1069,7 +1072,7 @@ describe('runReplay with a geometry', () => {
       params,
       exposure,
       lut: null,
-      graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+      graph: buildColorGraph(params, null, exposure),
       fingerprintMatch: true,
     }
     const runtime: LmfgRuntime = {

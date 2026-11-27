@@ -3,9 +3,8 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { normalizeColorBalanceParams } from './color-balance'
 import type { ExportColorGraphInput } from './color-graph'
 import { resolveExportColorGraph } from './color-graph'
-import { generateIdentityLUT, toLUTData } from './cube-parser'
-import type { LUTColorProfile } from './registry'
-import { getLUTColorProfile } from './registry'
+import type { Look } from './look'
+import { tableLook } from './look.fixture'
 import { normalizeSaturationParams } from './saturation'
 import type {
   HSLBandId,
@@ -23,11 +22,9 @@ import {
   normalizeSelectiveColorParams,
 } from './selective-color'
 import { normalizeToneParams } from './tone'
-import type { LUTData } from './types'
 import type {
   ColorGraphIntent,
   ColorGraphIntentInput,
-  LookSelection,
   UserColorIntent,
   UserColorIntentInput,
 } from './user-color-intent'
@@ -35,15 +32,11 @@ import {
   COLOR_GRAPH_INTENT_KEYS,
   colorGraphIntentSignature,
   HSL_SHIFT_BOUNDS,
-  LOOK_SELECTION_KEYS,
-  LOOK_STYLE_KINDS,
   NEUTRAL_USER_COLOR_INTENT,
   normalizeColorGraphIntent,
   normalizeLookIntensity,
-  normalizeLookSelection,
   normalizeUserColorIntent,
   pickColorGraphIntent,
-  pickLookSelection,
   pickUserColorIntent,
   USER_COLOR_FIELD_BOUNDS,
   USER_COLOR_INTENT_KEYS,
@@ -58,7 +51,6 @@ const CLI_ENTRY = { defaultIntensity: 1 } as const
 
 /** A complete intent: a custom look over edited user color and HSL. */
 const EDITED: ColorGraphIntent = Object.freeze({
-  styleKind: 'custom',
   intensity: 0.37,
   userExposureEv: 0.5,
   userContrast: 12,
@@ -104,12 +96,8 @@ function shift(axis: HSLShiftAxis, value: number): Partial<HSLBandShift> {
   return { [axis]: value }
 }
 
-function displayLookLut(): LUTData {
-  const profile = getLUTColorProfile('rec709-gamma24') as LUTColorProfile
-  return {
-    ...toLUTData(generateIdentityLUT(2)),
-    profileResolution: { kind: 'confirmed', confidence: 'user', profile },
-  }
+function displayLookLut() {
+  return tableLook({ role: 'display-look', inputProfile: 'rec709-gamma24' })
 }
 
 describe('normalizers the color intent reuses', () => {
@@ -178,9 +166,6 @@ describe('field sets', () => {
     )
     expectTypeOf<keyof ColorGraphIntent>().toEqualTypeOf<
       (typeof COLOR_GRAPH_INTENT_KEYS)[number]
-    >()
-    expectTypeOf<keyof LookSelection>().toEqualTypeOf<
-      (typeof LOOK_SELECTION_KEYS)[number]
     >()
     expectTypeOf<keyof UserColorIntent>().toEqualTypeOf<
       (typeof USER_COLOR_INTENT_KEYS)[number]
@@ -341,9 +326,6 @@ describe('normalize', () => {
     expect(Object.keys(normalizeUserColorIntent(noisy))).toEqual([
       ...USER_COLOR_INTENT_KEYS,
     ])
-    expect(Object.keys(normalizeLookSelection(noisy, APP_ENTRY))).toEqual([
-      ...LOOK_SELECTION_KEYS,
-    ])
     expect(Object.keys(pickColorGraphIntent(noisy))).toEqual([
       ...COLOR_GRAPH_INTENT_KEYS,
     ])
@@ -395,10 +377,7 @@ describe('normalize', () => {
         expected,
       )
       expect(
-        normalizeLookSelection(
-          { styleKind: 'custom', intensity: value },
-          APP_ENTRY,
-        ).intensity,
+        normalizeColorGraphIntent({ intensity: value }, APP_ENTRY).intensity,
       ).toBe(expected)
     },
   )
@@ -415,9 +394,7 @@ describe('normalize', () => {
   })
 
   it('leaves the default strength to each entry point', () => {
-    const lookWithoutStrength = {
-      styleKind: 'custom',
-    } as const
+    const lookWithoutStrength = {} as const
     const app = normalizeColorGraphIntent(lookWithoutStrength, APP_ENTRY)
     const cli = normalizeColorGraphIntent(lookWithoutStrength, CLI_ENTRY)
 
@@ -426,18 +403,22 @@ describe('normalize', () => {
     expect(sameColorGraphIntent(app, cli)).toBe(false)
     for (const intensity of [0, 0.37, 1]) {
       expect(
-        normalizeLookSelection({ ...lookWithoutStrength, intensity }, APP_ENTRY)
-          .intensity,
+        normalizeColorGraphIntent(
+          { ...lookWithoutStrength, intensity },
+          APP_ENTRY,
+        ).intensity,
       ).toBe(intensity)
       expect(
-        normalizeLookSelection({ ...lookWithoutStrength, intensity }, CLI_ENTRY)
-          .intensity,
+        normalizeColorGraphIntent(
+          { ...lookWithoutStrength, intensity },
+          CLI_ENTRY,
+        ).intensity,
       ).toBe(intensity)
     }
     for (const invalid of [Number.NaN, -0.1, 1.5]) {
       expect(() => normalizeLookIntensity(0.5, invalid)).toThrow(RangeError)
       expect(() =>
-        normalizeLookSelection(lookWithoutStrength, {
+        normalizeColorGraphIntent(lookWithoutStrength, {
           defaultIntensity: invalid,
         }),
       ).toThrow(RangeError)
@@ -452,18 +433,6 @@ describe('normalize', () => {
 
     expect(defaults).toEqual([])
   })
-
-  it('validates the look selection without rewriting valid values', () => {
-    expect(normalizeLookSelection(undefined, APP_ENTRY)).toEqual({
-      styleKind: 'none',
-      intensity: 0.7,
-    })
-    expect(LOOK_STYLE_KINDS).toEqual(['none', 'custom'])
-    for (const styleKind of LOOK_STYLE_KINDS) {
-      const selection = { styleKind, intensity: 0.37 }
-      expect(normalizeLookSelection(selection, CLI_ENTRY)).toEqual(selection)
-    }
-  })
 })
 
 describe('pick', () => {
@@ -476,7 +445,6 @@ describe('pick', () => {
     const picked = pickColorGraphIntent(record)
 
     expect(picked).toEqual({
-      styleKind: 'custom',
       intensity: 0.37,
       userExposureEv: 0.5,
       userContrast: 12,
@@ -504,10 +472,6 @@ describe('pick', () => {
     expect(Object.keys(pickUserColorIntent(record))).toEqual([
       ...USER_COLOR_INTENT_KEYS,
     ])
-    expect(pickLookSelection(record)).toEqual({
-      styleKind: 'custom',
-      intensity: 0.37,
-    })
   })
 })
 
@@ -610,16 +574,7 @@ describe('identity', () => {
     ).toBe(false)
   })
 
-  it('changes with the look selection and with every user field', () => {
-    const looks: LookSelection[] = [
-      { styleKind: 'none', intensity: 0.37 },
-      { styleKind: 'custom', intensity: 0.37 },
-    ]
-    const lookSignatures = looks.map((look) =>
-      colorGraphIntentSignature({ ...base, ...look }),
-    )
-    expect(new Set(lookSignatures).size).toBe(looks.length)
-
+  it('changes with every user field', () => {
     for (const key of USER_COLOR_SCALAR_KEYS) {
       const changed = { ...base, [key]: base[key] + 1 }
       expect(sameColorGraphIntent(changed, base)).toBe(false)
@@ -642,7 +597,7 @@ describe('identity', () => {
   it('keeps user color identity apart from the look', () => {
     const otherLook = {
       ...base,
-      styleKind: 'none' as const,
+
       intensity: 1,
     }
 
@@ -714,14 +669,6 @@ describe('executor boundary', () => {
   /** The edited intent with its HSL left out, as persisted data can be. */
   const { selectiveColor: _omitted, ...WITHOUT_HSL } = EDITED
 
-  it('keeps export input look fields writable before resolution', () => {
-    const input: ExportColorGraphInput = { ...EDITED, lut: null }
-    input.styleKind = 'none'
-    input.intensity = 0.5
-
-    expect(resolveExportColorGraph(input).supported).toBe(true)
-  })
-
   it('requires HSL wherever a complete intent is read', () => {
     expectTypeOf<typeof WITHOUT_HSL>().not.toExtend<ColorGraphIntent>()
     expectTypeOf<typeof WITHOUT_HSL>().not.toExtend<UserColorIntent>()
@@ -743,10 +690,10 @@ describe('executor boundary', () => {
       UserColorIntent['selectiveColor']
     >()
     expectTypeOf<
-      ColorGraphIntent & { lut: LUTData | null }
+      ColorGraphIntent & { look: Look | null }
     >().toExtend<ExportColorGraphInput>()
     expectTypeOf<
-      typeof WITHOUT_HSL & { lut: LUTData | null }
+      typeof WITHOUT_HSL & { look: Look | null }
     >().not.toExtend<ExportColorGraphInput>()
   })
 
@@ -765,8 +712,8 @@ describe('executor boundary', () => {
     expect(colorGraphIntentSignature(normalized)).toBe(
       colorGraphIntentSignature(neutralHsl),
     )
-    expect(resolveExportColorGraph({ ...normalized, lut })).toEqual(
-      resolveExportColorGraph({ ...neutralHsl, lut }),
+    expect(resolveExportColorGraph({ ...normalized, look: lut })).toEqual(
+      resolveExportColorGraph({ ...neutralHsl, look: lut }),
     )
     expectTypeOf(normalizeUserColorIntent)
       .parameter(0)

@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { colorGraphIntentSignature } from '@lumaforge/luma-color-runtime'
 import type { CpuPreviewFrame } from '@lumaforge/render-engine/preview'
 
@@ -19,7 +19,7 @@ import { lutRecordKey } from './lut-record-key'
  */
 export function transformInputKey(
   frame: DecodedPreviewFrame | null,
-  lut: LUTData | null,
+  lut: Look | null,
   color: ColorGraphIntent,
 ) {
   return JSON.stringify([

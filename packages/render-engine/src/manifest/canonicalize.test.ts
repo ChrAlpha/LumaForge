@@ -1,13 +1,10 @@
 /// <reference types="node" />
 // @vitest-environment node
-
 import { createHash } from 'node:crypto'
 
 import {
-  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -18,6 +15,7 @@ import {
   verifyManifestSha256,
 } from './canonicalize'
 import { colorGraphIdentity } from './color-graph-descriptor'
+import { tableLook } from './look.fixture'
 import { parseRenderManifest } from './parse-render-manifest'
 import type { RenderManifest } from './render-manifest'
 import { projectManifestRenderParams } from './render-params'
@@ -143,9 +141,8 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
   ): Omit<RenderManifest, 'manifest_sha256'> {
     const userColor = { userExposureEv, userTemperature: 12, userTint: -2 }
     const graph = resolveExportColorGraph({
-      styleKind: 'custom',
       intensity: 0.8,
-      lut: toLUTData(generateIdentityLUT(17)),
+      look: tableLook(),
       ...userColor,
       selectiveColor: NEUTRAL_SELECTIVE_COLOR,
       rawRenderExposure: {
@@ -153,7 +150,6 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
         multiplier: 2 ** rawRenderExposure.ev,
       },
     })
-    if (!graph.supported) throw new Error(graph.message)
     return {
       manifest_version: 1,
       kind: 'preview',

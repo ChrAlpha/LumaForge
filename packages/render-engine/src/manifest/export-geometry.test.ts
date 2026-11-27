@@ -20,13 +20,11 @@ import { projectManifestRenderParams } from './render-params'
 const rawRenderExposure = { ev: 0, source: 'dng-baseline' as const }
 
 const resolved = resolveExportColorGraph({
-  styleKind: 'none',
   intensity: 1,
-  lut: null,
+  look: null,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   rawRenderExposure: { ...rawRenderExposure, multiplier: 1 },
 })
-if (!resolved.supported) throw new Error(resolved.message)
 const graph = resolved
 
 type Size = { width: number; height: number }

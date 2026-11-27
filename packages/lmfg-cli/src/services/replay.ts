@@ -36,7 +36,6 @@ import { toFileUri, workspacePaths } from '../workspace/paths'
 import {
   buildColorGraph,
   manifestToRenderParams,
-  requireSupportedGraph,
   toManifestRenderParams,
 } from './color-graph'
 import type { ExportFrame } from './export'
@@ -246,9 +245,7 @@ export async function prepareReplay(input: {
 
   const params = manifestToRenderParams(manifest.render_params)
   const exposure = exposureFromManifest(manifest)
-  const graph = requireSupportedGraph(
-    buildColorGraph(params, lut?.lutData ?? null, exposure),
-  )
+  const graph = buildColorGraph(params, lut?.look ?? null, exposure)
   // Every replay holds the graph it rebuilds now to the recorded fingerprint;
   // a descriptor this runtime does not write never reproduces it.
   const fingerprint = fingerprintColorGraph(describeColorGraph(graph))
@@ -267,9 +264,7 @@ export async function prepareReplay(input: {
 }
 
 type ReplayEnvironmentField =
-  | 'luma_raw_runtime'
-  | 'native_artifacts.build_id'
-  | 'native_artifacts.variant'
+  'luma_raw_runtime' | 'native_artifacts.build_id' | 'native_artifacts.variant'
 
 type ReplayEnvironment = Record<ReplayEnvironmentField, string>
 

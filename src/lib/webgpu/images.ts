@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import {
   isSelectiveColorNeutral,
   LUT_SIZE,
@@ -29,7 +29,7 @@ export class WebGPUImages {
   lutGroup!: GPUBindGroup
   selectiveGroup!: GPUBindGroup
   inputUpload: RawUploadInput | null = null
-  lutData: LUTData | null = null
+  lutData: Look | null = null
   selectiveActive = false
   textureAllocations = 0
   uploadedBytes = 0
@@ -145,7 +145,8 @@ export class WebGPUImages {
     })
   }
 
-  uploadLUT(lut: LUTData) {
+  uploadLUT(look: Look) {
+    const lut = look.operator
     try {
       if (
         !Number.isSafeInteger(lut.size) ||
@@ -155,8 +156,11 @@ export class WebGPUImages {
       ) {
         throw new Error('GPU_LUT_LAYOUT_INVALID')
       }
-      if (this.lutData?.data === lut.data && this.lutData.size === lut.size) {
-        this.lutData = lut
+      if (
+        this.lutData?.operator.data === lut.data &&
+        this.lutData.operator.size === lut.size
+      ) {
+        this.lutData = look
         return
       }
       if (!this.lut || this.lut.width !== lut.size) {
@@ -176,7 +180,7 @@ export class WebGPUImages {
         [lut.size, lut.size, lut.size],
       )
       this.uploadedBytes += lut.size ** 3 * 16
-      this.lutData = lut
+      this.lutData = look
     } catch (error) {
       // Callers degrade to an unstyled preview after a failed replacement.
       // Release both a previous LUT and any partially created replacement.
@@ -230,7 +234,7 @@ export class WebGPUImages {
     const input = this.inputUpload
     return (
       (input ? input.width * input.height * 16 : 0) +
-      (this.lutData?.size ?? 0) ** 3 * 16 +
+      (this.lutData?.operator.size ?? 0) ** 3 * 16 +
       LUT_SIZE * 16 +
       16
     )

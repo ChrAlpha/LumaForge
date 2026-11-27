@@ -1,6 +1,5 @@
 import type {
-  ExportColorGraphDescriptor,
-  LUTData,
+  Look,
   RawRenderExposure,
   SupportedExportColorGraphDescriptor,
   UserColorIntentInput,
@@ -16,7 +15,6 @@ import {
 import type { RenderParams as ManifestRenderParams } from '@lumaforge/render-engine/manifest'
 import { projectManifestRenderParams } from '@lumaforge/render-engine/manifest'
 
-import { LmfgError } from '../protocol/errors'
 import type { RenderParams, UserColorParamKey } from '../schemas/params'
 import { parseRenderParams, USER_COLOR_PARAM_KEYS } from '../schemas/params'
 
@@ -59,35 +57,14 @@ function toUserColorIntent(params: RenderParams): UserColorIntentInput {
 
 export function buildColorGraph(
   params: RenderParams,
-  lut: LUTData | null,
+  look: Look | null,
   exposure: RawRenderExposure,
-): ExportColorGraphDescriptor {
+): SupportedExportColorGraphDescriptor {
   return resolveExportColorGraph({
-    styleKind: lut ? 'custom' : 'none',
     intensity: params.intensity,
-    lut,
+    look,
     rawRenderExposure: exposure,
     ...normalizeUserColorIntent(toUserColorIntent(params)),
-  })
-}
-
-/**
- * A LUT reaches the graph only through `resolveLutContract`, which refuses an
- * unsupported output under its own code first; a pipeline the graph still
- * refuses is reported as an incomplete contract, as an export that refuses
- * its pipeline is.
- */
-export function requireSupportedGraph(
-  graph: ExportColorGraphDescriptor,
-): SupportedExportColorGraphDescriptor {
-  if (graph.supported) return graph
-  throw new LmfgError('lut.contract.incomplete', {
-    message: graph.message,
-    retryable: true,
-    suggestedNextActions: [
-      'lmfg lut contract infer --lut <file.cube>',
-      'lmfg lut contract validate --lut <file.cube> --contract <contract.json>',
-    ],
   })
 }
 

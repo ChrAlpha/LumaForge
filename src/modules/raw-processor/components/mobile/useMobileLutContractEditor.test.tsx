@@ -1,4 +1,7 @@
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -59,7 +62,7 @@ describe('useMobileLutContractEditor', () => {
         onComplete: vi.fn(),
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: confirmedProfile,
+          contract: toLUTContractSelection(confirmedProfile),
           confidence: 'metadata',
         },
       }),

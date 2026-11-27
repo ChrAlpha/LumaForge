@@ -2,7 +2,7 @@
 import { TRANSFER_FUNCTIONS } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { makeImage, scenarios } from './fixtures.mjs'
+import { makeImage, resolveFixtureLook, scenarios } from './fixtures.mjs'
 
 describe('webGPU validation scenarios', () => {
   const names = scenarios(Object.keys(TRANSFER_FUNCTIONS)).map(
@@ -35,11 +35,12 @@ describe('webGPU validation scenarios', () => {
     const uncovered = scenarios(Object.keys(TRANSFER_FUNCTIONS))
       .filter((scenario) => {
         if (scenario.exportRefused) return false
+        const { look, refusal } = resolveFixtureLook(scenario.lut)
+        if (refusal) return true
         const graph = resolveExportColorGraph({
-          styleKind: 'none',
           intensity: 1,
           ...scenario.params,
-          lut: scenario.lut ?? null,
+          look,
         })
         return !graph.supported
       })
@@ -48,16 +49,8 @@ describe('webGPU validation scenarios', () => {
   })
 
   it('compares every LUT export refuses to a stripped reference', async () => {
-    const { resolveExportColorGraph } =
-      await import('@lumaforge/luma-color-runtime')
     const refused = scenarios(Object.keys(TRANSFER_FUNCTIONS)).filter(
-      (scenario) =>
-        scenario.lut &&
-        !resolveExportColorGraph({
-          styleKind: 'custom',
-          ...scenario.params,
-          lut: scenario.lut,
-        }).supported,
+      (scenario) => resolveFixtureLook(scenario.lut).refusal,
     )
     expect(refused.map((scenario) => scenario.name)).toEqual(
       expect.arrayContaining([

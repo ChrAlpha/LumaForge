@@ -2,7 +2,10 @@ import type {
   LUTColorProfile,
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import {
   act,
   fireEvent,
@@ -119,7 +122,7 @@ const confirmed = (
   profile: LUTColorProfile = confirmedDisplayLook,
 ): LUTContractResolution => ({
   kind: 'confirmed',
-  profile,
+  contract: toLUTContractSelection(profile),
   confidence: 'user',
 })
 const recommended = (

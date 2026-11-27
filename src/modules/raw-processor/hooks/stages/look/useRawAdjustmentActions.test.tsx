@@ -15,7 +15,6 @@ import { useRawAdjustmentActions } from './useRawAdjustmentActions'
 const baseParams: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 }
 
 const SHIFTED_BANDS: ColorGraphIntent['selectiveColor'] = {

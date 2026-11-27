@@ -30,11 +30,7 @@ import {
   sha256Hex,
   syntheticExportCapability,
 } from '../test-support/engine-export-reference'
-import {
-  buildColorGraph,
-  requireSupportedGraph,
-  toManifestRenderParams,
-} from './color-graph'
+import { buildColorGraph, toManifestRenderParams } from './color-graph'
 import { runFullResolutionExport } from './export'
 import { requireVerifiedManifest } from './manifest'
 import { prepareReplay, runReplay } from './replay'
@@ -53,7 +49,7 @@ const exposure: RawRenderExposure = {
   multiplier: exposureMultiplierFromEv(0.3),
   source: 'user',
 }
-const graph = requireSupportedGraph(buildColorGraph(params, null, exposure))
+const graph = buildColorGraph(params, null, exposure)
 const QUALITY_PERCENT = 92
 const ROW_SLICE = 256
 
