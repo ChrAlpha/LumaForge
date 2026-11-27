@@ -1047,7 +1047,7 @@ for (const preview of ['gpu', 'cpu'] as const) {
 }
 
 for (const preview of ['gpu', 'cpu'] as const) {
-  test(`${preview}: Auto, picked on its own with the manual controls neutral, straightens the tilted verticals`, async ({
+  test(`${preview}: Auto Upright, picked on its own with the manual controls neutral, straightens the tilted verticals`, async ({
     page,
   }, testInfo) => {
     test.skip(preview === 'gpu' && !isChromium(testInfo), NO_WEBGPU_SKIP_REASON)
