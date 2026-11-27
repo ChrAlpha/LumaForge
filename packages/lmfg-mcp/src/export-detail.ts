@@ -59,7 +59,7 @@ export const ExportDetailInputSchema = z.strictObject({
   ),
 })
 export type ExportDetailInput = z.infer<typeof ExportDetailInputSchema>
-type DecoderLoader = () => Promise<{ default: typeof import('sharp') }>
+type DecoderLoader = () => Promise<Pick<typeof import('sharp'), 'default'>>
 
 const digest = (bytes: Buffer) =>
   createHash('sha256').update(bytes).digest('hex')

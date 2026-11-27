@@ -168,7 +168,7 @@ describe('verified export JPEG detail', () => {
         height: region.height,
         mime_type: 'image/png',
         sha256: hash(png),
-        decoder: { name: 'sharp', version: '0.34.5' },
+        decoder: { name: 'sharp', version: sharp.versions.sharp },
       })
       expect(await readFile(fileURLToPath(result.uri))).toEqual(png)
       expect(fileURLToPath(result.uri)).toBe(

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6.39.0/schema.json",
+  "$schema": "https://unpkg.com/knip@6.48.0/schema.json",
   "ignoreExportsUsedInFile": true,
   "ignoreIssues": {
     "src/{router.tsx,route-modules.test.ts}": ["unresolved"]

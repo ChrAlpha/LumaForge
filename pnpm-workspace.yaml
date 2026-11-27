@@ -3,6 +3,7 @@ packages:
 
 allowBuilds:
   esbuild: false
+  node-pty: false
   sharp: false
   simple-git-hooks: false
   workerd: false
