@@ -283,7 +283,6 @@ describe('renderOriginalReferenceSnapshot', () => {
     expect(setParams).toHaveBeenCalledExactlyOnceWith({
       output: 'technical-original',
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 0,
       ...NEUTRAL_USER_COLOR_INTENT,
     })

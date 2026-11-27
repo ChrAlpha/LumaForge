@@ -307,7 +307,6 @@ describe('full-resolution export worker delivered JPEG metadata', () => {
   const graph = resolveExportColorGraph({
     styleKind: 'none',
     intensity: 1,
-    builtinPreset: null,
     lut: null,
     selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   })

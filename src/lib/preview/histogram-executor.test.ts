@@ -58,14 +58,12 @@ function graphFor(withLut: boolean): Graph {
       userExposureEv: 0.4,
       intensity: 0.8,
       styleKind: withLut ? 'custom' : 'none',
-      builtinPreset: null,
     },
     lut: withLut ? lut : null,
     rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
     executor: 'webgpu',
   })
-  if (plan.histogram.kind !== 'graph') throw new Error('no graph')
-  return plan.histogram.graph
+  return plan.graph
 }
 
 /** Varied RGB16; 40 x 37 by default, enough rows for several bands. */

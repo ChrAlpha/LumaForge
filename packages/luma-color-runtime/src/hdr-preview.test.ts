@@ -51,7 +51,6 @@ const graph = (() => {
   const resolved = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
     styleKind: 'none',
-    builtinPreset: null,
     intensity: 1,
     lut: null,
   })
@@ -127,7 +126,6 @@ describe('createHdrPreviewRowBandProcessor', () => {
       ...NEUTRAL_USER_COLOR_INTENT,
       userExposureEv: 2,
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 1,
       lut: {
         ...toLUTData(generateIdentityLUT(17)),
@@ -148,7 +146,6 @@ describe('createHdrPreviewRowBandProcessor', () => {
       ...NEUTRAL_USER_COLOR_INTENT,
       userExposureEv: 2,
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 1,
       lut: null,
     })

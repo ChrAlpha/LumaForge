@@ -11,7 +11,6 @@ export {
   type PreviewColorExecutor,
   type PreviewColorPlan,
   type PreviewColorPlanReason,
-  type PreviewHistogramPlan,
   resolvePreviewColorPlan,
   type ResolvePreviewColorPlanInput,
 } from './preview-color-plan'

@@ -99,9 +99,7 @@ export function buildMobileDetailsSheet(
       : lutStatus === 'needs-contract'
         ? t('raw.mobile.more.lutNeedsContract')
         : t('raw.mobile.more.lutNotUsed')
-  // The LUT step names what the preview draws: a look it leaves out reads
-  // as that reason, never as a confirmed contract. A built-in style has no
-  // LUT but is still a look the CPU preview can leave out.
+  // A LUT the preview leaves out shows the reason in the LUT step.
   const previewLookReason = input.previewLookReason ?? null
   const lutStepStatus = previewLookReason
     ? t(previewLookReasonMessageKey(previewLookReason))

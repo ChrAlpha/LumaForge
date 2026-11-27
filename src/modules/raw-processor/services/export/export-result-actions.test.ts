@@ -679,7 +679,6 @@ describe('export result actions', () => {
     }
     const intent: ColorGraphIntent = {
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 0.37,
       ...NEUTRAL_USER_COLOR_INTENT,
     }

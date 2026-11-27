@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest'
 import {
   getShaderSpecialization,
   getShaderSpecializationKey,
-  normalizeShaderSpecialization,
 } from './specialization'
 import type { GpuPreviewParams } from './uniforms'
 import { DEFAULT_PARAMS } from './uniforms'
@@ -27,12 +26,10 @@ function lut(): LUTData {
 }
 
 describe('shader specialization features', () => {
-  it('keeps numeric edits out of the cache key while specializing builtin choices', () => {
+  it('keeps numeric edits and the preview output out of the cache key', () => {
     const a = getShaderSpecialization(
       {
         ...DEFAULT_PARAMS,
-        styleKind: 'builtin',
-        builtinPreset: 'warm',
         userSaturation: 1,
       },
       null,
@@ -40,8 +37,6 @@ describe('shader specialization features', () => {
     // The output rides along with the intent; it never reaches the key.
     const withView: GpuPreviewParams = {
       ...DEFAULT_PARAMS,
-      styleKind: 'builtin',
-      builtinPreset: 'warm',
       userExposureEv: 2,
       userContrast: 50,
       userSaturation: -90,
@@ -50,26 +45,11 @@ describe('shader specialization features', () => {
     }
     const b = getShaderSpecialization(withView, lut())
     expect(getShaderSpecializationKey(a)).toBe(getShaderSpecializationKey(b))
-    expect(
-      getShaderSpecializationKey(
-        getShaderSpecialization(
-          {
-            ...DEFAULT_PARAMS,
-            styleKind: 'builtin',
-            builtinPreset: 'mono',
-            userSaturation: 1,
-          },
-          null,
-        ),
-      ),
-    ).not.toBe(getShaderSpecializationKey(a))
     expect(a).toEqual({
-      styleKind: 1,
       useLut: false,
       selectiveColorActive: false,
       saturationActive: true,
       vibranceActive: false,
-      builtinPreset: 1,
     })
   })
 
@@ -116,7 +96,6 @@ describe('shader specialization features', () => {
     const params = { ...DEFAULT_PARAMS, styleKind: 'custom' as const }
     const source = lut()
     expect(getShaderSpecialization(params, source)).toMatchObject({
-      styleKind: 2,
       useLut: true,
     })
     for (const profileResolution of [
@@ -129,7 +108,7 @@ describe('shader specialization features', () => {
           ...source,
           profileResolution,
         } as LUTData),
-      ).toMatchObject({ styleKind: 0, useLut: false })
+      ).toMatchObject({ useLut: false })
     }
     if (source.profileResolution.kind !== 'confirmed')
       throw new Error('Missing fixture contract')
@@ -145,7 +124,6 @@ describe('shader specialization features', () => {
       },
     }
     expect(getShaderSpecialization(params, incomplete)).toMatchObject({
-      styleKind: 0,
       useLut: false,
     })
   })
@@ -155,7 +133,6 @@ describe('shader specialization features', () => {
     const params = { ...DEFAULT_PARAMS, styleKind: 'custom' as const }
     const initial = getShaderSpecialization(params, source)
     expect(initial).toMatchObject({
-      styleKind: 2,
       useLut: true,
       lutRole: 0,
       lutInputTransfer: 0,
@@ -199,26 +176,21 @@ describe('shader specialization features', () => {
     ).not.toBe(getShaderSpecializationKey(initial))
   })
 
-  it('canonicalizes the 24 base feature combinations before profile identifiers', () => {
+  it('keys the 16 combinations of LUT, HSL, saturation and vibrance independently', () => {
     const keys = new Set<string>()
-    for (const styleKind of [0, 1, 2] as const)
-      for (const useLut of [false, true])
-        for (const selectiveColorActive of [false, true])
-          for (const saturationActive of [false, true])
-            for (const vibranceActive of [false, true]) {
-              const descriptor = {
-                styleKind,
-                useLut,
-                selectiveColorActive,
-                saturationActive,
-                vibranceActive,
-              }
-              keys.add(getShaderSpecializationKey(descriptor))
-              expect(normalizeShaderSpecialization(descriptor).useLut).toBe(
-                styleKind === 2 && useLut,
-              )
+    for (const useLut of [false, true])
+      for (const selectiveColorActive of [false, true])
+        for (const saturationActive of [false, true])
+          for (const vibranceActive of [false, true]) {
+            const descriptor = {
+              useLut,
+              selectiveColorActive,
+              saturationActive,
+              vibranceActive,
             }
-    expect(keys.size).toBe(24)
+            keys.add(getShaderSpecializationKey(descriptor))
+          }
+    expect(keys.size).toBe(16)
     expect(getShaderSpecializationKey()).toBe('generic')
   })
 })

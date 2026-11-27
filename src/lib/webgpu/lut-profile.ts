@@ -39,8 +39,7 @@ export interface GpuPreviewLook {
   lut: LUTData | null
   uniforms: LUTPipelineProfileUniforms
   /**
-   * Whether the drawn look has the HDR rendition a gain-map export stores,
-   * by the export's own rule; a built-in preset has none.
+   * Whether the drawn look has the HDR rendition a gain-map export stores.
    */
   hdrRendition: boolean
 }
@@ -58,10 +57,10 @@ const NO_LUT_UNIFORMS: LUTPipelineProfileUniforms = {
 }
 
 function graphStep<Kind extends ExportColorGraphStep['kind']>(
-  graph: SupportedExportColorGraphDescriptor | null,
+  graph: SupportedExportColorGraphDescriptor,
   ...kinds: Kind[]
 ): Extract<ExportColorGraphStep, { kind: Kind }> {
-  const step = graph?.steps.find(
+  const step = graph.steps.find(
     (candidate): candidate is Extract<ExportColorGraphStep, { kind: Kind }> =>
       (kinds as readonly string[]).includes(candidate.kind),
   )
@@ -74,8 +73,8 @@ function graphStep<Kind extends ExportColorGraphStep['kind']>(
 /**
  * The look the WebGPU preview draws, read from the shared preview color
  * policy. A custom LUT draws only when export would run it; otherwise the
- * shader draws no look over the user's adjustments, at any strength. Built-in
- * presets draw as selected. A drawn LUT takes its gamut matrices, transfers,
+ * shader draws no look over the user's adjustments, at any strength.
+ * A drawn LUT takes its gamut matrices, transfers,
  * ranges and role from the LUT steps of the export graph that runs it.
  */
 export function resolveGpuPreviewLook(
@@ -83,8 +82,7 @@ export function resolveGpuPreviewLook(
   lut: LUTData | null,
 ): GpuPreviewLook {
   const plan = resolvePreviewColorPlan({ intent, lut, executor: 'webgpu' })
-  const hdrRendition =
-    plan.graph !== null && resolveHdrGainMapSupport(plan.graph).supported
+  const hdrRendition = resolveHdrGainMapSupport(plan.graph).supported
   if (!plan.lut)
     return {
       look: plan.effective,

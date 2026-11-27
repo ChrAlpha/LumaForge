@@ -259,16 +259,6 @@ describe('buildMobileDetailsSheet', () => {
     })
   })
 
-  it('keeps a built-in style a WebGPU preview fact the CPU preview leaves out', () => {
-    const sheet = buildMobileDetailsSheet(
-      { ...base, previewLookReason: 'builtin-no-ts-executor' },
-      t,
-    )
-    expect(sheet.pipelineSteps[2].detail).toBe(
-      'Not in the CPU preview · built-in styles draw on WebGPU only',
-    )
-  })
-
   it('never reads an unsupported file as experimental', () => {
     const { fileRows, pipelineSteps } = buildMobileDetailsSheet(
       { ...base, supportLevel: 'unsupported' },

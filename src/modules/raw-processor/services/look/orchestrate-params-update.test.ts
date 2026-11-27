@@ -18,7 +18,6 @@ import { DEFAULT_LOOK_INTENSITY, LOOK_INTENSITY_PRESETS } from './style-system'
 const NEUTRAL_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   styleKind: 'none',
-  builtinPreset: null,
   intensity: DEFAULT_LOOK_INTENSITY,
 })
 
@@ -33,7 +32,6 @@ function createSessionWithLook(currentIntensity: number): ImageSession {
   return {
     ...session,
     activeStyle: {
-      kind: 'custom',
       name: 'Client Look',
       defaultIntensity: DEFAULT_LOOK_INTENSITY,
       currentIntensity,
@@ -128,7 +126,6 @@ describe('clearing the look', () => {
     expect(change.params).toEqual({
       ...intent,
       styleKind: 'none',
-      builtinPreset: null,
     })
     expect(change.params.intensity).toBe(0.37)
     expect(change.shouldInvalidateExportGraph).toBe(true)

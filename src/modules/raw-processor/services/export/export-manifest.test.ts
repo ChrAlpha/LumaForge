@@ -46,7 +46,6 @@ function params(overrides: Partial<ColorGraphIntent> = {}): ColorGraphIntent {
   return {
     intensity: 1,
     styleKind: 'none',
-    builtinPreset: null,
     userExposureEv: 0.3,
     userContrast: 12,
     userHighlights: -5,
@@ -63,7 +62,6 @@ function params(overrides: Partial<ColorGraphIntent> = {}): ColorGraphIntent {
 }
 
 const CONFIRMED_STYLE: StyleAsset = {
-  kind: 'custom',
   name: 'Look',
   defaultIntensity: 0.7,
   currentIntensity: 0.37,

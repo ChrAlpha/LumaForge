@@ -25,11 +25,6 @@ import type { CpuPreviewVariant } from './worker-bridge/protocol'
  * drops the look and keeps the user's adjustments and the RAW render
  * exposure; the selection itself is reported unchanged, and export keeps
  * refusing it. A strength of 0 does not skip the contract check.
- *
- * Built-in presets are the one look export never runs. WebGPU draws them; the
- * TS row-band executor (CPU preview, histogram) has no preset implementation,
- * so on the CPU the preview draws the adjusted graph without the look, and
- * while WebGPU shows a preset no TS graph stands in for it.
  */
 
 /** The executor that draws the preview. */
@@ -53,10 +48,6 @@ export type PreviewColorPlanReason =
   | 'lut-output-transfer-linear'
   /** Export refused the contract for a reason not listed above. */
   | 'lut-contract-refused'
-  /** A builtin style is selected without a preset. */
-  | 'builtin-preset-missing'
-  /** The executor has no implementation of builtin presets. */
-  | 'builtin-no-ts-executor'
 
 export const PREVIEW_COLOR_PLAN_REASONS: readonly PreviewColorPlanReason[] =
   Object.freeze([
@@ -68,15 +59,7 @@ export const PREVIEW_COLOR_PLAN_REASONS: readonly PreviewColorPlanReason[] =
     'lut-output-profile-missing',
     'lut-output-transfer-linear',
     'lut-contract-refused',
-    'builtin-preset-missing',
-    'builtin-no-ts-executor',
   ] satisfies PreviewColorPlanReason[])
-
-/** What a preview histogram may measure. */
-export type PreviewHistogramPlan =
-  | { kind: 'graph'; graph: SupportedExportColorGraphDescriptor }
-  /** The preview draws a look no TS graph reproduces. */
-  | { kind: 'unrepresented'; reason: 'builtin-no-ts-executor' }
 
 export interface ResolvePreviewColorPlanInput {
   /**
@@ -105,17 +88,12 @@ export interface PreviewColorPlan {
   lut: LUTData | null
   /** Why `effectiveIntent` differs from the selection; null when it does not. */
   reason: PreviewColorPlanReason | null
-  /**
-   * The TS graph that reproduces the draw. Null only when the executor draws
-   * a look with no TS implementation (a builtin preset on WebGPU).
-   */
-  graph: SupportedExportColorGraphDescriptor | null
-  histogram: PreviewHistogramPlan
+  /** The color graph shared by the preview and its histogram. */
+  graph: SupportedExportColorGraphDescriptor
 }
 
 const NO_LOOK: LookSelection = Object.freeze({
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 0,
 })
 
@@ -161,7 +139,7 @@ export function resolvePreviewColorPlan({
     effectiveIntent: ColorGraphIntent,
     effectiveLut: LUTData | null,
     reason: PreviewColorPlanReason | null,
-    graph: SupportedExportColorGraphDescriptor | null,
+    graph: SupportedExportColorGraphDescriptor,
   ): PreviewColorPlan => ({
     executor,
     variant,
@@ -171,9 +149,6 @@ export function resolvePreviewColorPlan({
     lut: effectiveLut,
     reason,
     graph,
-    histogram: graph
-      ? { kind: 'graph', graph }
-      : { kind: 'unrepresented', reason: 'builtin-no-ts-executor' },
   })
 
   // No look over the given user color. Export always runs this graph.
@@ -193,12 +168,6 @@ export function resolvePreviewColorPlan({
 
   if (variant === 'neutral') {
     return withoutLook('neutral-variant', NEUTRAL_USER_COLOR_INTENT)
-  }
-
-  if (selected.styleKind === 'builtin') {
-    if (!selected.builtinPreset) return withoutLook('builtin-preset-missing')
-    if (executor === 'cpu') return withoutLook('builtin-no-ts-executor')
-    return drawn(selected, asSelected, null, null, null)
   }
 
   if (selected.styleKind !== 'custom') return withoutLook(null)

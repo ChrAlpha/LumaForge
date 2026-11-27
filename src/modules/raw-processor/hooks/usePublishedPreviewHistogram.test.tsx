@@ -24,7 +24,6 @@ const params: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
   styleKind: 'none',
-  builtinPreset: null,
 }
 
 const ready = { state: 'ready', source: 'quick' } as ReadyPreviewHistogram

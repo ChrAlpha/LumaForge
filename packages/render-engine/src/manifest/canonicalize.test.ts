@@ -145,7 +145,6 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
     const graph = resolveExportColorGraph({
       styleKind: 'custom',
       intensity: 0.8,
-      builtinPreset: null,
       lut: toLUTData(generateIdentityLUT(17)),
       ...userColor,
       selectiveColor: NEUTRAL_SELECTIVE_COLOR,

@@ -23,7 +23,6 @@ const storedIntent: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 0.42,
 })
 
@@ -37,7 +36,6 @@ function createSession(activeStyle: StyleAsset | null): ImageSession {
 
 function customLook(currentIntensity: number): StyleAsset {
   return {
-    kind: 'custom',
     name: 'Client Look',
     defaultIntensity: DEFAULT_LOOK_INTENSITY,
     currentIntensity,
@@ -73,7 +71,6 @@ describe('projectEffectiveColorIntent', () => {
     ).toEqual({
       ...storedIntent,
       styleKind: 'none',
-      builtinPreset: null,
       intensity: 0.7,
     })
   })
@@ -95,7 +92,6 @@ describe('projectEffectiveColorIntent', () => {
     expect(effective).toEqual({
       ...storedIntent,
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 0.37,
     })
     expect(Object.keys(effective).sort()).toEqual(
@@ -113,25 +109,6 @@ describe('projectEffectiveColorIntent', () => {
     expect(
       projectEffectiveColorIntent(carried, createSession(customLook(0.37))),
     ).toBe(carried)
-  })
-
-  it('keeps a built-in preset the stored intent selects under a built-in session look', () => {
-    const preset: ColorGraphIntent = {
-      ...storedIntent,
-      styleKind: 'builtin',
-      builtinPreset: 'film-soft',
-    }
-    const effective = projectEffectiveColorIntent(
-      preset,
-      createSession({
-        kind: 'builtin',
-        name: 'Film Soft',
-        defaultIntensity: DEFAULT_LOOK_INTENSITY,
-        currentIntensity: 0.5,
-      }),
-    )
-
-    expect(effective).toEqual({ ...preset, intensity: 0.5 })
   })
 
   it('keeps a zero-strength custom look, so export keeps its LUT and contract checks', () => {

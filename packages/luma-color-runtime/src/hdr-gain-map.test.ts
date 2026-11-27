@@ -35,7 +35,6 @@ function resolvedGraph(
   const graph = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
     styleKind: 'none',
-    builtinPreset: null,
     intensity: 1,
     lut: null,
     ...overrides,
@@ -252,7 +251,7 @@ describe('resolveHdrGainMapSupport', () => {
       resolveHdrGainMapSupport({
         supported: false,
         reason: 'unsupported-pipeline',
-        message: 'Built-in presets are not exportable.',
+        message: 'Choose a LUT input profile before full-resolution export.',
         steps: [],
       }),
     ).toEqual({ supported: false, reason: 'unsupported-pipeline' })

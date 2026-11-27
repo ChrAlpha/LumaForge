@@ -565,7 +565,6 @@ describe('lUT contract carrier', () => {
     const intent = {
       ...NEUTRAL_USER_COLOR_INTENT,
       styleKind: 'custom',
-      builtinPreset: null,
       intensity: 1,
     } as const
 

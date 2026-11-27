@@ -38,7 +38,6 @@ const RAW_RENDER_EXPOSURE: RawRenderExposure = {
 /** Non-neutral user color, so a stripped graph that drops it shows. */
 const ADJUSTED: ColorGraphIntent = {
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.7,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.8,
@@ -55,7 +54,7 @@ const ADJUSTED: ColorGraphIntent = {
   },
 }
 
-const NO_LOOK = { styleKind: 'none', builtinPreset: null, intensity: 0 }
+const NO_LOOK = { styleKind: 'none', intensity: 0 }
 
 function profile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   return {
@@ -108,10 +107,6 @@ function strippedGraph(intent: ColorGraphIntent = ADJUSTED) {
   } as ExportColorGraphInput)
 }
 
-function stepKinds(graph: SupportedExportColorGraphDescriptor | null) {
-  return graph?.steps.map((step) => step.kind) ?? null
-}
-
 function plan(
   intent: ColorGraphIntent,
   lutData: LUTData | null,
@@ -137,16 +132,15 @@ function expectStripped(
   expect(result.lut).toBeNull()
   // The look goes; user adjustments and the RAW render exposure stay.
   expect(result.graph).toEqual(strippedGraph(intent))
-  expect(stepKinds(result.graph)).not.toContain('lut3d')
-  const rawStep = result.graph?.steps.find(
+  expect(result.graph.steps.map((step) => step.kind)).not.toContain('lut3d')
+  const rawStep = result.graph.steps.find(
     (step) => step.kind === 'raw-render-exposure',
   )
   expect(rawStep).toMatchObject({ ev: RAW_RENDER_EXPOSURE.ev })
-  const userExposure = result.graph?.steps.find(
+  const userExposure = result.graph.steps.find(
     (step) => step.kind === 'user-exposure',
   )
   expect(userExposure).toMatchObject({ ev: intent.userExposureEv })
-  expect(result.histogram).toEqual({ kind: 'graph', graph: result.graph })
 }
 
 describe('resolvePreviewColorPlan: custom LUT contracts', () => {
@@ -180,7 +174,6 @@ describe('resolvePreviewColorPlan: custom LUT contracts', () => {
           expect(result.selected).toEqual(pickLookSelection(intent))
           expect(result.effective).toEqual({
             styleKind: 'custom',
-            builtinPreset: null,
             intensity,
           })
           expect(result.lut).toBe(legal)
@@ -193,14 +186,10 @@ describe('resolvePreviewColorPlan: custom LUT contracts', () => {
           )
           // The strength stays continuous all the way into the graph.
           expect(
-            result.graph?.steps.find(
+            result.graph.steps.find(
               (step) => step.kind === 'lut-output-to-srgb',
             ),
           ).toMatchObject({ intensity })
-          expect(result.histogram).toEqual({
-            kind: 'graph',
-            graph: result.graph,
-          })
         })
       }
     }
@@ -369,11 +358,6 @@ describe('resolvePreviewColorPlan: reasons follow the export authority', () => {
     const results = [
       plan(ADJUSTED, lut({ kind: 'unknown' }), 'cpu'),
       plan(ADJUSTED, null, 'webgpu'),
-      plan(
-        { ...ADJUSTED, styleKind: 'builtin', builtinPreset: 'warm' },
-        null,
-        'cpu',
-      ),
       plan(ADJUSTED, lut(confirmed(profile())), 'cpu', 'neutral'),
     ]
     for (const result of results) {
@@ -387,11 +371,6 @@ describe('resolvePreviewColorPlan: neutral variant', () => {
   const SELECTIONS: Array<[string, ColorGraphIntent, LUTData | null]> = [
     ['a legal custom LUT', ADJUSTED, lut(confirmed(profile()))],
     ['a refused custom LUT', ADJUSTED, lut({ kind: 'unknown' })],
-    [
-      'a builtin preset',
-      { ...ADJUSTED, styleKind: 'builtin', builtinPreset: 'film-contrast' },
-      null,
-    ],
   ]
 
   for (const [label, intent, lutData] of SELECTIONS) {
@@ -417,73 +396,12 @@ describe('resolvePreviewColorPlan: neutral variant', () => {
             rawRenderExposure: RAW_RENDER_EXPOSURE,
           } as ExportColorGraphInput),
         )
-        expect(result.histogram).toEqual({
-          kind: 'graph',
-          graph: result.graph,
-        })
       })
     }
   }
 
   it('defaults to the processed variant', () => {
     expect(plan(ADJUSTED, null, 'cpu').variant).toBe('processed')
-  })
-})
-
-describe('resolvePreviewColorPlan: builtin presets', () => {
-  for (const intensity of INTENSITIES) {
-    const intent = deepFreeze({
-      ...ADJUSTED,
-      styleKind: 'builtin' as const,
-      builtinPreset: 'cinematic' as const,
-      intensity,
-    })
-
-    it(`keeps the preset on WebGPU at strength ${intensity}`, () => {
-      const result = plan(intent, null, 'webgpu')
-
-      expect(result.reason).toBeNull()
-      expect(result.effective).toEqual({
-        styleKind: 'builtin',
-        builtinPreset: 'cinematic',
-        intensity,
-      })
-      expect(result.effectiveIntent).toEqual(intent)
-      expect(result.lut).toBeNull()
-      // No TS executor draws a preset, so there is no graph to stand in
-      // for it, and the histogram does not measure the stripped graph.
-      expect(result.graph).toBeNull()
-      expect(result.histogram).toEqual({
-        kind: 'unrepresented',
-        reason: 'builtin-no-ts-executor',
-      })
-    })
-
-    it(`draws the adjusted stripped graph on the CPU at strength ${intensity}`, () => {
-      const result = plan(intent, null, 'cpu')
-
-      expectStripped(result, 'builtin-no-ts-executor', intent)
-      expect(result.selected).toEqual({
-        styleKind: 'builtin',
-        builtinPreset: 'cinematic',
-        intensity,
-      })
-    })
-  }
-
-  it('reads a builtin selection without a preset as no look, as export does', () => {
-    const intent = {
-      ...ADJUSTED,
-      styleKind: 'builtin' as const,
-      builtinPreset: null,
-    }
-    for (const executor of EXECUTORS) {
-      expectStripped(
-        plan(intent, null, executor),
-        'builtin-preset-missing',
-        intent,
-      )
-    }
   })
 })
 

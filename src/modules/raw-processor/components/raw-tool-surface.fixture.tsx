@@ -130,9 +130,7 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
     ...COLOR_NEUTRAL,
     ...props.color,
     selectiveColor: props.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
-    ...(lutName
-      ? { styleKind: 'custom' as const, builtinPreset: null, intensity }
-      : {}),
+    ...(lutName ? { styleKind: 'custom' as const, intensity } : {}),
   })
   setLut(lutName ? { ...generateIdentityLUT(2), title: lutName } : null)
   setProcessingStatus(statusFor(props))

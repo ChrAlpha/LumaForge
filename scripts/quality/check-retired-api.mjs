@@ -35,6 +35,8 @@ const SELF = 'scripts/quality/check-retired-api.mjs'
 /** Names no published entry of the package may export. */
 const RETIRED_EXPORTS = Object.freeze({
   '@lumaforge/render-engine': Object.freeze([
+    // The histogram now measures the preview graph directly.
+    'PreviewHistogramPlan',
     // The context object and checkpoint journal no engine function took.
     'CheckpointStore',
     'ExportCheckpointManifest',
@@ -105,6 +107,9 @@ const RETIRED_EXPORTS = Object.freeze({
     'RawRenderExposureSource',
   ]),
   '@lumaforge/luma-color-runtime': Object.freeze([
+    // The built-in style selection.
+    'BuiltinStylePreset',
+    'BUILTIN_STYLE_PRESETS',
     // The duplicate color graph intent.
     'ProcessingParams',
     // Color intent whose HSL may be missing.
@@ -145,8 +150,17 @@ const RETIRED_EXPORTS = Object.freeze({
  */
 const RETIRED_MEMBERS = Object.freeze({
   '@lumaforge/luma-color-runtime': Object.freeze({
-    // View state is not color.
-    ColorGraphIntent: Object.freeze(['compareSplit', 'viewMode']),
+    // Color intent carries user adjustments and the LUT selection.
+    ColorGraphIntent: Object.freeze([
+      'builtinPreset',
+      'compareSplit',
+      'viewMode',
+    ]),
+    ColorGraphIntentInput: Object.freeze(['builtinPreset']),
+    LookSelection: Object.freeze(['builtinPreset']),
+    LookSelectionInput: Object.freeze(['builtinPreset']),
+    ExportColorGraphInput: Object.freeze(['builtinPreset']),
+    ExportColorGraphStep: Object.freeze(['preset']),
     // The binary LUT input projection.
     LUTData: Object.freeze(['inputProfile']),
     ParsedLUT: Object.freeze(['inputProfile']),
@@ -158,6 +172,7 @@ const RETIRED_MEMBERS = Object.freeze({
     ]),
   }),
   '@lumaforge/render-engine': Object.freeze({
+    PreviewColorPlan: Object.freeze(['histogram']),
     // No writer records a Kelvin temperature.
     ColorBalanceParams: Object.freeze(['temp_k']),
     // No export state outlives an attempt and no host wires a streaming sink.
@@ -218,6 +233,8 @@ const RETIRED_MEMBERS = Object.freeze({
  * mean the retired API.
  */
 const RETIRED_IDENTIFIERS = Object.freeze([
+  'BUILTIN_STYLE_PRESETS',
+  'BuiltinStylePreset',
   'BytesJpegEncoder',
   'BytesJpegRuntime',
   'CandidateRenderOptions',
@@ -233,6 +250,7 @@ const RETIRED_IDENTIFIERS = Object.freeze([
   'LumaRenderContext',
   'ManifestRenderParamsIntent',
   'NODE_DEFAULT_CAPABILITY',
+  'PreviewHistogramPlan',
   'ProcessedWindowExportLifecycleInput',
   'ProcessingParams',
   'RawDynamicRangeInfo',
@@ -245,6 +263,10 @@ const RETIRED_IDENTIFIERS = Object.freeze([
   'VerifiedManifestRenderParamsResult',
   '__TEST_ONLY__',
   'analyzeRawDynamicRange',
+  'builtinPreset',
+  'builtin-style',
+  'builtin-no-ts-executor',
+  'builtin-preset-missing',
   'candidateRender',
   'createNodeJpegRowSink',
   'formatExportMetricJsonl',

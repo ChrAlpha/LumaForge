@@ -1,6 +1,5 @@
 import {
   ADJUSTED_USER_COLOR,
-  base64ToBytes,
   LIMITS,
   makeHdrOutputLut,
   makeImage,
@@ -9,12 +8,11 @@ import {
   readCanvas,
   readPresentedCanvas,
   scenarios,
-  subsampleRgb,
   toDisplayBytes,
 } from './fixtures.mjs'
 import { runPerformance } from './performance.mjs'
 
-export async function runAcceptance({ iterations, unfilterable, goldens }) {
+export async function runAcceptance({ iterations, unfilterable }) {
   const {
     COLOR_GRAPH_INTENT_KEYS,
     HDR_NOMINAL_PEAK_LINEAR,
@@ -42,11 +40,8 @@ export async function runAcceptance({ iterations, unfilterable, goldens }) {
     },
     reference:
       'renderCpuPreviewFrame(resolveExportColorGraph(params)): the TS row-band executor behind full-resolution export, lmfg, and the CPU preview',
-    goldens: goldens?.source ?? null,
     limits: LIMITS,
     tests: [],
-    // Scenarios with neither an export counterpart nor a WebGL golden.
-    uncovered: [],
     performance: {},
   }
   window.__webgpuValidationReport = report
@@ -68,26 +63,7 @@ export async function runAcceptance({ iterations, unfilterable, goldens }) {
     max: LIMITS.referenceMaxByteError,
     mean: LIMITS.referenceMeanByteError,
   }
-  const GOLDEN = {
-    max: LIMITS.goldenMaxByteError,
-    mean: LIMITS.goldenMeanByteError,
-  }
-  const checkGolden = (name, processed, width, height) => {
-    const frame = goldens?.frames?.[name]
-    if (!frame) return false
-    const actual = subsampleRgb(processed, width, height, goldens.stride)
-    const diff = pixelDiff(actual, base64ToBytes(frame), 3)
-    add(
-      `${name}/webgl-golden`,
-      diff.nonfinite === 0 &&
-        diff.max <= GOLDEN.max &&
-        diff.mean <= GOLDEN.mean,
-      { diff },
-    )
-    return true
-  }
-
-  const NO_LOOK = { styleKind: 'none', builtinPreset: null, intensity: 0 }
+  const NO_LOOK = { styleKind: 'none', intensity: 0 }
   const renderReference = (fixture, params, lut, variant) => {
     if (fixture.layout !== 'rgb-u16')
       throw new Error('REFERENCE_REQUIRES_LINEAR_PROPHOTO_INPUT')
@@ -231,9 +207,9 @@ export async function runAcceptance({ iterations, unfilterable, goldens }) {
           processed,
           PRESENTED,
         )
-        const refusal = exportRefusal(params, scenario.lut)
         if (scenario.exportRefused) {
           // Export keeps refusing the custom LUT the preview leaves out.
+          const refusal = exportRefusal(params, scenario.lut)
           add(`${name}/export-refused`, refusal !== null, { refusal })
           // The preview drops only the look: it must equal the same scene
           // drawn with no look, and the TS executor's graph with the look
@@ -252,7 +228,7 @@ export async function runAcceptance({ iterations, unfilterable, goldens }) {
             renderReference(fixture, params, null, 'stripped'),
             REFERENCE,
           )
-        } else if (refusal === null)
+        } else {
           // The linear ProPhoto RAW path must agree with the export executor.
           check(
             `${name}/reference`,
@@ -260,9 +236,7 @@ export async function runAcceptance({ iterations, unfilterable, goldens }) {
             referenceFrame(fixture, params, scenario.lut),
             REFERENCE,
           )
-        // Built-in styles have no TS executor; they hold to goldens.
-        else if (!checkGolden(name, processed, fixture.width, fixture.height))
-          report.uncovered.push({ name, reason: refusal })
+        }
       } catch (error) {
         add(name, false, { error: String(error), stack: error.stack })
         if (

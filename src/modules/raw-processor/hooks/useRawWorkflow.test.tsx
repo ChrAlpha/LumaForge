@@ -283,8 +283,7 @@ function runtimeSession(overrides: Record<string, unknown> = {}) {
 
 function openSignal(call: number) {
   return rawRuntimeMock.openSession.mock.calls[call]?.[1] as
-    | AbortSignal
-    | undefined
+    AbortSignal | undefined
 }
 
 const MARKER_PREFIX = 'lumaforge.export-interruption.v1.'
@@ -820,36 +819,33 @@ describe('useRawWorkflow', () => {
             run('init', () => RUNTIME_INFO),
           ),
           openSession: vi.fn<LumaRawRuntime['openSession']>((file) =>
-            run(
-              'openSession',
-              (): LumaRawDecodeSession => ({
-                sessionId: file.name,
-                probe: {
-                  jobId: 'probe',
-                  ...defaultSourceDimensions,
-                  supportLevel: 'experimental',
-                  timings: { total: 1 },
-                },
+            run('openSession', (): LumaRawDecodeSession => ({
+              sessionId: file.name,
+              probe: {
+                jobId: 'probe',
+                ...defaultSourceDimensions,
+                supportLevel: 'experimental',
                 timings: { total: 1 },
-                extractEmbeddedPreview: vi.fn(() =>
-                  run('extractEmbeddedPreview', () => null),
+              },
+              timings: { total: 1 },
+              extractEmbeddedPreview: vi.fn(() =>
+                run('extractEmbeddedPreview', () => null),
+              ),
+              probeExportCapability: vi.fn(() =>
+                run('probeExportCapability', createSupportedCapability),
+              ),
+              readProcessedWindow: vi.fn(),
+              decodeQuick: vi.fn(() =>
+                run('decodeQuick', () => makeFrame('quick', file.name)),
+              ),
+              decodeBoundedHq: vi.fn(() =>
+                run('decodeBoundedHq', () =>
+                  makeFrame('bounded-hq', file.name),
                 ),
-                probeExportCapability: vi.fn(() =>
-                  run('probeExportCapability', createSupportedCapability),
-                ),
-                readProcessedWindow: vi.fn(),
-                decodeQuick: vi.fn(() =>
-                  run('decodeQuick', () => makeFrame('quick', file.name)),
-                ),
-                decodeBoundedHq: vi.fn(() =>
-                  run('decodeBoundedHq', () =>
-                    makeFrame('bounded-hq', file.name),
-                  ),
-                ),
-                applyCalibration: vi.fn(),
-                dispose: vi.fn(),
-              }),
-            ),
+              ),
+              applyCalibration: vi.fn(),
+              dispose: vi.fn(),
+            })),
           ),
           dispose: vi.fn<LumaRawRuntime['dispose']>(),
         }
@@ -938,7 +934,7 @@ describe('useRawWorkflow', () => {
       expect(result.current.currentLutName).toBe('Second Look')
       expect(session()).toMatchObject({
         sourceFile: { name: 'second.ARW' },
-        activeStyle: { kind: 'custom', name: 'Second Look' },
+        activeStyle: { name: 'Second Look' },
       })
       expect(first?.activeStyle ?? null).toBeNull()
     })
@@ -1012,7 +1008,7 @@ describe('useRawWorkflow', () => {
       await load(result, 'second.ARW')
       expect(session()).toMatchObject({
         sourceFile: { name: 'second.ARW' },
-        activeStyle: { kind: 'custom', name: 'Reset Look' },
+        activeStyle: { name: 'Reset Look' },
       })
     })
 

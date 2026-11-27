@@ -51,7 +51,6 @@ function stage(
       decodedFrame={null}
       color={{
         styleKind: 'none',
-        builtinPreset: null,
         intensity: 0.7,
         ...NEUTRAL_USER_COLOR_INTENT,
       }}

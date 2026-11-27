@@ -8,6 +8,12 @@ predates this file.
 
 ### Breaking
 
+- The preview color plan drops the `builtin-preset-missing` and
+  `builtin-no-ts-executor` reasons. Both preview executors and the histogram
+  use the supported graph in `PreviewColorPlan.graph`. Read it directly
+  in place of `PreviewColorPlan.histogram` and the removed
+  `PreviewHistogramPlan` type. Descriptor v3 and manifest v1 keep their
+  existing fingerprints for every exportable graph.
 - Color-graph descriptor version 3 fingerprints the declared parameters,
   operator identifiers, literal constants and LUT table identity. The table
   digest covers its float32 values in little-endian order. Executors

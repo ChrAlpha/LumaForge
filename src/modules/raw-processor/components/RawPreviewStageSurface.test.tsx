@@ -35,7 +35,6 @@ vi.mock('./CompareSplitHandle', () => ({
 // Legacy params still carry view fields; the stages must not receive them.
 const mixedParams = {
   styleKind: 'custom',
-  builtinPreset: null,
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,

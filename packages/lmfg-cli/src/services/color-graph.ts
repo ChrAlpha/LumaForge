@@ -65,7 +65,6 @@ export function buildColorGraph(
   return resolveExportColorGraph({
     styleKind: lut ? 'custom' : 'none',
     intensity: params.intensity,
-    builtinPreset: null,
     lut,
     rawRenderExposure: exposure,
     ...normalizeUserColorIntent(toUserColorIntent(params)),

@@ -24,7 +24,6 @@ import { useExportDerivedState } from './useExportDerivedState'
 
 const NO_LOOK: ColorGraphIntent = {
   styleKind: 'none',
-  builtinPreset: null,
   intensity: 0,
   ...NEUTRAL_USER_COLOR_INTENT,
 }

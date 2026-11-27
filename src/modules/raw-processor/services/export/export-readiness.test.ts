@@ -118,7 +118,6 @@ const INVALID_GEOMETRIES: ReadonlyArray<
 const lutStyle = (
   profileResolution: LUTContractResolution,
 ): ImageSession['activeStyle'] => ({
-  kind: 'custom',
   name: 'LUT',
   defaultIntensity: 0.7,
   currentIntensity: 0.7,
@@ -261,12 +260,7 @@ describe('export readiness helpers', () => {
 
   it('refuses with the first unmet requirement, in order', () => {
     const sourceFile = new File(['raw'], 'frame.ARW')
-    const builtin: ImageSession['activeStyle'] = {
-      kind: 'builtin',
-      name: 'Neutral',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-    }
+    const unconfirmed = lutStyle({ kind: 'unknown' })
     const quickPending: ImageSession['previewBundle'] = {
       ...createSession().previewBundle,
       quickDecodePreview: { status: 'idle' },
@@ -338,19 +332,19 @@ describe('export readiness helpers', () => {
               sourceFile,
               session: {
                 ...createSession({ fullResCapability }),
-                activeStyle: builtin,
+                activeStyle: unconfirmed,
               },
               rawRenderExposure: null,
             },
           ] as const,
       ),
       [
-        { code: 'builtin-style' },
+        { code: 'lut-input-unconfirmed' },
         {
           sourceFile,
           session: {
             ...createSession(),
-            activeStyle: builtin,
+            activeStyle: unconfirmed,
             exportGeometry: folding,
           },
           rawRenderExposure: null,
@@ -464,7 +458,6 @@ describe('export readiness helpers', () => {
 
   it('refuses an HDR export of a display LUT look after the session refusals', () => {
     const style: ImageSession['activeStyle'] = {
-      kind: 'custom',
       name: 'LUT',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,

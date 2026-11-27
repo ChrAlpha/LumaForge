@@ -148,8 +148,6 @@ function describeStep(step: ExportColorGraphStep): object {
         hlgSystemGamma: step.hlgSystemGamma,
         toneMap: step.toneMap,
       }
-    case 'builtin-style':
-      return { kind, preset: step.preset, intensity: step.intensity }
   }
 }
 

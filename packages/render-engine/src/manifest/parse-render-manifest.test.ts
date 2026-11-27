@@ -22,7 +22,6 @@ const rawRenderExposure = { ev: 0.2, source: 'dng-baseline' as const }
 const resolved = resolveExportColorGraph({
   styleKind: 'none',
   intensity: 1,
-  builtinPreset: null,
   lut: null,
   ...userColor,
   selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
@@ -177,7 +176,6 @@ describe('parseRenderManifest', () => {
     const lutGraph = resolveExportColorGraph({
       styleKind: 'custom',
       intensity: 0.37,
-      builtinPreset: null,
       lut: toLUTData(generateIdentityLUT(17)),
       ...userColor,
       selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
@@ -766,8 +764,7 @@ describe('sealed records of the current version with a malformed graph', () => {
 
 describe('reading render params from an untrusted manifest', () => {
   type Read =
-    | { ok: true; params: RenderParams }
-    | { ok: false; paths: string[] }
+    { ok: true; params: RenderParams } | { ok: false; paths: string[] }
 
   // The only route from untrusted JSON to replayable params: the whole
   // manifest passes the canonical parser before its params are read.

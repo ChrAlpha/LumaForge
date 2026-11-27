@@ -488,7 +488,7 @@ export function RawWorkflowToolProvider({
   const { activeStyle } = workflow
   const appliedLut = useMemo(
     () =>
-      activeStyle?.kind === 'custom'
+      activeStyle
         ? {
             name: activeStyle.name,
             sha256: activeStyle.lutAsset?.sha256 ?? null,
@@ -513,10 +513,9 @@ export function RawWorkflowToolProvider({
     currentLutName: workflow.currentLutName,
     appliedLut,
     lutProfileSelection: workflow.lutProfileSelection,
-    lutProfileResolution:
-      workflow.activeStyle?.kind === 'custom'
-        ? workflow.activeStyle.lutAsset?.profileResolution
-        : null,
+    lutProfileResolution: activeStyle
+      ? activeStyle.lutAsset?.profileResolution
+      : null,
     previewLookReason,
     onlineLutSources: editableOnlineLutSources,
     // Full resolution reproduces a committed geometry, so it stays

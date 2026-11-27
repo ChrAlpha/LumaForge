@@ -78,7 +78,6 @@ const declaredNumbers: Record<ExportColorGraphStep['kind'], readonly string[]> =
       'nominalPeakNits',
       'hlgSystemGamma',
     ],
-    'builtin-style': ['intensity'],
     'output-srgb': [],
   }
 

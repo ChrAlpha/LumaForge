@@ -36,51 +36,21 @@ import {
   USER_REGIONAL_TONE_MAX,
   USER_REGIONAL_TONE_MIN,
 } from './tone'
-import type { BuiltinStylePreset } from './types'
 
 /*
  * The color a user asks for, apart from how the photo is being viewed.
  *
  * `UserColorIntent` is the user's tone, color balance, saturation and HSL.
- * `LookSelection` is the look on top: none, a built-in preset or a custom
- * LUT, and its continuous strength. `ColorGraphIntent` is both together, the
- * full identity of the color graph a user asked for. View state (view mode,
- * compare split), RAW render exposure, LUT bytes and geometry are not part of
- * it.
+ * `LookSelection` selects a custom LUT or no look, with continuous
+ * strength. `ColorGraphIntent` combines both. View state (view mode and
+ * compare split), RAW render exposure, LUT bytes and geometry live elsewhere.
  *
  * The look strength has no shared default: each entry point (app, CLI) passes
  * its own when it normalizes.
  */
 
-/**
- * Freeze a list that must name every member of `Union`; leaving one out
- * fails to compile.
- */
-function exhaustiveList<Union extends string>() {
-  return <const List extends readonly Union[]>(
-    list: List &
-      ([Exclude<Union, List[number]>] extends [never] ? unknown : never),
-  ): List => Object.freeze(list)
-}
-
-export type LookStyleKind = 'none' | 'builtin' | 'custom'
-
-export const LOOK_STYLE_KINDS = exhaustiveList<LookStyleKind>()([
-  'none',
-  'builtin',
-  'custom',
-])
-
-export const BUILTIN_STYLE_PRESETS = exhaustiveList<BuiltinStylePreset>()([
-  'neutral',
-  'warm',
-  'cool',
-  'film-soft',
-  'film-contrast',
-  'cinematic',
-  'fade',
-  'mono',
-])
+export const LOOK_STYLE_KINDS = Object.freeze(['none', 'custom'] as const)
+export type LookStyleKind = (typeof LOOK_STYLE_KINDS)[number]
 
 /** The user's numeric color fields, in pipeline order. */
 export const USER_COLOR_SCALAR_KEYS = Object.freeze([
@@ -105,7 +75,6 @@ export const USER_COLOR_INTENT_KEYS = Object.freeze([
 
 export const LOOK_SELECTION_KEYS = Object.freeze([
   'styleKind',
-  'builtinPreset',
   'intensity',
 ] as const)
 
@@ -129,10 +98,9 @@ export type UserColorIntentInput = Readonly<
   readonly selectiveColor?: SelectiveColorBandsInput | null
 }
 
-/** The look applied on top of the user color, built-in presets included. */
+/** The look applied on top of the user color. */
 export interface LookSelection {
   readonly styleKind: LookStyleKind
-  readonly builtinPreset: BuiltinStylePreset | null
   /** Look strength, continuous in 0..1. */
   readonly intensity: number
 }
@@ -216,16 +184,8 @@ export function normalizeLookIntensity(
   return clampLookIntensity(value)
 }
 
-function includes<T extends string>(
-  list: readonly T[],
-  value: unknown,
-): value is T {
-  return (list as readonly unknown[]).includes(value)
-}
-
 /**
- * Validate a look selection field by field: an unknown style kind becomes
- * `'none'`, an unknown preset becomes `null`, and the strength goes through
+ * An unknown style kind becomes `'none'`. The strength goes through
  * `normalizeLookIntensity`.
  */
 export function normalizeLookSelection(
@@ -236,13 +196,9 @@ export function normalizeLookSelection(
     input?.intensity,
     entry.defaultIntensity,
   )
-  const styleKind = input?.styleKind
-  const builtinPreset = input?.builtinPreset
+  const styleKind = input?.styleKind ?? 'none'
   return {
-    styleKind: includes(LOOK_STYLE_KINDS, styleKind) ? styleKind : 'none',
-    builtinPreset: includes(BUILTIN_STYLE_PRESETS, builtinPreset)
-      ? builtinPreset
-      : null,
+    styleKind: LOOK_STYLE_KINDS.includes(styleKind) ? styleKind : 'none',
     intensity,
   }
 }
@@ -311,7 +267,6 @@ export function pickUserColorIntent(source: UserColorIntent): UserColorIntent {
 export function pickLookSelection(source: LookSelection): LookSelection {
   return {
     styleKind: source.styleKind,
-    builtinPreset: source.builtinPreset,
     intensity: source.intensity,
   }
 }
@@ -357,7 +312,6 @@ export function userColorIntentSignature(source: UserColorIntent): string {
 export function colorGraphIntentSignature(source: ColorGraphIntent): string {
   return JSON.stringify([
     source.styleKind,
-    source.builtinPreset,
     encodeNumber(source.intensity),
     ...userColorIdentity(source),
   ])

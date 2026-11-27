@@ -35,7 +35,7 @@ import {
 } from './selective-color'
 import type { LumaColorToneParams } from './tone'
 import { resolveToneParams } from './tone'
-import type { BuiltinStylePreset, LUTData } from './types'
+import type { LUTData } from './types'
 import type { LookSelection } from './user-color-intent'
 
 export type ExportColorGraphStep =
@@ -95,11 +95,6 @@ export type ExportColorGraphStep =
       data: Float32Array
       domainMin: [number, number, number]
       domainMax: [number, number, number]
-    }
-  | {
-      kind: 'builtin-style'
-      preset: BuiltinStylePreset
-      intensity: number
     }
   | {
       kind: 'lut-output-to-srgb'
@@ -207,9 +202,7 @@ export function resolveEffectiveLUTOutputTransfer(
 
 /** The contract gap behind an `UnsupportedLUTOutputReason`. */
 export type UnsupportedLUTOutputCause =
-  | 'output-range-unknown'
-  | 'output-profile-missing'
-  | 'output-transfer-linear'
+  'output-range-unknown' | 'output-profile-missing' | 'output-transfer-linear'
 
 /**
  * Why a confirmed LUT profile cannot feed full-resolution JPEG export:
@@ -277,7 +270,6 @@ export function resolveUnsupportedLUTOutputReason(
 export interface ExportColorGraphInput {
   styleKind: LookSelection['styleKind']
   intensity: LookSelection['intensity']
-  builtinPreset: LookSelection['builtinPreset']
   lut: LUTData | null
   rawRenderExposure?: RawRenderExposure
   userExposureEv?: LumaColorToneParams['userExposureEv']
@@ -379,16 +371,6 @@ export function resolveExportColorGraph(
       constantsVersion: LUT_CONSTANTS_VERSION,
     },
   ]
-
-  if (input.styleKind === 'builtin' && input.builtinPreset) {
-    return {
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message:
-        'Built-in styles are not supported by full-resolution JPEG export.',
-      steps: [],
-    }
-  }
 
   if (input.styleKind !== 'custom' || !input.lut) {
     return {
