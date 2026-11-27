@@ -4,7 +4,12 @@ import { writeFile } from 'node:fs/promises'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-import { createCube, downloadJpeg, downloadManifest } from './support/files'
+import {
+  createCube,
+  downloadJpeg,
+  downloadManifest,
+  sha256,
+} from './support/files'
 import { dngFile, PUBLIC_DNG_SIZE } from './support/fixtures'
 import { readCanvas } from './support/frames'
 import {
@@ -233,50 +238,79 @@ test('HDR gain map export: the SDR JPEG unchanged, its gain map indexed beside i
   })
 })
 
-test('HDR gain map export over a LUT that outputs PQ', async ({
-  page,
-}, testInfo) => {
-  testInfo.setTimeout(600_000)
-  const raw = await dngFile(testInfo, 'hdr-pq.dng')
-  // A Rec.2100 PQ to PQ LUT that keeps the signal, its contract declared in
-  // the file.
-  const cubePath = testInfo.outputPath('rec2100-pq.cube')
-  await writeFile(
-    cubePath,
-    [
-      '# LUMAFORGE_ROLE=combined-look-output',
-      '# LUMAFORGE_INPUT_PROFILE=rec2100-pq',
-      '# LUMAFORGE_OUTPUT_GAMUT=rec2020',
-      '# LUMAFORGE_OUTPUT_TRANSFER=pq',
-      '# LUMAFORGE_OUTPUT_RANGE=full',
-      createCube('Rec.2100 PQ identity'),
-    ].join('\n'),
-    'utf8',
-  )
-  await openLab(page, testInfo)
-  await chooseRaw(page, raw)
-  await waitForLoaded(page, raw.name)
-  await page
-    .locator('input[type="file"][accept=".cube"]')
-    .first()
-    .setInputFiles(cubePath)
-  await openTool(page, 'Export')
-  await hdrOption(page).check()
-  await expect(hdrOption(page)).toBeChecked()
-  await exportFullResolution(page)
-  const hdr = await downloadJpeg(page)
-  const { manifest } = await downloadManifest(page)
-
-  const [primary, gainMap] = mpEntries(hdr.bytes)
-  expect(primary.size + gainMap.size).toBe(hdr.bytes.length)
-  expect(
-    app2(headerSegments(hdr.bytes, gainMap.start), ISO_21496_URN),
-  ).toHaveLength(1)
-  expect(manifest.output.sha256).toBe(hdr.sha256)
-  expect(manifest.output.hdr_gain_map).toMatchObject({ gamut: 'rec2020' })
-  expect(manifest.color_graph.descriptor.steps.at(-2)).toMatchObject({
-    kind: 'lut-hdr-output-to-srgb',
+for (const look of [
+  {
+    name: 'a LUT that outputs PQ',
+    title: 'Rec.2100 PQ identity',
+    profile: 'rec2100-pq',
+    role: 'combined-look-output',
+    gamut: 'rec2020',
     transfer: 'pq',
-    toneMap: 'bt2390-eetf-maxrgb',
+    scale: 1,
+    outputStep: {
+      kind: 'lut-hdr-output-to-srgb',
+      toneMap: 'bt2390-eetf-maxrgb',
+    },
+  },
+  {
+    name: 'a scene-creative S-Log3 LUT',
+    title: 'S-Log3 creative',
+    profile: 'sony-sgamut3cine-slog3',
+    role: 'scene-creative',
+    gamut: 's-gamut3-cine',
+    transfer: 's-log3',
+    scale: 0.9,
+    outputStep: { kind: 'lut-output-to-srgb' },
+  },
+]) {
+  test(`HDR gain map export over ${look.name}`, async ({ page }, testInfo) => {
+    testInfo.setTimeout(600_000)
+    const raw = await dngFile(testInfo, `hdr-${look.transfer}.dng`)
+    const cubePath = testInfo.outputPath(`${look.profile}.cube`)
+    const cube = [
+      `# LUMAFORGE_ROLE=${look.role}`,
+      `# LUMAFORGE_INPUT_PROFILE=${look.profile}`,
+      `# LUMAFORGE_OUTPUT_GAMUT=${look.gamut}`,
+      `# LUMAFORGE_OUTPUT_TRANSFER=${look.transfer}`,
+      '# LUMAFORGE_OUTPUT_RANGE=full',
+      createCube(look.title, (value) => value * look.scale),
+    ].join('\n')
+    await writeFile(cubePath, cube, 'utf8')
+    await openLab(page, testInfo)
+    await chooseRaw(page, raw)
+    await waitForLoaded(page, raw.name)
+    await openTool(page, 'Look')
+    await page
+      .locator('input[type="file"][accept=".cube"]')
+      .first()
+      .setInputFiles(cubePath)
+    await expect(
+      page.getByText(`Loaded LUT: ${look.title}`, { exact: true }),
+    ).toBeVisible()
+    await openTool(page, 'Export')
+    await hdrOption(page).check()
+    await expect(hdrOption(page)).toBeChecked()
+    await exportFullResolution(page)
+    const hdr = await downloadJpeg(page)
+    const { manifest } = await downloadManifest(page)
+
+    const [primary, gainMap] = mpEntries(hdr.bytes)
+    expect(primary.size + gainMap.size).toBe(hdr.bytes.length)
+    expect(
+      app2(headerSegments(hdr.bytes, gainMap.start), ISO_21496_URN),
+    ).toHaveLength(1)
+    expect(manifest.output.sha256).toBe(hdr.sha256)
+    expect(manifest.output.hdr_gain_map).toMatchObject({ gamut: 'rec2020' })
+    expect(manifest.lut).toMatchObject({
+      kind: 'local-file',
+      sha256: sha256(cube),
+      input_contract: { transfer: look.transfer },
+      output_contract: { transfer: look.transfer, role: look.role },
+    })
+    expect(manifest.color_graph.descriptor.steps.at(-2)).toMatchObject({
+      ...look.outputStep,
+      transfer: look.transfer,
+      role: look.role,
+    })
   })
-})
+}
