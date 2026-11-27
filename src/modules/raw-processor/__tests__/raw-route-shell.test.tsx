@@ -25,6 +25,10 @@ const originalNavigatorDescriptors = {
   share: Object.getOwnPropertyDescriptor(navigator, 'share'),
 }
 
+// These route checks exercise the empty stage, export block, and Look card.
+// The adjustment sliders have their own surface tests.
+vi.mock('../components/tools/AdjustTool', () => ({ AdjustTool: () => null }))
+
 vi.mock('../hooks/useCapabilityGate', () => ({
   useCapabilityGate: vi.fn(),
 }))
