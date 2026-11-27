@@ -117,14 +117,48 @@ const RESOURCE_FAILURE = {
 const SUCCESS = { output: OUTPUT }
 
 describe('export naming and sizing', () => {
-  it('names full-resolution and HQ preview files apart', () => {
-    expect(buildExportFilename('frame.ARW', 'Neutral')).toBe(
-      'frame_Neutral_fullres.jpg',
-    )
-    expect(buildPreviewExportFilename('frame.ARW', 'Neutral')).toBe(
-      'frame_Neutral_hq-preview.jpg',
-    )
-  })
+  const windowsDevices = [
+    'CON',
+    'pRn',
+    'AuX',
+    'nUl',
+    ...Array.from('0123456789', (digit) => `CoM${digit}`),
+    ...Array.from('0123456789', (digit) => `lPt${digit}`),
+  ]
+
+  it.each([
+    ['frame.ARW', 'Neutral', 'frame_Neutral'],
+    [
+      'raw-pixls-iphone-se.dng',
+      'Display sRGB',
+      'raw-pixls-iphone-se_Display_sRGB',
+    ],
+    [
+      'Trip.2__A-1  /雪\\?B.DNG',
+      'Look.A__2-3\t:🌙/ C',
+      'Trip.2__A-1_B_Look.A__2-3_C',
+    ],
+    ['.Trip.dng', 'neutral', 'Trip_neutral'],
+    ['...Trip.dng', 'Look...', 'Trip_Look'],
+    ['Trip...dng', '', 'Trip'],
+    ['', '...Look.A...', 'Look.A'],
+    ['....dng', '', 'export'],
+    ['', '', 'export'],
+    ['...nUL.dng', '', 'nUL_'],
+    ['CON.dng', 'neutral', 'CON_neutral'],
+    ['COM10.raw.dng', '', 'COM10.raw'],
+    ['LPT9x.raw.dng', '', 'LPT9x.raw'],
+    ['Trip.CON.raw.dng', '', 'Trip.CON.raw'],
+    ...windowsDevices.map((name) => [`${name}.raw.dng`, '', `${name}_.raw`]),
+  ])(
+    'names full-resolution and HQ exports for %s and %s',
+    (source, style, stem) => {
+      expect(buildExportFilename(source, style)).toBe(`${stem}_fullres.jpg`)
+      expect(buildPreviewExportFilename(source, style)).toBe(
+        `${stem}_hq-preview.jpg`,
+      )
+    },
+  )
 
   it('caps an HQ preview export at 12MP, keeping its aspect ratio', () => {
     const size = resolveHqPreviewExportSize({ width: 6000, height: 4000 })

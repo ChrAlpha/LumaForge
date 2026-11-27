@@ -25,17 +25,28 @@ export const HQ_PREVIEW_EXPORT_MAX_PIXELS = 12_000_000
  */
 export const EXPORT_JPEG_QUALITY = 0.92
 
-export function buildExportFilename(inputName: string, styleName: string) {
+function exportFilenameStem(inputName: string, styleName: string) {
   const basename = inputName.replace(/\.[^.]+$/, '')
-  return `${basename}_${styleName}_fullres.jpg`
+  const stem =
+    [basename, styleName]
+      .filter(Boolean)
+      .join('_')
+      .replace(/[^\w.-]+/g, '_')
+      .replace(/^\.+|\.+$/g, '') || 'export'
+
+  // Windows reserves device names even when a file extension follows.
+  return stem.replace(/^(?:con|prn|aux|nul|com\d|lpt\d)(?=\.|$)/i, '$&_')
+}
+
+export function buildExportFilename(inputName: string, styleName: string) {
+  return `${exportFilenameStem(inputName, styleName)}_fullres.jpg`
 }
 
 export function buildPreviewExportFilename(
   inputName: string,
   styleName: string,
 ) {
-  const basename = inputName.replace(/\.[^.]+$/, '')
-  return `${basename}_${styleName}_hq-preview.jpg`
+  return `${exportFilenameStem(inputName, styleName)}_hq-preview.jpg`
 }
 
 export function resolveHqPreviewExportSize({

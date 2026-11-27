@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test'
@@ -14,6 +14,7 @@ import {
   sha256,
 } from './support/files'
 import {
+  dngFile,
   EXPOSURE_RAW,
   gateRawFixture,
   PUBLIC_DNG,
@@ -663,14 +664,14 @@ test('the More menu holds real actions; support and measured facts read in the t
 test('export round trip on the executor’s own preview: a 37% look at quality 92 with the DNG baseline exposure, the preview released with its runtime ended, delivery, Restore on a fresh runtime, and a byte-identical re-export', async ({
   page,
 }, testInfo) => {
-  const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
+  const source = await dngFile(testInfo, '.Trip.dng')
   testInfo.setTimeout(900_000)
   const gpu = isChromium(testInfo)
   await openLab(page, testInfo, { surface: 'mobile' })
   // The loaded RAW's runtime may not idle out before the export: with its
   // idle window held, only an explicit end can stop it.
   await setTrace(page, { holdIdleTimers: true })
-  await loadRaw(page, rawPath)
+  await loadRaw(page, source)
   const loadedOn = sessionWorker(await readTrace(page))!
   // The load gave its runtime back, and the idle end that would follow is
   // held.
@@ -846,17 +847,17 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   const { manifest } = firstManifest
   expect(manifest.output.sha256).toBe(first.sha256)
   expect(manifest.output.filename).toBe(first.name)
+  expect(first.name).toBe('Trip_Display_sRGB_fullres.jpg')
   expect({ width: first.width, height: first.height }).toEqual(PUBLIC_DNG_SIZE)
   expect(manifest.output.dimensions).toEqual(PUBLIC_DNG_SIZE)
   expect(manifest.output.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(first.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(manifest.render_params.intensity).toBeCloseTo(0.37, 6)
   expect(manifest.lut).toBeTruthy()
-  const source = await readFile(rawPath)
   expect(manifest.source_raw).toMatchObject({
-    filename: basename(rawPath),
-    sha256: sha256(source),
-    byte_size: source.byteLength,
+    filename: source.name,
+    sha256: sha256(source.buffer),
+    byte_size: source.buffer.byteLength,
     decoded_dimensions: PUBLIC_DNG_SIZE,
   })
   expect(manifest.policy.kind).toBe('export-full')
