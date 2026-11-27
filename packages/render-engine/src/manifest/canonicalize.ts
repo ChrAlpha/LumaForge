@@ -2,7 +2,7 @@
 //
 // Canonical form rules:
 //   1. Object keys sorted lexicographically at every nesting level.
-//   2. Numbers serialized via JSON.stringify defaults (IEEE 754 doubles).
+//   2. Finite binary64 numbers use the closest shortest decimal, ties to even.
 //   3. Strings JSON-escaped via default JSON.stringify.
 //   4. No trailing newlines, no whitespace.
 //   5. `undefined`-valued fields are OMITTED, never serialized as null.
@@ -12,6 +12,7 @@
 // object — including fields the consumer's typed interface doesn't
 // recognize — so future-added fields authenticate forward-compatibly.
 
+import { canonicalFiniteNumber } from './canonical-number'
 import type { RenderManifest } from './render-manifest'
 import { createStreamingSha256 } from './streaming-sha256'
 
@@ -42,7 +43,7 @@ export function canonicalizeJson(value: unknown): string {
         `canonicalizeJson: non-finite number is not representable: ${String(value)}`,
       )
     }
-    return JSON.stringify(value)
+    return canonicalFiniteNumber(value)
   }
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value === 'bigint') {

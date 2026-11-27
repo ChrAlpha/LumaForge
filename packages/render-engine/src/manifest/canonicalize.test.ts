@@ -9,7 +9,7 @@ import {
   resolveExportColorGraph,
   toLUTData,
 } from '@lumaforge/luma-color-runtime'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   canonicalizeJson,
@@ -52,7 +52,7 @@ describe('canonicalizeJson', () => {
     )
   })
 
-  it('serializes finite numbers as JSON defaults', () => {
+  it('writes finite numbers as canonical decimals', () => {
     expect(canonicalizeJson({ n: 1, m: 1.5, neg: -0.25 })).toBe(
       '{"m":1.5,"n":1,"neg":-0.25}',
     )
@@ -129,7 +129,6 @@ describe('computeManifestSha256', () => {
 })
 
 describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
-  const userColor = { userExposureEv: 0.3, userTemperature: 12, userTint: -2 }
   const rawRenderExposure = { ev: -0.5, source: 'dng-baseline' as const }
   const displayContract = {
     gamut: 'srgb-rec709',
@@ -139,7 +138,10 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
 
   // A quick preview through a display-look LUT, as the current writers
   // record it: no calibration, a versioned descriptor, complete params.
-  function buildExampleManifest(): Omit<RenderManifest, 'manifest_sha256'> {
+  function buildExampleManifest(
+    userExposureEv = 0.3,
+  ): Omit<RenderManifest, 'manifest_sha256'> {
+    const userColor = { userExposureEv, userTemperature: 12, userTint: -2 }
     const graph = resolveExportColorGraph({
       styleKind: 'custom',
       intensity: 0.8,
@@ -223,6 +225,30 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
     expect(sealed.manifest_sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(verifyManifestSha256(sealed)).toBe(true)
     expect(parseRenderManifest(sealed).ok).toBe(true)
+  })
+
+  it('keeps the graph fingerprint and manifest seal across legal host number spellings', () => {
+    const exposure = 1.0000000000000002
+    const alternate = '1.0000000000000003'
+    expect(Number(alternate)).toBe(exposure)
+    const reference = sealRenderManifest(buildExampleManifest(exposure))
+    const stringify = JSON.stringify
+    const host = vi
+      .spyOn(JSON, 'stringify')
+      .mockImplementation((...args: Parameters<typeof stringify>) =>
+        args[0] === exposure ? alternate : stringify(...args),
+      )
+    try {
+      expect(JSON.stringify(exposure)).toBe(alternate)
+      const rebuilt = sealRenderManifest(buildExampleManifest(exposure))
+      expect(rebuilt.color_graph.fingerprint).toBe(
+        reference.color_graph.fingerprint,
+      )
+      expect(rebuilt.manifest_sha256).toBe(reference.manifest_sha256)
+      expect(verifyManifestSha256(reference)).toBe(true)
+    } finally {
+      host.mockRestore()
+    }
   })
 
   it('keeps the canonical params bytes and the hash of the example', () => {
