@@ -304,17 +304,16 @@ describe('createFileJpegRowSink cleanup failures', () => {
     expect(envelope).toMatchObject({
       code: 'internal',
       message: writeFault.message,
-      details: {
-        cleanup_failures: [
-          {
-            step: 'remove_temp_file',
-            code: 'permission.denied',
-            errno: 'EACCES',
-          },
-        ],
-      },
     })
-    expect(JSON.stringify(envelope.details)).not.toContain(dir)
+    expect(envelope.details).toStrictEqual({
+      cleanup_failures: [
+        {
+          step: 'remove_temp_file',
+          code: 'permission.denied',
+          errno: 'EACCES',
+        },
+      ],
+    })
     expect(sink.result()).toBeNull()
     expect(sink.cleanupFailures()).toEqual(envelope.details?.cleanup_failures)
     expect(await tempFiles()).toHaveLength(1)
@@ -575,20 +574,17 @@ describe('createFileJpegRowSink with the Node JPEG runtime', () => {
       message: 'JPEG_ROW_LENGTH_MISMATCH',
     })
     const envelope = envelopeOf(error)
-    expect(envelope).toMatchObject({
-      message: 'JPEG_ROW_LENGTH_MISMATCH',
-      details: {
-        cleanup_failures: [
-          { step: 'abort_jpeg_encoder', code: 'internal' },
-          {
-            step: 'remove_temp_file',
-            code: 'permission.denied',
-            errno: 'EACCES',
-          },
-        ],
-      },
+    expect(envelope.message).toBe('JPEG_ROW_LENGTH_MISMATCH')
+    expect(envelope.details).toStrictEqual({
+      cleanup_failures: [
+        { step: 'abort_jpeg_encoder', code: 'internal' },
+        {
+          step: 'remove_temp_file',
+          code: 'permission.denied',
+          errno: 'EACCES',
+        },
+      ],
     })
-    expect(JSON.stringify(envelope.details)).not.toContain(dir)
     expect(calls.abort).toBe(1)
     expect(sink.cleanupFailures()).toEqual(envelope.details?.cleanup_failures)
     expect(await tempFiles()).toHaveLength(1)
