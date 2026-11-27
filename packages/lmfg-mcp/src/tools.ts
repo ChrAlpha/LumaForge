@@ -339,7 +339,7 @@ export const TOOLS = [
         .boolean()
         .optional()
         .describe(
-          'Also write an ISO 21496-1 gain map to the HDR rendition; refused for a LUT that outputs a display signal (only a scene-creative LUT with a log output keeps one).',
+          'Write an ISO 21496-1 gain map for a look without a LUT, a scene-creative LUT with a log output, or a LUT with a PQ or HLG output.',
         ),
       yes: z.boolean().optional().describe('Overwrite an existing export.'),
       ...GlobalShape,
