@@ -5,7 +5,7 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { resolvePreviewColorPlan } from '@lumaforge/render-engine/preview'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type {
   HistogramExecutor,
@@ -17,7 +17,7 @@ import {
   createMainThreadHistogramExecutor,
   createWorkerHistogramExecutor,
 } from './histogram-executor'
-import { HISTOGRAM_FULL_SAMPLE_PIXELS } from './histogram-sampling'
+import * as sampling from './histogram-sampling'
 import type {
   HistogramWorkerRequest,
   HistogramWorkerResponse,
@@ -81,7 +81,7 @@ function frameInput(
     frameKey: 'session:frame-1',
     frame: { source: 'quick', width, height, data },
     graph: graphFor(false),
-    sampleBudget: HISTOGRAM_FULL_SAMPLE_PIXELS,
+    sampleBudget: sampling.HISTOGRAM_FULL_SAMPLE_PIXELS,
     bandsPerChunk: 1,
     ...overrides,
   }
@@ -162,16 +162,24 @@ function postedOf(
 
 describe('worker histogram executor', () => {
   it('measures a settled histogram as the main thread does, LUT included', async () => {
-    // One frame inside the sample budget, one past it (every second row).
-    for (const size of [
-      { width: 40, height: 37 },
-      { width: 1000, height: 600 },
-    ]) {
+    // With a two-pixel budget, the worker packs both rows of a 1×2 frame
+    // and rows 0 and 2 of a 1×3 frame. The pixels in each row differ.
+    const policy: { readonly HISTOGRAM_FULL_SAMPLE_PIXELS: number } = sampling
+    const budget = vi
+      .spyOn(policy, 'HISTOGRAM_FULL_SAMPLE_PIXELS', 'get')
+      .mockReturnValue(2)
+    onTestFinished(() => budget.mockRestore())
+    for (const [height, rowStep] of [
+      [2, 1],
+      [3, 2],
+    ] as const) {
+      const size = { width: 1, height }
       for (const withLut of [false, true]) {
         const input = frameInput({ graph: graphFor(withLut) }, size)
-        const { executor } = workerExecutor()
+        const { executor, workers } = workerExecutor()
         const onWorker = await runOn(executor, input)
         const onMain = await runOn(createMainThreadHistogramExecutor(), input)
+        expect(postedOf(workers[0]!, 'frame')[0]).toMatchObject({ rowStep })
         expect(onWorker.bins).toEqual(onMain.bins)
         expect(onWorker.clipping).toEqual(onMain.clipping)
         expect(onWorker.sampledPixels).toBe(onMain.sampledPixels)
@@ -179,6 +187,7 @@ describe('worker histogram executor', () => {
           width: size.width,
           height: size.height,
           totalPixels: size.width * size.height,
+          sampledPixels: 2,
         })
       }
     }

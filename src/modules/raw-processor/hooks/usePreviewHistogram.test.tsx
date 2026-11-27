@@ -93,14 +93,14 @@ const adjusted: ColorGraphIntent = {
 }
 
 /**
- * Varied RGB16, 1000 wide: 501 rows are past the full sample budget and two
- * bands at the scrub budget.
+ * The default frame crosses the full sample budget and takes two bands
+ * at the scrub budget.
  */
 function frameImage(
   source: DecodedImageSource = 'quick',
-  { height = 501, seed = 0 } = {},
+  { width = 1000, height = 501, seed = 0 } = {},
 ): DecodedImage {
-  const image = createTestDecodedImage({ width: 1000, height, source })
+  const image = createTestDecodedImage({ width, height, source })
   for (let index = 0; index < image.data.length; index += 1) {
     image.data[index] = (index * 2654435761 + seed) & 0xFFFF
   }
@@ -369,7 +369,13 @@ describe('usePreviewHistogram', () => {
     )
 
     it('keys the drawn LUT by its record, so a contract on the same bytes runs again', async () => {
-      const view = renderHistogram({ params: adjusted, lutData: refusedLut() })
+      // One colored pixel distinguishes the accepted LUT from the same bytes
+      // under a refused contract.
+      const view = renderHistogram({
+        image: frameImage('quick', { width: 1, height: 1 }),
+        params: adjusted,
+        lutData: refusedLut(),
+      })
       await runAll()
       const stripped = measure(view.result.current)
 
