@@ -37,6 +37,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@lumaforge/luma-color-runtime": "workspace:*"
+    "@lumaforge/luma-color-runtime": "workspace:*",
+    "@types/node": "^22"
   }
 }

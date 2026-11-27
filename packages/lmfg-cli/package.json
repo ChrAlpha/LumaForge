@@ -38,5 +38,8 @@
     "@lumaforge/render-engine": "workspace:*",
     "commander": "^15.0.0",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22"
   }
 }
