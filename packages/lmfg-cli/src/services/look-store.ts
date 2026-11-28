@@ -1,7 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
-import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
+import {
+  isSupportedLUT,
+  resolveLookRenditions,
+} from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
   lookSourceSha256,
@@ -9,7 +12,7 @@ import {
 } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
-import type { LookReference } from '../schemas/params'
+import type { LookReference, LutContractInput } from '../schemas/params'
 import type { LookIngestResult, LookShowResult } from '../schemas/results'
 import {
   ensureDir,
@@ -151,16 +154,11 @@ export async function storeLook(
   }
 }
 
-export async function loadStoredLook(
-  root: string,
-  ref: string,
-  cwd = root,
-): Promise<ResolvedLook> {
-  const { path, id } = locateLook(ref, root, cwd)
+async function readLookPair(path: string, id?: string) {
   const record = await readRecord(path, id)
   const loaded = await loadLookFile(
     workspacePaths.lookSourceForRecord(path),
-    root,
+    dirname(path),
     {
       expectedSha256: lookSourceSha256(record.provenance.source),
       recordedFormat:
@@ -177,7 +175,43 @@ export async function loadStoredLook(
     throw new LmfgError('look.identity_mismatch', {
       message: `The stored source does not match look ${record.look_sha256}.`,
     })
-  return { look: rebuilt.look, record }
+  return { look: rebuilt.look, record, loaded }
+}
+
+export async function loadStoredLook(
+  root: string,
+  ref: string,
+  cwd = root,
+): Promise<ResolvedLook> {
+  const { path, id } = locateLook(ref, root, cwd)
+  const { look, record } = await readLookPair(path, id)
+  return { look, record }
+}
+
+/** Validate the entire incoming pair before a compile may publish anything in the chosen workspace. */
+export async function prepareCompileLook(
+  root: string,
+  ref: string,
+  cwd: string,
+  contract?: LutContractInput,
+) {
+  if (isSupportedLUT(ref)) {
+    if (!contract)
+      throw new LmfgError('look.contract.incomplete', {
+        message:
+          'Compiling a CUBE path requires --contract or --contract-json.',
+      })
+    const incoming = await loadLookFile(ref, cwd)
+    return { ...resolveFileLook(incoming, contract), incoming }
+  }
+  if (contract)
+    throw new LmfgError('args.invalid', {
+      message: 'Pass --contract with a CUBE path.',
+    })
+  const { path, id } = locateLook(ref, root, cwd)
+  const { look, record, loaded } = await readLookPair(path, id)
+  const local = path === workspacePaths.lookRecordFile(root, record.look_sha256)
+  return { look, record, incoming: local ? null : loaded }
 }
 
 export async function resolveLookReference(

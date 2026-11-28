@@ -11,6 +11,7 @@ import { LOOK_INTENSITY_BOUNDS } from '@lumaforge/luma-color-runtime'
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
+import type { LutContractInput } from '../schemas/params'
 import {
   ensureDir,
   fileExists,
@@ -19,13 +20,14 @@ import {
 } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import { readFidelityReport, workspaceCompilations } from './compiled-reports'
-import { loadStoredLook } from './look-store'
+import { loadStoredLook, prepareCompileLook, storeLook } from './look-store'
 
 interface CompileRequest {
   cwd: string
   root: string
   look: string
   target: string
+  contract?: LutContractInput
   intensity?: number
   acceptApproximate?: boolean
   out?: string
@@ -46,7 +48,7 @@ export async function planLookCompilation(input: CompileRequest) {
     throw new LmfgError('args.invalid', {
       message: 'Look intensity must be between 0 and 1.',
     })
-  return loadStoredLook(input.root, input.look, input.cwd)
+  return prepareCompileLook(input.root, input.look, input.cwd, input.contract)
 }
 
 async function occupiedFilenames(root: string) {
@@ -83,7 +85,18 @@ async function deliverToCard(
 }
 
 export async function compileStoredLook(input: CompileRequest) {
-  const { look, record } = await planLookCompilation(input)
+  const prepared = await planLookCompilation(input)
+  let reference = { look: prepared.look, record: prepared.record }
+  if (prepared.incoming) {
+    const stored = await storeLook(
+      input.root,
+      prepared.incoming,
+      prepared.record,
+    )
+    if (stored.source_status !== 'stored')
+      reference = await loadStoredLook(input.root, stored.look_sha256)
+  }
+  const { look, record } = reference
   const occupied = await occupiedFilenames(input.root)
   const id = record.look_sha256
   const directory =

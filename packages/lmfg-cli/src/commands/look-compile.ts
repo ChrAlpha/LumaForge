@@ -7,11 +7,18 @@ import {
 } from '../services/look-compile'
 import type { CommandHost } from './context'
 import { runCommand } from './context'
+import type {ContractOptions} from './look-contract-input';
+import {
+  readContract,
+  withContract
+} from './look-contract-input'
 
 export function registerLookCompileCommands(group: Command, host: CommandHost) {
-  group
-    .command('compile')
-    .argument('<look>', 'look SHA-256 or path to a look record')
+  withContract(group.command('compile'))
+    .argument(
+      '<look>',
+      'look SHA-256, record path, or CUBE path with a contract',
+    )
     .requiredOption('--target <id>', 'compile target')
     .option('--intensity <value>', 'look strength to bake, from 0 to 1')
     .option(
@@ -26,7 +33,7 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
     .action(async function (
       this: Command,
       look: string,
-      options: {
+      options: ContractOptions & {
         target: string
         intensity?: string
         acceptApproximate?: boolean
@@ -34,8 +41,9 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
       },
     ) {
       const ctx = host.context(this)
-      const input = {
+      const input = async () => ({
         ...options,
+        contract: await readContract(ctx, options),
         look,
         root: ctx.workspaceRoot,
         cwd: ctx.cwd,
@@ -46,14 +54,14 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
             : options.intensity.trim()
               ? Number(options.intensity)
               : Number.NaN,
-      }
+      })
       host.setExitCode(
         await runCommand(
           ctx,
           { schema: 'lmfg.look.compile.v1', command: 'look.compile' },
           async () => {
             ctx.output.event({ event: 'progress', stage: 'compile' })
-            const result = await compileStoredLook(input)
+            const result = await compileStoredLook(await input())
             ctx.output.event({
               event: 'artifact.ready',
               role: 'compiled-look',
@@ -62,12 +70,13 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
             return result
           },
           async () => {
-            const { record } = await planLookCompilation(input)
+            const request = await input()
+            const { record } = await planLookCompilation(request)
             return {
               look_sha256: record.look_sha256,
-              target: input.target,
-              intensity: input.intensity ?? 1,
-              out: input.out ?? null,
+              target: request.target,
+              intensity: request.intensity ?? 1,
+              out: request.out ?? null,
             }
           },
         ),

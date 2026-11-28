@@ -268,6 +268,7 @@ export const TOOLS = [
     inputShape: {
       look: z.string(),
       target: z.string(),
+      contract: jsonObject.optional(),
       intensity: z.number().min(0).max(1).optional(),
       accept_approximate: z.boolean().optional(),
       out: z.string().optional(),
@@ -279,6 +280,7 @@ export const TOOLS = [
       args.look,
       '--target',
       args.target,
+      ...flag('--contract-json', JSON.stringify(args.contract)),
       ...flag('--intensity', args.intensity),
       ...(args.accept_approximate ? ['--accept-approximate'] : []),
       ...flag('--out', args.out),

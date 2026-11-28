@@ -2,7 +2,6 @@ import { basename } from 'node:path'
 
 import type { Command } from 'commander'
 
-import { LutContractInputSchema } from '../schemas/params'
 import {
   inspectLook,
   loadLookFile,
@@ -17,28 +16,14 @@ import {
 } from '../services/look-fetch'
 import { listLooks, showLook, storeLook } from '../services/look-store'
 import { toFileUri, workspacePaths } from '../workspace/paths'
-import type { CommandContext, CommandHost } from './context'
+import type { CommandHost } from './context'
 import { runCommand } from './context'
 import { registerLookCompileCommands } from './look-compile'
-import { readJsonInput } from './render-shared'
-
-type ContractOptions = { contract?: string; contractJson?: string }
-
-function withContract(command: Command) {
-  return command
-    .option('--contract <file>', 'contract JSON file (lmfg.contract.v1)')
-    .option('--contract-json <json>', 'inline contract JSON (lmfg.contract.v1)')
-}
-
-async function readContract(ctx: CommandContext, options: ContractOptions) {
-  const value = await readJsonInput(
-    ctx,
-    'contract',
-    { file: options.contract, json: options.contractJson },
-    false,
-  )
-  return LutContractInputSchema.optional().parse(value)
-}
+import type {ContractOptions} from './look-contract-input';
+import {
+  readContract,
+  withContract
+} from './look-contract-input'
 
 export function registerLookCommands(
   program: Command,

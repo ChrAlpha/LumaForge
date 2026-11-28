@@ -251,3 +251,73 @@ it('delivers concurrent same-title looks without replacing the other card file',
       await readFile(item.artifact.path),
     )
 })
+
+it('ingests a verified external record or a CUBE path before compiling in the chosen store', async () => {
+  const cube = join(cwd, 'external.cube')
+  const contractFile = join(cwd, 'contract.json')
+  await writeFile(
+    cube,
+    `TITLE "External"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${ 
+      '0.3 0.4 0.5\n'.repeat(8)}`,
+  )
+  await writeFile(contractFile, output)
+  const ingested = (
+    await cli.run('look', 'ingest', cube, '--contract', contractFile)
+  ).envelope.result!
+  const record = ingested.record_path as string
+  const id = ingested.look_sha256
+  for (const [index, sourceArgs] of [
+    [record],
+    [cube, '--contract', contractFile],
+  ].entries()) {
+    const store = join(cwd, `store-${  index}`)
+    const args = [
+      'look',
+      'compile',
+      ...sourceArgs,
+      '--target',
+      target,
+      '--workspace',
+      store,
+    ]
+    expect((await cli.run(...args, '--dry-run')).code).toBe(0)
+    await expect(readdir(store)).rejects.toMatchObject({ code: 'ENOENT' })
+    const compiled = LookCompileResultSchema.parse(
+      (await cli.run(...args)).envelope.result,
+    )
+    expect(compiled.look_sha256).toBe(id)
+    expect(
+      (await cli.run('look', 'list', '--workspace', store)).envelope.result
+        ?.looks,
+    ).toMatchObject([{ look_sha256: id }])
+    expect(
+      (
+        await cli.run(
+          'look',
+          'verify',
+          '--artifact',
+          compiled.artifact.path,
+          '--workspace',
+          store,
+        )
+      ).code,
+    ).toBe(0)
+  }
+  const isolated = join(cwd, 'isolated')
+  const invalid = () =>
+    cli.run(
+      'look',
+      'compile',
+      record,
+      '--target',
+      target,
+      '--workspace',
+      isolated,
+    )
+  const retained = join(dirname(record), 'source.cube')
+  await appendFile(retained, '\n')
+  expect((await invalid()).envelope.error?.code).toBe('look.identity_mismatch')
+  await rm(retained)
+  expect((await invalid()).envelope.error?.code).toBe('file.not_found')
+  await expect(readdir(isolated)).rejects.toMatchObject({ code: 'ENOENT' })
+})
