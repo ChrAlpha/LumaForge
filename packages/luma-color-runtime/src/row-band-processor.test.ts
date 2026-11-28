@@ -147,6 +147,33 @@ function makePrecisionProbeGraph(domainMin: number, domainMax: number) {
 }
 
 describe('createRowBandProcessor', () => {
+  it('exposes the clamped signal that RGB8 rounds for float and uint16 row bands', () => {
+    const settings = { width: 5, rowBandRows: 2, graph: noLutGraph }
+    const continuous = createRowBandProcessor({
+      ...settings,
+      output: 'srgb-f64',
+    })
+    const rgb8 = createRowBandProcessor(settings)
+    const linear = Float32Array.from([
+      -1, 0, 0.001, 0.009, 0.012, 0.13, 0.18, 0.41, 0.7, 0.99, 1, 2, 4, 4, 4,
+    ])
+    const signal = continuous.processFloatRows(linear, 1)
+    expect(signal).toBeInstanceOf(Float64Array)
+    expect(signal.every((value) => value >= 0 && value <= 1)).toBe(true)
+    expect(signal.some((value) => !Number.isInteger(value * 255))).toBe(true)
+    expect(Uint8Array.from(signal, (value) => Math.round(value * 255))).toEqual(
+      rgb8.processFloatRows(linear, 1),
+    )
+    const codes = Uint16Array.from(linear, (value) =>
+      Math.round(clamp01(value) * 65535),
+    )
+    const fromCodes = continuous.processUint16Rows(codes, 1)
+    expect(fromCodes.buffer).toBe(signal.buffer)
+    expect(
+      Uint8Array.from(fromCodes, (value) => Math.round(value * 255)),
+    ).toEqual(rgb8.processUint16Rows(codes, 1))
+  })
+
   it('changes no-lut output when user exposure changes', () => {
     const processor = createRowBandProcessor({
       width: 1,

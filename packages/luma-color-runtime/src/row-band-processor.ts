@@ -52,14 +52,6 @@ function linearToSrgb(linear: number) {
     : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055
 }
 
-function toSrgbByte(linear: number) {
-  return Math.round(clamp01(linearToSrgb(linear)) * 255)
-}
-
-function toEncodedByte(encoded: number) {
-  return Math.round(clamp01(encoded) * 255)
-}
-
 const LEGAL_RANGE_SCALE = (940 - 64) / 1023
 const LEGAL_RANGE_OFFSET = 64 / 1023
 const LEGAL_RANGE_INV_SCALE = 1023 / (940 - 64)
@@ -224,35 +216,45 @@ function compileSceneStage(
   const saturationStep = steps[6]
   const isSatIdentity =
     saturationStep.saturation === 0 && saturationStep.vibrance === 0
+  const neutralExposureBalanceAndTone =
+    rawRenderExposureMultiplier === 1 &&
+    exposureMultiplier === 1 &&
+    colorBalanceGain.every((gain) => gain === 1) &&
+    contrastStep.amount === 0 &&
+    !hasRegionalTone(regionalToneStep)
   const applySelectiveColor = compileSelectiveColor(steps[7])
   const toneScratch: MutableRgb = [0, 0, 0]
 
   return (linear, sceneScratch) => {
     const length = linear.length
-    for (let index = 0; index < length; index += 3) {
-      const baseR = (linear[index] ?? 0) * rawRenderExposureMultiplier
-      const baseG = (linear[index + 1] ?? 0) * rawRenderExposureMultiplier
-      const baseB = (linear[index + 2] ?? 0) * rawRenderExposureMultiplier
-      const exposedR = baseR * colorBalanceGain[0] * exposureMultiplier
-      const exposedG = baseG * colorBalanceGain[1] * exposureMultiplier
-      const exposedB = baseB * colorBalanceGain[2] * exposureMultiplier
-      const contrasted = applyUserContrastScalarTo(
-        exposedR,
-        exposedG,
-        exposedB,
-        contrastStep,
-        toneScratch,
-      )
-      const scene = applyUserRegionalToneScalarTo(
-        contrasted[0],
-        contrasted[1],
-        contrasted[2],
-        regionalToneStep,
-        toneScratch,
-      )
-      sceneScratch[index] = scene[0]
-      sceneScratch[index + 1] = scene[1]
-      sceneScratch[index + 2] = scene[2]
+    if (neutralExposureBalanceAndTone) {
+      sceneScratch.set(linear)
+    } else {
+      for (let index = 0; index < length; index += 3) {
+        const baseR = (linear[index] ?? 0) * rawRenderExposureMultiplier
+        const baseG = (linear[index + 1] ?? 0) * rawRenderExposureMultiplier
+        const baseB = (linear[index + 2] ?? 0) * rawRenderExposureMultiplier
+        const exposedR = baseR * colorBalanceGain[0] * exposureMultiplier
+        const exposedG = baseG * colorBalanceGain[1] * exposureMultiplier
+        const exposedB = baseB * colorBalanceGain[2] * exposureMultiplier
+        const contrasted = applyUserContrastScalarTo(
+          exposedR,
+          exposedG,
+          exposedB,
+          contrastStep,
+          toneScratch,
+        )
+        const scene = applyUserRegionalToneScalarTo(
+          contrasted[0],
+          contrasted[1],
+          contrasted[2],
+          regionalToneStep,
+          toneScratch,
+        )
+        sceneScratch[index] = scene[0]
+        sceneScratch[index + 1] = scene[1]
+        sceneScratch[index + 2] = scene[2]
+      }
     }
 
     if (!isSatIdentity) {
@@ -270,33 +272,77 @@ function compileSceneStage(
   }
 }
 
-/**
- * Writes the graph's SDR bytes for `linear`, with the edited scene in linear
- * ProPhoto as `sceneScratch`. An applier compiled for the HDR rendition
- * leaves the scene the look renders there on return: its source.
- */
-type GraphApplier = (
-  linear: Float32Array,
-  bytes: Uint8Array,
-  sceneScratch: Float32Array,
+type SdrBand = Uint8Array | Float64Array
+
+function setEncodedSrgb(
+  encoded: Float64Array,
+  offset: number,
+  red: number,
+  green: number,
+  blue: number,
+) {
+  encoded[offset] = clamp01(red)
+  encoded[offset + 1] = clamp01(green)
+  encoded[offset + 2] = clamp01(blue)
+}
+
+/** Write clamped, encoded sRGB for `length` channels starting at `start` in the scene. */
+type RenderSdrBlock = (
+  scene: Float32Array,
+  start: number,
+  length: number,
+  encoded: Float64Array,
 ) => void
+type SdrGraphStages = {
+  prepareScene: ReturnType<typeof compileSceneStage>
+  renderBlock: RenderSdrBlock
+}
 
-function compilePlainGraphApplier(steps: PlainSteps): GraphApplier {
+/** RGB8 quantizes cache-sized blocks of the same signal the float output receives directly. */
+function bindSdrOutput(
+  { prepareScene, renderBlock }: SdrGraphStages,
+  output: SdrBand,
+) {
+  if (output instanceof Float64Array) {
+    return (linear: Float32Array, scene: Float32Array) => {
+      prepareScene(linear, scene)
+      renderBlock(scene, 0, linear.length, output)
+    }
+  }
+  const block = new Float64Array(
+    Math.min(256 * CHANNELS_PER_PIXEL, output.length),
+  )
+  return (linear: Float32Array, scene: Float32Array) => {
+    prepareScene(linear, scene)
+    for (let start = 0; start < linear.length; start += block.length) {
+      const length = Math.min(block.length, linear.length - start)
+      renderBlock(scene, start, length, block)
+      for (let i = 0; i < length; i += 3) {
+        const dest = start + i
+        output[dest] = Math.round(255 * block[i])
+        output[dest + 1] = Math.round(255 * block[i + 1])
+        output[dest + 2] = Math.round(255 * block[i + 2])
+      }
+    }
+  }
+}
+
+function compilePlainSdr(): RenderSdrBlock {
   const base: MutableRgb = [0, 0, 0]
-  const applyScene = compileSceneStage(steps)
-
-  return (linear, bytes, sceneScratch) => {
-    const length = linear.length
-    applyScene(linear, sceneScratch)
-
-    for (let index = 0; index < length; index += 3) {
+  return (sceneScratch, start, length, encoded) => {
+    for (let i = 0; i < length; i += 3) {
+      const index = start + i
       const sceneR = sceneScratch[index]
       const sceneG = sceneScratch[index + 1]
       const sceneB = sceneScratch[index + 2]
       writeBaseDisplayLinear(sceneR, sceneG, sceneB, base)
-      bytes[index] = toSrgbByte(base[0])
-      bytes[index + 1] = toSrgbByte(base[1])
-      bytes[index + 2] = toSrgbByte(base[2])
+      setEncodedSrgb(
+        encoded,
+        i,
+        linearToSrgb(base[0]),
+        linearToSrgb(base[1]),
+        linearToSrgb(base[2]),
+      )
     }
   }
 }
@@ -443,11 +489,10 @@ function writeLookSceneAt(
  * mixed by the look strength with the LUT output in linear ProPhoto,
  * unclamped, as the SDR bytes mix them in display light.
  */
-function compileLutGraphApplier(
+function compileLutSdr(
   steps: LutSteps,
   writeLookScene: boolean,
-): GraphApplier {
-  const applyScene = compileSceneStage(steps)
+): RenderSdrBlock {
   const outputStep = steps[11]
   const sampleLut = compileLutSampler(steps[8], steps[9], steps[10], outputStep)
   const outputMatrix = outputStep.matrix
@@ -461,11 +506,9 @@ function compileLutGraphApplier(
   const base: MutableRgb = [0, 0, 0]
   const lutSample: MutableRgb = [0, 0, 0]
 
-  return (linear, bytes, sceneScratch) => {
-    const length = linear.length
-    applyScene(linear, sceneScratch)
-
-    for (let index = 0; index < length; index += 3) {
+  return (sceneScratch, start, length, encoded) => {
+    for (let i = 0; i < length; i += 3) {
+      const index = start + i
       const sceneR = sceneScratch[index]
       const sceneG = sceneScratch[index + 1]
       const sceneB = sceneScratch[index + 2]
@@ -515,33 +558,35 @@ function compileLutGraphApplier(
       const styledDisplayLinearB = clampMin0(lutDisplayLinearB)
 
       if (role === 'scene-creative') {
-        bytes[index] = toSrgbByte(
-          mix(baseDisplayLinearR, styledDisplayLinearR, intensity),
-        )
-        bytes[index + 1] = toSrgbByte(
-          mix(baseDisplayLinearG, styledDisplayLinearG, intensity),
-        )
-        bytes[index + 2] = toSrgbByte(
-          mix(baseDisplayLinearB, styledDisplayLinearB, intensity),
+        setEncodedSrgb(
+          encoded,
+          i,
+          linearToSrgb(
+            mix(baseDisplayLinearR, styledDisplayLinearR, intensity),
+          ),
+          linearToSrgb(
+            mix(baseDisplayLinearG, styledDisplayLinearG, intensity),
+          ),
+          linearToSrgb(
+            mix(baseDisplayLinearB, styledDisplayLinearB, intensity),
+          ),
         )
         continue
       }
 
-      bytes[index] = toEncodedByte(
+      setEncodedSrgb(
+        encoded,
+        i,
         mix(
           linearToSrgb(baseDisplayLinearR),
           linearToSrgb(styledDisplayLinearR),
           intensity,
         ),
-      )
-      bytes[index + 1] = toEncodedByte(
         mix(
           linearToSrgb(baseDisplayLinearG),
           linearToSrgb(styledDisplayLinearG),
           intensity,
         ),
-      )
-      bytes[index + 2] = toEncodedByte(
         mix(
           linearToSrgb(baseDisplayLinearB),
           linearToSrgb(styledDisplayLinearB),
@@ -560,11 +605,10 @@ function compileLutGraphApplier(
  * look. With `writeLookScene` the applier leaves the HDR rendition's scene in
  * `sceneScratch`.
  */
-function compileHdrLutGraphApplier(
+function compileHdrLutSdr(
   steps: HdrLutSteps,
   writeLookScene: boolean,
-): GraphApplier {
-  const applyScene = compileSceneStage(steps)
+): RenderSdrBlock {
   const outputStep = steps[11]
   if (
     outputStep.referenceWhiteNits !== HDR_REFERENCE_WHITE_NITS ||
@@ -587,11 +631,9 @@ function compileHdrLutGraphApplier(
   const lutLight: MutableRgb = [0, 0, 0]
   const sdrLook: MutableRgb = [0, 0, 0]
 
-  return (linear, bytes, sceneScratch) => {
-    const length = linear.length
-    applyScene(linear, sceneScratch)
-
-    for (let index = 0; index < length; index += 3) {
+  return (sceneScratch, start, length, encoded) => {
+    for (let i = 0; i < length; i += 3) {
+      const index = start + i
       const sceneR = sceneScratch[index]
       const sceneG = sceneScratch[index + 1]
       const sceneB = sceneScratch[index + 2]
@@ -629,55 +671,61 @@ function compileHdrLutGraphApplier(
         clampMin0(lutDisplayLinearB),
         sdrLook,
       )
-      bytes[index] = toSrgbByte(mix(base[0], sdrLook[0], intensity))
-      bytes[index + 1] = toSrgbByte(mix(base[1], sdrLook[1], intensity))
-      bytes[index + 2] = toSrgbByte(mix(base[2], sdrLook[2], intensity))
+      setEncodedSrgb(
+        encoded,
+        i,
+        linearToSrgb(mix(base[0], sdrLook[0], intensity)),
+        linearToSrgb(mix(base[1], sdrLook[1], intensity)),
+        linearToSrgb(mix(base[2], sdrLook[2], intensity)),
+      )
     }
   }
 }
 
 /**
  * The graph's applier. With `hdr` the graph must have an HDR rendition, and
- * the applier leaves the scene that rendition is drawn from in
- * `sceneScratch`; the SDR bytes are the same either way.
+ * the color stage leaves that rendition's source in `sceneScratch` and computes
+ * the same SDR signal.
  */
-function compileGraphApplier(
+function compileGraphStages(
   graph: SupportedExportColorGraphDescriptor,
   { hdr = false }: { hdr?: boolean } = {},
-): GraphApplier {
+): SdrGraphStages {
   if (hdr && !resolveHdrGainMapSupport(graph).supported) {
     throw new Error('HDR_GAIN_MAP_UNSUPPORTED_PIPELINE')
   }
   const { steps } = graph
+  let renderBlock: RenderSdrBlock
   if (
     graph.lookContract === null &&
     hasStepKinds(steps, EXPORT_PLAIN_STEP_KINDS)
   ) {
-    return compilePlainGraphApplier(steps)
-  }
-
-  if (hasStepKinds(steps, EXPORT_HDR_LUT_STEP_KINDS)) {
-    return compileHdrLutGraphApplier(steps, hdr)
-  }
-
-  if (!hasStepKinds(steps, EXPORT_LUT_STEP_KINDS)) {
+    renderBlock = compilePlainSdr()
+  } else if (hasStepKinds(steps, EXPORT_HDR_LUT_STEP_KINDS)) {
+    renderBlock = compileHdrLutSdr(steps, hdr)
+  } else if (hasStepKinds(steps, EXPORT_LUT_STEP_KINDS)) {
+    renderBlock = compileLutSdr(steps, hdr)
+  } else {
     throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
   }
-
-  return compileLutGraphApplier(steps, hdr)
+  return { prepareScene: compileSceneStage(steps), renderBlock }
 }
 
-export type RowBandProcessor = {
+export type RowBandProcessor<Output extends SdrBand = Uint8Array> = {
   rowBandRows: number
   reusesOutputBuffer: boolean
-  processFloatRows: (source: Float32Array, rowCount: number) => Uint8Array
-  processUint16Rows: (source: Uint16Array, rowCount: number) => Uint8Array
+  processFloatRows: (source: Float32Array, rowCount: number) => Output
+  processUint16Rows: (source: Uint16Array, rowCount: number) => Output
 }
 
-export type CreateRowBandProcessorInput = {
+type RowBandSettings = {
   width: number
   rowBandRows: number
   graph: SupportedExportColorGraphDescriptor
+}
+
+export type CreateRowBandProcessorInput = RowBandSettings & {
+  output?: 'rgb8' | 'srgb-f64'
 }
 
 function assertPositiveSafeInteger(value: number, errorCode: string) {
@@ -712,11 +760,22 @@ function validateRows(
   return expectedLength
 }
 
+/** Encoded sRGB in [0, 1], after the SDR clamp and before rounding to an output code. */
+export function createRowBandProcessor(
+  input: RowBandSettings & { output: 'srgb-f64' },
+): RowBandProcessor<Float64Array>
+export function createRowBandProcessor(
+  input: RowBandSettings & { output?: 'rgb8' },
+): RowBandProcessor
+export function createRowBandProcessor(
+  input: CreateRowBandProcessorInput,
+): RowBandProcessor<SdrBand>
 export function createRowBandProcessor({
   width,
   rowBandRows,
   graph,
-}: CreateRowBandProcessorInput): RowBandProcessor {
+  output = 'rgb8',
+}: CreateRowBandProcessorInput): RowBandProcessor<SdrBand> {
   assertPositiveSafeInteger(width, 'ROW_BAND_PROCESSOR_INVALID_WIDTH')
   assertPositiveSafeInteger(
     rowBandRows,
@@ -728,16 +787,19 @@ export function createRowBandProcessor({
     throw new TypeError('ROW_BAND_PROCESSOR_INVALID_ROW_BAND_ROWS')
   }
 
-  const applyGraph = compileGraphApplier(graph)
+  const stages = compileGraphStages(graph)
   const floatScratch = new Float32Array(maxLength)
   const sceneScratch = new Float32Array(maxLength)
-  const rgb8Scratch = new Uint8Array(maxLength)
+  const outputScratch =
+    output === 'srgb-f64'
+      ? new Float64Array(maxLength)
+      : new Uint8Array(maxLength)
+  const applyGraph = bindSdrOutput(stages, outputScratch)
 
   function processFloatRows(source: Float32Array, rowCount: number) {
     const length = validateRows(source.length, width, rowBandRows, rowCount)
-    const rows = rgb8Scratch.subarray(0, length)
-    applyGraph(source, rows, sceneScratch)
-    return rows
+    applyGraph(source, sceneScratch)
+    return outputScratch.subarray(0, length)
   }
 
   function processUint16Rows(source: Uint16Array, rowCount: number) {
@@ -778,7 +840,7 @@ export function createHdrGainMapRowBandProcessor({
   width,
   rowBandRows,
   graph,
-}: CreateRowBandProcessorInput): HdrGainMapRowBandProcessor {
+}: RowBandSettings): HdrGainMapRowBandProcessor {
   assertPositiveSafeInteger(width, 'ROW_BAND_PROCESSOR_INVALID_WIDTH')
   assertPositiveSafeInteger(
     rowBandRows,
@@ -789,10 +851,11 @@ export function createHdrGainMapRowBandProcessor({
   if (!Number.isSafeInteger(maxLength)) {
     throw new TypeError('ROW_BAND_PROCESSOR_INVALID_ROW_BAND_ROWS')
   }
-  const applyGraph = compileGraphApplier(graph, { hdr: true })
+  const stages = compileGraphStages(graph, { hdr: true })
   const floatScratch = new Float32Array(maxLength)
   const sceneScratch = new Float32Array(maxLength)
   const sdrScratch = new Uint8Array(maxLength)
+  const applyGraph = bindSdrOutput(stages, sdrScratch)
   const gainMapScratch = new Uint8Array(maxLength)
 
   return {
@@ -805,7 +868,7 @@ export function createHdrGainMapRowBandProcessor({
       }
       const sdr = sdrScratch.subarray(0, length)
       const gainMap = gainMapScratch.subarray(0, length)
-      applyGraph(linear, sdr, sceneScratch)
+      applyGraph(linear, sceneScratch)
       encodeHdrGainMapRows(sceneScratch, sdr, gainMap, length)
       return { sdr, gainMap }
     },
@@ -828,7 +891,7 @@ export function createHdrPreviewRowBandProcessor({
   rowBandRows,
   graph,
   view,
-}: CreateRowBandProcessorInput & {
+}: RowBandSettings & {
   view: HdrPreviewView
 }): HdrPreviewRowBandProcessor {
   assertPositiveSafeInteger(width, 'ROW_BAND_PROCESSOR_INVALID_WIDTH')
@@ -841,10 +904,11 @@ export function createHdrPreviewRowBandProcessor({
   if (!Number.isSafeInteger(maxLength)) {
     throw new TypeError('ROW_BAND_PROCESSOR_INVALID_ROW_BAND_ROWS')
   }
-  const applyGraph = compileGraphApplier(graph, { hdr: true })
+  const stages = compileGraphStages(graph, { hdr: true })
   const floatScratch = new Float32Array(maxLength)
   const sceneScratch = new Float32Array(maxLength)
   const sdrScratch = new Uint8Array(maxLength)
+  const applyGraph = bindSdrOutput(stages, sdrScratch)
   const outScratch = new Uint8Array(maxLength)
 
   return {
@@ -857,7 +921,7 @@ export function createHdrPreviewRowBandProcessor({
       }
       const sdr = sdrScratch.subarray(0, length)
       const out = outScratch.subarray(0, length)
-      applyGraph(linear, sdr, sceneScratch)
+      applyGraph(linear, sceneScratch)
       encodeHdrPreviewRows(sceneScratch, sdr, view, out, length)
       return out
     },
