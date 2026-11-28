@@ -256,7 +256,7 @@ describe('exportTool', () => {
     const user = userEvent.setup()
     const onDownloadExportManifest = vi.fn()
     const manifest = {
-      manifest_version: 1,
+      manifest_version: 2,
       kind: 'export',
       manifest_sha256: 'c'.repeat(64),
     } as unknown as RenderManifest

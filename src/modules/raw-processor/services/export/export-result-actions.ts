@@ -1,5 +1,6 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { materializeOutputBlob } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 
 import type {
   ExportCopyCapability,
@@ -113,7 +114,7 @@ export type ExportDeliveryLiveState = {
   /** The color intent the workflow holds; view fields are not read. */
   intent: ColorGraphIntent
   /** The LUT the workflow holds. */
-  lut: Look | null
+  lut: IdentifiedLook | null
 }
 
 /**

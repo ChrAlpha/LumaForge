@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   pickColorGraphIntent,
   resolveExportColorGraph,
@@ -8,6 +8,7 @@ import type {
   ExportGeometry,
   ExportOutputResult,
 } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 import type { PerformancePreference } from '@lumaforge/render-engine/policy'
 
 import {
@@ -133,7 +134,7 @@ export interface ExportContext {
    * color, so the export samples all three together, when the command is
    * admitted.
    */
-  getLutData: () => Look | null
+  getLutData: () => IdentifiedLook | null
   decodedImageRef: { current: DecodedImage | null }
   /** Asks the page to read the loaded source's interruption hint again. */
   refreshExportInterruption: () => void

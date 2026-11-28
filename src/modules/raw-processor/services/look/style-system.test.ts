@@ -61,7 +61,13 @@ describe('style-system', () => {
       { sourceName: 'Panasonic_VLog_to_Rec709.cube' },
     )
 
-    const style = toCustomStyle(lut, { sha256: 'a'.repeat(64) })
+    const source = {
+      kind: 'file',
+      format: 'cube',
+      filename: 'Panasonic_VLog_to_Rec709.cube',
+      sha256: 'a'.repeat(64),
+    } as const
+    const style = toCustomStyle({ ...lut, lookSource: source })
 
     expect(style.lutAsset).toEqual({
       format: 'cube',
@@ -70,7 +76,7 @@ describe('style-system', () => {
       profileResolution: lut.profileResolution,
       lookResult: lut.lookResult,
       fingerprint: lut.fingerprint,
-      sha256: 'a'.repeat(64),
+      source,
       sourceName: 'Panasonic_VLog_to_Rec709.cube',
     })
     expect(style.lutAsset.profileResolution).toMatchObject({

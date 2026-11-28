@@ -1,11 +1,12 @@
 import type {
-  LookResult,
   LUTColorProfile,
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
 
 import type { ExportAttemptPlan } from '~/lib/export/export-plan'
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PreviewViewMode } from '~/lib/preview/preview-view'
 import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { UprightMode } from '~/lib/transform/geometry/types'
@@ -87,10 +88,10 @@ export type StyleAsset = {
     title?: string
     sourceName?: string
     fingerprint?: string
-    /** SHA-256 of the .cube bytes; recorded in export manifests. */
-    sha256?: string
+    /** Origin of the table bytes applied to this photo. */
+    source?: LookSource
     profileResolution: LUTContractResolution
-    lookResult: LookResult | null
+    lookResult: LoadedLUT['lookResult']
   }
 }
 

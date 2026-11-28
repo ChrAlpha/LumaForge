@@ -150,6 +150,15 @@ it.each([
   },
 )
 
+it('builds workspace dependencies before the app job loads its Playwright specs', () => {
+  const app = workflow.split('\n  app:\n')[1].split(/\n {2}[\w-]+:\n/, 1)[0]
+  const commands = Array.from(app.matchAll(/^ {8}run: (.+)$/gm), ([, run]) => run)
+  const dependencies = commands.indexOf('pnpm cli:build:deps')
+  const firstSmoke = commands.findIndex(run => run.startsWith('pnpm exec playwright test '))
+  expect(dependencies).toBeGreaterThanOrEqual(0)
+  expect(firstSmoke).toBeGreaterThan(dependencies)
+})
+
 /** The path-selected jobs a change to `file` runs. */
 const jobsFor = (file) =>
   jobs

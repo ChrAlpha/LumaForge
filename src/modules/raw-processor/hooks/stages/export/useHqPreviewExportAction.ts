@@ -1,4 +1,5 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 import type { MutableRefObject } from 'react'
 import { useCallback } from 'react'
 import { toast as sonnerToast } from 'sonner'
@@ -56,7 +57,7 @@ type UseHqPreviewExportActionInput = {
   /** Reads the color intent the photo renders with from the store when called. */
   getColorIntent: () => ColorGraphIntent
   /** Reads the LUT the store holds when called. */
-  getLutData: () => Look | null
+  getLutData: () => IdentifiedLook | null
   decodedImageRef: MutableRefObject<DecodedImage | null>
   pipelineRef: MutableRefObject<HqPreviewPipeline | null>
   isMountedRef: MutableRefObject<boolean>

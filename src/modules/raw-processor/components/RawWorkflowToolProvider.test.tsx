@@ -501,7 +501,12 @@ describe('rawWorkflowToolProvider stage facts', () => {
         lutAsset: testLutAsset({
           format: 'cube',
           dimension: 33,
-          sha256: 'a'.repeat(64),
+          source: {
+            kind: 'file',
+            format: 'cube',
+            filename: 'kodak-2383.cube',
+            sha256: 'a'.repeat(64),
+          },
           sourceName: 'kodak-2383.cube',
         }),
       },

@@ -1,6 +1,5 @@
 import type {
   ColorGraphIntent,
-  LookContract,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportOutputResult } from '@lumaforge/render-engine/export'
@@ -107,20 +106,6 @@ export type ExportManifestState =
   | { status: 'unavailable'; reason: ExportManifestUnavailableReason }
 
 /**
- * The LUT contract a result was rendered under, as resolved for the LUT when
- * the request was captured. A confirmed contract keeps the profile fields the
- * color graph derives its effective input and output contracts from; labels
- * and aliases are not part of it.
- */
-export type ExportResultLutIdentity = Readonly<{
-  inMemoryGeneration: number
-  size: number
-  domainMin: readonly [number, number, number]
-  domainMax: readonly [number, number, number]
-  contract: LookContract
-}>
-
-/**
  * What one export request asked for, fixed by its producer before the result
  * exists: the result kind and attempt, the session and source file, the
  * normalized color intent with its continuous strength, the LUT the look
@@ -134,7 +119,7 @@ export type ExportResultIdentity = Readonly<{
   source: Readonly<{ name: string; size: number; lastModified: number }>
   colorIntent: Readonly<ColorGraphIntent>
   /** Null when the look draws no LUT. */
-  lut: ExportResultLutIdentity | null
+  lookSha256: string | null
   rawRenderExposure: Readonly<RawRenderExposure> | null
   geometry: Readonly<{
     matrix: readonly number[]

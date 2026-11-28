@@ -19,8 +19,7 @@ export interface OnlineProfileIssue {
 }
 
 export type OnlineProfileResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; issues: OnlineProfileIssue[] }
+  { ok: true; value: T } | { ok: false; issues: OnlineProfileIssue[] }
 
 export interface OnlineLUTAsset {
   url: string
@@ -38,16 +37,38 @@ export interface OnlineLUTPreviewAsset {
   title?: string
 }
 
-export interface OnlineLUTEntry {
+export type OnlineLUTEntry = {
   id: string
   title: string
   sourceUrl: string
-  sourceType: 'catalog-entry' | 'direct-cube'
   cube: OnlineLUTAsset
   preview?: OnlineLUTPreviewAsset
   trustedContract?: LUTContractSelection
   tags: string[]
   family?: string
+} & (
+  | { sourceType: 'direct-cube' }
+  | {
+      sourceType: 'catalog-entry'
+      catalogUrl: string | null
+      version: string
+      license: string
+    }
+)
+
+/** A direct CUBE or an entry whose declaring document supplied its contract. */
+export type ResolvedOnlineLUTEntry =
+  | Extract<OnlineLUTEntry, { sourceType: 'direct-cube' }>
+  | (Extract<OnlineLUTEntry, { sourceType: 'catalog-entry' }> & {
+      trustedContract: LUTContractSelection
+    })
+
+export function isResolvedOnlineLUTEntry(
+  entry: OnlineLUTEntry,
+): entry is ResolvedOnlineLUTEntry {
+  return (
+    entry.sourceType === 'direct-cube' || entry.trustedContract !== undefined
+  )
 }
 
 export type OnlineCatalogEntry = OnlineLUTEntry
@@ -268,10 +289,10 @@ function validateReleaseEntryFields(
   const issues: OnlineProfileIssue[] = []
 
   if (
-    !entryId ||
-    !readString(entry, 'version') ||
+    !entryId?.trim() ||
+    !readString(entry, 'version')?.trim() ||
     !readString(entry, 'title') ||
-    !readString(entry, 'license')
+    !readString(entry, 'license')?.trim()
   ) {
     issues.push(
       issue(
@@ -308,10 +329,10 @@ function validateCatalogEntryFields(
   const issues: OnlineProfileIssue[] = []
 
   if (
-    !entryId ||
-    !readString(entry, 'version') ||
+    !entryId?.trim() ||
+    !readString(entry, 'version')?.trim() ||
     !readString(entry, 'title') ||
-    !readString(entry, 'license')
+    !readString(entry, 'license')?.trim()
   ) {
     issues.push(
       issue(
@@ -347,8 +368,8 @@ function buildEntry(
   entry: Record<string, unknown>,
   sourceUrl: string,
   asset: ValidatedAsset,
-  trustedContract?: LUTContractSelection,
-): OnlineLUTEntry {
+  catalogUrl: string | null,
+): Extract<OnlineLUTEntry, { sourceType: 'catalog-entry' }> {
   const title = readString(entry, 'title')!
 
   return {
@@ -356,6 +377,9 @@ function buildEntry(
     title,
     sourceUrl,
     sourceType: 'catalog-entry',
+    catalogUrl,
+    version: readString(entry, 'version')!,
+    license: readString(entry, 'license')!,
     cube: {
       url: asset.url,
       sha256: asset.sha256,
@@ -363,7 +387,6 @@ function buildEntry(
       title,
     },
     preview: selectPreviewAsset(entry, title),
-    trustedContract,
     tags: readTags(entry.tags),
     family: readString(entry, 'family'),
   }
@@ -452,7 +475,7 @@ export function parseReleaseCatalog(
 
     if (entryUrl && isProfileTransportUrl(entryUrl)) {
       const validatedAsset = asset.value
-      entries.push(buildEntry(entry, entryUrl, validatedAsset))
+      entries.push(buildEntry(entry, entryUrl, validatedAsset, sourceUrl))
     }
   }
 
@@ -488,7 +511,8 @@ export function parseReleaseCatalog(
 export function parseReleaseEntry(
   document: unknown,
   sourceUrl: string,
-): OnlineProfileResult<OnlineLUTEntry> {
+  catalogUrl: string | null = null,
+): OnlineProfileResult<ResolvedOnlineLUTEntry> {
   if (!isProfileTransportUrl(sourceUrl)) {
     return {
       ok: false,
@@ -561,6 +585,9 @@ export function parseReleaseEntry(
 
   return {
     ok: true,
-    value: buildEntry(document, sourceUrl, asset.value, contract.value),
+    value: {
+      ...buildEntry(document, sourceUrl, asset.value, catalogUrl),
+      trustedContract: contract.value,
+    },
   }
 }

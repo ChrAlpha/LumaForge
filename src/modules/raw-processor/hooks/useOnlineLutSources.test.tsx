@@ -446,6 +446,29 @@ describe('useOnlineLutSources', () => {
       })
     })
 
+    it('retains issues and permits retry without applying the listing when the entry is invalid', async () => {
+      const loadOnlineLUT = createLoadOnlineLUT()
+      const { result } = await renderListedCatalog(
+        { loadOnlineLUT },
+        { [entryUrl]: {} },
+      )
+      await act(async () => {
+        expect(await result.current.loadEntry(ENTRY_ID)).toBe('failed')
+      })
+      expect(result.current.state.issues).toContainEqual(
+        expect.objectContaining({ code: 'invalid-entry', sourceUrl: entryUrl }),
+      )
+      expect(result.current.failedEntryId).toBe(ENTRY_ID)
+      expect(loadOnlineLUT).not.toHaveBeenCalled()
+
+      setupFetchJson()
+      await act(async () => {
+        expect(await result.current.loadEntry(ENTRY_ID)).toBe('loaded')
+      })
+      expect(loadOnlineLUT).toHaveBeenCalledOnce()
+      expect(result.current.state.issues).toEqual([])
+    })
+
     it('loads the resolved entry manifest but keeps the title the catalog listed', async () => {
       const loadOnlineLUT = createLoadOnlineLUT()
       const { result } = await renderListedCatalog(

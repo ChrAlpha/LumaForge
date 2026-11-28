@@ -55,10 +55,7 @@ export function buildLUTContractSelectionState(
   }
 }
 
-export function toCustomStyle(
-  lut: LoadedLUT,
-  options: { sha256?: string } = {},
-) {
+export function toCustomStyle(lut: LoadedLUT) {
   return {
     name: lut.title || 'Custom LUT',
     currentIntensity: DEFAULT_LOOK_INTENSITY,
@@ -70,7 +67,7 @@ export function toCustomStyle(
       profileResolution: lut.profileResolution,
       lookResult: lut.lookResult,
       fingerprint: lut.fingerprint,
-      sha256: options.sha256 ?? lut.sha256,
+      source: lut.lookSource,
       sourceName: lut.sourceName,
     },
   }

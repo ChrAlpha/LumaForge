@@ -1,11 +1,11 @@
 import type {
   ColorGraphIntent,
-  Look,
   LUTColorProfile,
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 import { act, renderHook } from '@testing-library/react'
 import i18n from 'i18next'
 import { atom, createStore } from 'jotai'
@@ -115,7 +115,7 @@ function createDecodedImage(): DecodedImage {
 function createDeliveredFullResolution(
   session: ImageSession,
   intent: ColorGraphIntent,
-  lut: Look | null,
+  lut: IdentifiedLook | null,
   filename: string,
 ): ExportResult {
   return createExportResult({
@@ -163,7 +163,7 @@ function editTransform(state: TransformState, rotate: number) {
  */
 function createPipeline(
   params: ColorGraphIntent,
-  lut: Look | null,
+  lut: IdentifiedLook | null,
   renderToHiddenCanvas: (size: {
     width: number
     height: number
@@ -189,13 +189,13 @@ function createPipeline(
  */
 function setupHq(
   initial: ImageSession = createSession(),
-  look: { params?: ColorGraphIntent; lut?: Look | null } = {},
+  look: { params?: ColorGraphIntent; lut?: IdentifiedLook | null } = {},
   wrapper?: ComponentType<PropsWithChildren>,
 ) {
   const store = createStore()
   const sessionAtom = atom<ImageSession | null>(initial)
   const intentAtom = atom<ColorGraphIntent>(look.params ?? NO_LOOK)
-  const lutAtom = atom<Look | null>(look.lut ?? null)
+  const lutAtom = atom<IdentifiedLook | null>(look.lut ?? null)
   const getSession = () => store.get(sessionAtom)
   const writeSession = (update: SetStateAction<ImageSession | null>) =>
     store.set(sessionAtom, update)
@@ -278,7 +278,7 @@ function setupHq(
     session: getSession,
     writeSession,
     writeIntent: (intent: ColorGraphIntent) => store.set(intentAtom, intent),
-    writeLut: (lut: Look | null) => store.set(lutAtom, lut),
+    writeLut: (lut: IdentifiedLook | null) => store.set(lutAtom, lut),
     /** The preview's effects run: the pipeline takes the stored look. */
     drawStoredLook() {
       held.params = store.get(intentAtom)
@@ -539,7 +539,10 @@ describe('useHqPreviewExportAction live store reads', () => {
   const ANOTHER_ACCEPTED_LUT = testLook()
   const undrawnWrites: Array<{
     name: string
-    initial: [ImageSession, { params: ColorGraphIntent; lut: Look | null }]
+    initial: [
+      ImageSession,
+      { params: ColorGraphIntent; lut: IdentifiedLook | null },
+    ]
     write: (h: ReturnType<typeof setupHq>) => void
   }> = [
     {
