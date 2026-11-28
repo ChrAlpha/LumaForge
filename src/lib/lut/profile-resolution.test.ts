@@ -6,6 +6,7 @@ import {
   applyLUTContractSelection,
   applyTrustedLUTContract,
   getStoredLUTContractSelection,
+  parseBrowserCube,
   restorePersistedLUTContract,
   storeLUTContractSelection,
 } from './profile-resolution'
@@ -522,5 +523,26 @@ describe('lUT stored selection records', () => {
 
     localStorage.setItem(SELECTIONS_KEY, '{not json')
     expect(getStoredLUTContractSelection('fp-display-srgb')).toBeUndefined()
+  })
+})
+
+describe('deployed cube contract-choice keys', () => {
+  const table = [
+    'LUT_3D_SIZE 17',
+    ...Array.from({length: 17 ** 3}).fill('0 0 0'),
+  ].join('\n')
+  it.each([
+    [table, 'lut-1trrhvj'],
+    [
+      `# note\r\nTITLE "Fôret 🌲"\r\n${  table.replaceAll('\n', '\r\n')}`,
+      'lut-ejf9z1',
+    ],
+    [`${table  }\n# changed`, 'lut-10obp5g'],
+    [table.replace('0 0 0', '0.1 0 0'), 'lut-gn7mpy'],
+  ])('matches the deployed writer ($1)', (source, expected) => {
+    for (const name of ['base.cube', 'renamed.cube'])
+      expect(parseBrowserCube(source, { sourceName: name }).fingerprint).toBe(
+        expected,
+      )
   })
 })

@@ -1,8 +1,8 @@
-import { generateIdentityLUT } from '@lumaforge/luma-color-runtime'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { testBrowserTable } from '~/lib/lut/look.fixture'
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 
 import { setHdrExport } from '../../state/export-options.atoms'
@@ -104,7 +104,7 @@ describe('hdrPreviewControl', () => {
 
         intensity: 1,
       })
-      setLut(prepareLoadedLUT(generateIdentityLUT(17)))
+      setLut(prepareLoadedLUT(testBrowserTable(17)))
     })
     rerender(
       <HdrPreviewControl

@@ -1,4 +1,3 @@
-import type { ParsedLUT } from '@lumaforge/luma-color-runtime'
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import {
   lookSourceSha256,
@@ -346,7 +345,7 @@ describe('lUT contract provenance', () => {
     return setItem.mock.calls.filter(([key]) => key === SELECTIONS_KEY)
   }
 
-  function lastLoadedLut(ctx: LutLoadContext): ParsedLUT {
+  function lastLoadedLut(ctx: LutLoadContext): LoadedLUT {
     const calls = vi.mocked(ctx.atoms.setLut).mock.calls
     const lut = calls.at(-1)?.[0]
     if (!lut) throw new Error('Expected a loaded LUT')

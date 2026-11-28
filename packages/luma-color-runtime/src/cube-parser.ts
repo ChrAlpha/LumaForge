@@ -3,13 +3,14 @@ import type { LUTContractResolution } from './types'
 
 export interface ParsedLUT {
   title: string
+  /** The TITLE directive before filename or presentation defaults. */
+  declaredTitle?: string
   sourceName?: string
   comments: string[]
   size: number
   domainMin: [number, number, number]
   domainMax: [number, number, number]
   data: Float32Array
-  fingerprint: string
   profileResolution: LUTContractResolution
   /** SHA-256 of the source .cube bytes when the caller recorded it (content identity for manifests). */
   sha256?: string
@@ -74,41 +75,6 @@ function parseCubeNumber(
 
 function stripCubeExtension(name: string): string {
   return name.replace(/\.cube$/i, '')
-}
-
-function createStableHash(value: string): string {
-  let hash = 0x811C9DC5
-  for (let i = 0; i < value.length; i++) {
-    hash ^= value.charCodeAt(i)
-    hash = Math.imul(hash, 0x0100_0193)
-  }
-
-  return (hash >>> 0).toString(36)
-}
-
-function createLUTFingerprint(input: {
-  content?: string
-  title: string
-  size: number
-  domainMin: [number, number, number]
-  domainMax: [number, number, number]
-  comments: string[]
-  data: Float32Array
-}): string {
-  const fullData =
-    input.content ??
-    Array.from(input.data, (value) => value.toPrecision(8)).join(',')
-  const fingerprintSource = [
-    input.title,
-    input.size,
-    input.domainMin.join(','),
-    input.domainMax.join(','),
-    input.comments.join('\n'),
-    input.data.length,
-    fullData,
-  ].join('')
-
-  return `lut-${createStableHash(fingerprintSource)}`
 }
 
 export function parseCubeLUT(
@@ -251,15 +217,6 @@ export function parseCubeLUT(
     (options.sourceName
       ? stripCubeExtension(options.sourceName)
       : 'Untitled LUT')
-  const fingerprint = createLUTFingerprint({
-    content,
-    title,
-    size,
-    domainMin,
-    domainMax,
-    comments,
-    data,
-  })
   const profileResolution = resolveLUTProfile({
     title: resolvedTitle,
     sourceName: options.sourceName,
@@ -268,13 +225,13 @@ export function parseCubeLUT(
 
   return {
     title: resolvedTitle,
+    ...(title && { declaredTitle: title }),
     sourceName: options.sourceName,
     comments,
     size,
     domainMin,
     domainMax,
     data,
-    fingerprint,
     profileResolution,
   }
 }
@@ -294,14 +251,6 @@ export function generateIdentityLUT(size = 33): ParsedLUT {
     }
   }
 
-  const fingerprint = createLUTFingerprint({
-    title: 'Identity',
-    size,
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    comments: [],
-    data,
-  })
   const profileResolution = resolveLUTProfile({
     title: 'Identity',
     comments: [
@@ -317,7 +266,6 @@ export function generateIdentityLUT(size = 33): ParsedLUT {
     domainMin: [0, 0, 0],
     domainMax: [1, 1, 1],
     data,
-    fingerprint,
     profileResolution,
   }
 }

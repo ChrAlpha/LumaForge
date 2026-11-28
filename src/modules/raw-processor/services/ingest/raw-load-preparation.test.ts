@@ -1,7 +1,6 @@
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+import { parseBrowserCube, prepareLoadedLUT  } from '~/lib/lut/profile-resolution'
 import type { PreviewView } from '~/lib/preview/preview-view'
 import {
   createTestCube,
@@ -11,8 +10,8 @@ import {
 import type { StyleAsset } from '../../model/session'
 import { prepareRawLoadState } from './raw-load-preparation'
 
-function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
-  return prepareLoadedLUT(parseCubeLUT(...args))
+function parseLoadedCube(...args: Parameters<typeof parseBrowserCube>) {
+  return prepareLoadedLUT(parseBrowserCube(...args))
 }
 
 function createView(overrides: Partial<PreviewView> = {}): PreviewView {

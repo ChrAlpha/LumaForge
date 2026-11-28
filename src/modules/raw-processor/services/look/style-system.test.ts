@@ -1,7 +1,6 @@
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+import { parseBrowserCube, prepareLoadedLUT  } from '~/lib/lut/profile-resolution'
 
 import { createTestCube, testLutAsset } from '../../test-support/builders'
 import {
@@ -11,8 +10,8 @@ import {
   toCustomStyle,
 } from './style-system'
 
-function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
-  return prepareLoadedLUT(parseCubeLUT(...args))
+function parseLoadedCube(...args: Parameters<typeof parseBrowserCube>) {
+  return prepareLoadedLUT(parseBrowserCube(...args))
 }
 
 function makeCube(title: string, comments: string[] = []) {

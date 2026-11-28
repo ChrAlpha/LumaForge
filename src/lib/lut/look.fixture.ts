@@ -16,3 +16,7 @@ export function testLook(
   if (!result.ok) throw new Error(result.issues[0].message)
   return new IdentifiedLook(result.look)
 }
+
+export function testBrowserTable(size: number) {
+  return { ...generateIdentityLUT(size), fingerprint: `test-identity-${size}` }
+}

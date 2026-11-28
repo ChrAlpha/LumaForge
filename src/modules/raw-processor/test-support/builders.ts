@@ -200,6 +200,7 @@ export function testLoadedLut(
   table = generateIdentityLUT(17),
 ) {
   return prepareLoadedLUT({
+    fingerprint: `test-identity-${table.size}`,
     ...table,
     profileResolution: resolution ?? table.profileResolution,
   })

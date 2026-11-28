@@ -8,6 +8,7 @@ import type {
 import {
   buildStoredContractSelection,
   createTableLook,
+  parseCubeLUT,
 } from '@lumaforge/luma-color-runtime'
 import type { LookSource } from '@lumaforge/render-engine/manifest'
 import { IdentifiedLook } from '@lumaforge/render-engine/manifest'
@@ -18,6 +19,36 @@ import { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 // once when a loaded LUT or a new contract choice is accepted.
 
 const LUT_PROFILE_SELECTIONS_STORAGE_KEY = 'lumaforge.lutProfileSelections.v1'
+
+export interface BrowserParsedLUT extends ParsedLUT {
+  /** The deployed browser key for this source's contract choice. */
+  readonly fingerprint: string
+}
+
+/** The deployed key includes the exact decoded cube text and its literal title. */
+export function parseBrowserCube(
+  source: string | Uint8Array,
+  options: { sourceName?: string } = {},
+): BrowserParsedLUT {
+  const content =
+    typeof source === 'string' ? source : new TextDecoder().decode(source)
+  const parsed = parseCubeLUT(content, options)
+  const key = [
+    parsed.declaredTitle ?? '',
+    parsed.size,
+    parsed.domainMin.join(','),
+    parsed.domainMax.join(','),
+    parsed.comments.join('\n'),
+    parsed.data.length,
+    content,
+  ].join('\u001F')
+  let hash = 0x811C9DC5
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i)
+    hash = Math.imul(hash, 0x0100_0193)
+  }
+  return { ...parsed, fingerprint: `lut-${(hash >>> 0).toString(36)}` }
+}
 
 const STORED_CONTRACT_FIELDS = [
   'inputProfile',
@@ -148,10 +179,10 @@ type ConfirmedLUTContractConfidence = Extract<
 >['confidence']
 
 function withConfirmedContract(
-  lut: ParsedLUT,
+  lut: BrowserParsedLUT,
   contract: StoredLUTContractSelection,
   confidence: ConfirmedLUTContractConfidence,
-): ParsedLUT {
+): BrowserParsedLUT {
   const profileResolution: LUTContractResolution = {
     kind: 'confirmed',
     confidence,
@@ -163,10 +194,10 @@ function withConfirmedContract(
 
 /** Pure contract application: never reads or writes user storage. */
 function withLUTContract(
-  lut: ParsedLUT,
+  lut: BrowserParsedLUT,
   selection: LUTContractSelection,
   confidence: ConfirmedLUTContractConfidence,
-): ParsedLUT | undefined {
+): BrowserParsedLUT | undefined {
   const contract = buildStoredContractSelection(selection)
   return contract.ok
     ? withConfirmedContract(lut, contract.value, confidence)
@@ -178,15 +209,15 @@ function withLUTContract(
  * same LUT content resolves to it on a later load.
  */
 export function applyLUTContractSelection(
-  lut: ParsedLUT,
+  lut: BrowserParsedLUT,
   selection: LUTContractSelection,
-): ParsedLUT | undefined {
+): BrowserParsedLUT | undefined {
   const selected = withLUTContract(lut, selection, 'user')
   if (selected) storeLUTContractSelection(lut.fingerprint, selection)
   return selected
 }
 
-function hasMalformedDeclaration(lut: ParsedLUT): boolean {
+function hasMalformedDeclaration(lut: BrowserParsedLUT): boolean {
   const resolution = lut.profileResolution
   return resolution.kind === 'unknown' && Boolean(resolution.issues?.length)
 }
@@ -196,9 +227,9 @@ function hasMalformedDeclaration(lut: ParsedLUT): boolean {
  * as metadata. An invalid field in the file needs an explicit user choice.
  */
 export function applyTrustedLUTContract(
-  lut: ParsedLUT,
+  lut: BrowserParsedLUT,
   selection: LUTContractSelection,
-): ParsedLUT | undefined {
+): BrowserParsedLUT | undefined {
   if (hasMalformedDeclaration(lut)) return lut
   return withLUTContract(lut, selection, 'metadata')
 }
@@ -209,7 +240,9 @@ export function applyTrustedLUTContract(
  * scanned again. Confirmed contracts and malformed explicit declarations
  * take precedence over storage.
  */
-export function restorePersistedLUTContract(lut: ParsedLUT): ParsedLUT {
+export function restorePersistedLUTContract(
+  lut: BrowserParsedLUT,
+): BrowserParsedLUT {
   if (
     lut.profileResolution.kind === 'confirmed' ||
     hasMalformedDeclaration(lut)
@@ -227,13 +260,13 @@ type IdentifiedLookResult =
   | (Extract<LookResult, { ok: true }> & { readonly look: IdentifiedLook })
 
 /** A loaded table and the result of applying its confirmed declaration, when present. */
-export interface LoadedLUT extends ParsedLUT {
+export interface LoadedLUT extends BrowserParsedLUT {
   readonly lookResult: IdentifiedLookResult | null
   readonly lookSource?: LookSource
 }
 
 export function prepareLoadedLUT(
-  parsed: ParsedLUT,
+  parsed: BrowserParsedLUT,
   lookSource?: LookSource,
 ): LoadedLUT {
   const resolution = parsed.profileResolution

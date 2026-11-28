@@ -1,8 +1,5 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
-import {
-  NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-} from '@lumaforge/luma-color-runtime'
+import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import i18n from 'i18next'
 import type { ComponentType, PropsWithChildren } from 'react'
@@ -10,10 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
-import {
-  getStoredLUTContractSelection,
-  prepareLoadedLUT,
-} from '~/lib/lut/profile-resolution'
+import {   getStoredLUTContractSelection,
+parseBrowserCube,
+  prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import { fetchVerifiedCubeAsset } from '~/lib/profiles/fetch'
 import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
@@ -74,8 +70,8 @@ const baseIntent: ColorGraphIntent = Object.freeze({
 })
 const detachedLook: ColorGraphIntent = { ...baseIntent }
 
-function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
-  return prepareLoadedLUT(parseCubeLUT(...args))
+function parseLoadedCube(...args: Parameters<typeof parseBrowserCube>) {
+  return prepareLoadedLUT(parseBrowserCube(...args))
 }
 
 function clientLook(currentIntensity = 1): StyleAsset {
