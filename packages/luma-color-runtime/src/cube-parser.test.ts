@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseCubeLUT } from './cube-parser'
-import { validateLUT } from './look'
+import { createTableLook, validateLUT } from './look'
 
 const V_LOG_TO_REC709_METADATA = [
   'LUMAFORGE_INPUT_PROFILE=panasonic-vgamut-vlog',
@@ -33,7 +33,7 @@ function cubeText({
   domainMax,
   domainMin,
   rows,
-  size = 2,
+  size = 17,
   title,
 }: {
   comments?: string[]
@@ -43,7 +43,7 @@ function cubeText({
   size?: number | string
   title?: string
 } = {}): string {
-  const numericSize = typeof size === 'number' ? size : 2
+  const numericSize = typeof size === 'number' ? size : 17
   return [
     ...comments.map((comment) => `# ${comment}`),
     ...(title === undefined ? [] : [`TITLE "${title}"`]),
@@ -56,80 +56,83 @@ function cubeText({
 }
 
 describe('parseCubeLUT size and data count', () => {
-  it('reads a size-N cube into N^3 RGB triples in file order', () => {
-    const lut = parseCubeLUT(cubeText({ size: 3 }))
-
-    expect(lut.size).toBe(3)
+  it('reads a supported grid into validated RGB triples in cube order', () => {
+    const lut = parseCubeLUT(cubeText())
+    expect(lut.size).toBe(17)
     expect(lut.data).toBeInstanceOf(Float32Array)
-    expect(lut.data.length).toBe(3 * 3 * 3 * 3)
-    // Entry 1 is r=1/2 g=0 b=0; entry 3 is r=0 g=1/2 b=0; entry 9 is b=1/2.
-    expect(Array.from(lut.data.subarray(3, 6))).toEqual([0.5, 0, 0])
-    expect(Array.from(lut.data.subarray(9, 12))).toEqual([0, 0.5, 0])
-    expect(Array.from(lut.data.subarray(27, 30))).toEqual([0, 0, 0.5])
+    expect(lut.data.length).toBe(17 ** 3 * 3)
+    expect(Array.from(lut.data.subarray(3, 6))).toEqual([1 / 16, 0, 0])
+    expect(Array.from(lut.data.subarray(51, 54))).toEqual([0, 1 / 16, 0])
+    expect(Array.from(lut.data.subarray(867, 870))).toEqual([0, 0, 1 / 16])
     expect(Array.from(lut.data.subarray(-3))).toEqual([1, 1, 1])
-    expect(validateLUT(lut)).toEqual({
-      valid: false,
-      errors: [
-        'Unsupported LUT size: 3. Only 17, 33, and 65 are allowed in phase 1.',
-      ],
-    })
-  })
-
-  it('parses a supported 17-point cube that validates cleanly', () => {
-    const lut = parseCubeLUT(cubeText({ size: 17 }))
-
-    expect(lut.data.length).toBe(17 * 17 * 17 * 3)
     expect(validateLUT(lut)).toEqual({ valid: true, errors: [] })
   })
 
   it('rejects a cube without LUT_3D_SIZE', () => {
-    const content = ['TITLE "No Size"', ...identityRows(2)].join('\n')
+    const content = ['TITLE "No Size"', ...identityRows(17)].join('\n')
 
     expect(() => parseCubeLUT(content)).toThrow(
       'Invalid .cube file: LUT_3D_SIZE not found',
     )
   })
 
-  it('treats a zero or non-integer LUT_3D_SIZE as missing', () => {
-    expect(() => parseCubeLUT(cubeText({ size: 0, rows: [] }))).toThrow(
-      'LUT_3D_SIZE not found',
+  it.each([
+    '',
+    'two',
+    '17.5',
+    '17.0',
+    '17e0',
+    '17x',
+    '17 33',
+    'NaN',
+    'Infinity',
+  ])('rejects an invalid size declaration (%s) at its line', (size) => {
+    expect(() => parseCubeLUT(cubeText({ size, rows: [] }))).toThrow(
+      'Invalid data at line 1: LUT_3D_SIZE',
     )
-    expect(() => parseCubeLUT(cubeText({ size: 'two' }))).toThrow(
-      'LUT_3D_SIZE not found',
+  })
+  it.each([0, 2, 3, 16, 29, 64])(
+    'rejects unsupported grid size %i before reading any rows',
+    (size) => {
+      expect(() => parseCubeLUT(cubeText({ size, rows: [] }))).toThrow(
+        `Unsupported LUT size at line 1: LUT_3D_SIZE ${size}`,
+      )
+    },
+  )
+
+  it('constructs a 17³ look only when the cube supplies exactly 4,913 rows', () => {
+    const rows = identityRows(17)
+    const construct = (samples: string[]) =>
+      createTableLook(parseCubeLUT(cubeText({ size: 17, rows: samples })), {
+        role: 'display-look',
+        inputProfile: 'display-srgb',
+      })
+    expect(construct(rows).ok).toBe(true)
+    expect(() => construct(rows.slice(1))).toThrow(
+      'expected 4913 entries, got 4912',
+    )
+    expect(() => construct([...rows, '0 0 0'])).toThrow(
+      'expected 4913 entries, got 4914',
     )
   })
 
-  it('rejects a cube with fewer rows than size^3 and reports both counts', () => {
-    const rows = identityRows(2).slice(0, 7)
-
-    expect(() => parseCubeLUT(cubeText({ rows }))).toThrow(
-      'Invalid .cube file: expected 8 entries, got 7',
-    )
-  })
-
-  it('ignores rows past size^3', () => {
-    const rows = [...identityRows(2), '0.25 0.25 0.25', '0.75 0.75 0.75']
-    const lut = parseCubeLUT(cubeText({ rows }))
-
-    expect(lut.data.length).toBe(2 * 2 * 2 * 3)
-    expect(Array.from(lut.data.subarray(-3))).toEqual([1, 1, 1])
-  })
-
-  it('does not count numeric rows that appear before LUT_3D_SIZE', () => {
+  it('refuses numeric rows before LUT_3D_SIZE', () => {
     const content = [
       '0.5 0.5 0.5',
-      'LUT_3D_SIZE 2',
-      ...identityRows(2).slice(0, 7),
+      'LUT_3D_SIZE 17',
+      ...identityRows(17).slice(1),
     ].join('\n')
 
-    expect(() => parseCubeLUT(content)).toThrow('expected 8 entries, got 7')
+    expect(() => parseCubeLUT(content)).toThrow(
+      'LUT_3D_SIZE not found before data at line 1',
+    )
   })
 
   it('accepts CRLF line endings, blank lines and interleaved comments', () => {
-    const rows = identityRows(2)
+    const rows = identityRows(17)
     const content = [
       'TITLE "Windows Export"',
-      'LUT_3D_SIZE 2',
+      'LUT_3D_SIZE 17',
       '',
       ...rows.slice(0, 4),
       '# halfway',
@@ -147,9 +150,9 @@ describe('parseCubeLUT size and data count', () => {
     const shaperRows = ['0.0 0.0 0.0', '0.5 0.5 0.5', '1.0 1.0 1.0']
     const content = [
       'LUT_1D_SIZE 3',
-      'LUT_3D_SIZE 2',
+      'LUT_3D_SIZE 17',
       ...shaperRows,
-      ...identityRows(2),
+      ...identityRows(17),
     ].join('\n')
 
     expect(() => parseCubeLUT(content)).toThrow(
@@ -162,8 +165,8 @@ describe('parseCubeLUT size and data count', () => {
       ['LUT_1D_INPUT_RANGE 0.0 1.0', cubeText()].join('\n'),
     )
 
-    expect(lut.size).toBe(2)
-    expect(lut.data.length).toBe(24)
+    expect(lut.size).toBe(17)
+    expect(lut.data.length).toBe(17 ** 3 * 3)
   })
 })
 
@@ -199,12 +202,15 @@ describe('parseCubeLUT LUT_3D_INPUT_RANGE', () => {
     )
   })
 
-  it('keeps the default domain when the input range line is malformed', () => {
-    const lut = parseCubeLUT(['LUT_3D_INPUT_RANGE 0', cubeText()].join('\n'))
-
-    expect(lut.domainMin).toEqual([0, 0, 0])
-    expect(lut.domainMax).toEqual([1, 1, 1])
-  })
+  it.each(['0', '0 1 2', '0 1e999', '0 1tail', 'NaN 1'])(
+    'refuses invalid 3D input range %s',
+    (range) => {
+      const line = `LUT_3D_INPUT_RANGE ${range}`
+      expect(() => parseCubeLUT([line, cubeText()].join('\n'))).toThrow(
+        `Invalid data at line 1: ${line}`,
+      )
+    },
+  )
 })
 
 describe('parseCubeLUT DOMAIN', () => {
@@ -227,21 +233,43 @@ describe('parseCubeLUT DOMAIN', () => {
     expect(lut.domainMax).toEqual([1.5, 2, 4])
   })
 
-  it('keeps the default domain when a DOMAIN line is malformed', () => {
-    const lut = parseCubeLUT(
-      cubeText({ domainMin: '0 0', domainMax: 'one one one' }),
-    )
+  it.each(['DOMAIN_MIN', 'DOMAIN_MAX'])(
+    'requires exactly three finite values for %s',
+    (keyword) => {
+      for (const value of [
+        'malformed',
+        '0 0',
+        '0 0 1 1',
+        '0 0 1e999',
+        '0 0 NaN',
+        '0 0 1foo',
+      ]) {
+        const line = `${keyword} ${value}`
+        expect(() => parseCubeLUT([line, cubeText()].join('\n'))).toThrow(
+          `Invalid data at line 1: ${line}`,
+        )
+      }
+    },
+  )
 
-    expect(lut.domainMin).toEqual([0, 0, 0])
-    expect(lut.domainMax).toEqual([1, 1, 1])
+  it('refuses a malformed known directive alongside a valid size and domain', () => {
+    for (const line of [
+      'LUT_3D_SIZE=bad 17',
+      'DOMAIN_MIN=bad 0 0 0',
+      'DOMAIN_MAX: 1 1 1',
+    ]) {
+      expect(() => parseCubeLUT([line, cubeText()].join('\n'))).toThrow(
+        `Invalid data at line 1: ${line}`,
+      )
+    }
   })
 
   it('reads DOMAIN lines that follow LUT_3D_SIZE', () => {
     const content = [
-      'LUT_3D_SIZE 2',
+      'LUT_3D_SIZE 17',
       'DOMAIN_MIN 0 0 0',
       'DOMAIN_MAX 4 4 4',
-      ...identityRows(2),
+      ...identityRows(17),
     ].join('\n')
 
     expect(parseCubeLUT(content).domainMax).toEqual([4, 4, 4])
@@ -296,24 +324,24 @@ describe('parseCubeLUT title and comments', () => {
       { sourceName: 'first.cube' },
     )
 
-    const interiorRows = identityRows(3)
+    const interiorRows = identityRows(17)
     interiorRows[13] = '0.123450 0.500000 0.500000'
     const interior = parseCubeLUT(
-      cubeText({ title: 'Same Look', size: 3, rows: interiorRows }),
+      cubeText({ title: 'Same Look', size: 17, rows: interiorRows }),
     )
 
     expect(first.fingerprint).toMatch(/^lut-[0-9a-z]+$/)
     expect(renamed.fingerprint).toBe(first.fingerprint)
     expect(recommented.fingerprint).not.toBe(first.fingerprint)
     expect(interior.fingerprint).not.toBe(
-      parseCubeLUT(cubeText({ title: 'Same Look', size: 3 })).fingerprint,
+      parseCubeLUT(cubeText({ title: 'Same Look', size: 17 })).fingerprint,
     )
   })
 })
 
 describe('parseCubeLUT numeric rows', () => {
   it('accepts signed, leading-dot and exponent forms', () => {
-    const rows = identityRows(2)
+    const rows = identityRows(17)
     rows[1] = '+.5 -0.25 1.0e-5'
     rows[2] = '5. 1E+1 -2e-2'
     const lut = parseCubeLUT(cubeText({ rows }))
@@ -328,42 +356,55 @@ describe('parseCubeLUT numeric rows', () => {
     ])
   })
 
-  it('reads the first three values of a row with trailing tokens', () => {
-    const rows = identityRows(2)
+  it('preserves full-line and inline comments and ignores unknown keywords in the header and body', () => {
+    const rows = identityRows(17)
     rows[1] = '0.5 0.25 0.125 # inline note'
-    rows[2] = '0.1 0.2 0.3 0.4'
-    const lut = parseCubeLUT(cubeText({ rows }))
-
+    const content = [
+      'VENDOR_FORMAT 123',
+      'EXTERNAL-CAMERA: optional keyword',
+      'TITLE "Grain #4"',
+      'DOMAIN_MIN 0 0 0 # lower bound',
+      'LUT_3D_SIZE 17 # grid',
+      ...rows,
+      'LUT_3D_SIZE_VENDOR_TAG 1',
+      'DOMAIN_MAX_TAG custom value',
+    ].join('\n')
+    const lut = parseCubeLUT(content)
+    expect(lut.title).toBe('Grain #4')
+    expect(lut.comments).toEqual([])
     expect(Array.from(lut.data.subarray(3, 6))).toEqual([0.5, 0.25, 0.125])
-    expect(Array.from(lut.data.subarray(6, 9))).toEqual(
-      [0.1, 0.2, 0.3].map(Math.fround),
-    )
   })
 
   it.each([
-    ['a non-numeric token', '0.5 abc 0.5'],
-    ['a two-value row', '0.5 0.5'],
-    ['a number glued to letters', '0.5 0.5 0.5abc'],
-    ['a hexadecimal value', '0x1 0 0'],
-    ['comma separators', '0.5,0.5,0.5'],
-    ['a NaN token', 'NaN 0 0'],
-    ['an Infinity token', 'Infinity 0 0'],
-  ])('skips a row with %s, so the cube comes up one entry short', (_, row) => {
-    const rows = identityRows(2)
-    rows[3] = row
-
-    expect(() => parseCubeLUT(cubeText({ rows }))).toThrow(
-      'Invalid .cube file: expected 8 entries, got 7',
-    )
-  })
-
-  it('lets a skipped malformed row be backfilled by a trailing extra row', () => {
-    const rows = [...identityRows(2), '0.25 0.25 0.25']
-    rows.splice(3, 1, 'not a row')
-    const lut = parseCubeLUT(cubeText({ rows }))
-
-    expect(Array.from(lut.data.subarray(-3))).toEqual([0.25, 0.25, 0.25])
-  })
+    '0.5 abc 0.5',
+    '0.5 0.5',
+    '0.5 0.5 0.5abc',
+    '0x1 0 0',
+    '0.5,0.5,0.5',
+    'NaN NaN NaN',
+    'Infinity',
+    '-Infinity 0 0',
+    '+inf 0 0',
+    '0.1 0.2 0.3 0.4',
+    '0 0 0 trailing',
+  ])(
+    'refuses a malformed row (%s) in place and after a complete table',
+    (row) => {
+      const rows = identityRows(17)
+      const declaration = {
+        role: 'display-look',
+        inputProfile: 'display-srgb',
+      } as const
+      const construct = (samples: string[]) =>
+        createTableLook(parseCubeLUT(cubeText({ rows: samples })), declaration)
+      expect(() => construct([row, ...rows.slice(1)])).toThrow(
+        `Invalid data at line 3: ${row}`,
+      )
+      expect(() => construct([...rows, row])).toThrow(
+        `Invalid data at line 4916: ${row}`,
+      )
+    },
+  )
 })
 
 describe('parseCubeLUT decimal precision', () => {
@@ -373,17 +414,17 @@ describe('parseCubeLUT decimal precision', () => {
 
   it('accepts 20 significant digits in samples and domain bounds', () => {
     const value = token(twentyDigits)
-    const rows = identityRows(2)
+    const rows = identityRows(17)
     rows[0] = `0 0 ${value}`
     const lut = parseCubeLUT(
       cubeText({
-        size: '00000000000000000000002',
+        size: '00000000000000000000017',
         domainMin: `0 ${value} 0`,
         domainMax: `${value} 1 1`,
         rows,
       }),
     )
-    expect(lut.size).toBe(2)
+    expect(lut.size).toBe(17)
     expect(lut.domainMin[1]).toBe(Number(value))
     expect(lut.domainMax[0]).toBe(Number(value))
     expect(lut.data[2]).toBe(Math.fround(Number(value)))
@@ -394,7 +435,7 @@ describe('parseCubeLUT decimal precision', () => {
   it.each([
     [
       'table sample',
-      cubeText({ rows: [`0 0 ${longValue}`, ...identityRows(2).slice(1)] }),
+      cubeText({ rows: [`0 0 ${longValue}`, ...identityRows(17).slice(1)] }),
       3,
     ],
     ['DOMAIN_MIN', cubeText({ domainMin: `0 ${longValue} 0` }), 1],
@@ -421,20 +462,15 @@ describe('parseCubeLUT decimal precision', () => {
 })
 
 describe('parseCubeLUT non-finite values', () => {
-  it('parses overflowing exponents to Infinity and leaves rejection to validateLUT', () => {
-    const rows = identityRows(17)
-    rows[0] = '1e999 0 0'
-    rows[1] = '1e39 0 0'
-    const lut = parseCubeLUT(cubeText({ rows, size: 17 }))
-
-    expect(lut.data[0]).toBe(Number.POSITIVE_INFINITY)
-    // 1e39 is finite as a double but exceeds float32 range.
-    expect(lut.data[3]).toBe(Number.POSITIVE_INFINITY)
-    expect(validateLUT(lut)).toEqual({
-      valid: false,
-      errors: ['Invalid value at index 0: Infinity'],
-    })
-  })
+  it.each(['1e999', '1e39', '-1e39'])(
+    'rejects a sample that overflows finite float32 (%s)',
+    (value) => {
+      const row = `${value} 0 0`
+      expect(() =>
+        parseCubeLUT(cubeText({ rows: [row, ...identityRows(17).slice(1)] })),
+      ).toThrow(`Invalid data at line 3: ${row}`)
+    },
+  )
 
   it('accepts negative and above-one values as finite data', () => {
     const rows = identityRows(17)
@@ -482,7 +518,7 @@ describe('parseCubeLUT profile metadata', () => {
       }),
     )
 
-    expect(lut.data.length).toBe(24)
+    expect(lut.data.length).toBe(17 ** 3 * 3)
     expect(lut.profileResolution.kind).not.toBe('confirmed')
   })
 

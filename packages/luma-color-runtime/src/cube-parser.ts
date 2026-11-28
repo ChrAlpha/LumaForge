@@ -20,24 +20,20 @@ export interface ParseCubeOptions {
 }
 
 const CUBE_FLOAT_PATTERN = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[+-]?\\d+)?'
+const CUBE_NUMBER_RE = new RegExp(`^${CUBE_FLOAT_PATTERN}$`, 'i')
 const CUBE_DATA_LINE_RE = new RegExp(
-  `^${CUBE_FLOAT_PATTERN}\\s+${CUBE_FLOAT_PATTERN}\\s+${CUBE_FLOAT_PATTERN}(?:\\s|$)`,
+  `^${CUBE_FLOAT_PATTERN}\\s+${CUBE_FLOAT_PATTERN}\\s+${CUBE_FLOAT_PATTERN}$`,
   'i',
 )
-const DOMAIN_MIN_RE = new RegExp(
-  `DOMAIN_MIN\\s+(${CUBE_FLOAT_PATTERN})\\s+(${CUBE_FLOAT_PATTERN})\\s+(${CUBE_FLOAT_PATTERN})`,
-  'i',
-)
-const DOMAIN_MAX_RE = new RegExp(
-  `DOMAIN_MAX\\s+(${CUBE_FLOAT_PATTERN})\\s+(${CUBE_FLOAT_PATTERN})\\s+(${CUBE_FLOAT_PATTERN})`,
-  'i',
-)
-const INPUT_RANGE_3D_RE = new RegExp(
-  `LUT_3D_INPUT_RANGE\\s+(${CUBE_FLOAT_PATTERN})\\s+(${CUBE_FLOAT_PATTERN})`,
-  'i',
-)
+const KEYWORD_RE = /^[A-Z_]\w*/i
+const NONFINITE_KEYWORD_RE = /^(?:nan|inf(?:inity)?)$/i
+export const SUPPORTED_LUT_SIZES: readonly number[] = [17, 33, 65]
 
 const MAX_SIGNIFICANT_DIGITS = 20
+
+function invalidData(lineIndex: number, line: string): Error {
+  return new Error(`Invalid data at line ${lineIndex + 1}: ${line}`)
+}
 
 function parseCubeNumber(
   token: string,
@@ -53,10 +49,12 @@ function parseCubeNumber(
       first !== -1 &&
       /[1-9]/.test(significand.slice(first + MAX_SIGNIFICANT_DIGITS))
     ) {
-      throw new Error(`Invalid data at line ${lineIndex + 1}: ${line}`)
+      throw invalidData(lineIndex, line)
     }
   }
-  return Number.parseFloat(token)
+  const value = Number(token)
+  if (!Number.isFinite(value)) throw invalidData(lineIndex, line)
+  return value
 }
 
 function stripCubeExtension(name: string): string {
@@ -112,7 +110,6 @@ export function parseCubeLUT(
   let inputRange: [number, number] | undefined
   const comments: string[] = []
   const dataLineIndices: number[] = []
-  let inData = false
 
   for (const [lineIndex, rawLine] of lines.entries()) {
     const line = rawLine.trim()
@@ -124,60 +121,66 @@ export function parseCubeLUT(
       continue
     }
 
-    if (line.startsWith('TITLE')) {
+    if (/^TITLE(?:\s|$)/.test(line)) {
       const match = line.match(/TITLE\s+"?([^"]*)"?/)
       if (match) title = match[1]
       continue
     }
 
-    if (line.startsWith('LUT_3D_SIZE')) {
-      const match = line.match(/LUT_3D_SIZE\s+(\d+)/)
-      if (match) size = parseCubeNumber(match[1], lineIndex, line)
-      inData = true
+    // Inline comments do not contribute values or structured metadata.
+    const hash = line.indexOf('#')
+    const statement = hash === -1 ? line : line.slice(0, hash).trimEnd()
+    const keyword = KEYWORD_RE.exec(statement)?.[0]
+    if (!keyword || NONFINITE_KEYWORD_RE.test(keyword)) {
+      if (!CUBE_DATA_LINE_RE.test(statement)) throw invalidData(lineIndex, line)
+      if (!size)
+        throw new Error(
+          `Invalid .cube file: LUT_3D_SIZE not found before data at line ${lineIndex + 1}: ${line}`,
+        )
+      dataLineIndices.push(lineIndex)
+      lines[lineIndex] = statement
       continue
     }
 
-    if (line.startsWith('DOMAIN_MIN') || line.startsWith('DOMAIN_MAX')) {
-      const isMin = line.startsWith('DOMAIN_MIN')
-      const match = line.match(isMin ? DOMAIN_MIN_RE : DOMAIN_MAX_RE)
-      if (match) {
-        domainDeclared = true
-        const domain: [number, number, number] = [
-          parseCubeNumber(match[1], lineIndex, line),
-          parseCubeNumber(match[2], lineIndex, line),
-          parseCubeNumber(match[3], lineIndex, line),
-        ]
-        if (isMin) domainMin = domain
-        else domainMax = domain
-      }
-      continue
-    }
-
-    // A shaper's rows precede the 3D rows; reading them as 3D entries would
-    // shift the whole lattice, so a shaper LUT is refused rather than misread.
-    if (line.startsWith('LUT_1D_SIZE')) {
+    // A 1D shaper has a separate set of rows before the 3D table.
+    if (keyword === 'LUT_1D_SIZE') {
       throw new Error(
         'Unsupported .cube file: 1D shaper LUTs (LUT_1D_SIZE) are not supported',
       )
     }
-
-    if (line.startsWith('LUT_3D_INPUT_RANGE')) {
-      const match = line.match(INPUT_RANGE_3D_RE)
-      if (match) {
-        inputRange = [
-          parseCubeNumber(match[1], lineIndex, line),
-          parseCubeNumber(match[2], lineIndex, line),
-        ]
+    if (
+      keyword !== 'LUT_3D_SIZE' &&
+      keyword !== 'DOMAIN_MIN' &&
+      keyword !== 'DOMAIN_MAX' &&
+      keyword !== 'LUT_3D_INPUT_RANGE'
+    )
+      continue
+    const [name, ...tokens] = statement.split(/\s+/)
+    if (name !== keyword) throw invalidData(lineIndex, line)
+    if (keyword === 'LUT_3D_SIZE') {
+      if (tokens.length !== 1 || !/^[+-]?\d+$/.test(tokens[0]))
+        throw invalidData(lineIndex, line)
+      size = parseCubeNumber(tokens[0], lineIndex, line)
+      if (!SUPPORTED_LUT_SIZES.includes(size))
+        throw new Error(
+          `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${SUPPORTED_LUT_SIZES.join(', ')}.`,
+        )
+    } else {
+      const isRange = keyword === 'LUT_3D_INPUT_RANGE'
+      if (
+        tokens.length !== (isRange ? 2 : 3) ||
+        !tokens.every((token) => CUBE_NUMBER_RE.test(token))
+      )
+        throw invalidData(lineIndex, line)
+      const [first, second, third] = tokens.map((token) =>
+        parseCubeNumber(token, lineIndex, line),
+      )
+      if (isRange) inputRange = [first, second]
+      else {
+        domainDeclared = true
+        if (keyword === 'DOMAIN_MIN') domainMin = [first, second, third]
+        else domainMax = [first, second, third]
       }
-      continue
-    }
-
-    if (line.startsWith('LUT_1D_INPUT_RANGE')) {
-      continue
-    }
-
-    if (inData && CUBE_DATA_LINE_RE.test(line)) {
-      dataLineIndices.push(lineIndex)
     }
   }
 
@@ -202,20 +205,24 @@ export function parseCubeLUT(
   }
 
   const expectedEntries = size * size * size
-  if (dataLineIndices.length < expectedEntries) {
+  if (dataLineIndices.length !== expectedEntries) {
     throw new Error(
       `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLineIndices.length}`,
     )
   }
 
-  const data = new Float32Array(size * size * size * 3)
+  const data = new Float32Array(expectedEntries * 3)
 
   for (let i = 0; i < expectedEntries; i++) {
     const lineIndex = dataLineIndices[i]
-    const line = lines[lineIndex].trim()
-    const tokens = line.split(/\s+/, 3)
+    const line = lines[lineIndex]
+    const tokens = line.split(/\s+/)
     for (let channel = 0; channel < 3; channel++) {
-      data[i * 3 + channel] = parseCubeNumber(tokens[channel], lineIndex, line)
+      const sample = Math.fround(
+        parseCubeNumber(tokens[channel], lineIndex, line),
+      )
+      if (!Number.isFinite(sample)) throw invalidData(lineIndex, line)
+      data[i * 3 + channel] = sample
     }
   }
 

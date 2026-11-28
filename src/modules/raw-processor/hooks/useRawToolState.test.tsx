@@ -7,7 +7,10 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+import {
+  createTestCube,
+  testLutAsset,
+} from '~/modules/raw-processor/test-support/builders'
 
 import type { ImageSession, StyleAsset } from '../model/session'
 import { createImageSession } from '../model/session-factory'
@@ -40,18 +43,7 @@ afterEach(() => {
   resetToDefaults()
 })
 
-const CUBE = [
-  'TITLE "Client Look"',
-  'LUT_3D_SIZE 2',
-  '0 0 0',
-  '1 0 0',
-  '0 1 0',
-  '1 1 0',
-  '0 0 1',
-  '1 0 1',
-  '0 1 1',
-  '1 1 1',
-].join('\n')
+const CUBE = createTestCube('Client Look')
 
 const clientLook: StyleAsset = {
   lutAsset: testLutAsset(),

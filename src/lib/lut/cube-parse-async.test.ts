@@ -191,10 +191,10 @@ describe('parseCubeLUTOffThread', () => {
     const getItem = vi.spyOn(Storage.prototype, 'getItem')
 
     await expect(
-      parseCubeLUTOffThread('LUT_3D_SIZE 2\n0 0 0', {
+      parseCubeLUTOffThread('LUT_3D_SIZE 17\n0 0 0', {
         workerFactory: createStoragelessWorker().factory,
       }),
-    ).rejects.toThrow('Invalid .cube file: expected 8 entries, got 1')
+    ).rejects.toThrow('Invalid .cube file: expected 4913 entries, got 1')
     expect(getItem).not.toHaveBeenCalled()
   })
 })
@@ -215,7 +215,7 @@ describe('cube parse worker', () => {
     })
     const postMessage = vi.fn()
     vi.stubGlobal('postMessage', postMessage)
-    const content = cubeText(2)
+    const content = cubeText(17)
     const bytes = new TextEncoder().encode(content)
 
     await import('./cube-parse.worker')

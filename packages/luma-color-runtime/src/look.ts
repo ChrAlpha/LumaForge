@@ -1,5 +1,6 @@
 import type { ColorGamutId } from './constants'
 import type { ParsedLUT } from './cube-parser'
+import { SUPPORTED_LUT_SIZES } from './cube-parser'
 import type { TransferFunctionId } from './log-encoding'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
 import {
@@ -185,7 +186,7 @@ export function validateLUT(lut: unknown): {
     return { valid: false, errors: ['LUT size must be a number.'] }
   const errors: string[] = []
 
-  if (![17, 33, 65].includes(size)) {
+  if (!SUPPORTED_LUT_SIZES.includes(size)) {
     errors.push(
       `Unsupported LUT size: ${size}. Only 17, 33, and 65 are allowed in phase 1.`,
     )

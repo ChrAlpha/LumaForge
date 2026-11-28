@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 
-import { testLutAsset } from '../../test-support/builders'
+import { createTestCube, testLutAsset } from '../../test-support/builders'
 import {
   buildLUTContractSelectionState,
   DEFAULT_LOOK_INTENSITY,
@@ -16,21 +16,10 @@ function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
 }
 
 function makeCube(title: string, comments: string[] = []) {
-  const lines = [
-    `TITLE "${title}"`,
+  return [
     ...comments.map((comment) => `# ${comment}`),
-    'LUT_3D_SIZE 2',
-    '0 0 0',
-    '1 0 0',
-    '0 1 0',
-    '1 1 0',
-    '0 0 1',
-    '1 0 1',
-    '0 1 1',
-    '1 1 1',
-  ].filter(Boolean)
-
-  return lines.join('\n')
+    createTestCube(title),
+  ].join('\n')
 }
 
 describe('style-system', () => {
@@ -76,7 +65,7 @@ describe('style-system', () => {
 
     expect(style.lutAsset).toEqual({
       format: 'cube',
-      dimension: 2,
+      dimension: 17,
       title: 'Camera LUT',
       profileResolution: lut.profileResolution,
       lookResult: lut.lookResult,

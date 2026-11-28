@@ -598,7 +598,7 @@ describe('orchestrateLutLoadFromFile outcome', () => {
   })
 
   it("returns 'failed' and reports the parser detail for a malformed .cube", async () => {
-    const file = asTextFile('LUT_3D_SIZE 2\n0 0 0\n', 'broken.cube')
+    const file = asTextFile('LUT_3D_SIZE 17\n0 0 0\n', 'broken.cube')
     const { ctx, notifications } = buildCtx()
 
     const outcome = await orchestrateLutLoadFromFile(file, ctx)
@@ -608,7 +608,7 @@ describe('orchestrateLutLoadFromFile outcome', () => {
     expect(notifications).toEqual([
       {
         kind: 'load-failed',
-        message: 'Invalid .cube file: expected 8 entries, got 1',
+        message: 'Invalid .cube file: expected 4913 entries, got 1',
       },
     ])
   })

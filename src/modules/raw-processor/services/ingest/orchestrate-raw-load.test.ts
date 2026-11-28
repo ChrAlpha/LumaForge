@@ -242,7 +242,7 @@ describe('orchestrateRawLoad', () => {
 
   it('retains the stored LUT look and its strength into the next session', () => {
     const lut = prepareLoadedLUT({
-      ...parseCubeLUT(createTestCube('Store Look', 2), {
+      ...parseCubeLUT(createTestCube('Store Look'), {
         sourceName: 'store-look.cube',
       }),
       fingerprint: 'store-look-fingerprint',
