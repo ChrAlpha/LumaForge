@@ -14,6 +14,16 @@ const scan = (files) =>
   scanSources({ files: Object.keys(files), readFile: (path) => files[path] })
 
 describe('check-retired-api', () => {
+  it('rejects retired look protocol names and distinguishes the browser preview input', () => {
+    const problems = scan({
+      'packages/lmfg-cli/src/command.ts': ".command('lut')\nparams.lut",
+      'guide.md': 'lmfg lut inspect example.cube\nlmfg_lut_contract_validate\nlmfg.lut.fetch.v1\nlmfg.params.v1',
+      'src/preview.ts': 'params.lut',
+    })
+    expect(problems).toHaveLength(6)
+    expect(problems.join('\n')).not.toContain('src/preview.ts')
+  })
+
   it('fails retired identifiers and @deprecated tags outside tests', () => {
     expect(
       scan({

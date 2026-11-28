@@ -8,6 +8,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Breaking
 
+- Removed `ParsedLUT.fingerprint`. The browser computes its deployed contract-choice
+  keys on import. `ParsedLUT.declaredTitle` carries the literal CUBE title when present.
+
 - Pass a confirmed `Look | null` to the export graph and pass continuous
   `intensity` separately. Construct a table look with `createTableLook`.
   Contract failures and invalid tables are reported before graph construction.

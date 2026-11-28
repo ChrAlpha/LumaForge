@@ -1,10 +1,12 @@
 import type { LUTContractSelection } from '@lumaforge/luma-color-runtime'
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CubeParseRequest, CubeParseResponse } from './cube-parse.worker'
 import { parseCubeLUTOffThread } from './cube-parse-async'
-import { storeLUTContractSelection } from './profile-resolution'
+import {
+  parseBrowserCube,
+  storeLUTContractSelection,
+} from './profile-resolution'
 
 function cubeText(size: number): string {
   const lines = [`TITLE "Async Fixture"`, `LUT_3D_SIZE ${size}`]
@@ -59,7 +61,7 @@ function createStoragelessWorker() {
           response = {
             id,
             ok: true,
-            parsed: parseCubeLUT(content, { sourceName }),
+            parsed: parseBrowserCube(content, { sourceName }),
           }
         } catch (error) {
           response = { id, ok: false, message: (error as Error).message }
@@ -100,7 +102,7 @@ describe('parseCubeLUTOffThread', () => {
 
   it('matches the synchronous parser when no worker is available', async () => {
     const content = cubeText(17)
-    const expected = parseCubeLUT(content, { sourceName: 'fixture.cube' })
+    const expected = parseBrowserCube(content, { sourceName: 'fixture.cube' })
 
     const actual = await parseCubeLUTOffThread(content, {
       sourceName: 'fixture.cube',
@@ -156,7 +158,7 @@ describe('parseCubeLUTOffThread', () => {
 
   it('restores a stored user contract after a storage-free worker parse', async () => {
     const content = cubeText(17)
-    const { fingerprint } = parseCubeLUT(content)
+    const { fingerprint } = parseBrowserCube(content)
     storeLUTContractSelection(fingerprint, userVLogContract)
     const { worker, requests, factory } = createStoragelessWorker()
 
@@ -202,17 +204,16 @@ describe('parseCubeLUTOffThread', () => {
 describe('cube parse worker', () => {
   afterEach(() => {
     globalThis.onmessage = null
-    vi.doUnmock('./profile-resolution')
     vi.resetModules()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     localStorage.clear()
   })
 
-  it('parses and transfers the LUT without loading app profile storage', async () => {
+  it('parses and transfers the LUT and its key without accessing browser storage', async () => {
     vi.resetModules()
-    vi.doMock('./profile-resolution', () => {
-      throw new Error('the parse worker must not load app profile storage')
-    })
+    const getItem = vi.spyOn(Storage.prototype, 'getItem')
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const postMessage = vi.fn()
     vi.stubGlobal('postMessage', postMessage)
     const content = cubeText(17)
@@ -231,9 +232,11 @@ describe('cube parse worker', () => {
     ]
     expect(response).toMatchObject({ id: 7, ok: true })
     expect(response.parsed.fingerprint).toBe(
-      parseCubeLUT(content, { sourceName: 'fixture.cube' }).fingerprint,
+      parseBrowserCube(content, { sourceName: 'fixture.cube' }).fingerprint,
     )
     expect(response.parsed.profileResolution).toEqual({ kind: 'unknown' })
     expect(transfer).toEqual([response.parsed.data.buffer])
+    expect(getItem).not.toHaveBeenCalled()
+    expect(setItem).not.toHaveBeenCalled()
   })
 })

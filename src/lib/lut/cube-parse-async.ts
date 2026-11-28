@@ -1,8 +1,9 @@
-import type { ParsedLUT } from '@lumaforge/luma-color-runtime'
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
-
 import type { CubeParseRequest, CubeParseResponse } from './cube-parse.worker'
-import { restorePersistedLUTContract } from './profile-resolution'
+import type { BrowserParsedLUT } from './profile-resolution'
+import {
+  parseBrowserCube,
+  restorePersistedLUTContract,
+} from './profile-resolution'
 
 export interface CubeParseWorkerLike {
   postMessage: (msg: CubeParseRequest) => void
@@ -25,17 +26,11 @@ const defaultWorkerFactory = (): CubeParseWorkerLike =>
 let sharedWorker: CubeParseWorkerLike | null = null
 let nextRequestId = 1
 
-function decodeSource(source: string | Uint8Array): string {
-  return typeof source === 'string' ? source : new TextDecoder().decode(source)
-}
-
 function parseSyncFallback(
   source: string | Uint8Array,
   sourceName?: string,
-): ParsedLUT {
-  return restorePersistedLUTContract(
-    parseCubeLUT(decodeSource(source), { sourceName }),
-  )
+): BrowserParsedLUT {
+  return restorePersistedLUTContract(parseBrowserCube(source, { sourceName }))
 }
 
 function disposeSharedWorker(worker: CubeParseWorkerLike): void {
@@ -54,7 +49,7 @@ function disposeSharedWorker(worker: CubeParseWorkerLike): void {
 export function parseCubeLUTOffThread(
   source: string | Uint8Array,
   options: ParseCubeOffThreadOptions = {},
-): Promise<ParsedLUT> {
+): Promise<BrowserParsedLUT> {
   const { sourceName, workerFactory } = options
   const usesSharedWorker = !workerFactory
 
@@ -67,7 +62,7 @@ export function parseCubeLUTOffThread(
     return Promise.resolve().then(() => parseSyncFallback(source, sourceName))
   }
 
-  return new Promise<ParsedLUT>((resolve, reject) => {
+  return new Promise<BrowserParsedLUT>((resolve, reject) => {
     const id = nextRequestId++
 
     const settle = (run: () => void) => {

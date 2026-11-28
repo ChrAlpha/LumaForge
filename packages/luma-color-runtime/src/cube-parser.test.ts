@@ -390,29 +390,6 @@ describe('parseCubeLUT title and comments', () => {
       'NoSpace',
     ])
   })
-
-  it('fingerprints content, not the source name', () => {
-    const content = cubeText({ title: 'Same Look' })
-    const first = parseCubeLUT(content, { sourceName: 'first.cube' })
-    const renamed = parseCubeLUT(content, { sourceName: 'renamed.cube' })
-    const recommented = parseCubeLUT(
-      cubeText({ title: 'Same Look', comments: ['edited'] }),
-      { sourceName: 'first.cube' },
-    )
-
-    const interiorRows = identityRows(17)
-    interiorRows[13] = '0.123450 0.500000 0.500000'
-    const interior = parseCubeLUT(
-      cubeText({ title: 'Same Look', size: 17, rows: interiorRows }),
-    )
-
-    expect(first.fingerprint).toMatch(/^lut-[0-9a-z]+$/)
-    expect(renamed.fingerprint).toBe(first.fingerprint)
-    expect(recommented.fingerprint).not.toBe(first.fingerprint)
-    expect(interior.fingerprint).not.toBe(
-      parseCubeLUT(cubeText({ title: 'Same Look', size: 17 })).fingerprint,
-    )
-  })
 })
 
 describe('parseCubeLUT numeric rows', () => {

@@ -188,7 +188,7 @@ const RETIRED_MEMBERS = Object.freeze({
     SupportedExportColorGraphDescriptor: Object.freeze(['lutProfile']),
     LUTContractResolution: Object.freeze(['profile']),
     // The binary LUT input projection.
-    ParsedLUT: Object.freeze(['inputProfile']),
+    ParsedLUT: Object.freeze(['inputProfile', 'fingerprint']),
     // The parser reads no stored contracts; the host restores them.
     ParseCubeOptions: Object.freeze(['lookupStoredProfile']),
     ResolveLUTProfileInput: Object.freeze([
@@ -257,6 +257,7 @@ const RETIRED_MEMBERS = Object.freeze({
     // LUT caches and replays are addressed by file, not by directory.
     workspacePaths: Object.freeze([
       'luts',
+      'lutCacheFile',
       'replay',
       'replays',
       'workspaceReplay',
@@ -397,6 +398,8 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx|wgsl)$/
 const SCANNED = /\.(?:[cm]?[jt]s|[jt]sx|wgsl|md)$/
 const TEST_FILE = /(?:^|\/)__tests__\/|\.(?:test|spec)\.[cm]?[jt]sx?$/
 const CHANGELOG = /(?:^|\/)CHANGELOG\.md$/
+const RETIRED_LOOK_PROTOCOL = /\blmfg_lut_\w+|\blmfg\.lut\.[\w.]+|\blmfg\.params\.v1\b|\b(?:lmfg\s+)?lut\s+(?:inspect|fetch|contract\s+(?:infer|validate))\b|\.command\(\s*['"]lut['"]/g
+const RETIRED_PARAMS_FIELD = /\bparams\.lut\b/g
 const DEPRECATED_TAG = /@deprecated\b/
 
 function wordPattern(names) {
@@ -422,7 +425,10 @@ export function scanSources({
     readFile(file)
       .split('\n')
       .forEach((line, index) => {
-        for (const [name] of line.matchAll(pattern)) {
+        const matches = [...line.matchAll(pattern), ...line.matchAll(RETIRED_LOOK_PROTOCOL)]
+        if (file.startsWith('packages/lmfg-') || file.endsWith('.md'))
+          matches.push(...line.matchAll(RETIRED_PARAMS_FIELD))
+        for (const [name] of matches) {
           problems.push(`${file}:${index + 1} names retired ${name}`)
         }
         if (CODE.test(file) && DEPRECATED_TAG.test(line)) {

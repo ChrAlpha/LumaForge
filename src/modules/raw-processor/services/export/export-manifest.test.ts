@@ -6,7 +6,6 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import {
   createRowBandProcessor,
-  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
@@ -25,6 +24,7 @@ import {
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it, vi } from 'vitest'
 
+import { testBrowserTable } from '~/lib/lut/look.fixture'
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import {
   createTestSession,
@@ -446,7 +446,7 @@ describe('buildManifestForExportResult current record', () => {
   })
 
   it('scans a 65³ look once at acquisition and once at render capture through sealing and guarded download', async () => {
-    const table = generateIdentityLUT(65)
+    const table = testBrowserTable(65)
     const scans = vi.spyOn(Float32Array.prototype, Symbol.iterator)
     const tableScans = () =>
       scans.mock.contexts.filter(
@@ -508,7 +508,7 @@ describe('buildManifestForExportResult current record', () => {
 
   it('seals the captured red sample even when the live graph restores black before sealing', async () => {
     const loaded = prepareLoadedLUT(
-      generateIdentityLUT(65),
+      testBrowserTable(65),
       CONFIRMED_STYLE.lutAsset.source,
     )
     if (!loaded.lookResult?.ok) throw new Error('Expected a confirmed look')

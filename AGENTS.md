@@ -49,7 +49,7 @@ image-editor assumptions.
   with an optional catalog or local LUT, and exports a JPEG. Preview may use
   embedded, quick, or bounded HQ frames, with WebGPU or CPU rendering. An HQ
   preview JPEG is a fallback. The full-resolution export is authoritative.
-- Today the CLI and MCP expose LUT inspection, fetch and contract operations,
+- The CLI and MCP inspect, ingest, fetch, show, and list photographic looks,
   render previews and exports, replay recorded renders, and show or verify
   manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
   and whether the recorded geometry and output dimensions can be exported.
@@ -234,8 +234,8 @@ image-editor assumptions.
   `packages/render-engine/src/policy`.
 - `src/lib/lut` runs the `@lumaforge/luma-color-runtime` `.cube` parser off
   the main thread (`src/lib/lut/cube-parse-async.ts`) and persists LUT
-  contract choices in the browser (`src/lib/lut/profile-resolution.ts` is a
-  storage adapter over the package resolver, not a second resolver).
+  contract choices in the browser. `src/lib/lut/profile-resolution.ts` computes
+  the deployed FNV-1a storage key from the original cube text and parsed fields.
   `src/lib/profiles` parses and fetches online LUT catalogs and source URLs
   (catalog entries and source URLs pass one shared transport URL check). A
   catalog entry's LUT contract is mapped by `mapProfileLUTContract` in
@@ -282,16 +282,20 @@ image-editor assumptions.
   and JPEG runtimes.
 - `packages/lmfg-cli` is the `lmfg` agent-facing CLI (cpu-wasm tier). It
   composes `@lumaforge/render-engine` and the Node entries of the RAW/JPEG
-  runtimes; `packages/lmfg-cli/src/services/` holds the domain logic (LUT
-  contracts, color graph descriptors, preview, iterations, fail-closed export,
-  manifests), `packages/lmfg-cli/src/commands/` are thin protocol adapters, and
+  runtimes. `packages/lmfg-cli/src/services/` holds the look store, source
+  cache, confirmed contracts, color graph descriptors, preview, iterations, fail-closed export, and
+  manifests. `packages/lmfg-cli/src/commands/` holds the protocol adapters, and
   `packages/lmfg-cli/src/protocol/` owns the JSON/NDJSON envelope and spec exit
   codes. The browser bridge tier is not shipped; keep `capabilities` honest
   about it. It authors no Transform geometry; `render replay` reapplies a
   recorded one (see Retained And Scheduled Slices). The package entry exports
   the workspace layout (`packages/lmfg-cli/src/workspace/paths.ts`) and the
-  stored record schemas (`packages/lmfg-cli/src/schemas/results.ts`).
-- `packages/lmfg-mcp` is the `lmfg-mcp` stdio MCP server. The tools declared in
+  session and iteration record schemas (`packages/lmfg-cli/src/schemas/results.ts`).
+  The shared look record and its verifying reader live in
+  `packages/render-engine/src/manifest/look-record.ts`. Render params v2
+  take a stored look ID or a cube path and an explicit contract. Replay
+  verifies both the look hash and the original source bytes.
+- `packages/lmfg-mcp` is the `lmfg-mcp` stdio MCP server. Its look tools expose the same five verbs as `lmfg look`. The tools declared in
   `packages/lmfg-mcp/src/tools.ts` map one-to-one to `lmfg` commands: each runs
   the CLI in-process and returns its envelope unchanged. Two tools are
   MCP-native, with their own result schemas and error codes and no CLI

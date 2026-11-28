@@ -2,10 +2,7 @@ import type {
   NormalizedSelectiveColorBands,
   PreviewHistogramState,
 } from '@lumaforge/luma-color-runtime'
-import {
-  generateIdentityLUT,
-  NEUTRAL_SELECTIVE_COLOR,
-} from '@lumaforge/luma-color-runtime'
+import { NEUTRAL_SELECTIVE_COLOR } from '@lumaforge/luma-color-runtime'
 import type { RenderResult } from '@testing-library/react'
 import { act, render } from '@testing-library/react'
 import { Provider } from 'jotai'
@@ -14,6 +11,7 @@ import { useRef, useState } from 'react'
 import { onTestFinished } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
+import { testBrowserTable } from '~/lib/lut/look.fixture'
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 
 import type { ProcessingStatus } from '../model/workflow'
@@ -135,7 +133,7 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
   })
   setLut(
     lutName
-      ? prepareLoadedLUT({ ...generateIdentityLUT(17), title: lutName })
+      ? prepareLoadedLUT({ ...testBrowserTable(17), title: lutName })
       : null,
   )
   setProcessingStatus(statusFor(props))
