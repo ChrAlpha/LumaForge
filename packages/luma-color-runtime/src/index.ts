@@ -8,7 +8,6 @@ export {
   parseCubeLUT,
   SUPPORTED_LUT_EXTENSIONS,
   toLUTData,
-  validateLUT,
 } from './cube-parser'
 export type {
   DcpIlluminant,
@@ -55,6 +54,7 @@ export {
   isHdrTransfer,
   TRANSFER_FUNCTIONS,
 } from './log-encoding'
+export * from './look'
 export * from './lut-contract'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'
 export { resolveLUTProfile } from './lut-profile-resolution'

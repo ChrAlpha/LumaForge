@@ -1,6 +1,7 @@
 import type { ColorGamutId } from './constants'
 import type { TransferFunctionId } from './log-encoding'
 import { isDisplayTransfer } from './log-encoding'
+import { isRecord } from './record'
 import type { LUTColorProfile, LUTRole, SignalRange } from './registry'
 import {
   getColorGamut,
@@ -28,10 +29,6 @@ export type LUTContractResult<T> =
 
 function issue(message: string): LUTContractIssue {
   return { code: 'unsupported-contract', message }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }
 
 function readRecordField(

@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { resolveExportColorGraph } from './color-graph'
-import {
-  generateIdentityLUT,
-  parseCubeLUT,
-  toLUTData,
-  validateLUT,
-} from './cube-parser'
+import { generateIdentityLUT, parseCubeLUT, toLUTData } from './cube-parser'
+import { validateLUT } from './look'
 import { NEUTRAL_USER_COLOR_INTENT } from './user-color-intent'
 
 const V_LOG_TO_REC709_METADATA = [

@@ -263,35 +263,6 @@ export function toLUTData(parsed: ParsedLUT): LUTData {
   }
 }
 
-export function validateLUT(lut: ParsedLUT): {
-  valid: boolean
-  errors: string[]
-} {
-  const errors: string[] = []
-
-  if (![17, 33, 65].includes(lut.size)) {
-    errors.push(
-      `Unsupported LUT size: ${lut.size}. Only 17, 33, and 65 are allowed in phase 1.`,
-    )
-  }
-
-  const expectedLength = lut.size * lut.size * lut.size * 3
-  if (lut.data.length !== expectedLength) {
-    errors.push(
-      `Data length mismatch: expected ${expectedLength}, got ${lut.data.length}`,
-    )
-  }
-
-  for (let i = 0; i < lut.data.length; i++) {
-    if (!Number.isFinite(lut.data[i])) {
-      errors.push(`Invalid value at index ${i}: ${lut.data[i]}`)
-      break
-    }
-  }
-
-  return { valid: errors.length === 0, errors }
-}
-
 export function generateIdentityLUT(size = 33): ParsedLUT {
   const data = new Float32Array(size * size * size * 3)
   const step = 1 / (size - 1)
