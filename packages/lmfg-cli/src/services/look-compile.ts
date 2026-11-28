@@ -1,6 +1,5 @@
-import { constants } from 'node:fs'
-import { copyFile, readdir, readFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { basename, resolve } from 'node:path'
 
 import {
   compileLook,
@@ -15,9 +14,10 @@ import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 import type { LutContractInput } from '../schemas/params'
-import { ensureDir, fileExists, writeFileAtomic } from '../workspace/atomic-fs'
+import { writeFileAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
-import { claimCardName, readCardNameClaim } from './compiled-names'
+import { deliverCompiledCube } from './card-delivery'
+import { readCardNameClaim } from './compiled-names'
 import {
   listedCompilations,
   readFidelityReport,
@@ -55,31 +55,6 @@ export async function planLookCompilation(input: CompileRequest) {
       message: 'Look intensity must be between 0 and 1.',
     })
   return prepareCompileLook(input.root, input.look, input.cwd, input.contract)
-}
-
-/** A card is a case-insensitive namespace. Exclusive creation also protects a concurrent writer. */
-async function deliverToCard(
-  source: string,
-  directory: string,
-  filename: string,
-  sha256: string,
-) {
-  await ensureDir(directory)
-  const entry = (await readdir(directory)).find(
-    (name) => name.toUpperCase() === filename,
-  )
-  const path = join(directory, entry ?? filename)
-  if (!entry) {
-    try {
-      await copyFile(source, path, constants.COPYFILE_EXCL)
-      return path
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    }
-  }
-  if ((await fileExists(path)) && sha256Hex(await readFile(path)) === sha256)
-    return path
-  return null
 }
 
 export async function compileStoredLook(input: CompileRequest) {
@@ -143,28 +118,13 @@ export async function compileStoredLook(input: CompileRequest) {
   await writeFileAtomic(path, artifact.bytes)
   const directory =
     input.out === undefined ? null : resolve(input.cwd, input.out)
-  const unavailable = new Map<string, null>()
-  let claim
-  let cardPath: string | null = null
-  for (;;) {
-    const candidate = target.cardFilename(
-      record.title,
-      artifact.sha256,
-      unavailable,
-    )
-    claim = await claimCardName(input.root, candidate, artifact.sha256)
-    if (claim) {
-      if (!directory) break
-      cardPath = await deliverToCard(
-        path,
-        directory,
-        claim.filename,
-        artifact.sha256,
-      )
-      if (cardPath) break
-    }
-    unavailable.set(candidate, null)
-  }
+  const { claim, path: cardPath } = await deliverCompiledCube(
+    input.root,
+    record.title,
+    artifact,
+    directory,
+    input.signal,
+  )
   const { filename } = claim
   await recordAcceptedCompilation(input.root, report, claim)
   return {

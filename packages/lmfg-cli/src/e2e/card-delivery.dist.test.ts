@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
 
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { LookCompileResultSchema } from '../schemas/results'
 import { createTempDir } from '../test-support/files'
@@ -58,6 +58,88 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
       ]
     })
     afterEach(async () => rm(cwd, { recursive: true, force: true }))
+
+    const cardRun = (env: Record<string, string> = {}) =>
+      exec(
+        process.execPath,
+        ['--import', preload, ...args, '--out', join(cwd, 'card')],
+        { cwd, env: { ...process.env, ...env } },
+      )
+    const waitForFile = (name: string) =>
+      vi.waitFor(() => expect(existsSync(join(cwd, name))).toBe(true), {
+        timeout: 10000,
+        interval: 10,
+      })
+
+    it('recovers the claimed name after interruption during a partial card write', async () => {
+      const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
+      const exited = first.catch(() => null)
+      try {
+        await waitForFile('partial')
+        const card = join(cwd, 'card')
+        expect(
+          await readFile(join(card, '.lmfg-card-delivery.tmp')),
+        ).toHaveLength(16)
+        expect(
+          (await readdir(card)).filter((name) => /\.cube$/i.test(name)),
+        ).toEqual([])
+        expect(first.child.kill('SIGKILL')).toBe(true)
+        expect(await exited).toBeNull()
+        // Two retries may both observe the same dead owner.
+        const attempts = await Promise.all([cardRun(), cardRun()])
+        for (const attempt of attempts) {
+          const delivered = LookCompileResultSchema.parse(
+            JSON.parse(attempt.stdout).result,
+          )
+          expect(delivered.artifact.filename).toBe('IDENTITY.CUBE')
+          expect(sha256Hex(await readFile(delivered.delivery.path!))).toBe(
+            delivered.artifact.sha256,
+          )
+        }
+        expect(await readdir(card)).toEqual(['IDENTITY.CUBE'])
+      } finally {
+        first.child.kill()
+        await exited
+      }
+    }, 30000)
+
+    it('waits for the live owner, publishes once and reuses the complete identical file', async () => {
+      const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
+      const done = first.catch(() => null)
+      try {
+        await waitForFile('partial')
+        const busy = await cardRun().then(
+          () => null,
+          (error: { stdout: string }) => JSON.parse(error.stdout).error,
+        )
+        expect(busy).toMatchObject({
+          code: 'compile.card_busy',
+          retryable: true,
+        })
+        const second = cardRun({ LMFG_TEST_CARD_WAITER: cwd })
+        const secondDone = second.catch(() => null)
+        try {
+          await waitForFile('waiting')
+          expect(existsSync(join(cwd, 'card', 'IDENTITY.CUBE'))).toBe(false)
+          await writeFile(join(cwd, 'resume'), '')
+          const [a, b] = await Promise.all([first, second])
+          const one = LookCompileResultSchema.parse(JSON.parse(a.stdout).result)
+          const two = LookCompileResultSchema.parse(JSON.parse(b.stdout).result)
+          expect(two.artifact.sha256).toBe(one.artifact.sha256)
+          expect(two.delivery.path).toBe(one.delivery.path)
+          expect(await readdir(join(cwd, 'card'))).toEqual(['IDENTITY.CUBE'])
+          expect(sha256Hex(await readFile(one.delivery.path!))).toBe(
+            one.artifact.sha256,
+          )
+        } finally {
+          second.child.kill()
+          await secondDone
+        }
+      } finally {
+        first.child.kill()
+        await done
+      }
+    }, 30000)
 
     it('claims distinct names at a two-process barrier and delivers each advertised digest', async () => {
       const barrier = join(cwd, 'barrier')
