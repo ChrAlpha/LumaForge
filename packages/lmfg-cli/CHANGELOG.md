@@ -48,6 +48,8 @@ follows Keep a Changelog; versions follow semver.
 
 ### Added
 
+- Ingest tagged LUMIX cubes, or pass `--format lumix-cube` for the untagged SDR VLOG default. Inspect reports the input rule before the user confirms the output.
+
 - LUT contracts may declare an HDR output (`output_transfer` `pq` or
   `hlg`). Its SDR export rolls the LUT's light off onto SDR white with the
   BT.2390 EETF, and `render replay` reproduces it.

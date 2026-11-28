@@ -224,6 +224,7 @@ export const TOOLS = [
     inputShape: {
       url: z.string(),
       sha256: z.string().describe('Expected SHA-256 of the source bytes.'),
+      format: z.string().optional(),
       contract: jsonObject.optional(),
       allow_network: z.boolean().optional(),
       workspace,
@@ -236,6 +237,7 @@ export const TOOLS = [
       args.url,
       '--sha256',
       args.sha256,
+      ...flag('--format', args.format),
       ...flag('--contract-json', JSON.stringify(args.contract)),
       ...(args.allow_network ? ['--allow-network'] : []),
       ...globals(args),

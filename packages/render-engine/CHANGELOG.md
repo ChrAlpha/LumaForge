@@ -93,6 +93,8 @@ predates this file.
 
 ### Added
 
+- File look sources can record the `lumix-cube` format. Look records retain `authored_for: panasonic-photo-style` for confirmed rendered Photo Styles.
+
 - The manifest entry exports `LookRecord` and `parseLookRecord` for shareable
   `lumaforge.look.v1` records. The reader verifies the declared identity, source
   and contract assumptions without loading table bytes.

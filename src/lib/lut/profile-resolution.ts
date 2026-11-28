@@ -276,7 +276,10 @@ export function prepareLoadedLUT(
       : null
   return {
     ...parsed,
-    lookSource,
+    lookSource:
+      parsed.lumixPhotoStyle && lookSource?.kind === 'file'
+        ? { ...lookSource, format: 'lumix-cube' }
+        : lookSource,
     lookResult: result?.ok
       ? { ...result, look: new IdentifiedLook(result.look) }
       : result,

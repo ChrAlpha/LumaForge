@@ -1,4 +1,5 @@
 import type {
+  CubeFormat,
   ExportColorGraphStep,
   LookContract,
   RawRenderExposureSource,
@@ -34,7 +35,7 @@ export type LookSource =
     }
   | {
       readonly kind: 'file'
-      readonly format: 'cube'
+      readonly format: CubeFormat
       /** Basename only. */
       readonly filename: string
       readonly sha256: string

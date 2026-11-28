@@ -211,3 +211,117 @@ describe('workspace looks', () => {
     })
   })
 })
+
+describe('lUMIX file contracts', () => {
+  const output = {
+    role: 'combined-look-output',
+    output_gamut: 'srgb-rec709',
+    output_transfer: 'srgb',
+    output_range: 'full',
+  }
+  it('keeps generic Sony candidates and applies the untagged SDR rule only in the declared format', async () => {
+    const file = 'Sony S-Gamut3.Cine S-Log3 to Rec709.cube'
+    await writeFile(join(cwd, file), identityCube([]))
+    const generic = await cli.run('look', 'inspect', file)
+    expect(generic.envelope.result).toMatchObject({
+      format: 'cube',
+      candidates: expect.arrayContaining([
+        expect.objectContaining({ input_profile: 'sony-sgamut3cine-slog3' }),
+      ]),
+    })
+    const lumix = await cli.run(
+      'look',
+      'inspect',
+      file,
+      '--format',
+      'lumix-cube',
+    )
+    expect(lumix.envelope.result).toMatchObject({
+      format: 'lumix-cube',
+      contract_source: 'format-rule',
+      look_sha256: null,
+      candidates: [
+        {
+          input_gamut: 'v-gamut',
+          input_transfer: 'v-log',
+          input_range: 'full',
+        },
+      ],
+    })
+    expect(
+      (await cli.run('look', 'ingest', file, '--format', 'lumix-cube')).code,
+    ).toBe(4)
+    const ingested = await cli.run(
+      'look',
+      'ingest',
+      file,
+      '--format',
+      'lumix-cube',
+      '--contract-json',
+      JSON.stringify(output),
+    )
+    expect(ingested.envelope.result).toMatchObject({
+      contract_source: 'format-rule',
+      source: { format: 'lumix-cube' },
+      contract: {
+        input: { gamut: 'v-gamut', transfer: 'v-log', range: 'full' },
+      },
+    })
+  })
+  it('honors the tag even under --format cube and requires a display contract for a rendered Photo Style', async () => {
+    const file = 'styled.cube'
+    const tagged = (tag: string) =>
+      `TITLE "Style"\n#LUMIXPHOTOSTYLE ${tag}\nLUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
+    await writeFile(join(cwd, file), tagged('VLOG'))
+    expect(
+      (
+        await cli.run(
+          'look',
+          'ingest',
+          file,
+          '--format',
+          'cube',
+          '--contract-json',
+          JSON.stringify(output),
+        )
+      ).envelope.result,
+    ).toMatchObject({
+      source: { format: 'lumix-cube' },
+      contract_source: 'format-rule',
+      operator: { size: 2 },
+    })
+    await writeFile(join(cwd, file), tagged('STD'))
+    expect((await cli.run('look', 'ingest', file)).code).toBe(4)
+    expect(
+      (
+        await cli.run(
+          'look',
+          'ingest',
+          file,
+          '--contract-json',
+          JSON.stringify({ ...output, input_profile: 'panasonic-vgamut-vlog' }),
+        )
+      ).code,
+    ).toBe(4)
+    const confirmed = await cli.run(
+      'look',
+      'ingest',
+      file,
+      '--contract-json',
+      JSON.stringify(full),
+    )
+    expect(confirmed.envelope.result).toMatchObject({
+      source: { format: 'lumix-cube' },
+      authored_for: 'panasonic-photo-style',
+      contract_source: 'user',
+    })
+    const shown = await cli.run(
+      'look',
+      'show',
+      confirmed.envelope.result!.look_sha256 as string,
+    )
+    expect(shown.envelope.result).toMatchObject({
+      authored_for: 'panasonic-photo-style',
+    })
+  })
+})

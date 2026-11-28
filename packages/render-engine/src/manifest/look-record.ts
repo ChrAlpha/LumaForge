@@ -23,6 +23,7 @@ export interface LookRecord {
     readonly source: LookSource
     readonly contract_source:
       'file-metadata' | 'format-rule' | 'catalog' | 'user'
+    readonly authored_for?: 'panasonic-photo-style'
     readonly assumptions: readonly LookAssumption[]
   }
 }
@@ -108,6 +109,9 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
     checkRecord(
       rest,
       {
+        ...(Object.hasOwn(rest, 'authored_for') && {
+          authored_for: { oneOf: ['panasonic-photo-style'] },
+        }),
         contract_source: {
           oneOf: ['file-metadata', 'format-rule', 'catalog', 'user'],
         },
@@ -133,6 +137,17 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
   for (const issue of validateLookContract(contract))
     report('look.identity.contract', issue.message)
   checkRecordedTable(operator, 'look.identity.operator', report)
+  if (
+    record.provenance.authored_for &&
+    (record.provenance.source.kind !== 'file' ||
+      record.provenance.source.format !== 'lumix-cube' ||
+      contract.role !== 'display-look' ||
+      record.provenance.contract_source !== 'user')
+  )
+    report(
+      'look.provenance.authored_for',
+      'requires a LUMIX file with a user-confirmed display contract.',
+    )
   if (record.provenance.assumptions.length && contract.input.range !== 'full')
     report(
       'look.provenance.assumptions',

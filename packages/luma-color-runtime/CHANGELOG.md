@@ -117,6 +117,8 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- Parse tagged or explicitly declared LUMIX cubes at grids of 2–33. VLOG supplies full-range V-Log/V-Gamut input. Other Photo Styles require a display contract.
+
 - `createRowBandProcessor({ output: 'srgb-f64', ... })` yields clamped,
   continuous encoded sRGB in a reusable Float64Array. The default RGB8
   output rounds the same signal to the nearest code.

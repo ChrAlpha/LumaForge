@@ -1,3 +1,9 @@
+import type { CubeFormat } from './lumix-cube'
+import {
+  isLumixGrid,
+  lumixPhotoStyle,
+  lumixProfileResolution,
+} from './lumix-cube'
 import { resolveLUTProfile } from './lut-profile-resolution'
 import type { LUTContractResolution } from './types'
 
@@ -5,6 +11,7 @@ export interface ParsedLUT {
   title: string
   /** The TITLE directive before filename or presentation defaults. */
   declaredTitle?: string
+  lumixPhotoStyle?: string
   sourceName?: string
   comments: string[]
   size: number
@@ -17,6 +24,7 @@ export interface ParsedLUT {
 }
 
 export interface ParseCubeOptions {
+  format?: CubeFormat
   sourceName?: string
 }
 
@@ -38,7 +46,7 @@ const TABLE_DIRECTIVES = new Set([
 const SUPPORTED_LUT_SIZES: readonly number[] = [17, 33, 65]
 
 export function isSupportedLUTSize(size: unknown): size is number {
-  return typeof size === 'number' && SUPPORTED_LUT_SIZES.includes(size)
+  return isLumixGrid(size) || size === 65
 }
 
 export function lutTableSampleCount(size: number): number {
@@ -81,6 +89,7 @@ export function parseCubeLUT(
   content: string,
   options: ParseCubeOptions = {},
 ): ParsedLUT {
+  const photoStyle = lumixPhotoStyle(content, options.format)
   const lines = content.split(/\r?\n/)
 
   let title = ''
@@ -142,9 +151,9 @@ export function parseCubeLUT(
       if (tokens.length !== 1 || !/^[+-]?\d+$/.test(tokens[0]))
         throw invalidData(lineIndex, line)
       size = parseCubeNumber(tokens[0], lineIndex, line)
-      if (!isSupportedLUTSize(size))
+      if (photoStyle ? !isLumixGrid(size) : !SUPPORTED_LUT_SIZES.includes(size))
         throw new Error(
-          `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${SUPPORTED_LUT_SIZES.join(', ')}.`,
+          `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${photoStyle ? '2–33' : SUPPORTED_LUT_SIZES.join(', ')}.`,
         )
     } else {
       const isRange = keyword === 'LUT_3D_INPUT_RANGE'
@@ -217,15 +226,18 @@ export function parseCubeLUT(
     (options.sourceName
       ? stripCubeExtension(options.sourceName)
       : 'Untitled LUT')
-  const profileResolution = resolveLUTProfile({
-    title: resolvedTitle,
-    sourceName: options.sourceName,
-    comments,
-  })
+  const profileResolution = photoStyle
+    ? lumixProfileResolution(photoStyle)
+    : resolveLUTProfile({
+        title: resolvedTitle,
+        sourceName: options.sourceName,
+        comments,
+      })
 
   return {
     title: resolvedTitle,
     ...(title && { declaredTitle: title }),
+    ...(photoStyle && { lumixPhotoStyle: photoStyle }),
     sourceName: options.sourceName,
     comments,
     size,

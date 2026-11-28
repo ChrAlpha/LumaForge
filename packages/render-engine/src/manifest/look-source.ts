@@ -5,7 +5,7 @@ import type { LookSource } from './render-manifest'
 const LOOK_SOURCE_FIELDS = {
   file: {
     kind: { oneOf: ['file'] },
-    format: { oneOf: ['cube'] },
+    format: { oneOf: ['cube', 'lumix-cube'] },
     filename: 'basename',
     sha256: 'sha256',
   },
@@ -38,10 +38,11 @@ export function checkLookSource(
 export function fileLookSource(
   filename: string,
   sha256: string,
+  format: Extract<LookSource, { kind: 'file' }>['format'] = 'cube',
 ): Extract<LookSource, { kind: 'file' }> {
   return {
     kind: 'file',
-    format: 'cube',
+    format,
     filename: filename.split(/[/\\]/u).at(-1)!,
     sha256,
   }

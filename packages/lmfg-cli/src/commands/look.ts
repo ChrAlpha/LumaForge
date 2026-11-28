@@ -49,7 +49,7 @@ export function registerLookCommands(
   group
     .command('inspect')
     .argument('<file>', 'look source file')
-    .option('--format <format>', 'source format (cube)')
+    .option('--format <format>', 'source format (cube or lumix-cube)')
     .description(
       'Inspect a cube and report its contract candidates or confirmed look identity',
     )
@@ -74,7 +74,7 @@ export function registerLookCommands(
     group
       .command('ingest')
       .argument('<file>', 'look source file')
-      .option('--format <format>', 'source format (cube)'),
+      .option('--format <format>', 'source format (cube or lumix-cube)'),
   )
     .description('Store the look and its original source in the workspace')
     .action(async function (
@@ -118,6 +118,7 @@ export function registerLookCommands(
     group
       .command('fetch')
       .requiredOption('--url <url>', 'https URL of a cube')
+      .option('--format <format>', 'source format (cube or lumix-cube)')
       .requiredOption('--sha256 <hex>', 'expected source SHA-256')
       .option('--allow-network', 'permit outbound HTTP(S) for this command'),
   )
@@ -127,6 +128,7 @@ export function registerLookCommands(
       options: ContractOptions & {
         url: string
         sha256: string
+        format?: string
         allowNetwork?: boolean
       },
     ) {
@@ -160,6 +162,7 @@ export function registerLookCommands(
               filename,
               bytes,
               fetched.sha256,
+              options.format,
             )
             const { record } = resolveFileLook(
               loaded,

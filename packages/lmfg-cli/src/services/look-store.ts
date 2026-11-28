@@ -149,7 +149,13 @@ export async function loadStoredLook(
   const loaded = await loadLookFile(
     workspacePaths.lookSourceFile(root, id),
     root,
-    { expectedSha256: lookSourceSha256(record.provenance.source) },
+    {
+      expectedSha256: lookSourceSha256(record.provenance.source),
+      format:
+        record.provenance.source.kind === 'file'
+          ? record.provenance.source.format
+          : undefined,
+    },
   )
   const rebuilt = resolveFileLook(
     loaded,

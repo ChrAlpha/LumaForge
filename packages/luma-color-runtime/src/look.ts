@@ -3,8 +3,8 @@ import type { ParsedLUT } from './cube-parser'
 import { isSupportedLUTSize, lutTableSampleCount } from './cube-parser'
 import type { TransferFunctionId } from './log-encoding'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
+import { buildCubeContractSelection } from './lumix-cube'
 import {
-  buildStoredContractSelection,
   hasDisplayLikeInput,
   isLUTRole,
   resolveColorGamutId,
@@ -203,7 +203,7 @@ export function validateLUT(lut: unknown): {
 
   if (!isSupportedLUTSize(size)) {
     errors.push(
-      `Unsupported LUT size: ${size}. Only 17, 33, and 65 are allowed in phase 1.`,
+      `Unsupported LUT size: ${size}. Supported table sizes are 2–33 and 65.`,
     )
   }
 
@@ -310,10 +310,13 @@ export function validateLook(look: unknown): readonly LookIssue[] {
 }
 
 export function createTableLook(
-  table: Pick<ParsedLUT, 'size' | 'domainMin' | 'domainMax' | 'data'>,
+  table: Pick<
+    ParsedLUT,
+    'size' | 'domainMin' | 'domainMax' | 'data' | 'lumixPhotoStyle'
+  >,
   selection: LUTContractSelection,
 ): LookResult {
-  const stored = buildStoredContractSelection(selection)
+  const stored = buildCubeContractSelection(selection, table?.lumixPhotoStyle)
   if (!stored.ok) return stored
 
   const declared = stored.value

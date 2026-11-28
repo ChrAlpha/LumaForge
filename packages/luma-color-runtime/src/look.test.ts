@@ -62,7 +62,7 @@ describe('createTableLook', () => {
       'Float32Array',
     ],
     [{ domainMax: null as unknown as [number, number, number] }, 'domain'],
-    [{ size: 5 }, 'size'],
+    [{ size: 34 }, 'size'],
     [{ data: new Float32Array(3) }, 'length'],
     [
       {

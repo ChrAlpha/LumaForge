@@ -35,7 +35,7 @@ it.each([
 it('refuses malformed and subsequently mutated looks at every published graph entry', () => {
   const consumer = `
 import assert from 'node:assert/strict'
-import { createTableLook, generateIdentityLUT, NEUTRAL_USER_COLOR_INTENT, resolveExportColorGraph, validateLook } from '@lumaforge/luma-color-runtime'
+import { createTableLook, generateIdentityLUT, NEUTRAL_USER_COLOR_INTENT, parseCubeLUT, resolveExportColorGraph, validateLook } from '@lumaforge/luma-color-runtime'
 import { resolvePreviewColorPlan } from '@lumaforge/render-engine/preview'
 const table = generateIdentityLUT(17)
 const {look} = createTableLook(table, { role: 'display-look', inputProfile: 'display-srgb' })
@@ -48,7 +48,7 @@ function refused(value) {
   }
 }
 for (const patch of [
-  { size: 2, data: new Float32Array(24) }, { kind: 'unknown' },
+  { size: 34, data: new Float32Array(34 ** 3 * 3) }, { kind: 'unknown' },
   { domainMin: [0, 1, 0] }, { data: new Float32Array(3) },
 ]) refused({ ...look, operator: { ...look.operator, ...patch } })
 for (const [side, patch] of [['input', { range: 'unknown'}], ['input', { gamut: 'Display sRGB'}], ['output', { range: '' }], ['output', { transfer: 'linear' }]]) {
@@ -57,6 +57,12 @@ for (const [side, patch] of [['input', { range: 'unknown'}], ['input', { gamut: 
 refused({ ...look, contract: { ...look.contract, role: 'unknown' } })
 assert.deepEqual(validateLook(look), [])
 assert.equal(resolveExportColorGraph({...intent, look}).supported, true)
+const cameraTable = parseCubeLUT(['TITLE "Card"', '#LUMIXPHOTOSTYLE STD', 'LUT_3D_SIZE 2', ...Array(8).fill('0 0 0')].join('\\n'))
+const camera = createTableLook(cameraTable, { role: 'display-look', inputProfile: 'display-srgb' })
+assert.equal(camera.ok, true)
+assert.equal(resolveExportColorGraph({...intent, look: camera.look}).supported, true)
+assert.equal(resolvePreviewColorPlan({intent, look: camera.look}).graph.steps.find(step => step.kind === 'lut3d').size, 2)
+assert.equal(resolvePreviewColorPlan({intent, look: camera.look, variant: 'neutral'}).look, null)
 table.data[table.data.length-1] = NaN
 refused(look)
 `
