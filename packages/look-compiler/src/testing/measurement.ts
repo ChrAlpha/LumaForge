@@ -1,4 +1,8 @@
-import type { Look, LUTContractSelection } from '@lumaforge/luma-color-runtime'
+import type {
+  ColorTriplet,
+  Look,
+  LUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import {
   createTableLook,
   generateIdentityLUT,
@@ -18,10 +22,14 @@ export function tableLook(
     role: 'display-look',
     inputProfile: 'display-srgb',
   },
-  constantCode?: number,
+  constantEncoded?: number | ColorTriplet,
 ): Look {
   const table = generateIdentityLUT(17)
-  if (constantCode !== undefined) table.data.fill(constantCode / 255)
+  if (typeof constantEncoded === 'number') table.data.fill(constantEncoded)
+  else if (constantEncoded) {
+    for (let i = 0; i < table.data.length; i += 3)
+      table.data.set(constantEncoded, i)
+  }
   const result = createTableLook(table, contract)
   if (!result.ok) throw new Error(result.issues[0].message)
   return result.look

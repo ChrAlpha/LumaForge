@@ -38,7 +38,7 @@ it('generates the lattice and chart once across copying, rendering, measurement 
 
 it('renders the fixed set through the continuous neutral export graph at the requested strength', () => {
   const set = copyLookTestSet()
-  const look = tableLook(undefined, 128)
+  const look = tableLook(undefined, 128 / 255)
   const reference = renderLookReference(look, 0.37)
   const graph = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
@@ -81,8 +81,8 @@ it('renders the fixed set through the continuous neutral export graph at the req
 })
 
 it('recovers the continuous lightness difference of two constant display tables', () => {
-  const look = tableLook(undefined, 128)
-  const candidate = renderLookReference(tableLook(undefined, 130), 1)
+  const look = tableLook(undefined, 128 / 255)
+  const candidate = renderLookReference(tableLook(undefined, 130 / 255), 1)
   const report = measureLookFidelity(
     measurement(look, 1, candidate.encodedSrgb),
   )
@@ -109,7 +109,7 @@ it('recovers the continuous lightness difference of two constant display tables'
 it('uses nearest rank and counts an overlapping patch once overall', () => {
   const set = copyLookTestSet()
   const n = set.identity.sample_count
-  const look = tableLook(undefined, 128)
+  const look = tableLook(undefined, 128 / 255)
   const reference = renderLookReference(look, 1).encodedSrgb
   const actual = reference.slice()
   const changed = n - Math.ceil(0.95 * n) + 1
