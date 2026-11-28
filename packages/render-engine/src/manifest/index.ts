@@ -34,6 +34,7 @@ export {
   type LookIdentityRecord,
   lookSha256FromDescriptor,
 } from './look-identity'
+export { type LookRecord, parseLookRecord } from './look-record'
 export {
   checkLookSource,
   fileLookSource,

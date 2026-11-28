@@ -93,6 +93,10 @@ predates this file.
 
 ### Added
 
+- The manifest entry exports `LookRecord` and `parseLookRecord` for shareable
+  `lumaforge.look.v1` records. The reader verifies the declared identity, source
+  and contract assumptions without loading table bytes.
+
 - `parseRenderManifest` accepts a color graph whose LUT outputs an HDR
   signal: the `EXPORT_HDR_LUT_STEP_KINDS` sequence, its
   `lut-hdr-output-to-srgb` step recording the `pq` or `hlg` transfer,

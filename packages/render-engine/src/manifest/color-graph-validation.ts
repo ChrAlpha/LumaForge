@@ -13,7 +13,6 @@ import {
   EXPORT_HDR_LUT_STEP_KINDS,
   EXPORT_LUT_STEP_KINDS,
   EXPORT_PLAIN_STEP_KINDS,
-  hasValidLUTDomain,
   HDR_NOMINAL_PEAK_NITS,
   HDR_REFERENCE_WHITE_NITS,
   HDR_TO_SDR_TONE_MAP,
@@ -21,13 +20,16 @@ import {
   HLG_SYSTEM_GAMMA,
   HSL_BAND_IDS,
   isHdrTransfer,
-  isSupportedLUTSize,
   LOOK_SIGNAL_RANGES,
-  lutTableSampleCount,
   validateLookContract,
 } from '@lumaforge/luma-color-runtime'
 
 import { fingerprintColorGraph } from './color-graph-descriptor'
+import {
+  checkRecordedTable,
+  LOOK_CONTRACT_FIELDS,
+  TABLE_FIELDS,
+} from './look-record'
 import type { FieldRules, Fields, IssueReporter } from './record-validation'
 import {
   checkField,
@@ -101,14 +103,7 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
   },
   'gamut-to-lut-input': { gamut: 'string' },
   'encode-lut-transfer': { transfer: 'string', range: SIGNAL_RANGE },
-  lut3d: {
-    size: 'count',
-    domain_min: 'vec3',
-    domain_max: 'vec3',
-    data_length: 'count',
-    data_sha256: 'sha256',
-    data_encoding: { oneOf: ['float32-le'] },
-  },
+  lut3d: TABLE_FIELDS,
   'lut-output-to-srgb': {
     transfer: 'string',
     range: SIGNAL_RANGE,
@@ -126,17 +121,6 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
     toneMap: { oneOf: [HDR_TO_SDR_TONE_MAP] },
   },
   'output-srgb': {},
-}
-
-const CONTRACT: FieldRules = {
-  gamut: 'string',
-  transfer: 'string',
-  range: SIGNAL_RANGE,
-}
-const LUT_PROFILE: FieldRules = {
-  role: 'string',
-  input: { record: CONTRACT },
-  output: { record: CONTRACT },
 }
 
 function stepKind(step: unknown): unknown {
@@ -195,18 +179,7 @@ function checkDescriptorLook(
     let identifiers: Record<string, string>
     switch (step.kind) {
       case 'lut3d':
-        if (!isSupportedLUTSize(step.size))
-          report(`${stepPath}.size`, 'must be a supported LUT size.')
-        if (step.data_length !== lutTableSampleCount(step.size))
-          report(
-            `${stepPath}.data_length`,
-            'must equal the RGB sample count for the declared size.',
-          )
-        if (!hasValidLUTDomain(step.domain_min, step.domain_max))
-          report(
-            `${stepPath}.domain_max`,
-            'must exceed the domain minimum on each channel.',
-          )
+        checkRecordedTable(step, stepPath, report)
         continue
       case 'gamut-to-lut-input':
         identifiers = { gamut: profile.input.gamut }
@@ -302,7 +275,12 @@ export function checkColorGraphIdentity(
       'must be null or an object, got missing.',
     )
   } else if (lutProfile !== null) {
-    checkRecord(lutProfile, LUT_PROFILE, `${descriptorPath}.lut_profile`, track)
+    checkRecord(
+      lutProfile,
+      LOOK_CONTRACT_FIELDS,
+      `${descriptorPath}.lut_profile`,
+      track,
+    )
   }
   checkSteps(steps, lutProfile != null, `${descriptorPath}.steps`, track)
   if (!failed)
