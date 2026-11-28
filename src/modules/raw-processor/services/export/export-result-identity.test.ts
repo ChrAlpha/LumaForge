@@ -131,7 +131,10 @@ describe('captureExportResultIdentity', () => {
     ],
     ['look strength', { intent: makeIntent({ intensity: 0.38 }) }],
     ['look', { lut: null }],
-    ['LUT table bytes', { lut: makeLut({ data: new Float32Array(lutTable) }) }],
+    [
+      'LUT table bytes',
+      { lut: makeLut({ data: new Float32Array(lutTable.length) }) },
+    ],
     ['LUT table domain', { lut: makeLut({ domainMax: [2, 2, 2] }) }],
     ['missing LUT', { lut: null }],
     [
@@ -179,12 +182,10 @@ describe('captureExportResultIdentity', () => {
     )
     const unconfirmed = captureExportResultIdentity(makeInput({ lut: null }))
 
-    expect(recontracted.lut?.inMemoryGeneration).toBe(
-      baseline.lut?.inMemoryGeneration,
-    )
+    expect(recontracted.lookSha256).not.toBe(baseline.lookSha256)
     expect(isSameExportResultInput(recontracted, baseline)).toBe(false)
     expect(isSameExportResultInput(unconfirmed, baseline)).toBe(false)
-    expect(unconfirmed.lut).toBeNull()
+    expect(unconfirmed.lookSha256).toBeNull()
   })
 
   it('keeps only the contract, not how it was confirmed or labelled', () => {
@@ -202,27 +203,23 @@ describe('captureExportResultIdentity', () => {
     )
 
     expect(isSameExportResultInput(relabelled, baseline)).toBe(true)
-    expect(baseline.lut?.contract).toEqual({
-      role: 'display-look',
-      input: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-      output: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-    })
+    expect(relabelled.lookSha256).toBe(baseline.lookSha256)
   })
 
-  it('names the same LUT table by one in-memory generation', () => {
+  it('keeps a result current when an equivalent table is parsed again', () => {
     const again = captureExportResultIdentity(makeInput({ lut: makeLut() }))
     const reparsed = captureExportResultIdentity(
       makeInput({ lut: makeLut({ data: new Float32Array(lutTable) }) }),
     )
 
-    expect(again.lut?.inMemoryGeneration).toBe(baseline.lut?.inMemoryGeneration)
-    expect(reparsed.lut?.inMemoryGeneration).not.toBe(
-      baseline.lut?.inMemoryGeneration,
-    )
+    expect(isSameExportResultInput(again, reparsed)).toBe(true)
+    expect(reparsed.lookSha256).toBe(baseline.lookSha256)
   })
 
   it('records no LUT when the look draws none', () => {
-    expect(captureExportResultIdentity(makeInput({ lut: null })).lut).toBeNull()
+    expect(
+      captureExportResultIdentity(makeInput({ lut: null })).lookSha256,
+    ).toBeNull()
   })
 
   it.each([
@@ -241,7 +238,7 @@ describe('captureExportResultIdentity', () => {
       )
 
       expect(a.colorIntent.intensity).toBe(left)
-      expect(a.lut).not.toBeNull()
+      expect(a.lookSha256).not.toBeNull()
       expect(isSameExportResultInput(a, b)).toBe(false)
     },
   )
@@ -344,10 +341,7 @@ describe('captureExportResultIdentity', () => {
     expect(identity.colorIntent.selectiveColor.red.hue).toBe(5)
     expect(identity.geometry?.matrix[2]).toBe(0)
     expect(identity.rawRenderExposure?.ev).toBe(0.5)
-    expect(identity.lut?.contract).toMatchObject({
-      input: { transfer: 'srgb' },
-    })
-    expect(identity.lut?.domainMax[0]).toBe(1)
+    expect(identity.lookSha256).toBe(baseline.lookSha256)
     expect(identity.inputSignature).toBe(signature)
 
     for (const value of [
@@ -356,10 +350,6 @@ describe('captureExportResultIdentity', () => {
       identity.colorIntent,
       identity.colorIntent.selectiveColor,
       identity.colorIntent.selectiveColor.red,
-      identity.lut,
-      identity.lut?.contract,
-      identity.lut?.domainMin,
-      identity.lut?.domainMax,
       identity.rawRenderExposure,
       identity.geometry,
       identity.geometry?.matrix,

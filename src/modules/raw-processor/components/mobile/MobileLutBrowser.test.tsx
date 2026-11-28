@@ -35,6 +35,9 @@ function onlineLutSourcesFixture(
           title: 'Kodak 2383 Rec.709',
           sourceUrl: 'https://profiles.example.com/kodak-2383-rec709.json',
           sourceType: 'catalog-entry',
+          catalogUrl: 'https://example.com/catalog.json',
+          version: '1.0.0',
+          license: 'CC0-1.0',
           cube: {
             url: 'https://profiles.example.com/kodak-2383-rec709.cube',
             sha256:

@@ -1,6 +1,5 @@
 import type {
   ColorGraphIntent,
-  Look,
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -19,7 +18,10 @@ import {
   INVALID_EXPORT_GEOMETRY,
   planExportGeometry,
 } from '@lumaforge/render-engine/export'
-import type { RenderManifest } from '@lumaforge/render-engine/manifest'
+import type {
+  IdentifiedLook,
+  RenderManifest,
+} from '@lumaforge/render-engine/manifest'
 import type {
   CapabilityVector,
   ExportRuntimeResources,
@@ -514,7 +516,7 @@ type HarnessOptions = {
   atomsSession?: ImageSession | null
   /** The color intent the store holds when the test starts. */
   params?: ColorGraphIntent
-  lut?: Look | null
+  lut?: IdentifiedLook | null
   registry?: ResourceRegistry | null
   capability?: CapabilityVector
   runtime?: ExportRuntimeResources
@@ -560,7 +562,7 @@ function createHarness(options: HarnessOptions = {}) {
     session: initialSession,
   }
   let colorIntent: ColorGraphIntent = options.params ?? DEFAULT_PARAMS
-  let storedLut: Look | null = options.lut ?? null
+  let storedLut: IdentifiedLook | null = options.lut ?? null
 
   function createMarkerPage(page: string) {
     let attempts = 0
@@ -820,7 +822,7 @@ function createHarness(options: HarnessOptions = {}) {
      * Writes the LUT to the store, as a LUT apply or a contract change does,
      * before the workflow's LUT effect runs.
      */
-    writeLut(next: Look | null) {
+    writeLut(next: IdentifiedLook | null) {
       storedLut = next
     },
   }
@@ -3069,6 +3071,29 @@ describe('orchestrateFullResExport color intent', () => {
     return input.graph.steps.find((step) => step.kind === 'lut-output-to-srgb')
   }
 
+  it('keeps the rendered table for sealing when a session graph edits the same look mid-export', async () => {
+    const lut = testLook()
+    const h = createHarness({
+      params: EDITED_PARAMS,
+      lut,
+      session: createSession('session-1', { activeStyle: TEAL_STYLE }),
+    })
+    const otherGraph = resolveExportColorGraph({ ...EDITED_PARAMS, look: lut })
+    if (!otherGraph.supported) throw new Error(otherGraph.message)
+    const otherTable = otherGraph.steps.find((step) => step.kind === 'lut3d')!
+    const job = h.installJob()
+    const run = orchestrateFullResExport(OPTIONS, h.ctx)
+    const { graph } = await job.started
+    if (!graph.supported) throw new Error(graph.message)
+    const renderedTable = graph.steps.find((step) => step.kind === 'lut3d')!
+    expect(renderedTable.data[0]).toBe(0)
+    otherTable.data[0] = 0.25
+    job.resolve()
+    await run
+    expect(h.manifestInputs[0].graph).toBe(graph)
+    expect(renderedTable.data[0]).toBe(0)
+  })
+
   it('records the request it was asked for through rendering and late sealing', async () => {
     const params: ColorGraphIntent = { ...EDITED_PARAMS }
     const geometry: ExportGeometry = {
@@ -3269,15 +3294,26 @@ describe('orchestrateFullResExport color intent', () => {
             confidence: 'metadata',
             contract: SLOG3_PROFILE,
           },
-          sha256,
+          source: {
+            kind: 'file',
+            format: 'cube',
+            filename: 'slate.cube',
+            sha256,
+          },
         }),
       }
     }
 
     async function exportAfterSameTickLutChange(setup: {
-      rendered: { lut: Look | null; style: ImageSession['activeStyle'] }
+      rendered: {
+        lut: IdentifiedLook | null
+        style: ImageSession['activeStyle']
+      }
       renderedParams: ColorGraphIntent
-      written: { lut: Look; style: NonNullable<ImageSession['activeStyle']> }
+      written: {
+        lut: IdentifiedLook
+        style: NonNullable<ImageSession['activeStyle']>
+      }
     }) {
       const h = createHarness({
         params: setup.renderedParams,
@@ -3322,9 +3358,7 @@ describe('orchestrateFullResExport color intent', () => {
           geometry: null,
         }),
       )
-      expect(published?.identity?.lut?.contract).toMatchObject({
-        input: { gamut: SLOG3_PROFILE.inputGamut },
-      })
+      expect(published?.identity.lookSha256).toMatch(/^[0-9a-f]{64}$/)
       const [manifestInput] = h.manifestInputs
       expect(manifestInput.result).toBe(published)
       expect(manifestInput.graph).toBe(input.graph)

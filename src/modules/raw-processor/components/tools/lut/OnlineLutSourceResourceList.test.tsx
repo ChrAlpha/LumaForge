@@ -14,6 +14,9 @@ const entry = {
   title: 'Slate Film 33',
   sourceUrl: 'https://example.com/entry-1.json',
   sourceType: 'catalog-entry',
+  catalogUrl: 'https://example.com/catalog.json',
+  version: '1.0.0',
+  license: 'CC0-1.0',
   cube: {
     url: 'https://example.com/entry-1.cube',
     sha256: 'a'.repeat(64),

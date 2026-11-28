@@ -81,6 +81,10 @@ describe('online LUT release catalog parsing', () => {
           sourceUrl:
             'https://profiles.example.com/releases/v2026.05.01/entries/kodak-2383-rec709.json',
           sourceType: 'catalog-entry',
+          catalogUrl:
+            'https://profiles.example.com/releases/v2026.05.01/catalog.json',
+          version: entryManifest.version,
+          license: entryManifest.license,
           cube: {
             url: primaryAsset.url,
             sha256,
@@ -162,6 +166,10 @@ describe('online LUT release catalog parsing', () => {
           sourceUrl:
             'https://profiles.example.com/releases/v2026.05.01/entries/kodak-2383-rec709.json',
           sourceType: 'catalog-entry',
+          catalogUrl:
+            'https://profiles.example.com/releases/v2026.05.01/catalog.json',
+          version: entryManifest.version,
+          license: entryManifest.license,
           cube: {
             url: primaryAsset.url,
             sha256,
@@ -457,6 +465,9 @@ describe('online LUT release entry parsing', () => {
         sourceUrl:
           'https://profiles.example.com/releases/v2026.05.01/entries/kodak-2383-rec709.json',
         sourceType: 'catalog-entry',
+        catalogUrl: null,
+        version: entryManifest.version,
+        license: entryManifest.license,
         cube: {
           url: primaryAsset.url,
           sha256,

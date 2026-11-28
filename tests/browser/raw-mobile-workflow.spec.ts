@@ -853,7 +853,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   expect(manifest.output.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(first.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(manifest.render_params.intensity).toBeCloseTo(0.37, 6)
-  expect(manifest.lut).toBeTruthy()
+  expect(manifest.look?.look_sha256).toMatch(/^[0-9a-f]{64}$/)
   expect(manifest.source_raw).toMatchObject({
     filename: source.name,
     sha256: sha256(source.buffer),
@@ -1210,6 +1210,47 @@ function lookTile(page: Page, title: string) {
     .locator('[data-mobile-lut-tile="entry"]')
     .filter({ hasText: title })
 }
+
+test('a missing catalog entry fails before its CUBE can apply or appear in the export manifest', async ({
+  context,
+  page,
+}, testInfo) => {
+  const raw = gateRawFixture(testInfo, PUBLIC_DNG)
+  testInfo.setTimeout(300_000)
+  const entryUrl = 'https://luts.example.com/mobile/entries/accepted-print.json'
+  const assetUrl = 'https://luts.example.com/mobile/accepted-print.cube'
+  const assetRequests: string[] = []
+  await serveContractCatalog(context)
+  await context.route(entryUrl, (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  )
+  page.on('request', (request) => {
+    if (request.url() === assetUrl) assetRequests.push(assetUrl)
+  })
+  await openLab(page, testInfo, {
+    surface: 'mobile',
+    path: `/raw?luts=${encodeURIComponent(CATALOG_URL)}`,
+  })
+  await loadRaw(page, raw)
+  await openTool(page, 'Look')
+  const tile = lookTile(page, ACCEPTED_TITLE)
+  const [response] = await Promise.all([
+    page.waitForResponse(entryUrl),
+    tile.click(),
+  ])
+  expect(response.status()).toBe(404)
+  await expect(tile).toHaveAttribute('data-state', 'failed')
+  await expect(
+    lookStrip(page).getByRole('button', { name: 'Original' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await exportFullResolution(page)
+  const { manifest } = await downloadManifest(page)
+  expect(manifest.look).toBeNull()
+  expect(assetRequests).toEqual([])
+})
 
 test('a look export refuses draws as no look, says why, and cannot be exported', async ({
   context,

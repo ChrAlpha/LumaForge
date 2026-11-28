@@ -1,6 +1,5 @@
 import type {
   ColorGraphIntent,
-  Look,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -8,11 +7,11 @@ import {
   normalizeUserColorIntent,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 
 import type {
   ExportResultIdentity,
   ExportResultKind,
-  ExportResultLutIdentity,
 } from '../../model/export-result'
 
 /** What a producer reads when it captures its request, before any work. */
@@ -25,51 +24,13 @@ export type ExportResultIdentityInput = {
   /** The color intent as given; view fields on the record are not read. */
   intent: ColorGraphIntent
   /** The LUT the pipeline holds; read only when the look draws a LUT. */
-  lut: Look | null
+  lut: IdentifiedLook | null
   /** The RAW render exposure pinned for the source. */
   rawRenderExposure: RawRenderExposure | null
   /** The geometry the session committed; null when none is applied. */
   geometry: ExportGeometry | null
   /** The export also writes the HDR gain map; false when absent. */
   hdrGainMap?: boolean
-}
-
-// Parsed LUT tables of this page, each named the first time a request
-// captures it. A generation tells tables apart in memory only: it is not a
-// content hash, and the same bytes parsed again get another one.
-const lutTableGenerations = new WeakMap<Float32Array, number>()
-let lastLutTableGeneration = 0
-
-function lutTableGeneration(table: Float32Array): number {
-  let generation = lutTableGenerations.get(table)
-  if (generation === undefined) {
-    lastLutTableGeneration += 1
-    generation = lastLutTableGeneration
-    lutTableGenerations.set(table, generation)
-  }
-  return generation
-}
-
-function freezeTriple(
-  value: readonly [number, number, number],
-): readonly [number, number, number] {
-  return Object.freeze([value[0], value[1], value[2]] as const)
-}
-
-/** The LUT reaches the result only when the look draws one, as in the graph. */
-function captureLut(lut: Look | null): ExportResultLutIdentity | null {
-  if (!lut) return null
-  return Object.freeze({
-    inMemoryGeneration: lutTableGeneration(lut.operator.data),
-    size: lut.operator.size,
-    domainMin: freezeTriple(lut.operator.domainMin),
-    domainMax: freezeTriple(lut.operator.domainMax),
-    contract: Object.freeze({
-      role: lut.contract.role,
-      input: Object.freeze({ ...lut.contract.input }),
-      output: Object.freeze({ ...lut.contract.output }),
-    }),
-  })
 }
 
 /**
@@ -106,7 +67,7 @@ export function captureExportResultIdentity(
   const { name, size, lastModified } = input.sourceFile
   const source = Object.freeze({ name, size, lastModified })
   const colorIntent = captureColorIntent(input.intent)
-  const lut = captureLut(input.lut)
+  const lookSha256 = input.lut?.lookSha256 ?? null
   const rawRenderExposure = input.rawRenderExposure
     ? Object.freeze({
         ev: input.rawRenderExposure.ev,
@@ -127,7 +88,7 @@ export function captureExportResultIdentity(
       source.size,
       source.lastModified,
       colorGraphIntentSignature(colorIntent),
-      lut,
+      lookSha256,
       rawRenderExposure,
       geometry,
     ],
@@ -140,7 +101,7 @@ export function captureExportResultIdentity(
     sessionId: input.sessionId,
     source,
     colorIntent,
-    lut,
+    lookSha256,
     rawRenderExposure,
     geometry,
     hdrGainMap: input.hdrGainMap === true,

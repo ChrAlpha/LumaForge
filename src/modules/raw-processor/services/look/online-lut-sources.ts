@@ -2,8 +2,13 @@ import type {
   OnlineLUTEntry,
   OnlineProfileIssue,
   OnlineProfileResult,
+  ResolvedOnlineLUTEntry,
 } from '~/lib/profiles/catalog'
-import { parseReleaseCatalog, parseReleaseEntry } from '~/lib/profiles/catalog'
+import {
+  isResolvedOnlineLUTEntry,
+  parseReleaseCatalog,
+  parseReleaseEntry,
+} from '~/lib/profiles/catalog'
 import type { fetchJsonWithLimit } from '~/lib/profiles/fetch'
 import { OnlineProfileFetchError } from '~/lib/profiles/fetch'
 import type { ProfileSourceResource } from '~/lib/profiles/source-url'
@@ -60,10 +65,7 @@ export interface OnlineLUTSourceState {
  * `inactive` until a surface or query asks for its catalog.
  */
 export type OnlineLUTSourceActivation =
-  | 'inactive'
-  | 'loading'
-  | 'ready'
-  | 'error'
+  'inactive' | 'loading' | 'ready' | 'error'
 
 export interface OnlineLUTSourceResolution {
   resource: ProfileSourceResource
@@ -72,7 +74,7 @@ export interface OnlineLUTSourceResolution {
 }
 
 export interface OnlineLUTSourceEntryResolution {
-  entry: OnlineLUTSourceEntry
+  entry: (ResolvedOnlineLUTEntry & { resourceId: string }) | null
   issues: OnlineLUTSourceIssue[]
 }
 
@@ -302,10 +304,10 @@ export function persistOnlineLUTSourceRemoval(
   writeStoredOnlineLUTSourceRegistry(nextRegistry, options.storage)
 }
 
-function withResourceId(
-  entry: OnlineLUTEntry,
+function withResourceId<T extends OnlineLUTEntry>(
+  entry: T,
   resourceId: string,
-): OnlineLUTSourceEntry {
+): T & { resourceId: string } {
   return { ...entry, resourceId }
 }
 
@@ -463,18 +465,18 @@ export async function resolveOnlineLUTSourceEntry(
   entry: OnlineLUTSourceEntry,
   options: FetchOptions,
 ): Promise<OnlineLUTSourceEntryResolution> {
-  if (entry.sourceType !== 'catalog-entry' || entry.trustedContract) {
+  if (isResolvedOnlineLUTEntry(entry)) {
     return { entry, issues: [] }
   }
 
   const { value, issues } = await fetchParsed(
     entry.sourceUrl,
-    parseReleaseEntry,
+    (document, url) => parseReleaseEntry(document, url, entry.catalogUrl),
     options,
     { resourceId: entry.resourceId, entryId: entry.id },
   )
   return {
-    entry: value ? withResourceId(value, entry.resourceId) : entry,
+    entry: value ? withResourceId(value, entry.resourceId) : null,
     issues,
   }
 }

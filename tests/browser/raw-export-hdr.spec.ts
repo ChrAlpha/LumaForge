@@ -308,11 +308,14 @@ for (const look of [
     ).toHaveLength(1)
     expect(manifest.output.sha256).toBe(hdr.sha256)
     expect(manifest.output.hdr_gain_map).toMatchObject({ gamut: 'rec2020' })
-    expect(manifest.lut).toMatchObject({
-      kind: 'local-file',
-      sha256: sha256(cube),
-      input_contract: { transfer: look.transfer },
-      output_contract: { transfer: look.transfer, role: look.role },
+    expect(manifest.look).toMatchObject({
+      look_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      source: { kind: 'file', format: 'cube', sha256: sha256(cube) },
+    })
+    expect(manifest.color_graph.descriptor.lut_profile).toMatchObject({
+      input: { transfer: look.transfer },
+      output: { transfer: look.transfer },
+      role: look.role,
     })
     expect(manifest.color_graph.descriptor.steps.at(-2)).toMatchObject({
       ...look.outputStep,

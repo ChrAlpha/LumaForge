@@ -650,7 +650,9 @@ starts without one.
 A completed export result is current only while the session still holds it
 and the live inputs still name its request; delivery checks that through
 `src/modules/raw-processor/services/export/export-result-actions.ts` before
-and during each delivery. Released preview pixels do not make a result stale,
+and during each delivery. Once the manifest is sealed, its rendered look hash
+must agree with the hash captured at look acquisition. Delivery compares the
+two digest strings at each check. Released preview pixels do not make a result stale,
 and restoring the preview does not make a stale one current. Reset,
 replacement, and route departure dispose the delivered results with the
 source, and an edit that retires the result makes a delivery still reading

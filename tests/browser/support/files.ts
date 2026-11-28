@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import type { Download, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
-import { verifyManifestSha256 } from '../../../packages/render-engine/src/manifest/canonicalize'
+import { parseRenderManifest } from '../../../packages/render-engine/src/manifest/parse-render-manifest'
 import { downloadButton, exportButton, isMobile } from './lab'
 
 /** The app writes every JPEG at this quality, full resolution or HQ. */
@@ -146,40 +146,6 @@ export async function downloadJpeg(page: Page) {
   return readJpegDownload(await downloading)
 }
 
-export type ExportManifest = {
-  kind: string
-  manifest_sha256: string
-  policy: { kind: string }
-  source_raw: {
-    filename: string
-    sha256: string
-    byte_size: number
-    decoded_dimensions: { width: number; height: number }
-  }
-  output: {
-    sha256: string
-    filename: string
-    quality: number
-    dimensions: { width: number; height: number }
-    hdr_gain_map?: Record<string, unknown>
-  }
-  render_params: {
-    intensity?: number
-    raw_render_exposure_ev?: number
-    raw_render_exposure_source?: string
-    geometry?: {
-      matrix: number[]
-      constrain_crop: boolean
-      output: { width: number; height: number }
-    }
-  }
-  lut: unknown
-  color_graph: { descriptor: { steps: Record<string, unknown>[] } }
-  environment: {
-    native_artifacts: { build_id: string; variant: 'desktop' | 'low-memory' }
-  }
-}
-
 /**
  * Downloads the current result's render manifest from the export surface:
  * its hash verifies over the whole file and it records an export.
@@ -197,8 +163,9 @@ export async function downloadManifest(page: Page) {
   expect(download.suggestedFilename()).toMatch(/\.manifest\.json$/)
   const path = (await download.path())!
   const text = await readFile(path, 'utf8')
-  const manifest = JSON.parse(text) as ExportManifest
-  expect(verifyManifestSha256(manifest)).toBe(true)
+  const parsed = parseRenderManifest(JSON.parse(text))
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues))
+  const { manifest } = parsed
   expect(manifest.kind).toBe('export')
   return { manifest, path, sha256: sha256(text) }
 }

@@ -2,14 +2,13 @@ import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-
 import type { ExportOutputResult } from '@lumaforge/render-engine/export'
 import { materializeOutputBlob } from '@lumaforge/render-engine/export'
 import type {
-  LutIdentity,
+  LookSource,
   PolicyChoice,
   RenderEnvironment,
   RenderManifest,
 } from '@lumaforge/render-engine/manifest'
 import {
   createRenderManifest,
-  lutIdentityFromProfile,
   projectManifestRenderParams,
 } from '@lumaforge/render-engine/manifest'
 
@@ -44,31 +43,24 @@ export class ExportManifestUnavailableError extends Error {
   }
 }
 
-/**
- * LUT identity for the active style: requires the .cube SHA-256 recorded at
- * load time and a confirmed color contract. A missing identity for a selected
- * LUT carries the reason it could not be identified.
- */
-function lutIdentityForStyle(style: StyleAsset | null | undefined): {
-  identity: LutIdentity | null
-  reason?: ExportManifestUnavailableReason
-} {
-  if (!style) return { identity: null }
+function lookSourceForStyle(
+  style: StyleAsset | null | undefined,
+): LookSource | null {
+  if (!style) return null
   const asset = style.lutAsset
-  if (!asset.sha256) {
-    return { identity: null, reason: 'lut-unhashed' }
+  if (!asset.source) {
+    throw new ExportManifestUnavailableError(
+      'lut-unhashed',
+      'The source of the look could not be identified for the manifest.',
+    )
   }
-  if (asset.profileResolution.kind !== 'confirmed') {
-    return { identity: null, reason: 'lut-unconfirmed' }
+  if (!asset.lookResult?.ok) {
+    throw new ExportManifestUnavailableError(
+      'lut-unconfirmed',
+      'The look has no confirmed contract for the manifest.',
+    )
   }
-  const result = lutIdentityFromProfile({
-    filename: asset.sourceName ?? asset.title ?? style.name,
-    sha256: asset.sha256,
-    profile: asset.profileResolution.contract,
-  })
-  return result.identity
-    ? { identity: result.identity }
-    : { identity: null, reason: 'lut-unconfirmed' }
+  return asset.source
 }
 
 async function resolveOutputSha256(
@@ -133,13 +125,7 @@ export async function buildManifestForExportResult(
       'The source file is not the one the export result was rendered from.',
     )
   }
-  const lut = lutIdentityForStyle(input.style)
-  if (input.style && !lut.identity) {
-    throw new ExportManifestUnavailableError(
-      lut.reason ?? 'internal',
-      'The LUT could not be identified for the manifest.',
-    )
-  }
+  const lookSource = lookSourceForStyle(input.style)
   const [sourceSha256, outputSha256] = await Promise.all([
     sha256OfBlobOffThread(input.sourceFile),
     resolveOutputSha256(result.output),
@@ -156,7 +142,7 @@ export async function buildManifestForExportResult(
       // make the manifest describe a RAW file that does not exist.
       decoded_dimensions: input.sourceDimensions,
     },
-    lut: lut.identity,
+    lookSource,
     graph: input.graph,
     render_params: projectManifestRenderParams({
       userColor: colorIntent,

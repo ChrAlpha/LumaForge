@@ -1,4 +1,5 @@
 import type { PreviewHistogramState } from '@lumaforge/luma-color-runtime'
+import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { useAtomValue } from 'jotai'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -480,7 +481,7 @@ export function RawWorkflowToolProvider({
       activeStyle
         ? {
             name: activeStyle.name,
-            sha256: activeStyle.lutAsset.sha256 ?? null,
+            sha256: lookSourceSha256(activeStyle.lutAsset.source),
             sourceName: activeStyle.lutAsset.sourceName ?? null,
           }
         : null,

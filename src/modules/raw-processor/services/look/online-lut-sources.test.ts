@@ -114,6 +114,9 @@ function sourceEntry(
     title: 'Kodak 2383 Rec.709',
     sourceUrl: entryUrl,
     sourceType: 'catalog-entry',
+    catalogUrl: 'https://example.com/catalog.json',
+    version: '1.0.0',
+    license: 'CC0-1.0',
     cube: { url: cubeUrl, sha256 },
     tags: [],
     ...overrides,
@@ -180,7 +183,6 @@ describe('online LUT source metadata service', () => {
         resourceId: 'source-1',
         sourceUrl: entryUrl,
         cube: { url: cubeUrl, sha256 },
-        trustedContract: undefined,
       },
     ])
 
@@ -195,6 +197,10 @@ describe('online LUT source metadata service', () => {
       entry: {
         id: 'kodak-2383-rec709',
         resourceId: 'source-1',
+        catalogUrl,
+        sourceUrl: entryUrl,
+        version: '1.0.0',
+        license: 'NOASSERTION',
         trustedContract: { inputTransfer: 'logc3' },
         tags: ['film-print'],
       },
@@ -202,14 +208,14 @@ describe('online LUT source metadata service', () => {
     })
   })
 
-  it('keeps the catalog row when its entry manifest cannot be fetched', async () => {
+  it('returns only the entry issues when its declaring document cannot be fetched', async () => {
     const row = sourceEntry()
 
     const resolution = await resolveOnlineLUTSourceEntry(row, {
       fetchJson: createFetchJson({}),
     })
 
-    expect(resolution.entry).toBe(row)
+    expect(resolution.entry).toBeNull()
     expect(resolution.issues).toMatchObject([
       {
         code: 'network',
@@ -233,6 +239,10 @@ describe('online LUT source metadata service', () => {
       {
         id: 'kodak-2383-rec709',
         resourceId: 'entry-source',
+        catalogUrl: null,
+        sourceUrl: entryUrl,
+        version: '1.0.0',
+        license: 'NOASSERTION',
         trustedContract: { outputTransfer: 'gamma24' },
       },
     ])

@@ -2,17 +2,21 @@ import { createHash } from 'node:crypto'
 
 import type {
   ColorGraphIntent,
-  Look,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 import {
+  createRowBandProcessor,
+  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
 } from '@lumaforge/luma-color-runtime'
 import type { FileBackedOutputResult } from '@lumaforge/render-engine/export'
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
-import type { RenderManifest } from '@lumaforge/render-engine/manifest'
+import type {
+  IdentifiedLook,
+  RenderManifest,
+} from '@lumaforge/render-engine/manifest'
 import {
   canonicalizeJson,
   colorGraphIdentity,
@@ -20,11 +24,16 @@ import {
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it, vi } from 'vitest'
 
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+import {
+  createTestSession,
+  testLutAsset,
+} from '~/modules/raw-processor/test-support/builders'
 
 import type { ExportResult } from '../../model/export-result'
 import { createExportResult } from '../../model/export-result'
 import type { StyleAsset } from '../../model/session'
+import { toCustomStyle } from '../look/style-system'
 import type { BuildExportManifestInput } from './export-manifest'
 import {
   buildManifestForExportResult,
@@ -32,6 +41,11 @@ import {
   resolveExportEnvironment,
   sealExportResultManifest,
 } from './export-manifest'
+import {
+  createExportDeliveryGuard,
+  downloadExportResult,
+  openExportDelivery,
+} from './export-result-actions'
 import type { ExportResultIdentityInput } from './export-result-identity'
 import { captureExportResultIdentity } from './export-result-identity'
 
@@ -69,7 +83,12 @@ const CONFIRMED_STYLE: StyleAsset = {
     format: 'cube',
     dimension: 17,
     sourceName: 'look.cube',
-    sha256: 'a'.repeat(64),
+    source: {
+      kind: 'file',
+      format: 'cube',
+      filename: 'look.cube',
+      sha256: 'a'.repeat(64),
+    },
     profileResolution: {
       kind: 'confirmed',
       confidence: 'metadata',
@@ -101,7 +120,7 @@ function setup({
   identity = {},
 }: {
   intent?: ColorGraphIntent
-  lut?: Look | null
+  lut?: IdentifiedLook | null
   style?: StyleAsset | null
   identity?: Partial<ExportResultIdentityInput>
 } = {}) {
@@ -169,7 +188,8 @@ describe('buildManifestForExportResult', () => {
         filename: 'frame.arw',
         decoded_dimensions: { width: 4, height: 2 },
       },
-      lut: null,
+      manifest_version: 2,
+      look: null,
       policy: { kind: 'export-full', row_slice: 256, concurrency: 2 },
       output: {
         sha256: sha256(jpegBytes),
@@ -181,7 +201,7 @@ describe('buildManifestForExportResult', () => {
   })
 
   it.each([
-    ['lut-unhashed', { sha256: undefined }],
+    ['lut-unhashed', { source: undefined }],
     ['lut-unconfirmed', { profileResolution: { kind: 'unknown' } }],
   ] as const)(
     'refuses to seal a custom LUT it cannot identify (%s)',
@@ -415,18 +435,141 @@ describe('buildManifestForExportResult current record', () => {
       selectiveColor: false,
       geometry: false,
     })
-    expect(manifest.lut).toEqual({
-      kind: 'local-file',
-      filename: 'look.cube',
-      sha256: 'a'.repeat(64),
-      input_contract: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-      output_contract: {
-        gamut: 'srgb-rec709',
-        transfer: 'srgb',
-        range: 'full',
-        role: 'display-look',
-      },
+    expect(manifest.look).toEqual({
+      look_sha256: input.result.identity.lookSha256,
+      source: CONFIRMED_STYLE.lutAsset.source,
     })
+    expect(manifest.color_graph.descriptor.lut_profile).toEqual(
+      LOOK_LUT.contract,
+    )
+  })
+
+  it('scans a 65³ look once at acquisition and once across sealing and guarded download', async () => {
+    const table = generateIdentityLUT(65)
+    const scans = vi.spyOn(Float32Array.prototype, Symbol.iterator)
+    const tableScans = () =>
+      scans.mock.contexts.filter(
+        (view) =>
+          view instanceof Float32Array && view.length === table.data.length,
+      ).length
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+    try {
+      const loaded = prepareLoadedLUT(table, CONFIRMED_STYLE.lutAsset.source)
+      if (!loaded.lookResult?.ok) throw new Error('Expected a confirmed look')
+      const lut = loaded.lookResult.look
+      expect(lut.operator.data.buffer).not.toBe(table.data.buffer)
+      table.data[0] = 0.5
+      table.domainMin[0] = -1
+      expect(lut.operator.data[0]).toBe(0)
+      expect(lut.operator.domainMin[0]).toBe(0)
+      expect(tableScans()).toBe(1)
+      scans.mockClear()
+      const { input } = setup({ lut, style: toCustomStyle(loaded) })
+      const manifest = await buildManifestForExportResult(input)
+      expect(manifest.look?.look_sha256).toBe(lut.lookSha256)
+      expect(tableScans()).toBe(1)
+      const result = sealExportResultManifest(input.result, {
+        status: 'ready',
+        manifest,
+      })
+      const live = {
+        mounted: true,
+        session: createTestSession({
+          sourceFile: { file: input.sourceFile },
+          exportState: { status: 'ready', result },
+        }),
+        graphVersion: 1,
+        exportAttempt: result.identity.attemptId,
+        intent: result.identity.colorIntent,
+        lut,
+      }
+      const opened = openExportDelivery(result, live)
+      if (opened.kind !== 'open') throw new Error(opened.refusal)
+      const readLive = vi.fn(() => live)
+      await downloadExportResult(result, {
+        URL: Object.assign(class extends URL {}, {
+          createObjectURL: () => 'blob:export',
+          revokeObjectURL: () => {},
+        }),
+        guard: createExportDeliveryGuard(opened.ticket, readLive),
+      })
+      expect(click).toHaveBeenCalledOnce()
+      expect(readLive.mock.calls.length).toBeGreaterThan(1)
+      expect(tableScans()).toBe(1)
+    } finally {
+      click.mockRestore()
+      scans.mockRestore()
+    }
+  })
+
+  it('seals the pixels rendered after an in-place table edit and refuses delivery as stale', async () => {
+    const loaded = prepareLoadedLUT(
+      generateIdentityLUT(65),
+      CONFIRMED_STYLE.lutAsset.source,
+    )
+    if (!loaded.lookResult?.ok) throw new Error('Expected a confirmed look')
+    const lut = loaded.lookResult.look
+    const { graph, input } = setup({
+      intent: params(NEUTRAL_USER_COLOR_INTENT),
+      lut,
+      style: toCustomStyle(loaded),
+    })
+    const step = graph.steps.find((step) => step.kind === 'lut3d')!
+    expect(step.data).toBe(lut.operator.data)
+    const processor = createRowBandProcessor({
+      graph,
+      width: 1,
+      rowBandRows: 1,
+    })
+    const black = new Float32Array(3)
+    expect([...processor.processFloatRows(black, 1)]).toEqual([0, 0, 0])
+    step.data[0] = 0.25
+    expect([...processor.processFloatRows(black, 1)]).toEqual([64, 0, 0])
+
+    const live = (result: ExportResult) => ({
+      mounted: true,
+      session: createTestSession({
+        sourceFile: { file: input.sourceFile },
+        exportState: { status: 'ready', result },
+      }),
+      graphVersion: 1,
+      exportAttempt: result.identity.attemptId,
+      intent: result.identity.colorIntent,
+      lut,
+    })
+    const opened = openExportDelivery(input.result, live(input.result))
+    if (opened.kind !== 'open') throw new Error(opened.refusal)
+    const manifest = await buildManifestForExportResult(input)
+    expect(
+      manifest.color_graph.descriptor.steps.find(
+        (step) => step.kind === 'lut3d',
+      ),
+    ).toMatchObject({
+      data_sha256:
+        '27cf8b19937fae1000dda694120debc37872e49e2f0164c072bf9eeec2c66754',
+    })
+    expect(manifest.look?.look_sha256).toBe(
+      '3c5f94bdcde265a78a6cb31e100af67c4856654d4d3fc3f0a483e577c18f3bf9',
+    )
+    expect(manifest.look?.look_sha256).not.toBe(lut.lookSha256)
+    expect(parseRenderManifest(manifest)).toEqual({ ok: true, manifest })
+    const sealed = sealExportResultManifest(input.result, {
+      status: 'ready',
+      manifest,
+    })
+    const current = live(sealed)
+    expect(openExportDelivery(sealed, current)).toEqual({
+      kind: 'refused',
+      refusal: 'input-changed',
+    })
+    // A delivery that opened before the asynchronous seal must see it too.
+    await expect(
+      downloadExportResult(input.result, {
+        guard: createExportDeliveryGuard(opened.ticket, () => current),
+      }),
+    ).rejects.toMatchObject({ refusal: 'input-changed' })
   })
 
   it('writes an applied geometry and keeps the source frame apart from the output', async () => {

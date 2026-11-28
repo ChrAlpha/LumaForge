@@ -1,14 +1,13 @@
-import type {
-  ColorGraphIntent,
-  Look,
-  ParsedLUT,
-} from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, ParsedLUT } from '@lumaforge/luma-color-runtime'
 import {
   generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
 } from '@lumaforge/luma-color-runtime'
 import type { FileBackedOutputResult } from '@lumaforge/render-engine/export'
-import type { RenderManifest } from '@lumaforge/render-engine/manifest'
+import type {
+  IdentifiedLook,
+  RenderManifest,
+} from '@lumaforge/render-engine/manifest'
 import { act, renderHook } from '@testing-library/react'
 import i18n from 'i18next'
 import { atom, createStore } from 'jotai'
@@ -63,6 +62,13 @@ function makeLut(overrides: Partial<ParsedLUT> = {}) {
   return parsed.lookResult.look
 }
 
+const manifest = {
+  manifest_version: 2,
+  kind: 'export',
+  manifest_sha256: 'b'.repeat(64),
+  look: { look_sha256: makeLut().lookSha256 },
+} as RenderManifest
+
 const intent: ColorGraphIntent = {
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
@@ -87,7 +93,7 @@ function createResult({
   kind?: ExportResultKind
   attemptId?: string
   session: ImageSession
-  lut?: Look | null
+  lut?: IdentifiedLook | null
   output: ExportResult['output']
   copyCapability?: ExportCopyCapability
 }): ExportResult {
@@ -201,7 +207,7 @@ function setup({
     exportState: { ...session.exportState, result: stored },
   })
   const intentAtom = atom<ColorGraphIntent>(intent)
-  const lutAtom = atom<Look | null>(makeLut())
+  const lutAtom = atom<IdentifiedLook | null>(makeLut())
   const getSession = () => store.get(sessionAtom)
   // The pipeline draws the look it holds, which follows the store only when
   // a test says the preview's effects have run; it starts caught up.
@@ -256,7 +262,7 @@ function setup({
     setSession: (session: ImageSession | null) =>
       store.set(sessionAtom, session),
     setIntent: (next: ColorGraphIntent) => store.set(intentAtom, next),
-    setLut: (next: Look | null) => store.set(lutAtom, next),
+    setLut: (next: IdentifiedLook | null) => store.set(lutAtom, next),
   }
 }
 
@@ -316,7 +322,9 @@ const STALE_CHANGES: Array<[string, (harness: Harness) => void]> = [
   [
     'the LUT table is replaced',
     (harness) => {
-      harness.setLut(makeLut({ data: lutTable.slice() }))
+      const different = lutTable.slice()
+      different[0] = 0.25
+      harness.setLut(makeLut({ data: different }))
     },
   ],
   [
@@ -372,11 +380,6 @@ describe('useExportResultActions', () => {
 
   it('downloads the attached manifest and stays silent when none exists', async () => {
     const { createObjectURL } = stubDelivery()
-    const manifest = {
-      manifest_version: 1,
-      kind: 'export',
-      manifest_sha256: 'b'.repeat(64),
-    } as unknown as RenderManifest
     const harness = setup({
       result: (session) => createResult({ session, output: blobOutput() }),
     })
@@ -483,7 +486,6 @@ describe('useExportResultActions', () => {
 
   it('refuses the manifest of a result the workflow moved on from', async () => {
     const { createObjectURL } = stubDelivery()
-    const manifest = { manifest_version: 1 } as unknown as RenderManifest
     const harness = setup({
       result: (session) => ({
         ...createResult({ session, output: blobOutput() }),
@@ -887,7 +889,7 @@ describe('useExportResultActions notification copy', () => {
         wrapper,
         result: (session) => ({
           ...createResult({ session, output: blobOutput() }),
-          manifest: { manifest_version: 1 } as unknown as RenderManifest,
+          manifest,
         }),
       })
       prepare(delivery, harness)
