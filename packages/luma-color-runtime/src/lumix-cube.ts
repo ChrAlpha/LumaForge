@@ -7,14 +7,48 @@ export type CubeFormat = 'cube' | 'lumix-cube'
 // Panasonic DC-L10 Operating Instructions, "LUT Library": 2–33 points, full-range
 // LUTs, and #LUMIXPHOTOSTYLE below TITLE. The untagged SDR base is V-Log.
 // https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html
-const lumixGrids = [
-  2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-  23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
-] as const
-export type LumixGridSize = (typeof lumixGrids)[number]
-export const LUMIX_MAX_GRID = lumixGrids.at(-1)
+export const LUMIX_MAX_GRID = 33
+export type LumixGridSize =
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15
+  | 16
+  | 17
+  | 18
+  | 19
+  | 20
+  | 21
+  | 22
+  | 23
+  | 24
+  | 25
+  | 26
+  | 27
+  | 28
+  | 29
+  | 30
+  | 31
+  | 32
+  | typeof LUMIX_MAX_GRID
+
 export function isLumixGrid(size: unknown): size is LumixGridSize {
-  return lumixGrids.includes(size)
+  return (
+    typeof size === 'number' &&
+    Number.isInteger(size) &&
+    size >= 2 &&
+    size <= LUMIX_MAX_GRID
+  )
 }
 
 // Listed Photo Style settings in the DC-L10 manual above and the DC-S1RM2 manual.

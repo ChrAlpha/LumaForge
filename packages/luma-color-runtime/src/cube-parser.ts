@@ -51,7 +51,8 @@ const SUPPORTED_LUT_SIZES = [17, 33, 65] as const
 function isGenericGrid(
   size: number,
 ): size is (typeof SUPPORTED_LUT_SIZES)[number] {
-  return SUPPORTED_LUT_SIZES.includes(size)
+  const candidates: readonly number[] = SUPPORTED_LUT_SIZES
+  return candidates.includes(size)
 }
 
 export function isSupportedLUTSize(size: unknown): size is LUTGridSize {
