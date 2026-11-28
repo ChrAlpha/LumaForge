@@ -80,6 +80,35 @@ const photoStyles = new Set([
   '2100HLGF',
 ])
 
+// The Panasonic manual shows a quoted TITLE immediately above the Photo Style tag.
+// https://eww.pavc.panasonic.co.jp/dscoi/DC-S1RM2/html/DC-S1RM2_DVQP3245_eng/0077.html
+// Adobe Cube LUT Specification 1.0, §§4, 5.3, 5.6: printable Basic Latin,
+// a quoted string and at most 250 bytes per line. Reserve '#' for LUMIX directives.
+// https://kono.phpage.fr/images/a/a1/Adobe-cube-lut-specification-1.0.pdf
+const maxTitleLine = 250
+const maxTitleText = maxTitleLine - 'TITLE ""'.length
+
+function isTitleCharacter(char: string): boolean {
+  return char >= ' ' && char <= '~' && char !== '"' && char !== '#'
+}
+
+export function formatLumixTitleLine(title: string): string {
+  const text = Array.from(title, (char) =>
+    isTitleCharacter(char) ? char : ' ',
+  )
+    .join('')
+    .trim()
+    .slice(0, maxTitleText)
+    .trimEnd()
+  return `TITLE "${text || 'Look'}"`
+}
+
+function isTitleLine(line: string): boolean {
+  if (line.length > maxTitleLine) return false
+  const title = /^[ \t]*TITLE[ \t]+"([^"]*)"[ \t]*$/.exec(line)
+  return !!title && Array.from(title[1]).every(isTitleCharacter)
+}
+
 export class LumixPhotoStyleError extends Error {
   readonly code = 'lumix-photo-style-invalid'
   constructor(line: number) {
@@ -109,7 +138,7 @@ export function lumixPhotoStyle(
       )
         throw new LumixPhotoStyleError(i + 1)
       style = value
-    } else if (/^TITLE[ \t]+(?:"[^"]*"|[^\s"#][^"#]*)$/.test(line)) {
+    } else if (isTitleLine(raw)) {
       if (!dataStarted) titleLine = i
     } else if (/^[+.0-9-]/.test(line)) dataStarted = true
   }

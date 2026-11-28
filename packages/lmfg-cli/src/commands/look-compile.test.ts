@@ -551,3 +551,35 @@ it('honors the stored generic format and explicitly verifies fresh untagged LUMI
     })
   }
 })
+
+it('compiles and measures a filename-derived title containing a reserved directive', async () => {
+  const name = 'Film #LUMIXPHOTOSTYLE.cube'
+  await writeFile(
+    join(cwd, name),
+    identityCube([]).replace(/^TITLE[^\n]*\n/m, ''),
+  )
+  const contract = {
+    ...JSON.parse(output),
+    input_profile: 'panasonic-vgamut-vlog',
+  }
+  const compiled = LookCompileResultSchema.parse(
+    (
+      await cli.run(
+        'look',
+        'compile',
+        name,
+        '--contract-json',
+        JSON.stringify(contract),
+        '--target',
+        target,
+      )
+    ).envelope.result,
+  )
+  const bytes = await readFile(compiled.artifact.path)
+  expect(bytes.toString().split('\n').slice(0, 2)).toEqual([
+    'TITLE "Film  LUMIXPHOTOSTYLE"',
+    '#LUMIXPHOTOSTYLE VLOG',
+  ])
+  expect(panasonicLumixCube.decode(bytes).size).toBe(17)
+  expect(compiled.fidelity.pipeline?.overall.n).toBe(847)
+})

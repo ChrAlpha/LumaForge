@@ -12,6 +12,7 @@ import {
   lookIdentity,
   sha256Hex,
 } from '@lumaforge/render-engine/manifest'
+import fc from 'fast-check'
 import { expect, it } from 'vitest'
 
 import {
@@ -266,4 +267,46 @@ it('exposes peak compression versus per-channel clipping at the two over-range b
   expect(
     (await compileLook(look, target, { title: 'Identity' })).report?.verdict,
   ).toBe('close')
+})
+
+it('encodes a readable LUMIX header for arbitrary look titles', () => {
+  const table = fixture(2).operator
+  const titles = fc.oneof(
+    fc.string({ unit: 'binary' }),
+    fc
+      .array(
+        fc.constantFrom(
+          '"',
+          '#',
+          'LUMIXPHOTOSTYLE',
+          '\n',
+          '\r',
+          '\t',
+          '\0',
+          '画',
+          '🎞️',
+          'Film',
+          ' ',
+        ),
+      )
+      .map((parts) => parts.join('')),
+  )
+  fc.assert(
+    fc.property(titles, (title) => {
+      const bytes = target.encode(table, title)
+      const [line, tag] = new TextDecoder().decode(bytes).split('\n')
+      expect(line).toMatch(/^TITLE "[ !\x24-\x7E]+"$/)
+      expect(line.length).toBeLessThanOrEqual(250)
+      expect(tag).toBe('#LUMIXPHOTOSTYLE VLOG')
+      expect(target.decode(bytes).data).toEqual(table.data)
+    }),
+    {
+      examples: [
+        ['A'.repeat(10000)],
+        ['Film #LUMIXPHOTOSTYLE'],
+        ['"\r\n#🎞️\0'],
+        [''],
+      ],
+    },
+  )
 })

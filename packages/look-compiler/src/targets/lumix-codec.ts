@@ -1,5 +1,8 @@
 import type { CubeFormat } from '@lumaforge/luma-color-runtime'
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
+import {
+  formatLumixTitleLine,
+  parseCubeLUT,
+} from '@lumaforge/luma-color-runtime'
 
 export interface LumixTable {
   readonly size: number
@@ -49,9 +52,8 @@ export function encodeLumixCube(
   table: LumixTable,
   lookTitle: string,
 ): Uint8Array {
-  const title = lookTitle.replace(/["\r\n]/g, ' ').trim() || 'Look'
   const lines = [
-    `TITLE "${title}"`,
+    formatLumixTitleLine(lookTitle),
     '#LUMIXPHOTOSTYLE VLOG',
     `LUT_3D_SIZE ${table.size}`,
   ]

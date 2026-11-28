@@ -59,6 +59,7 @@ export * from './look'
 export {
   buildCubeContractSelection,
   type CubeFormat,
+  formatLumixTitleLine,
   isLumixGrid,
   LUMIX_MAX_GRID,
   LumixPhotoStyleError,
