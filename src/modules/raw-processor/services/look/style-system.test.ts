@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseBrowserCube, prepareLoadedLUT  } from '~/lib/lut/profile-resolution'
+import {
+  parseBrowserCube,
+  prepareLoadedLUT,
+} from '~/lib/lut/profile-resolution'
 
 import { createTestCube, testLutAsset } from '../../test-support/builders'
 import {
@@ -30,6 +33,22 @@ describe('style-system', () => {
       expect(asset.lookResult).toMatchObject({
         ok: true,
         look: { operator: { size: dimension } },
+      })
+    },
+  )
+
+  it.each([2, 25])(
+    'keeps the LUMIX format and %i-point grid in the session',
+    (size) => {
+      const cube = [
+        'TITLE "Camera"',
+        '#LUMIXPHOTOSTYLE VLOG',
+        `LUT_3D_SIZE ${size}`,
+        '0 0 0\n'.repeat(size ** 3),
+      ].join('\n')
+      expect(toCustomStyle(parseLoadedCube(cube)).lutAsset).toMatchObject({
+        format: 'lumix-cube',
+        dimension: size,
       })
     },
   )
