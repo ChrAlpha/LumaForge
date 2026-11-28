@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PreviewView } from '~/lib/preview/preview-view'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+import {
+  createTestCube,
+  testLutAsset,
+} from '~/modules/raw-processor/test-support/builders'
 
 import type { StyleAsset } from '../../model/session'
 import { prepareRawLoadState } from './raw-load-preparation'
@@ -14,21 +17,6 @@ function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
 
 function createView(overrides: Partial<PreviewView> = {}): PreviewView {
   return { mode: 'processed', compareSplit: 0.5, ...overrides }
-}
-
-function makeCube(title: string) {
-  return [
-    `TITLE "${title}"`,
-    'LUT_3D_SIZE 2',
-    '0 0 0',
-    '1 0 0',
-    '0 1 0',
-    '1 1 0',
-    '0 0 1',
-    '1 0 1',
-    '0 1 1',
-    '1 1 1',
-  ].join('\n')
 }
 
 function createActiveStyle(overrides: Partial<StyleAsset> = {}): StyleAsset {
@@ -70,7 +58,7 @@ describe('raw load preparation', () => {
   })
 
   it('keeps a continuous custom strength when the next source retains the LUT', () => {
-    const lut = parseLoadedCube(makeCube('Client LUT'))
+    const lut = parseLoadedCube(createTestCube('Client LUT'))
 
     const prepared = prepareRawLoadState({
       view: createView(),
@@ -110,7 +98,7 @@ describe('raw load preparation', () => {
   })
 
   it('carries detached LUT state into a new RAW session with default custom intensity', () => {
-    const lut = parseLoadedCube(makeCube('Client LUT'), {
+    const lut = parseLoadedCube(createTestCube('Client LUT'), {
       sourceName: 'client.cube',
     })
 
@@ -139,7 +127,7 @@ describe('raw load preparation', () => {
   })
 
   it('preserves active custom intensity when replacing a RAW with a custom LUT loaded', () => {
-    const lut = parseLoadedCube(makeCube('Client LUT'))
+    const lut = parseLoadedCube(createTestCube('Client LUT'))
 
     const prepared = prepareRawLoadState({
       view: createView(),

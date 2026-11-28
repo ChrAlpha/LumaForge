@@ -35,6 +35,12 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 - `ExportColorGraphStep` gains `lut-hdr-output-to-srgb`, the output step of
   a LUT whose output transfer is `pq` or `hlg`. Code that switches
   exhaustively over step kinds needs a case for it.
+- `parseCubeLUT` requires an integer grid size of 17, 33 or 65 and exactly
+  `size³` rows of three finite float32 samples. Domain bounds require three
+  finite numbers and `LUT_3D_INPUT_RANGE` requires two. Each size or domain
+  directive belongs before the first RGB row and may appear only once.
+  Malformed declarations, surplus values and non-finite samples are parse
+  errors. Inline comments and unknown keyword lines remain supported.
 - `parseCubeLUT` refuses sizes, domain bounds and table samples with more
   than 20 significant decimal digits. Round these values to 20 significant
   digits or fewer so every JavaScript engine reads the same LUT.

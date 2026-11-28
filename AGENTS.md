@@ -335,8 +335,11 @@ variant:
   signals, records an unknown input range as effective full with the
   `input-range-assumed-full` assumption, and calls `validateLook`. The
   public preview and export graph entries run this same check on each look
-  they receive. A malformed cube declaration leaves the look unconfirmed
-  and names the field until the user supplies a valid contract. The browser
+  they receive. The cube parser requires a 17³, 33³ or 65³ table, exact RGB
+  rows with finite float32 samples, and finite values for every supplied
+  domain bound. Each size or domain directive may appear once, before
+  the first RGB row. A malformed color-contract declaration leaves the look
+  unconfirmed and names the field until the user supplies a valid contract. The browser
   retains the declaration for contract editing and its v1 manifest.
 - View: `src/lib/preview/preview-view.ts` defines `PreviewView` (view mode and
   frame-anchored compare split) and maps a mode to what each executor draws.

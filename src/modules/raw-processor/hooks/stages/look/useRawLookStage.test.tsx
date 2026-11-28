@@ -495,12 +495,15 @@ describe('useRawLookStage', () => {
         name: 'a parser failure with its detail',
         run: (stage) =>
           stage.loadLUT(
-            new File(['TITLE "Broken"\nLUT_3D_SIZE 2\n0 0 0\n'], 'broken.cube'),
+            new File(
+              ['TITLE "Broken"\nLUT_3D_SIZE 17\n0 0 0\n'],
+              'broken.cube',
+            ),
           ),
         shown: [
           'error',
           'Failed to load LUT',
-          { description: 'Invalid .cube file: expected 8 entries, got 1' },
+          { description: 'Invalid .cube file: expected 4913 entries, got 1' },
         ],
       },
       {

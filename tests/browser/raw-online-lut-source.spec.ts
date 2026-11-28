@@ -193,6 +193,66 @@ test.describe('online LUT catalogs load on first use', () => {
     }
   })
 
+  test('local cube import reports malformed table lines before applying a confirmed look', async ({
+    context,
+    page,
+  }, testInfo) => {
+    skipUnlessChromium(testInfo)
+    const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
+    testInfo.setTimeout(240_000)
+    await serveCatalogs(context)
+    await openLab(page, testInfo, { surface: 'desktop' })
+    await loadRaw(page, rawPath)
+    const valid = [
+      '# LUMAFORGE_ROLE=display-look',
+      '# LUMAFORGE_INPUT_PROFILE=display-srgb',
+      createCube('Table'),
+    ].join('\n')
+    const firstRow = '0.000000 0.000000 0.000000'
+    for (const [source, offendingLine] of [
+      [`${valid}\nNaN NaN NaN`, 'NaN NaN NaN'],
+      [valid.replace(firstRow, `${firstRow} 0.5`), `${firstRow} 0.5`],
+      [valid.replace('LUT_3D_SIZE 17', 'LUT_3D_SIZE 17.5'), 'LUT_3D_SIZE 17.5'],
+      [`DOMAIN_MIN malformed\n${valid}`, 'DOMAIN_MIN malformed'],
+      [
+        valid.replace('LUT_3D_SIZE 17', 'LUT_3D_SIZE 33\nLUT_3D_SIZE 17'),
+        'Repeated LUT_3D_SIZE at line 5: LUT_3D_SIZE 17',
+      ],
+      [
+        valid
+          .replace('LUT_3D_SIZE 17', 'LUT_3D_SIZE 33')
+          .replace(firstRow, `${firstRow}\nLUT_3D_SIZE 17`),
+        'LUT_3D_SIZE follows RGB data at line 6: LUT_3D_SIZE 17',
+      ],
+      [
+        `DOMAIN_MIN 0.5 0.5 0.5\nDOMAIN_MIN 0 0 0\n${valid}`,
+        'Repeated DOMAIN_MIN at line 2: DOMAIN_MIN 0 0 0',
+      ],
+      [
+        `DOMAIN_MIN 0 0 0\nDOMAIN_MIN 0.5 0.5 0.5\n${valid}`,
+        'Repeated DOMAIN_MIN at line 2: DOMAIN_MIN 0.5 0.5 0.5',
+      ],
+    ]) {
+      await page
+        .locator('input[type="file"][accept=".cube"]')
+        .first()
+        .setInputFiles({
+          name: 'invalid-table.cube',
+          mimeType: 'text/plain',
+          buffer: Buffer.from(source),
+        })
+      await expect(
+        page
+          .locator('[data-sonner-toast]')
+          .filter({ hasText: offendingLine })
+          .last(),
+      ).toBeVisible({ timeout: 60_000 })
+      await expect(
+        page.getByRole('button', { name: 'Change LUT contract' }),
+      ).toHaveCount(0)
+    }
+  })
+
   test('desktop: neither the empty route, the open Look card, a RAW nor a local contract requests a catalog; opening the source does, once', async ({
     context,
     page,

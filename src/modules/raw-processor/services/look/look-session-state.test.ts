@@ -8,7 +8,10 @@ import { describe, expect, it } from 'vitest'
 
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+import {
+  createTestCube,
+  testLutAsset,
+} from '~/modules/raw-processor/test-support/builders'
 
 import { createExportResult } from '../../model/export-result'
 import type { ImageSession, StyleAsset } from '../../model/session'
@@ -156,7 +159,7 @@ describe('look session state transitions', () => {
 })
 
 function createParsedLut(overrides: Partial<ParsedLUT> = {}): LoadedLUT {
-  const cube = `TITLE "Detached Look"\nLUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
+  const cube = createTestCube('Detached Look')
   return prepareLoadedLUT({
     ...parseCubeLUT(cube, { sourceName: 'detached-look.cube' }),
     fingerprint: 'detached-fingerprint',
