@@ -357,10 +357,12 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 
 Workspace artifacts and reports are published by atomic rename. Card delivery
 holds an exclusive lock while it flushes a temporary file and renames it to
-the camera filename. Identical files are reused. A retry takes over a dead
-local owner's lock or a lock brought from another host. It removes that
-writer's publication source before handing over the card. A busy card
-returns the retryable error `compile.card_busy`.
+the camera filename. Identical files are reused. A retry takes over a lock when the recorded
+host is local and its PID is confirmed dead. A lock from another host keeps
+the card. After the bounded wait, `compile.card_busy` gives the lock
+directory, recorded hostname and PID. If the card moved after a crash,
+confirm that no delivery is running on the recorded host, remove the named
+lock directory, and retry.
 
 The package entry exports this layout as a contract for hosts that read the
 workspace (the MCP server does): `resolveWorkspaceRoot`,
