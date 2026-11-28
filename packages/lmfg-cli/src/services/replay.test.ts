@@ -406,7 +406,7 @@ describe('prepareReplay', () => {
         workspaceRoot: dir,
         cwd: dir,
       }),
-    ).rejects.toMatchObject({ code: 'file.not_found' })
+    ).rejects.toMatchObject({ code: 'look.not_found' })
   })
 })
 
@@ -1068,6 +1068,7 @@ describe('runReplay with a geometry', () => {
       params,
       exposure,
       lut: null,
+      skippedLookSources: [],
       snapshot: captureRenderGraph(buildColorGraph(params, null, exposure)),
       fingerprintMatch: true,
     }

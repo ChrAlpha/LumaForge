@@ -71,7 +71,7 @@ export function registerIntrospectionCommands(
 
   schema
     .command('show')
-    .argument('<schema-id>', 'schema id, e.g. lmfg.params.v1')
+    .argument('<schema-id>', 'schema id, e.g. lmfg.params.v2')
     .description('Show a schema as JSON Schema (draft 2020-12)')
     .action(async function (this: Command, schemaId: string) {
       const ctx = host.context(this)

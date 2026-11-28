@@ -29,10 +29,10 @@ export const LutContractInputSchema = z.strictObject({
   output_range: z.enum(SIGNAL_RANGES).optional(),
 })
 
-export const LutReferenceSchema = z.strictObject({
-  path: z.string().min(1),
-  contract: LutContractInputSchema.optional(),
-})
+export const LookReferenceSchema = z.union([
+  z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
+  z.strictObject({ path: z.string().min(1), contract: LutContractInputSchema }),
+])
 
 const slider = (min: number, max: number) => z.number().min(min).max(max)
 const bounded = ({ min, max }: ColorFieldBounds) => slider(min, max)
@@ -85,7 +85,7 @@ const PARAM_FIELDS = {
   intensity: bounded(LOOK_INTENSITY_BOUNDS),
   raw_render_exposure: z.union([z.literal('auto'), slider(-3, 3)]),
   selective_color: SelectiveColorSchema.nullable(),
-  lut: LutReferenceSchema.nullable(),
+  look: LookReferenceSchema.nullable(),
 } as const
 
 /**
@@ -106,7 +106,7 @@ export const PARAM_DEFAULTS = {
   intensity: 1,
   raw_render_exposure: 'auto' as const,
   selective_color: null,
-  lut: null,
+  look: null,
 }
 
 export const NUMERIC_PARAM_KEYS = [
@@ -123,7 +123,7 @@ const PARAM_ENTRIES = Object.entries(PARAM_FIELDS) as {
 
 export const RenderParamsSchema = z
   .strictObject({
-    schema: z.literal('lmfg.params.v1').optional(),
+    schema: z.literal('lmfg.params.v2').optional(),
     ...(Object.fromEntries(
       PARAM_ENTRIES.map(([key, field]) => [
         key,
@@ -137,7 +137,7 @@ export const RenderParamsOverrideSchema = z.strictObject(PARAM_FIELDS).partial()
 
 export type RenderParams = z.output<typeof RenderParamsSchema>
 export type RenderParamsOverride = z.output<typeof RenderParamsOverrideSchema>
-export type LutReference = z.output<typeof LutReferenceSchema>
+export type LookReference = z.output<typeof LookReferenceSchema>
 export type LutContractInput = z.output<typeof LutContractInputSchema>
 
 export function parseRenderParams(input: unknown): RenderParams {

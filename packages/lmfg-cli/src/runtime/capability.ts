@@ -15,7 +15,7 @@ export const CPU_TIER_SUPPORTS = [
   'inspect',
   'source-identity',
   'cpu-preview',
-  'lut-contract',
+  'look-ingest',
   'manifest',
   'candidate-render',
   'contact-sheet',

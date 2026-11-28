@@ -249,7 +249,19 @@ export const LutResolutionSchema = z.object({
 
 const tuple3 = z.tuple([z.number(), z.number(), z.number()])
 
-export const LutInspectResultSchema = z.object({
+const lookSignal = z.object({
+  gamut: z.string(),
+  transfer: z.string(),
+  range: z.enum(['full', 'legal']),
+})
+const lookContract = z.object({
+  role: z.string(),
+  input: lookSignal,
+  output: lookSignal,
+})
+const assumptions = z.array(z.literal('input-range-assumed-full')).readonly()
+
+export const LookInspectResultSchema = z.object({
   path: z.string(),
   filename: z.string(),
   sha256,
@@ -259,41 +271,72 @@ export const LutInspectResultSchema = z.object({
   domain_min: tuple3,
   domain_max: tuple3,
   comments: z.array(z.string()),
-  fingerprint: z.string(),
   valid: z.boolean(),
   validation_errors: z.array(z.string()),
   resolution: LutResolutionSchema,
+  candidates: z.array(LutContractInputSchema),
+  look_sha256: sha256.nullable(),
+  contract: lookContract.nullable(),
+  assumptions,
 })
 
-export const LutContractInferResultSchema = z.object({
-  path: z.string(),
-  sha256,
-  resolution: LutResolutionSchema,
-  complete: z.boolean(),
-  contract: LutContractInputSchema.nullable(),
-  suggested_contracts: z.array(LutContractInputSchema),
-  message: z.string(),
+export const LookShowResultSchema = z.object({
+  look_sha256: sha256,
+  title: z.string(),
+  record_path: z.string(),
+  operator: z.object({
+    kind: z.literal('table3d'),
+    size: z.int().positive(),
+    domain_min: tuple3.readonly(),
+    domain_max: tuple3.readonly(),
+    data_length: z.int().positive(),
+    data_sha256: sha256,
+    data_encoding: z.literal('float32-le'),
+  }),
+  contract: lookContract,
+  assumptions,
+  contract_source: z.enum(['file-metadata', 'format-rule', 'catalog', 'user']),
+  source: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('file'),
+      format: z.literal('cube'),
+      filename: z.string(),
+      sha256,
+    }),
+    z.object({
+      kind: z.literal('catalog'),
+      catalog_url: nullableString,
+      entry_url: z.string(),
+      entry_id: z.string(),
+      entry_version: z.string(),
+      asset_sha256: sha256,
+      license: z.string(),
+    }),
+  ]),
+  renditions: z.object({
+    sdr: z.enum(['look-output', 'linear-clip-srgb', 'bt2390-eetf-maxrgb']),
+    hdr: z.enum(['none', 'scene-light', 'display-light']),
+  }),
 })
 
-export const LutContractValidateResultSchema = z.object({
-  path: z.string(),
-  sha256,
-  valid: z.boolean(),
-  issues: z.array(z.string()),
-  contract: LutContractInputSchema.nullable(),
-  profile: LutProfileOutputSchema.nullable(),
-  export_supported: z.boolean(),
-  export_reason: nullableString,
+export const LookIngestResultSchema = LookShowResultSchema.extend({
+  source_status: z.enum([
+    'stored',
+    'same-source',
+    'different-source',
+    'repaired',
+  ]),
+  stored_source_sha256: sha256,
 })
-
-export const LutFetchResultSchema = z.object({
+export const LookFetchResultSchema = LookIngestResultSchema.extend({
   path: z.string(),
   url: z.string(),
   sha256,
   byte_size: z.int(),
   cached: z.boolean(),
-  inspect: LutInspectResultSchema,
-  contract: LutContractInferResultSchema,
+})
+export const LookListResultSchema = z.object({
+  looks: z.array(LookShowResultSchema),
 })
 
 export const RenderOutputSchema = z.object({
@@ -407,6 +450,16 @@ export const ReplayResultSchema = z.object({
   expected_sha256: sha256,
   actual_sha256: sha256,
   fingerprint_match: z.literal(true),
+  look_source_reproduced: z.literal(true).nullable(),
+  skipped_look_sources: z.array(
+    z.object({
+      location: z.enum(['cache', 'store']),
+      path: z.string(),
+      code: z.string(),
+      message: z.string(),
+      details: z.record(z.string(), z.unknown()).optional(),
+    }),
+  ),
   output: RenderOutputSchema,
   /** The replayed JPEG carries the gain map its manifest records. */
   hdr_gain_map: z.boolean(),
@@ -640,14 +693,10 @@ export type SessionStatusResult = z.output<typeof SessionStatusResultSchema>
 export type InspectResult = z.output<typeof InspectResultSchema>
 export type LutProfileOutput = z.output<typeof LutProfileOutputSchema>
 export type LutResolutionOutput = z.output<typeof LutResolutionSchema>
-export type LutInspectResult = z.output<typeof LutInspectResultSchema>
-export type LutContractInferResult = z.output<
-  typeof LutContractInferResultSchema
->
-export type LutContractValidateResult = z.output<
-  typeof LutContractValidateResultSchema
->
-export type LutFetchResult = z.output<typeof LutFetchResultSchema>
+export type LookInspectResult = z.output<typeof LookInspectResultSchema>
+export type LookShowResult = z.output<typeof LookShowResultSchema>
+export type LookIngestResult = z.output<typeof LookIngestResultSchema>
+
 export type PreviewResult = z.output<typeof PreviewResultSchema>
 export type CandidateSummary = z.output<typeof CandidateSummarySchema>
 export type IterationResult = z.output<typeof IterationResultSchema>

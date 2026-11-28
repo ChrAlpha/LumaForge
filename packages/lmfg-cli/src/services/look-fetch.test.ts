@@ -17,7 +17,7 @@ import {
 } from 'vitest'
 
 import { createTempDir } from '../test-support/files'
-import { fetchLutFile, isNetworkAllowed } from './lut-fetch'
+import { fetchLookFile, isNetworkAllowed } from './look-fetch'
 
 const CUBE =
   'TITLE "Identity"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n'
@@ -92,7 +92,7 @@ beforeAll(async () => {
 
 let dir: string
 beforeEach(async () => {
-  dir = await createTempDir('lmfg-lut-fetch-')
+  dir = await createTempDir('lmfg-look-fetch-')
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
@@ -115,10 +115,10 @@ describe('isNetworkAllowed', () => {
   })
 })
 
-describe('fetchLutFile', () => {
+describe('fetchLookFile', () => {
   it('refuses network access unless allowed, even before touching the server', async () => {
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/display.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'a.cube'),
@@ -130,7 +130,7 @@ describe('fetchLutFile', () => {
 
   it('downloads, verifies, writes atomically, then serves from cache without network', async () => {
     const destination = join(dir, 'cache', 'a.cube')
-    const first = await fetchLutFile({
+    const first = await fetchLookFile({
       url: `${base}/display.cube`,
       expectedSha256: CUBE_SHA,
       destination,
@@ -141,11 +141,12 @@ describe('fetchLutFile', () => {
       url: `${base}/display.cube`,
       sha256: CUBE_SHA,
       byte_size: CUBE.length,
+      bytes: new TextEncoder().encode(CUBE),
       cached: false,
     })
     expect(await readFile(destination, 'utf8')).toBe(CUBE)
     expect(await readdir(join(dir, 'cache'))).toEqual(['a.cube'])
-    const second = await fetchLutFile({
+    const second = await fetchLookFile({
       url: `${base}/display.cube`,
       expectedSha256: CUBE_SHA,
       destination,
@@ -157,7 +158,7 @@ describe('fetchLutFile', () => {
   it('rejects hash mismatches without leaving a file behind', async () => {
     const destination = join(dir, 'b.cube')
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/display.cube`,
         expectedSha256: 'f'.repeat(64),
         destination,
@@ -174,7 +175,7 @@ describe('fetchLutFile', () => {
   it('re-downloads when a cached file no longer matches', async () => {
     const destination = join(dir, 'stale.cube')
     await writeFile(destination, 'stale')
-    const result = await fetchLutFile({
+    const result = await fetchLookFile({
       url: `${base}/display.cube`,
       expectedSha256: CUBE_SHA,
       destination,
@@ -186,7 +187,7 @@ describe('fetchLutFile', () => {
 
   it('maps http failures to fetch.failed with retryability by status', async () => {
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/missing.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'c.cube'),
@@ -199,7 +200,7 @@ describe('fetchLutFile', () => {
       details: { status: 404 },
     })
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/busy.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'c.cube'),
@@ -214,7 +215,7 @@ describe('fetchLutFile', () => {
 
   it('enforces declared and streamed size limits', async () => {
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/declared-big.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'd.cube'),
@@ -226,7 +227,7 @@ describe('fetchLutFile', () => {
       details: { content_length: 999999 },
     })
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/big.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'd.cube'),
@@ -242,7 +243,7 @@ describe('fetchLutFile', () => {
 
   it('times out slow servers', async () => {
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/slow.cube`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'e.cube'),
@@ -253,7 +254,7 @@ describe('fetchLutFile', () => {
   })
 
   it('follows redirects only to allowed transports', async () => {
-    const followed = await fetchLutFile({
+    const followed = await fetchLookFile({
       url: `${base}/redirect-ok`,
       expectedSha256: CUBE_SHA,
       destination: join(dir, 'redirected.cube'),
@@ -262,7 +263,7 @@ describe('fetchLutFile', () => {
     expect(followed.sha256).toBe(CUBE_SHA)
 
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/redirect-away`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'away.cube'),
@@ -275,7 +276,7 @@ describe('fetchLutFile', () => {
     })
 
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/redirect-loop`,
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'loop.cube'),
@@ -290,7 +291,7 @@ describe('fetchLutFile', () => {
   it('requires https for non-loopback hosts before touching the network', async () => {
     const fetchImpl = vi.fn()
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: 'http://example.com/display.cube',
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'plain.cube'),
@@ -301,9 +302,9 @@ describe('fetchLutFile', () => {
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 
-  it('validates arguments before any I/O', async () => {
+  it('requires a valid digest and a permitted transport for downloads', async () => {
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: 'ftp://example/x.cube',
         expectedSha256: CUBE_SHA,
         destination: join(dir, 'f.cube'),
@@ -311,7 +312,7 @@ describe('fetchLutFile', () => {
       }),
     ).rejects.toMatchObject({ code: 'args.invalid' })
     await expect(
-      fetchLutFile({
+      fetchLookFile({
         url: `${base}/display.cube`,
         expectedSha256: 'nope',
         destination: join(dir, 'f.cube'),

@@ -66,9 +66,19 @@ const candidate = (
 const replay = (root: string, id: string | null, key: string) =>
   join(id ? session(root, id) : root, 'replays', assertPortablePathSegment(key))
 
+const looks = (root: string) => join(root, 'looks')
+const look = (root: string, id: string) =>
+  join(looks(root), assertPortablePathSegment(id))
+
 export const workspacePaths = {
-  lutCacheFile: (root: string, sha256: string) =>
-    join(root, 'luts', `${assertPortablePathSegment(sha256)}.cube`),
+  looks,
+  look,
+  lookRecordFile: (root: string, id: string) =>
+    join(look(root, id), 'look.json'),
+  lookSourceFile: (root: string, id: string) =>
+    join(look(root, id), 'source.cube'),
+  sourceCacheFile: (root: string, sha256: string) =>
+    join(root, 'sources', `${assertPortablePathSegment(sha256)}.cube`),
   sessions: (root: string) => join(root, 'sessions'),
   session,
   sessionFile: (root: string, id: string) =>

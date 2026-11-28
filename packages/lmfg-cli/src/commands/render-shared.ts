@@ -11,8 +11,8 @@ import { resolveRenderEnvironment } from '../runtime/versions'
 import type { RenderParams } from '../schemas/params'
 import { parseRenderParams } from '../schemas/params'
 import type { SessionRecord } from '../schemas/results'
-import type { ResolvedLut } from '../services/lut'
-import { resolveLutForParams } from '../services/lut'
+import type { ResolvedLook } from '../services/look'
+import { resolveLookReference } from '../services/look-store'
 import { readJson } from '../workspace/atomic-fs'
 import type { SessionStore } from '../workspace/session-store'
 import { createSessionStore } from '../workspace/session-store'
@@ -112,11 +112,14 @@ export async function openRenderSession(
   }
 }
 
-export async function resolveParamsAndLut(
+export async function resolveParamsAndLook(
   ctx: CommandContext,
   params: RenderParams,
-): Promise<{ params: RenderParams; lut: ResolvedLut | null }> {
-  return { params, lut: await resolveLutForParams(params.lut, ctx.cwd) }
+): Promise<{ params: RenderParams; lut: ResolvedLook | null }> {
+  return {
+    params,
+    lut: await resolveLookReference(params.look, ctx.cwd, ctx.workspaceRoot),
+  }
 }
 
 export async function withRuntime<T>(

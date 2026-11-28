@@ -169,7 +169,7 @@ export function createIterationStore(root: string, sessionId: string) {
       await writeJsonAtomic(paths.manifest, artifacts.manifest)
       await writeJsonAtomic(paths.metrics, artifacts.metrics)
       await writeJsonAtomic(paths.params, {
-        schema: 'lmfg.params.v1',
+        schema: 'lmfg.params.v2',
         ...artifacts.params,
       })
       await writeFileAtomic(

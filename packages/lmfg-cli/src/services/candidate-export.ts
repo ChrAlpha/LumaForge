@@ -4,6 +4,7 @@ import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError, toLmfgError } from '../protocol/errors'
 import type { LoadedSource } from '../runtime/source-loader'
+import { parseRenderParams } from '../schemas/params'
 import { readJsonOrNull } from '../workspace/atomic-fs'
 import type { ReplayPlan } from './replay'
 import { prepareReplay } from './replay'
@@ -24,17 +25,13 @@ export async function prepareCandidateExport(input: {
     }
     // The sidecar is only a file locator; the manifest owns every render value.
     const sidecar = input.manifest.look
-      ? await readJsonOrNull<{ lut?: { path?: unknown } }>(
-          input.candidateParamsPath,
-        )
+      ? await readJsonOrNull<unknown>(input.candidateParamsPath)
       : null
+    const ref = sidecar ? parseRenderParams(sidecar).look : null
     return await prepareReplay({
       manifest: input.manifest,
       source: input.source,
-      lutPath:
-        typeof sidecar?.lut?.path === 'string'
-          ? resolve(input.cwd, sidecar.lut.path)
-          : undefined,
+      lutPath: ref && 'path' in ref ? resolve(input.cwd, ref.path) : undefined,
       workspaceRoot: input.workspaceRoot,
       cwd: input.cwd,
     })

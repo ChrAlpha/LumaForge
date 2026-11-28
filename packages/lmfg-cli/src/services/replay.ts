@@ -11,7 +11,6 @@ import {
   checkRecordedExportGeometry,
   createRenderManifest,
   fingerprintColorGraph,
-  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
 import type { CleanupFailure } from '../protocol/errors'
@@ -25,12 +24,8 @@ import type { LmfgRuntime } from '../runtime/node-runtime'
 import type { LoadedSource } from '../runtime/source-loader'
 import type { RenderParams } from '../schemas/params'
 import type { ReplayResult } from '../schemas/results'
-import {
-  fileExists,
-  writeFileAtomic,
-  writeJsonAtomic,
-} from '../workspace/atomic-fs'
-import { toFileUri, workspacePaths } from '../workspace/paths'
+import { writeFileAtomic, writeJsonAtomic } from '../workspace/atomic-fs'
+import { toFileUri } from '../workspace/paths'
 import {
   captureCliRenderGraph,
   manifestToRenderParams,
@@ -38,16 +33,15 @@ import {
 } from './color-graph'
 import type { ExportFrame } from './export'
 import { exposureFromManifest, runFullResolutionExport } from './export'
-import type { ResolvedLut } from './lut'
-import { contractInputFromLook, loadLutFile, resolveLutContract } from './lut'
 import { describeGeometryRefusal, percentToQuality } from './manifest'
 import { renderPreview } from './preview'
+import type { ReplayLookSelection } from './replay-look'
+import { resolveReplayLook } from './replay-look'
 
-export type ReplayPlan = {
+export type ReplayPlan = ReplayLookSelection & {
   manifest: RenderManifest
   params: RenderParams
   exposure: RawRenderExposure
-  lut: ResolvedLut | null
   snapshot: CapturedRenderGraph
   /** A plan exists only once the rebuilt graph reproduces the recorded fingerprint. */
   fingerprintMatch: true
@@ -184,50 +178,10 @@ export async function prepareReplay(input: {
     })
   }
 
-  let lut: ResolvedLut | null = null
-  if (manifest.look) {
-    const recorded = manifest.look
-    const provenance = recorded.source
-    const fileHash = lookSourceSha256(provenance)
-    const name =
-      provenance.kind === 'file' ? provenance.filename : provenance.entry_id
-    const lutPath =
-      input.lutPath ??
-      workspacePaths.lutCacheFile(input.workspaceRoot, fileHash)
-    if (!(await fileExists(lutPath))) {
-      throw new LmfgError('file.not_found', {
-        message: `LUT ${name} (sha256 ${fileHash.slice(0, 12)}…) was not found at ${lutPath}; pass --lut <file> or fetch it into the workspace cache.`,
-        suggestedNextActions: [
-          `lmfg lut fetch --url <url> --sha256 ${fileHash} --allow-network`,
-        ],
-      })
-    }
-    const loaded = await loadLutFile(lutPath, input.cwd)
-    const contract = manifest.color_graph.descriptor.lut_profile!
-    lut = resolveLutContract(loaded, contractInputFromLook(contract))
-    if (lut.identity.look_sha256 !== recorded.look_sha256) {
-      throw new LmfgError('replay.mismatch', {
-        message: 'The rebuilt look does not match the manifest look_sha256.',
-        details: {
-          stage: 'look',
-          expected_sha256: recorded.look_sha256,
-          actual_sha256: lut.identity.look_sha256,
-        },
-      })
-    }
-    if (loaded.sha256 !== fileHash) {
-      throw new LmfgError('hash.mismatch', {
-        message: `LUT ${loaded.filename} does not match the manifest (expected sha256 ${fileHash.slice(0, 12)}…, got ${loaded.sha256.slice(0, 12)}…).`,
-        details: { expected_sha256: fileHash, actual_sha256: loaded.sha256 },
-      })
-    }
-    // A cache filename is just a locator. Replay keeps the verified origin.
-    lut.identity = recorded
-  }
-
+  const selection = await resolveReplayLook(input)
   const params = manifestToRenderParams(manifest.render_params)
   const exposure = exposureFromManifest(manifest)
-  const snapshot = captureCliRenderGraph(params, lut, exposure)
+  const snapshot = captureCliRenderGraph(params, selection.lut, exposure)
   // Every replay holds the graph it rebuilds now to the recorded fingerprint;
   // a descriptor this runtime does not write never reproduces it.
   const fingerprint = fingerprintColorGraph(snapshot.descriptor)
@@ -242,7 +196,14 @@ export async function prepareReplay(input: {
       },
     })
   }
-  return { manifest, params, exposure, lut, snapshot, fingerprintMatch: true }
+  return {
+    manifest,
+    params,
+    exposure,
+    ...selection,
+    snapshot,
+    fingerprintMatch: true,
+  }
 }
 
 type ReplayEnvironmentField =
@@ -477,7 +438,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
     replayManifest = createRenderManifest({
       kind: manifest.kind,
       source_raw: manifest.source_raw,
-      lookSource: plan.lut?.identity.source ?? null,
+      lookSource: plan.lut?.record.provenance.source ?? null,
       descriptor,
       render_params: geometry ? { ...renderParams, geometry } : renderParams,
       policy: manifest.policy,
@@ -511,6 +472,8 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
     manifest_path: input.manifestPath,
     kind: manifest.kind,
     reproduced: true,
+    look_source_reproduced: manifest.look ? true : null,
+    skipped_look_sources: plan.skippedLookSources,
     expected_sha256: manifest.output.sha256,
     actual_sha256: sha256,
     fingerprint_match: plan.fingerprintMatch,

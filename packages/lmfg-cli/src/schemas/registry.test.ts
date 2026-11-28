@@ -15,11 +15,12 @@ describe('schema registry', () => {
       'lmfg.session.status.v1',
       'lmfg.session.list.v1',
       'lmfg.inspect.v1',
-      'lmfg.lut.inspect.v1',
-      'lmfg.lut.contract.infer.v1',
-      'lmfg.lut.contract.validate.v1',
-      'lmfg.lut.fetch.v1',
-      'lmfg.params.v1',
+      'lmfg.look.inspect.v1',
+      'lmfg.look.ingest.v1',
+      'lmfg.look.fetch.v1',
+      'lmfg.look.show.v1',
+      'lmfg.look.list.v1',
+      'lmfg.params.v2',
       'lmfg.plan.v1',
       'lmfg.sweep.v1',
       'lmfg.contract.v1',
@@ -42,7 +43,7 @@ describe('schema registry', () => {
   })
 
   it('renders JSON Schema draft 2020-12 for params', () => {
-    const shown = showSchema('lmfg.params.v1')
+    const shown = showSchema('lmfg.params.v2')
     expect(shown).not.toBeNull()
     expect(shown!.json_schema.$schema).toBe(
       'https://json-schema.org/draft/2020-12/schema',
@@ -59,6 +60,14 @@ describe('schema registry', () => {
   })
 
   it('returns null for unknown ids', () => {
-    expect(showSchema('lmfg.nope.v9')).toBeNull()
+    for (const id of [
+      'lmfg.nope.v9',
+      'lmfg.params.v1',
+      'lmfg.lut.inspect.v1',
+      'lmfg.lut.contract.infer.v1',
+      'lmfg.lut.contract.validate.v1',
+      'lmfg.lut.fetch.v1',
+    ])
+      expect(showSchema(id)).toBeNull()
   })
 })

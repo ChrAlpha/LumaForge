@@ -28,7 +28,9 @@ describe('workspace artifact segments', () => {
     ['export', (value) => paths.exportManifestFile(root, sid, value)],
     ['session replay', (value) => paths.replayOutputFile(root, sid, value)],
     ['workspace replay', (value) => paths.replayOutputFile(root, null, value)],
-    ['LUT cache', (value) => paths.lutCacheFile(root, value)],
+    ['look record', (value) => paths.lookRecordFile(root, value)],
+    ['look source', (value) => paths.lookSourceFile(root, value)],
+    ['source cache', (value) => paths.sourceCacheFile(root, value)],
   ]
 
   it.each(selectors)(

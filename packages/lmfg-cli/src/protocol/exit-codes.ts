@@ -4,7 +4,7 @@ export const EXIT_CODES = {
   failure: 1,
   invalidArguments: 2,
   unsupported: 3,
-  lutContract: 4,
+  lookContract: 4,
   permission: 5,
   fetch: 6,
   render: 7,

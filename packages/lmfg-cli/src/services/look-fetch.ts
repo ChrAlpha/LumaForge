@@ -1,16 +1,16 @@
-import { readFile } from 'node:fs/promises'
 import process from 'node:process'
 
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
-import { fileExists, writeFileAtomic } from '../workspace/atomic-fs'
+import { writeFileAtomic } from '../workspace/atomic-fs'
+import { readLookSourceBytes } from './look'
 
 export const DEFAULT_LUT_MAX_BYTES = 64 * 1024 * 1024
 export const DEFAULT_LUT_TIMEOUT_MS = 120_000
 const SHA256_RE = /^[0-9a-f]{64}$/
 
-export type FetchLutInput = {
+export type FetchLookInput = {
   url: string
   expectedSha256: string
   destination: string
@@ -21,11 +21,12 @@ export type FetchLutInput = {
   signal?: AbortSignal
 }
 
-export type FetchLutResult = {
+export type FetchLookResult = {
   path: string
   url: string
   sha256: string
   byte_size: number
+  bytes: Uint8Array
   cached: boolean
 }
 
@@ -81,7 +82,7 @@ function combineSignals(signals: AbortSignal[]): AbortSignal {
   return controller.signal
 }
 
-function parseHttpUrl(value: string): URL {
+function parseLookUrl(value: string): URL {
   let url: URL
   try {
     url = new URL(value)
@@ -190,43 +191,52 @@ async function fetchWithGuardedRedirects(
   })
 }
 
-export async function fetchLutFile(
-  input: FetchLutInput,
-): Promise<FetchLutResult> {
-  const expected = input.expectedSha256.trim().toLowerCase()
+export function expectedSourceSha256(sha256: string): string {
+  const expected = sha256.trim().toLowerCase()
   if (!SHA256_RE.test(expected)) {
     throw new LmfgError('args.invalid', {
-      message: '--sha256 must be 64 lowercase hex characters.',
+      message: '--sha256 must be 64 hex characters.',
     })
   }
-  const url = parseHttpUrl(input.url)
-  const maxBytes = input.maxBytes ?? DEFAULT_LUT_MAX_BYTES
-  const timeoutMs = input.timeoutMs ?? DEFAULT_LUT_TIMEOUT_MS
+  return expected
+}
 
-  if (await fileExists(input.destination)) {
-    const existing = await readFile(input.destination)
-    const bytes = new Uint8Array(
-      existing.buffer,
-      existing.byteOffset,
-      existing.byteLength,
-    )
-    if (sha256Hex(bytes) === expected) {
-      return {
-        path: input.destination,
-        url: url.href,
-        sha256: expected,
-        byte_size: bytes.byteLength,
-        cached: true,
-      }
+/** A verified source cache hit needs no network transport. */
+export async function planLookFetch(input: FetchLookInput) {
+  const expected = expectedSourceSha256(input.expectedSha256)
+  const source = await readLookSourceBytes(input.destination)
+  if (source?.sha256 === expected) {
+    return {
+      cached: true as const,
+      url: URL.parse(input.url)?.href ?? input.url,
+      path: input.destination,
+      sha256: expected,
+      byte_size: source.bytes.byteLength,
+      bytes: source.bytes,
     }
   }
+  return {
+    cached: false as const,
+    url: parseLookUrl(input.url),
+    sha256: expected,
+  }
+}
+
+export async function fetchLookFile(
+  input: FetchLookInput,
+): Promise<FetchLookResult> {
+  const plan = await planLookFetch(input)
+  if (plan.cached) return plan
+  const { url, sha256: expected } = plan
+  const maxBytes = input.maxBytes ?? DEFAULT_LUT_MAX_BYTES
+  const timeoutMs = input.timeoutMs ?? DEFAULT_LUT_TIMEOUT_MS
 
   if (!input.allowNetwork) {
     throw new LmfgError('network.not_allowed', {
       message:
         'Network access is disabled for this command; pass --allow-network or set LMFG_ALLOW_NETWORK=1.',
       suggestedNextActions: [
-        `lmfg lut fetch --url ${url.href} --sha256 ${expected} --allow-network`,
+        `lmfg look fetch --url ${url.href} --sha256 ${expected} --allow-network`,
       ],
     })
   }
@@ -290,5 +300,6 @@ export async function fetchLutFile(
     sha256: actual,
     byte_size: bytes.byteLength,
     cached: false,
+    bytes,
   }
 }

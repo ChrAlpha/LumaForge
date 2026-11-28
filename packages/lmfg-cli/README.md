@@ -1,6 +1,6 @@
 # @lumaforge/lmfg-cli
 
-`lmfg` is the agent-friendly, reproducible RAW/LUT rendering CLI for LumaForge.
+`lmfg` is the agent-friendly, reproducible RAW rendering and photographic look CLI for LumaForge.
 It drives the same headless engine the browser app uses
 (`@lumaforge/render-engine` over the `luma-raw`, `luma-color`, and `luma-jpeg`
 runtimes) from Node.js, and records every render in a sealed `RenderManifest`.
@@ -36,7 +36,8 @@ node packages/lmfg-cli/bin/lmfg.mjs version
 ```bash
 lmfg session init --source DSC0042.ARW  # → sess_…
 lmfg inspect --session sess_…           # metadata, embedded preview, export capability
-lmfg lut contract infer --lut look.cube # confirm or pick a color contract
+lmfg look inspect look.cube             # inspect contract candidates or the confirmed look ID
+lmfg look ingest look.cube --contract contract.json
 lmfg render sweep --session sess_… --plan sweep.json --contact-sheet --emit ndjson
 lmfg compare sheet --session sess_… --iteration iter_0001 --layout 4x3
 lmfg metrics compute --session sess_… --iteration iter_0001 --candidate cand_0007
@@ -74,8 +75,9 @@ stderr; `--quiet` silences them.
 | `version`, `capabilities`, `schema list`, `schema show <id>`                               | Introspection; schemas are JSON Schema draft 2020-12                                                                             |
 | `session init --source <raw>`, `session status`, `session list`                            | `.lmfg/` workspace sessions (full-file SHA-256 identity)                                                                         |
 | `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
-| `lut inspect <cube>`, `lut contract infer --lut`, `lut contract validate --lut --contract` | LUT parsing and color-contract resolution                                                                                        |
-| `lut fetch --url <https-url> --sha256 <hex> [--out <file>] [--allow-network]`              | Download a `.cube` into the workspace LUT cache behind a network gate with hash verification                                     |
+| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a cube or store its confirmed look and original bytes |
+| `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
+| `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]` | Fetch verified source bytes and ingest their look |
 | `render preview --params`                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
 | `render candidate --plan`, `render sweep --plan`                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
 | `compare sheet --iteration --layout <cols>x<rows>`                                         | Recompose contact sheets from stored tiles                                                                                       |
@@ -92,7 +94,7 @@ Global flags: `--workspace <dir>` (default `.lmfg`), `--session <id>`,
 The CLI writes no ANSI color codes.
 
 Environment: `LMFG_ALLOW_NETWORK=1` is equivalent to `--allow-network` for
-`lut fetch`. Nothing else reads the network.
+`look fetch`. Nothing else reads the network.
 
 Inline JSON: `--params-json`, `--plan-json`, and `--contract-json` accept the
 same objects as their `--params`, `--plan`, and `--contract` file counterparts,
@@ -101,7 +103,7 @@ files. `--objective` for `metrics rank` takes a file or an inline object.
 
 ## Params, plans, sweeps, contracts
 
-`lmfg schema show lmfg.params.v1` prints the authoritative schema. Example:
+`lmfg schema show lmfg.params.v2` prints the authoritative schema. Example:
 
 ```json
 {
@@ -120,7 +122,7 @@ files. `--objective` for `metrics rank` takes a file or an inline object.
     "orange": { "hue": -6, "saturation": 12, "lightness": 0 }
   },
   "raw_render_exposure": "auto",
-  "lut": {
+  "look": {
     "path": "looks/vlog-to-709.cube",
     "contract": {
       "role": "combined-look-output",
@@ -147,7 +149,7 @@ candidates):
 
 ```json
 {
-  "base": { "lut": { "path": "look.cube" } },
+  "base": { "look": { "path": "look.cube", "contract": { "role": "display-look", "input_profile": "display-srgb" } } },
   "axes": { "exposure_ev": [-0.5, 0, 0.5], "contrast": [0, 20] }
 }
 ```
@@ -157,21 +159,38 @@ candidates):
 lightness each -100..100, matching the app sliders); omitted bands stay
 neutral.
 
-`lmfg.params.v1` has no geometry field, so the CLI cannot author the app's
+`lmfg.params.v2` has no geometry field, so the CLI cannot author the app's
 Transform (upright, perspective, rotation, aspect, scale, offset, or crop);
 `render replay` reapplies a geometry an app export manifest recorded.
 
-LUTs whose contract cannot be confirmed from `LUMAFORGE_*` comments must carry
-an explicit `contract`; `lut contract infer` returns ready-to-use
-`suggested_contracts`. Rendering never guesses a log/gamut contract.
+Use `"look": { "id": "<look_sha256>" }` to apply an ingested look. A file reference
+in render params supplies both `path` and `contract`. For ingestion, confirmed
+`LUMAFORGE_*` metadata can supply the contract. `look inspect` reports candidates
+when a user choice is needed. `look ingest` exits 4 and includes the candidates
+in the error details until a contract is confirmed. An explicitly unknown input
+range resolves to full. Inspect, ingest and show report `input-range-assumed-full`
+in `assumptions` alongside the effective contract.
 
-`lut fetch` only runs with `--allow-network` (or `LMFG_ALLOW_NETWORK=1`),
-requires an `https://` URL (plain `http://` is accepted only for loopback
-hosts, and redirects must stay on allowed origins) and the expected SHA-256,
-caps the download at 64 MB, and stores the file as `.lmfg/luts/<sha256>.cube`.
-A cached file with the same hash is reused without touching the network. The response includes
-the same inspect and contract summary as `lut inspect`, so an agent can decide
-whether it needs an explicit contract before rendering.
+`look inspect` and `look ingest` validate the table before offering contract
+candidates. An invalid table exits 2 with `look.parse_failed` and an action to
+repair or replace the file.
+
+`look ingest` preserves the first record for a look. Comments, whitespace
+and title can change the file SHA-256 while retaining the same look SHA-256.
+`stored_source_sha256` is the original byte digest in that record. Ingest
+reports `same-source` after verifying the retained bytes. When those bytes
+are missing or damaged, submitting the exact original restores `source.cube`
+atomically and reports `repaired`. A byte-distinct submission reports
+`different-source` and leaves the stored files as found. `look show` accepts
+the look ID or the path to a shareable `look.json`.
+
+`look fetch` checks the source cache by SHA-256 first. A verified hit works
+offline. On a miss, downloads require `--allow-network` or
+`LMFG_ALLOW_NETWORK=1` and are limited to 64 MiB. Requests and redirects
+use HTTPS or loopback HTTP. The CUBE parser reads the verified bytes. A URL
+basename ending in `.cube` supplies the filename for provenance and contract
+hints. Other endpoints use `<source SHA-256>.cube`. The fetch result includes
+the source cache path and the ingested look's ID and contract.
 
 ## Sweeps at scale
 
@@ -258,7 +277,9 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
   exports/details/          (written by lmfg-mcp's lmfg_export_detail)
   replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}
 .lmfg/replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}   (replay without --session)
-.lmfg/luts/<sha256>.cube
+.lmfg/looks/<look_sha256>/look.json
+.lmfg/looks/<look_sha256>/source.cube
+.lmfg/sources/<sha256>.cube
 ```
 
 All writes are atomic (temp file + rename).
@@ -273,7 +294,7 @@ the record schemas for `session.json` (`SessionRecordSchema`), iteration
 
 `workspacePaths` applies the portable path-segment rule to every identifier
 or basename it joins into a path: session, iteration, candidate, preview,
-export, contact-sheet, and replay names and LUT cache hashes. A portable
+export, contact-sheet, and replay names and look and source hashes. A portable
 segment is non-empty, is not `.` or `..`, and has no `/`, `\`, `<`, `>`, `:`,
 `"`, `|`, `?`, `*`, control character, trailing dot or space, or Windows
 device name (`con`, `nul`, `com1`, `lpt1`, and so on, with or without an
@@ -338,14 +359,19 @@ self-verification. Unsupported RAWs exit 3; incomplete LUT contracts exit 4.
 `render replay --manifest` uses the recorded params, effective look contract,
 RAW render exposure, decode budget (`policy.max_pixels`), JPEG quality and
 HDR gain-map option. It reads the RAW from `--source` or `--session` and the
-LUT from `--lut` or the workspace cache keyed by the source byte hash.
+look from its workspace record or the source cache keyed by the recorded byte hash.
+Replay checks available implicit sources until it finds bytes that match both
+the recorded byte digest and the look identity. `skipped_look_sources`
+identifies each stale or damaged candidate encountered, with its location,
+path and error. An explicit `--lut` selects a single source to verify.
 Before decoding, it rebuilds the look and graph and verifies `look_sha256`
 and the graph fingerprint. A mismatch exits 8 with `replay.mismatch`. Replay
 requires the recorded `luma_raw_runtime` version and native `build_id` and
 `variant` to be known and match the installed runtime. Use `--memory-profile`
 to select the recorded variant. A RAW byte-hash mismatch, or an equivalent
-look read from different file bytes, exits 6. A successful replay reports
-`reproduced: true` after checking the output dimensions and SHA-256.
+look available only through different bytes, exits 6. The latter reports
+`same-look-different-source`. A successful replay reports
+`look_source_reproduced: true` for a look and `reproduced: true` after checking the output dimensions and SHA-256.
 A replay that does not reproduce the recorded dimensions and
 SHA-256 publishes nothing (exit 8, `replay.mismatch`, with both hashes in the
 error details, and `cleanup_failures` when the provisional file could not be

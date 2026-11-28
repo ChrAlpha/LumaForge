@@ -16,10 +16,13 @@ export type LmfgErrorCode =
   | 'source.export_unsupported'
   | 'tier.unavailable'
   | 'runtime.unavailable'
-  | 'lut.parse_failed'
-  | 'lut.contract.incomplete'
-  | 'lut.contract.unsupported_output'
-  | 'lut.contract.invalid'
+  | 'look.not_found'
+  | 'look.format_unsupported'
+  | 'look.identity_mismatch'
+  | 'look.parse_failed'
+  | 'look.contract.incomplete'
+  | 'look.contract.unsupported_output'
+  | 'look.contract.invalid'
   | 'permission.denied'
   | 'network.not_allowed'
   | 'fetch.failed'
@@ -39,14 +42,17 @@ const EXIT_BY_CODE: Record<LmfgErrorCode, ExitCode> = {
   'session.not_found': EXIT_CODES.invalidArguments,
   'iteration.not_found': EXIT_CODES.invalidArguments,
   'candidate.not_found': EXIT_CODES.invalidArguments,
-  'lut.parse_failed': EXIT_CODES.invalidArguments,
+  'look.not_found': EXIT_CODES.invalidArguments,
+  'look.format_unsupported': EXIT_CODES.unsupported,
+  'look.identity_mismatch': EXIT_CODES.exportRefused,
+  'look.parse_failed': EXIT_CODES.invalidArguments,
   'source.unsupported': EXIT_CODES.unsupported,
   'source.export_unsupported': EXIT_CODES.unsupported,
   'tier.unavailable': EXIT_CODES.unsupported,
   'runtime.unavailable': EXIT_CODES.unsupported,
-  'lut.contract.incomplete': EXIT_CODES.lutContract,
-  'lut.contract.unsupported_output': EXIT_CODES.lutContract,
-  'lut.contract.invalid': EXIT_CODES.lutContract,
+  'look.contract.incomplete': EXIT_CODES.lookContract,
+  'look.contract.unsupported_output': EXIT_CODES.lookContract,
+  'look.contract.invalid': EXIT_CODES.lookContract,
   'permission.denied': EXIT_CODES.permission,
   'network.not_allowed': EXIT_CODES.permission,
   'fetch.failed': EXIT_CODES.fetch,
@@ -145,7 +151,7 @@ function lmfgCodeForRawCode(runtimeCode: string): LmfgErrorCode {
 
 const MESSAGE_CODE_MAP: Array<[pattern: RegExp, code: LmfgErrorCode]> = [
   [/^FULL_RES_EXPORT_UNSUPPORTED_SOURCE$/, 'source.export_unsupported'],
-  [/^FULL_RES_EXPORT_UNSUPPORTED_PIPELINE$/, 'lut.contract.incomplete'],
+  [/^FULL_RES_EXPORT_UNSUPPORTED_PIPELINE$/, 'look.contract.incomplete'],
   [/^FULL_RES_EXPORT_CANCELLED$/, 'cancelled'],
   [/^CANDIDATE_RENDER_ABORTED$/, 'cancelled'],
   [/^FULL_RES_EXPORT_RESOURCE_FAILURE$/, 'render.failed'],

@@ -42,7 +42,7 @@ import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
 } from './jpeg-file-sink'
-import type { ResolvedLut } from './lut'
+import type { ResolvedLook } from './look'
 import {
   buildRenderManifest,
   percentToQuality,
@@ -90,7 +90,7 @@ function requireExportCapability(
 }
 
 /** HDR eligibility is known from the resolved LUT before RAW initialization. */
-export function requireHdrRendition(lut: ResolvedLut | null): void {
+export function requireHdrRendition(lut: ResolvedLook | null): void {
   if (!lut) return
   const support = resolveLutHdrGainMapSupport(lut.look.contract)
   if (support.supported) return
@@ -150,7 +150,7 @@ export type ExportRunInput = {
   runtime: LmfgRuntime
   source: LoadedSource
   params: RenderParams
-  lut: ResolvedLut | null
+  lut: ResolvedLook | null
   /** Pre-resolved exposure (from a candidate manifest) or `null` to resolve from the quick frame. */
   exposure: RawRenderExposure | null
   /** Replay uses the exact graph it verified before decode. */
@@ -347,7 +347,7 @@ export async function publishExport(
   const manifest = buildRenderManifest({
     kind: 'export',
     source: toSourceIdentity(source, result.source),
-    lookSource: lut?.identity.source ?? null,
+    lookSource: lut?.record.provenance.source ?? null,
     descriptor: result.descriptor,
     params: input.params,
     exposure: result.exposure,

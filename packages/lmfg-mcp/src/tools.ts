@@ -120,9 +120,9 @@ export const TOOLS = [
     name: 'lmfg_schema_show',
     title: 'lmfg schema show',
     description:
-      'Show the JSON Schema (draft 2020-12) for a schema id such as lmfg.params.v1.',
+      'Show the JSON Schema (draft 2020-12) for a schema id such as lmfg.params.v2.',
     resultSchema: 'lmfg.schema.show.v1',
-    inputShape: { id: z.string().describe('Schema id, e.g. lmfg.params.v1.') },
+    inputShape: { id: z.string().describe('Schema id, e.g. lmfg.params.v2.') },
     argv: (args) => ['schema', 'show', args.id],
   }),
   tool({
@@ -181,74 +181,82 @@ export const TOOLS = [
     ],
   }),
   tool({
-    name: 'lmfg_lut_inspect',
-    title: 'lmfg lut inspect',
+    name: 'lmfg_look_inspect',
+    title: 'lmfg look inspect',
+    resultSchema: 'lmfg.look.inspect.v1',
     description:
-      'Parse a .cube LUT and resolve its color contract from metadata.',
-    resultSchema: 'lmfg.lut.inspect.v1',
-    inputShape: { lut: z.string().describe('Path to the .cube file.') },
-    argv: (args) => ['lut', 'inspect', args.lut],
-  }),
-  tool({
-    name: 'lmfg_lut_contract_infer',
-    title: 'lmfg lut contract infer',
-    description:
-      'Infer candidate color contracts for a LUT whose metadata is incomplete.',
-    resultSchema: 'lmfg.lut.contract.infer.v1',
-    inputShape: { lut: z.string() },
-    argv: (args) => ['lut', 'contract', 'infer', '--lut', args.lut],
-  }),
-  tool({
-    name: 'lmfg_lut_contract_validate',
-    title: 'lmfg lut contract validate',
-    description:
-      'Validate an explicit color contract against a LUT and report export support.',
-    resultSchema: 'lmfg.lut.contract.validate.v1',
-    inputShape: {
-      lut: z.string(),
-      contract: jsonObject.describe('Contract object (lmfg.contract.v1).'),
-    },
+      'Inspect a cube, its contract candidates, effective contract and look identity.',
+    inputShape: { file: z.string(), format: z.string().optional() },
     argv: (args) => [
-      'lut',
-      'contract',
-      'validate',
-      '--lut',
-      args.lut,
-      '--contract-json',
-      JSON.stringify(args.contract),
+      'look',
+      'inspect',
+      args.file,
+      ...flag('--format', args.format),
     ],
   }),
   tool({
-    name: 'lmfg_lut_fetch',
-    title: 'lmfg lut fetch',
+    name: 'lmfg_look_ingest',
+    title: 'lmfg look ingest',
+    resultSchema: 'lmfg.look.ingest.v1',
     description:
-      'Download a .cube LUT into the workspace cache with SHA-256 verification (network must be allowed explicitly).',
-    resultSchema: 'lmfg.lut.fetch.v1',
+      'Store a cube with a confirmed contract, its provenance and source bytes.',
     inputShape: {
-      url: z.string().describe('https URL of the .cube file.'),
-      sha256: z.string().regex(/^[0-9a-f]{64}$/),
-      out: z
-        .string()
-        .optional()
-        .describe('Destination file (default: workspace LUT cache).'),
-      allow_network: z
-        .boolean()
-        .optional()
-        .describe('Permit outbound HTTP(S) for this call.'),
+      file: z.string(),
+      format: z.string().optional(),
+      contract: jsonObject.optional(),
+      workspace,
+    },
+    argv: (args) => [
+      'look',
+      'ingest',
+      args.file,
+      ...flag('--format', args.format),
+      ...flag('--contract-json', JSON.stringify(args.contract)),
+      ...globals(args),
+    ],
+  }),
+  tool({
+    name: 'lmfg_look_fetch',
+    title: 'lmfg look fetch',
+    resultSchema: 'lmfg.look.fetch.v1',
+    description:
+      'Fetch verified cube bytes and ingest their look. Network access requires permission.',
+    inputShape: {
+      url: z.string(),
+      sha256: z.string().describe('Expected SHA-256 of the source bytes.'),
+      contract: jsonObject.optional(),
+      allow_network: z.boolean().optional(),
       workspace,
       timeout_ms: timeoutMs,
     },
     argv: (args) => [
-      'lut',
+      'look',
       'fetch',
       '--url',
       args.url,
       '--sha256',
       args.sha256,
-      ...flag('--out', args.out),
+      ...flag('--contract-json', JSON.stringify(args.contract)),
       ...(args.allow_network ? ['--allow-network'] : []),
       ...globals(args),
     ],
+  }),
+  tool({
+    name: 'lmfg_look_show',
+    title: 'lmfg look show',
+    resultSchema: 'lmfg.look.show.v1',
+    description:
+      'Show a look by ID or record path, including its contract, assumptions and renditions.',
+    inputShape: { look: z.string(), workspace },
+    argv: (args) => ['look', 'show', args.look, ...globals(args)],
+  }),
+  tool({
+    name: 'lmfg_look_list',
+    title: 'lmfg look list',
+    resultSchema: 'lmfg.look.list.v1',
+    description: 'List workspace looks with their SDR and HDR renditions.',
+    inputShape: { workspace },
+    argv: (args) => ['look', 'list', ...globals(args)],
   }),
   tool({
     name: 'lmfg_render_preview',
@@ -260,7 +268,7 @@ export const TOOLS = [
       session,
       params: jsonObject
         .optional()
-        .describe('Params object (lmfg.params.v1); defaults when omitted.'),
+        .describe('Params object (lmfg.params.v2); defaults when omitted.'),
       max_pixels: maxPixels,
       quality,
       ...GlobalShape,
