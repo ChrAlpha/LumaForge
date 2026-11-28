@@ -1,5 +1,5 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 
 import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import {
@@ -13,10 +13,11 @@ import {
   fileExists,
   listDirs,
   listFiles,
+  publishImmutableFile,
   readJson,
-  renameWithRetry,
 } from '../workspace/atomic-fs'
 import { assertPortablePathSegment, workspacePaths } from '../workspace/paths'
+import type { CardNameClaim } from './compiled-names'
 
 export async function readFidelityReport(path: string) {
   let value: unknown
@@ -57,26 +58,7 @@ export async function storeFidelityReport(
     report.target.id,
     report.report_sha256,
   )
-  if (!(await fileExists(path))) {
-    const dir = dirname(path)
-    const parent = dirname(dir)
-    await ensureDir(parent)
-    const stage = await mkdtemp(join(parent, '.report-'))
-    try {
-      await writeFile(
-        join(stage, basename(path)),
-        `${JSON.stringify(report, null, 2)}\n`,
-      )
-      try {
-        await renameWithRetry(stage, dir)
-        return path
-      } catch (error) {
-        if (!(await fileExists(path))) throw error
-      }
-    } finally {
-      await rm(stage, { recursive: true, force: true })
-    }
-  }
+  await publishImmutableFile(path, `${JSON.stringify(report, null, 2)}\n`)
   if ((await readFidelityReport(path)).report_sha256 !== report.report_sha256)
     throw misplaced(path)
   return path
@@ -86,19 +68,18 @@ export async function storeFidelityReport(
 export async function recordAcceptedCompilation(
   root: string,
   report: LookFidelityReport,
-  artifactSha: string,
-  filename: string,
+  claim: CardNameClaim,
 ) {
   const dir = workspacePaths.acceptedCompilations(
     root,
     report.look_sha256,
     report.target.id,
-    artifactSha,
+    claim.sha256,
   )
   await ensureDir(dir)
   const path = join(
     dir,
-    `${report.report_sha256}.${assertPortablePathSegment(filename)}`,
+    `${report.report_sha256}.${assertPortablePathSegment(claim.filename)}`,
   )
   try {
     await writeFile(path, '', { flag: 'wx' })

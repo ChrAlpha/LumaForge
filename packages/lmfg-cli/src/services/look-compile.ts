@@ -17,6 +17,7 @@ import { LmfgError } from '../protocol/errors'
 import type { LutContractInput } from '../schemas/params'
 import { ensureDir, fileExists, writeFileAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
+import { claimCardName } from './compiled-names'
 import {
   readFidelityReport,
   recordAcceptedCompilation,
@@ -53,14 +54,6 @@ export async function planLookCompilation(input: CompileRequest) {
       message: 'Look intensity must be between 0 and 1.',
     })
   return prepareCompileLook(input.root, input.look, input.cwd, input.contract)
-}
-
-async function occupiedFilenames(root: string) {
-  const occupied = new Map<string, string | null>()
-  for (const item of await workspaceCompilations(root))
-    for (const name of item.filenames)
-      occupied.set(name.toUpperCase(), item.artifact_sha256)
-  return occupied
 }
 
 /** A card is a case-insensitive namespace. Exclusive creation also protects a concurrent writer. */
@@ -146,21 +139,33 @@ export async function compileStoredLook(input: CompileRequest) {
     target.id,
     artifact.sha256,
   )
-  const occupied = await occupiedFilenames(input.root)
   await writeFileAtomic(path, artifact.bytes)
   const directory =
     input.out === undefined ? null : resolve(input.cwd, input.out)
-  let filename = target.cardFilename(record.title, artifact.sha256, occupied)
+  const unavailable = new Map<string, null>()
+  let claim
   let cardPath: string | null = null
-  if (directory) {
-    for (;;) {
-      cardPath = await deliverToCard(path, directory, filename, artifact.sha256)
-      if (cardPath !== null) break
-      occupied.set(filename, null)
-      filename = target.cardFilename(record.title, artifact.sha256, occupied)
+  for (;;) {
+    const candidate = target.cardFilename(
+      record.title,
+      artifact.sha256,
+      unavailable,
+    )
+    claim = await claimCardName(input.root, candidate, artifact.sha256)
+    if (claim) {
+      if (!directory) break
+      cardPath = await deliverToCard(
+        path,
+        directory,
+        claim.filename,
+        artifact.sha256,
+      )
+      if (cardPath) break
     }
+    unavailable.set(candidate, null)
   }
-  await recordAcceptedCompilation(input.root, report, artifact.sha256, filename)
+  const { filename } = claim
+  await recordAcceptedCompilation(input.root, report, claim)
   return {
     look_sha256: id,
     target: report.target,

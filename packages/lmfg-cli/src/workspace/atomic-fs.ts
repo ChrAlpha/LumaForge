@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import {
   appendFile,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -9,7 +10,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 
 import { LmfgError } from '../protocol/errors'
@@ -56,6 +57,28 @@ export async function renameWithRetry(
       }
       await sleep(RENAME_RETRY_DELAYS_MS[attempt])
     }
+  }
+}
+
+/** A rename cannot replace a nonempty directory. Publish an immutable file complete or reuse the winner. */
+export async function publishImmutableFile(
+  path: string,
+  data: string,
+): Promise<void> {
+  if (await fileExists(path)) return
+  const directory = dirname(path)
+  const parent = dirname(directory)
+  await ensureDir(parent)
+  const stage = await mkdtemp(join(parent, '.pending-'))
+  try {
+    await writeFile(join(stage, basename(path)), data, { flag: 'wx' })
+    try {
+      await renameWithRetry(stage, directory)
+    } catch (error) {
+      if (!(await fileExists(path))) throw error
+    }
+  } finally {
+    await rm(stage, { recursive: true, force: true })
   }
 }
 

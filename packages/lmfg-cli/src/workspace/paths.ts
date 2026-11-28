@@ -75,6 +75,15 @@ const lookCompiled = (root: string, id: string, target: string) =>
 const lookSourceForRecord = (path: string) => join(dirname(path), 'source.cube')
 export const workspacePaths = {
   lookCompiled,
+  compiledName: (root: string, target: string, filename: string) =>
+    join(
+      root,
+      'compiled',
+      assertPortablePathSegment(target),
+      'names',
+      assertPortablePathSegment(filename.toUpperCase()),
+      'sha256',
+    ),
   compiledCube: (root: string, id: string, target: string, hash: string) =>
     join(
       lookCompiled(root, id, target),
