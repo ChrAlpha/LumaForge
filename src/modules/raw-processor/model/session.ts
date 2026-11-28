@@ -1,6 +1,8 @@
 import type {
+  CubeFormat,
   LUTColorProfile,
   LUTContractResolution,
+  LUTGridSize,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import type { LookSource } from '@lumaforge/render-engine/manifest'
@@ -83,8 +85,8 @@ export type StyleAsset = {
   /** The amount a fresh look starts at and a Strength reset returns to. */
   defaultIntensity: number
   lutAsset: {
-    format: 'cube'
-    dimension: 17 | 33 | 65
+    format: CubeFormat
+    dimension: LUTGridSize
     title?: string
     sourceName?: string
     fingerprint?: string

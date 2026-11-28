@@ -2,7 +2,7 @@ import { describeContractInput } from '@lumaforge/luma-color-runtime'
 
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 
-import type { LUTContractSelectionState } from '../../model/session'
+import type { LUTContractSelectionState, StyleAsset } from '../../model/session'
 
 /**
  * Named amounts of a look. Strength is continuous; these only mark the
@@ -61,8 +61,8 @@ export function toCustomStyle(lut: LoadedLUT) {
     currentIntensity: DEFAULT_LOOK_INTENSITY,
     defaultIntensity: DEFAULT_LOOK_INTENSITY,
     lutAsset: {
-      format: 'cube' as const,
-      dimension: lut.size as 17 | 33 | 65,
+      format: lut.lumixPhotoStyle ? 'lumix-cube' : 'cube',
+      dimension: lut.size,
       title: lut.title,
       profileResolution: lut.profileResolution,
       lookResult: lut.lookResult,
@@ -70,5 +70,5 @@ export function toCustomStyle(lut: LoadedLUT) {
       source: lut.lookSource,
       sourceName: lut.sourceName,
     },
-  }
+  } satisfies StyleAsset
 }

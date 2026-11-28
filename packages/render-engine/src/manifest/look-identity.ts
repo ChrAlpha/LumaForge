@@ -119,7 +119,7 @@ export class IdentifiedLook implements Look {
     this.contract = Object.freeze(record.contract)
     this.operator = Object.freeze({
       kind: record.operator.kind,
-      size: record.operator.size,
+      size: look.operator.size,
       domainMin: Object.freeze(record.operator.domain_min),
       domainMax: Object.freeze(record.operator.domain_max),
       data,

@@ -1,5 +1,5 @@
 import type { ColorGamutId } from './constants'
-import type { ParsedLUT } from './cube-parser'
+import type { LUTGridSize, ParsedLUT } from './cube-parser'
 import { isSupportedLUTSize, lutTableSampleCount } from './cube-parser'
 import type { TransferFunctionId } from './log-encoding'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
@@ -31,7 +31,7 @@ export interface LookContract {
 
 export interface TableLookOperator {
   readonly kind: 'table3d'
-  readonly size: number
+  readonly size: LUTGridSize
   readonly domainMin: readonly [number, number, number]
   readonly domainMax: readonly [number, number, number]
   readonly data: Float32Array
@@ -312,8 +312,8 @@ export function validateLook(look: unknown): readonly LookIssue[] {
 export function createTableLook(
   table: Pick<
     ParsedLUT,
-    'size' | 'domainMin' | 'domainMax' | 'data' | 'lumixPhotoStyle'
-  >,
+    'domainMin' | 'domainMax' | 'data' | 'lumixPhotoStyle'
+  > & { size: number },
   selection: LUTContractSelection,
 ): LookResult {
   const stored = buildCubeContractSelection(selection, table?.lumixPhotoStyle)
@@ -325,6 +325,14 @@ export function createTableLook(
     return {
       ok: false,
       issues: [{ code: output.cause, message: output.message }],
+    }
+  if (!isSupportedLUTSize(table?.size))
+    return {
+      ok: false,
+      issues: validateLUT(table).errors.map((message) => ({
+        code: 'invalid-table',
+        message,
+      })),
     }
   const look: Look = {
     contract: {

@@ -89,7 +89,7 @@ export type ExportColorGraphStep =
     }
   | {
       kind: 'lut3d'
-      size: number
+      size: TableLookOperator['size']
       data: Float32Array
       domainMin: TableLookOperator['domainMin']
       domainMax: TableLookOperator['domainMax']

@@ -1,4 +1,4 @@
-import type { CubeFormat } from './lumix-cube'
+import type { CubeFormat, LumixGridSize } from './lumix-cube'
 import {
   isLumixGrid,
   lumixPhotoStyle,
@@ -7,6 +7,8 @@ import {
 import { resolveLUTProfile } from './lut-profile-resolution'
 import type { LUTContractResolution } from './types'
 
+export type LUTGridSize = LumixGridSize | 65
+
 export interface ParsedLUT {
   title: string
   /** The TITLE directive before filename or presentation defaults. */
@@ -14,7 +16,7 @@ export interface ParsedLUT {
   lumixPhotoStyle?: string
   sourceName?: string
   comments: string[]
-  size: number
+  size: LUTGridSize
   domainMin: [number, number, number]
   domainMax: [number, number, number]
   data: Float32Array
@@ -45,9 +47,14 @@ const TABLE_DIRECTIVES = new Set([
   'DOMAIN_MAX',
   'LUT_3D_INPUT_RANGE',
 ])
-const SUPPORTED_LUT_SIZES: readonly number[] = [17, 33, 65]
+const SUPPORTED_LUT_SIZES = [17, 33, 65] as const
+function isGenericGrid(
+  size: number,
+): size is (typeof SUPPORTED_LUT_SIZES)[number] {
+  return SUPPORTED_LUT_SIZES.includes(size)
+}
 
-export function isSupportedLUTSize(size: unknown): size is number {
+export function isSupportedLUTSize(size: unknown): size is LUTGridSize {
   return isLumixGrid(size) || size === 65
 }
 
@@ -103,7 +110,7 @@ export function parseCubeLUT(
           : undefined
 
   let title = ''
-  let size = 0
+  let size: LUTGridSize | 0 = 0
   let domainMin: [number, number, number] = [0, 0, 0]
   let domainMax: [number, number, number] = [1, 1, 1]
   const declarationLines = new Map<string, number>()
@@ -160,11 +167,13 @@ export function parseCubeLUT(
     if (keyword === 'LUT_3D_SIZE') {
       if (tokens.length !== 1 || !/^[+-]?\d+$/.test(tokens[0]))
         throw invalidData(lineIndex, line)
-      size = parseCubeNumber(tokens[0], lineIndex, line)
-      if (photoStyle ? !isLumixGrid(size) : !SUPPORTED_LUT_SIZES.includes(size))
+      const declared = parseCubeNumber(tokens[0], lineIndex, line)
+      const acceptsGrid = photoStyle ? isLumixGrid : isGenericGrid
+      if (!acceptsGrid(declared))
         throw new Error(
           `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${photoStyle ? '2–33' : SUPPORTED_LUT_SIZES.join(', ')}.`,
         )
+      size = declared
     } else {
       const isRange = keyword === 'LUT_3D_INPUT_RANGE'
       if (
@@ -259,6 +268,8 @@ export function parseCubeLUT(
 }
 
 export function generateIdentityLUT(size = 33): ParsedLUT {
+  if (!isSupportedLUTSize(size))
+    throw new RangeError(`Unsupported LUT size: ${size}.`)
   const data = new Float32Array(lutTableSampleCount(size))
   const step = 1 / (size - 1)
 

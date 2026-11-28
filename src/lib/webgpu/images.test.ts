@@ -124,7 +124,7 @@ describe('webGPU image lifecycle and memory', () => {
       const processed = images.processed
       const previousTexture = textures.at(-1)!
       const replacementSize = failure === 'reused-upload' ? 17 : 33
-      const replacement = {
+      const replacement: typeof originalLut = {
         ...originalLut,
         operator: {
           ...originalLut.operator,
@@ -133,7 +133,8 @@ describe('webGPU image lifecycle and memory', () => {
         },
       }
       const expected = new Error(`replacement ${failure} failed`)
-      if (failure === 'validation') replacement.operator.size = 257
+      if (failure === 'validation')
+        Object.defineProperty(replacement.operator, 'size', { value: 257 })
       else if (failure === 'allocation')
         vi.mocked(device.createTexture).mockImplementationOnce(() => {
           throw expected

@@ -2,7 +2,7 @@ export * from './color-balance'
 export * from './color-difference'
 export * from './color-graph'
 export type { ColorGamutId } from './constants'
-export type { ParseCubeOptions, ParsedLUT } from './cube-parser'
+export type { LUTGridSize, ParseCubeOptions, ParsedLUT } from './cube-parser'
 export {
   generateIdentityLUT,
   isSupportedLUT,

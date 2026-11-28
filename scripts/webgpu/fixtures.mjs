@@ -1,4 +1,4 @@
-import { createTableLook } from '@lumaforge/luma-color-runtime'
+import { createTableLook, parseCubeLUT } from '@lumaforge/luma-color-runtime'
 
 export const LIMITS = Object.freeze({
   // Presented canvas vs the processed texture it samples.
@@ -43,8 +43,8 @@ export function makeLut(
   role = 'display-look',
   inputTransfer = 'srgb',
   legal = false,
+  size = 17,
 ) {
-  const size = 17
   const data = new Float32Array(size ** 3 * 3)
   for (let b = 0; b < size; b++)
     for (let g = 0; g < size; g++)
@@ -167,6 +167,13 @@ export function scenarios(transferIds = []) {
         lut: makeLut(role, transfer, legal),
         params: { intensity },
       })
+  }
+  for (const size of [2,25]) {
+    const { data } = makeLut('technical-output','v-log',false,size)
+    const rows = ['TITLE "LUMIX grid"', '#LUMIXPHOTOSTYLE VLOG', `LUT_3D_SIZE ${size}`]
+    for(let i=0;i<data.length;i+=3) rows.push(`${data[i]} ${data[i+1]} ${data[i+2]}`)
+    const table=parseCubeLUT(rows.join('\n'))
+    result.push({name:`lumix-vlog-${size}`,lut:{...table, selection:{role:'technical-output',outputGamut:'srgb-rec709',outputTransfer:'srgb',outputRange:'full'}},params:{intensity:1}})
   }
   // Display looks may declare a wider output gamut; export converts it to sRGB.
   for (const outputGamut of ['display-p3', 'rec2020']) {

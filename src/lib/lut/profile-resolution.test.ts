@@ -148,7 +148,7 @@ function makeParsedLUTForProfileSelection(sourceName: string) {
     title: 'Sony technical LUT',
     sourceName,
     comments: [],
-    size: 2,
+    size: 2 as const,
     domainMin: [0, 0, 0] as [number, number, number],
     domainMax: [1, 1, 1] as [number, number, number],
     data: new Float32Array(2 * 2 * 2 * 3),
@@ -529,15 +529,15 @@ describe('lUT stored selection records', () => {
 describe('deployed cube contract-choice keys', () => {
   const table = [
     'LUT_3D_SIZE 17',
-    ...Array.from({length: 17 ** 3}).fill('0 0 0'),
+    ...Array.from({ length: 17 ** 3 }).fill('0 0 0'),
   ].join('\n')
   it.each([
     [table, 'lut-1trrhvj'],
     [
-      `# note\r\nTITLE "Fôret 🌲"\r\n${  table.replaceAll('\n', '\r\n')}`,
+      `# note\r\nTITLE "Fôret 🌲"\r\n${table.replaceAll('\n', '\r\n')}`,
       'lut-ejf9z1',
     ],
-    [`${table  }\n# changed`, 'lut-10obp5g'],
+    [`${table}\n# changed`, 'lut-10obp5g'],
     [table.replace('0 0 0', '0.1 0 0'), 'lut-gn7mpy'],
   ])('matches the deployed writer ($1)', (source, expected) => {
     for (const name of ['base.cube', 'renamed.cube'])
