@@ -168,12 +168,29 @@ export function scenarios(transferIds = []) {
         params: { intensity },
       })
   }
-  for (const size of [2,25]) {
-    const { data } = makeLut('technical-output','v-log',false,size)
-    const rows = ['TITLE "LUMIX grid"', '#LUMIXPHOTOSTYLE VLOG', `LUT_3D_SIZE ${size}`]
-    for(let i=0;i<data.length;i+=3) rows.push(`${data[i]} ${data[i+1]} ${data[i+2]}`)
-    const table=parseCubeLUT(rows.join('\n'))
-    result.push({name:`lumix-vlog-${size}`,lut:{...table, selection:{role:'technical-output',outputGamut:'srgb-rec709',outputTransfer:'srgb',outputRange:'full'}},params:{intensity:1}})
+  for (const size of [2, 25]) {
+    const { data } = makeLut('technical-output', 'v-log', false, size)
+    const rows = [
+      'TITLE "LUMIX grid"',
+      '#LUMIXPHOTOSTYLE VLOG',
+      `LUT_3D_SIZE ${size}`,
+    ]
+    for (let i = 0; i < data.length; i += 3)
+      rows.push(`${data[i]} ${data[i + 1]} ${data[i + 2]}`)
+    const table = parseCubeLUT(rows.join('\n'))
+    result.push({
+      name: `lumix-vlog-${size}`,
+      lut: {
+        ...table,
+        selection: {
+          role: 'technical-output',
+          outputGamut: 'srgb-rec709',
+          outputTransfer: 'srgb',
+          outputRange: 'full',
+        },
+      },
+      params: { intensity: 1 },
+    })
   }
   // Display looks may declare a wider output gamut; export converts it to sRGB.
   for (const outputGamut of ['display-p3', 'rec2020']) {

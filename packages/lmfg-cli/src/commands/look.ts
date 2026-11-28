@@ -19,11 +19,8 @@ import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { CommandHost } from './context'
 import { runCommand } from './context'
 import { registerLookCompileCommands } from './look-compile'
-import type {ContractOptions} from './look-contract-input';
-import {
-  readContract,
-  withContract
-} from './look-contract-input'
+import type { ContractOptions } from './look-contract-input'
+import { readContract, withContract } from './look-contract-input'
 
 export function registerLookCommands(
   program: Command,

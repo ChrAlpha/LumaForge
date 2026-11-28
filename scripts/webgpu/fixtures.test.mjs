@@ -14,11 +14,21 @@ describe('webGPU validation scenarios', () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
-  it.each([2,25])('uploads a parsed %i-point LUMIX VLOG look in the agreement scenarios',size=>{
-    const scenario=scenarios(Object.keys(TRANSFER_FUNCTIONS)).find(s=>s.name===`lumix-vlog-${size}`)
-    const {look}=resolveFixtureLook(scenario.lut)
-    expect(look).toMatchObject({operator:{size},contract:{input:{gamut:'v-gamut',transfer:'v-log',range:'full'}}})
-  })
+  it.each([2, 25])(
+    'uploads a parsed %i-point LUMIX VLOG look in the agreement scenarios',
+    (size) => {
+      const scenario = scenarios(Object.keys(TRANSFER_FUNCTIONS)).find(
+        (s) => s.name === `lumix-vlog-${size}`,
+      )
+      const { look } = resolveFixtureLook(scenario.lut)
+      expect(look).toMatchObject({
+        operator: { size },
+        contract: {
+          input: { gamut: 'v-gamut', transfer: 'v-log', range: 'full' },
+        },
+      })
+    },
+  )
 
   it('renders no scenario through a shader compare', () => {
     for (const scenario of scenarios(Object.keys(TRANSFER_FUNCTIONS))) {
