@@ -202,7 +202,7 @@ export function parseCubeLUT(
   }
 
   const expectedEntries = size * size * size
-  if (dataLineIndices.length < expectedEntries) {
+  if (dataLineIndices.length !== expectedEntries) {
     throw new Error(
       `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLineIndices.length}`,
     )

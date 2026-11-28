@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { parseCubeLUT } from './cube-parser'
-import { validateLUT } from './look'
+import { createTableLook, validateLUT } from './look'
 
 const V_LOG_TO_REC709_METADATA = [
   'LUMAFORGE_INPUT_PROFILE=panasonic-vgamut-vlog',
@@ -107,12 +107,20 @@ describe('parseCubeLUT size and data count', () => {
     )
   })
 
-  it('ignores rows past size^3', () => {
-    const rows = [...identityRows(2), '0.25 0.25 0.25', '0.75 0.75 0.75']
-    const lut = parseCubeLUT(cubeText({ rows }))
-
-    expect(lut.data.length).toBe(2 * 2 * 2 * 3)
-    expect(Array.from(lut.data.subarray(-3))).toEqual([1, 1, 1])
+  it('constructs a 17³ look only when the cube supplies exactly 4,913 rows', () => {
+    const rows = identityRows(17)
+    const construct = (samples: string[]) =>
+      createTableLook(parseCubeLUT(cubeText({ size: 17, rows: samples })), {
+        role: 'display-look',
+        inputProfile: 'display-srgb',
+      })
+    expect(construct(rows).ok).toBe(true)
+    expect(() => construct(rows.slice(1))).toThrow(
+      'expected 4913 entries, got 4912',
+    )
+    expect(() => construct([...rows, '0 0 0'])).toThrow(
+      'expected 4913 entries, got 4914',
+    )
   })
 
   it('does not count numeric rows that appear before LUT_3D_SIZE', () => {
