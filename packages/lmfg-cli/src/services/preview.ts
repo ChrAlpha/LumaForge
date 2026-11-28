@@ -272,7 +272,7 @@ export async function publishPreview(
   const manifest = buildRenderManifest({
     kind: 'preview',
     source: toSourceIdentity(source, result.frame.sourceDimensions),
-    lut: lut?.identity ?? null,
+    lookSource: lut?.identity.source ?? null,
     graph: result.graph,
     params,
     exposure: result.exposure,

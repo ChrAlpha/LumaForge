@@ -199,7 +199,7 @@ export async function runIteration(
       const manifest = buildRenderManifest({
         kind: 'candidate',
         source: sourceIdentity,
-        lut: luts[result.index]?.identity ?? null,
+        lookSource: luts[result.index]?.identity.source ?? null,
         graph: renderParams[result.index].graph,
         params: candidate.params,
         exposure: exposures[result.index],

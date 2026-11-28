@@ -121,7 +121,7 @@ export function renderManifest(input: {
 }) {
   const { width, height, ...file } = input.output
   return {
-    manifest_version: 1,
+    manifest_version: 2,
     kind: input.kind,
     produced_at: '2026-09-05T04:13:02.512Z',
     parent_manifest_sha256: input.parent ?? null,
@@ -131,7 +131,7 @@ export function renderManifest(input: {
       decoded_dimensions: input.decoded,
     },
     calibration: null,
-    lut: null,
+    look: null,
     color_graph: NEUTRAL_COLOR_GRAPH,
     render_params: projectManifestRenderParams({
       userColor: {},

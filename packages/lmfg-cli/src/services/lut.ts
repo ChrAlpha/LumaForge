@@ -4,6 +4,7 @@ import { basename, resolve } from 'node:path'
 import type {
   Look,
   LookAssumption,
+  LookContract,
   LUTContractResolution,
   ParsedLUT,
   StoredLUTContractSelection,
@@ -17,9 +18,11 @@ import {
   parseCubeLUT,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
-import type { LutLocalFileIdentity } from '@lumaforge/render-engine/manifest'
+import type { LookManifestIdentity } from '@lumaforge/render-engine/manifest'
 import {
-  lutIdentityFromProfile,
+  fileLookSource,
+  fingerprintLook,
+  lookIdentity,
   sha256Hex,
 } from '@lumaforge/render-engine/manifest'
 
@@ -49,7 +52,7 @@ export type ResolvedLut = {
   source: 'metadata' | 'params'
   look: Look
   assumptions: readonly LookAssumption[]
-  identity: LutLocalFileIdentity
+  identity: LookManifestIdentity
 }
 
 const INFER_ACTION = (path: string) => `lmfg lut contract infer --lut ${path}`
@@ -205,30 +208,6 @@ export function applyContractSelection(
   return { ok: true, contract: contract.value }
 }
 
-export function toLutIdentity(
-  loaded: LoadedLutFile,
-  profile: StoredLUTContractSelection,
-): LutLocalFileIdentity {
-  const result = lutIdentityFromProfile({
-    filename: loaded.filename,
-    sha256: loaded.sha256,
-    profile,
-  })
-  if (result.identity) return result.identity
-  if (result.failure.code === 'output-transfer-missing') {
-    throw new LmfgError('lut.contract.incomplete', {
-      message: 'Choose a LUT output contract before rendering.',
-      retryable: true,
-      suggestedNextActions: [INFER_ACTION(loaded.absolutePath)],
-    })
-  }
-  throw new LmfgError('lut.contract.incomplete', {
-    message: result.failure.reason,
-    retryable: true,
-    suggestedNextActions: [VALIDATE_ACTION(loaded.absolutePath)],
-  })
-}
-
 export function resolveLutContract(
   loaded: LoadedLutFile,
   contractInput?: LutContractInput,
@@ -284,14 +263,16 @@ export function resolveLutContract(
       },
     )
   }
-  const identity = toLutIdentity(loaded, profile)
   return {
     loaded,
     contract: profile,
     source,
     look: result.look,
     assumptions: result.assumptions,
-    identity,
+    identity: {
+      look_sha256: fingerprintLook(lookIdentity(result.look)),
+      source: fileLookSource(loaded.filename, loaded.sha256),
+    },
   }
 }
 
@@ -396,14 +377,7 @@ export function validateContract(
     }
   }
   const result = createTableLook(loaded.parsed, applied.contract)
-  let exportReason: string | null = result.ok ? null : result.issues[0].message
-  if (!exportReason) {
-    try {
-      toLutIdentity(loaded, applied.contract)
-    } catch (error) {
-      exportReason = error instanceof Error ? error.message : String(error)
-    }
-  }
+  const exportReason = result.ok ? null : result.issues[0].message
   return {
     path: loaded.absolutePath,
     sha256: loaded.sha256,
@@ -416,46 +390,19 @@ export function validateContract(
   }
 }
 
-/**
- * Rebuild the contract selection recorded in a manifest LUT identity so a
- * replay resolves exactly the same effective color contract.
- */
-export type EffectiveLutRanges = {
-  input_range?: string
-  output_range?: string
-}
-
-function replayRange(
-  recorded: string,
-  effective: string | undefined,
-  label: 'input' | 'output',
-): 'full' | 'legal' {
-  if (recorded === 'full' || recorded === 'legal') return recorded
-  if (effective === 'full' || effective === 'legal') return effective
-  throw new LmfgError('lut.contract.incomplete', {
-    message: `The manifest records an unspecified LUT ${label} range and no effective range to replay; re-export with an explicit contract.`,
-  })
-}
-
-export function contractInputFromIdentity(
-  identity: LutLocalFileIdentity,
-  effective: EffectiveLutRanges = {},
-): LutContractInput {
-  return LutContractInputSchema.parse({
-    role: identity.output_contract.role ?? 'combined-look-output',
-    input_gamut: identity.input_contract.gamut,
-    input_transfer: identity.input_contract.transfer,
-    input_range: replayRange(
-      identity.input_contract.range,
-      effective.input_range,
-      'input',
-    ),
-    output_gamut: identity.output_contract.gamut,
-    output_transfer: identity.output_contract.transfer,
-    output_range: replayRange(
-      identity.output_contract.range,
-      effective.output_range,
-      'output',
-    ),
-  })
+/** Reapply the effective contract recorded in the verified descriptor. */
+export function contractInputFromLook({
+  role,
+  input,
+  output,
+}: LookContract): LutContractInput {
+  return {
+    role,
+    input_gamut: input.gamut,
+    input_transfer: input.transfer,
+    input_range: input.range,
+    output_gamut: output.gamut,
+    output_transfer: output.transfer,
+    output_range: output.range,
+  }
 }
