@@ -1,5 +1,6 @@
 import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type { RenderEnvironment } from '@lumaforge/render-engine/manifest'
+import { describeColorGraph } from '@lumaforge/render-engine/manifest'
 import { QUICK_PREVIEW_MAX_PIXELS } from '@lumaforge/render-engine/preview'
 
 import type { Output } from '../protocol/output'
@@ -16,9 +17,9 @@ import { formatIterationId } from '../workspace/ids'
 import type { IterationStore } from '../workspace/iteration-store'
 import { toFileUri } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import type { CandidateTask, ConcurrencyRequest } from './candidate-pool'
+import type { ConcurrencyRequest } from './candidate-pool'
 import { renderCandidates, resolveConcurrency } from './candidate-pool'
-import { buildColorGraph } from './color-graph'
+import { buildColorGraph, requireRenderLook } from './color-graph'
 import type { SheetTile } from './contact-sheet'
 import { fitTileSize, writeIterationContactSheet } from './contact-sheet'
 import type { ResolvedLut } from './lut'
@@ -153,16 +154,23 @@ export async function runIteration(
     const exposures: RawRenderExposure[] = []
     for (const candidate of plan.candidates)
       exposures.push(await resolveExposure(candidate.params))
-    const renderParams: CandidateTask[] = plan.candidates.map(
-      (candidate, index) => ({
-        graph: buildColorGraph(
-          candidate.params,
-          luts[index]?.look ?? null,
-          exposures[index],
-        ),
+    // The iteration owns its freshly loaded LUTs. Its candidates can share those
+    // samples while retaining the descriptor of each graph before starting the pool.
+    const renderParams = plan.candidates.map((candidate, index) => {
+      const lut = luts[index]
+      const graph = buildColorGraph(
+        candidate.params,
+        lut?.look ?? null,
+        exposures[index],
+      )
+      const descriptor = describeColorGraph(graph)
+      requireRenderLook(descriptor, lut)
+      return {
+        graph,
+        descriptor,
         quality: percentToQuality(input.options.quality),
-      }),
-    )
+      }
+    })
 
     const tileSize = fitTileSize(
       frame.width,
@@ -199,8 +207,8 @@ export async function runIteration(
       const manifest = buildRenderManifest({
         kind: 'candidate',
         source: sourceIdentity,
-        lut: luts[result.index]?.identity ?? null,
-        graph: renderParams[result.index].graph,
+        lookSource: luts[result.index]?.identity.source ?? null,
+        descriptor: renderParams[result.index].descriptor,
         params: candidate.params,
         exposure: exposures[result.index],
         policy: {

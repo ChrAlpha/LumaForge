@@ -23,7 +23,7 @@ export async function prepareCandidateExport(input: {
       })
     }
     // The sidecar is only a file locator; the manifest owns every render value.
-    const sidecar = input.manifest.lut
+    const sidecar = input.manifest.look
       ? await readJsonOrNull<{ lut?: { path?: unknown } }>(
           input.candidateParamsPath,
         )

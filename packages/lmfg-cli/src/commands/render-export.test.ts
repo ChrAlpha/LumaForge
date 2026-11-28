@@ -9,6 +9,7 @@ import { createLumaRawRuntimeForNode } from '@lumaforge/luma-raw-runtime/node'
 import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import {
   colorGraphIdentity,
+  describeColorGraph,
   sealRenderManifest,
 } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,8 +114,10 @@ beforeEach(async () => {
   manifest = buildRenderManifest({
     kind: 'candidate',
     source: toSourceIdentity(source, { width: 4, height: 2 }),
-    lut: lut!.identity,
-    graph: buildColorGraph(params, lut!.look, exposure),
+    lookSource: lut!.identity.source,
+    descriptor: describeColorGraph(
+      buildColorGraph(params, lut!.look, exposure),
+    ),
     params,
     exposure,
     policy: {
@@ -325,7 +328,7 @@ describe('candidate export input integrity', () => {
         raw_render_exposure: -0.2,
         selective_color: { red: { hue: 7 } },
       },
-      lut: manifest.lut,
+      look: manifest.look,
       parent_manifest_sha256: manifest.manifest_sha256,
     })
   })
@@ -345,13 +348,77 @@ describe('candidate export input integrity', () => {
       paths.manifest,
       sealRenderManifest({
         ...manifest,
-        lut: null,
+        look: null,
         color_graph: colorGraphIdentity(graph),
       }),
     )
     const result = await exportCandidate()
     expect(result.code, result.stdout).toBe(0)
-    expect(result.envelope.result!.plan).toMatchObject({ lut: null })
+    expect(result.envelope.result!.plan).toMatchObject({ look: null })
+  })
+
+  it('refuses a resealed look hash that differs from the descriptor before export', async () => {
+    await writeJsonAtomic(
+      paths.manifest,
+      sealRenderManifest({
+        ...manifest,
+        look: { ...manifest.look!, look_sha256: 'c'.repeat(64) },
+      }),
+    )
+    await expectInvalidBeforeExport('look.look_sha256')
+  })
+
+  it('refuses a different table with replay.mismatch before RAW decode', async () => {
+    const changed = identityCube([]).replace('\n0 0 0\n', '\n0.25 0 0\n')
+    await writeFile(join(cwd, 'other.cube'), changed)
+    vi.mocked(createLumaRawRuntimeForNode).mockClear()
+    const replay = await cli.run(
+      'render',
+      'replay',
+      '--session',
+      sessionId,
+      '--manifest',
+      paths.manifest,
+      '--lut',
+      'other.cube',
+    )
+    expect(replay.code, replay.stdout).toBe(8)
+    expect(replay.envelope.error).toMatchObject({
+      code: 'replay.mismatch',
+      details: { stage: 'look', expected_sha256: manifest.look!.look_sha256 },
+    })
+    expect(createLumaRawRuntimeForNode).not.toHaveBeenCalled()
+  })
+
+  it('resolves a catalog asset from the byte cache and keeps its entry provenance', async () => {
+    const file = manifest.look!.source
+    if (file.kind !== 'file') throw new Error('Expected a local cube fixture')
+    const look = {
+      look_sha256: manifest.look!.look_sha256,
+      source: {
+        kind: 'catalog' as const,
+        entry_id: 'film',
+        entry_version: '1',
+        entry_url: 'https://example.com/film/manifest.json',
+        catalog_url: null,
+        license: 'CC0-1.0',
+        asset_sha256: file.sha256,
+      },
+    }
+    const root = join(cwd, '.lmfg')
+    await mkdir(join(root, 'luts'), { recursive: true })
+    await writeFile(
+      workspacePaths.lutCacheFile(root, file.sha256),
+      await readFile(join(cwd, file.filename)),
+    )
+    await writeJsonAtomic(
+      paths.manifest,
+      sealRenderManifest({ ...manifest, look }),
+    )
+    await writeJsonAtomic(paths.params, parseRenderParams({ lut: null }))
+    const run = await exportCandidate()
+    expect(run.code, run.stdout).toBe(0)
+    expect(run.envelope.result!.plan).toMatchObject({ look })
   })
 
   it('refuses when a LUT location now contains different bytes', async () => {
@@ -614,7 +681,7 @@ describeWithFixture('candidate export rendering integrity', () => {
     )
     expect(exportedManifest.render_params).toEqual(selected.render_params)
     expect(exportedManifest.color_graph).toEqual(selected.color_graph)
-    expect(exportedManifest.lut).toEqual(selected.lut)
+    expect(exportedManifest.look).toEqual(selected.look)
     expect(exportedManifest.source_raw.sha256).toBe(selected.source_raw.sha256)
     expect(result.output).toMatchObject({ width: 4032, height: 3024 })
     expect(await fileExists((result.output as { path: string }).path)).toBe(

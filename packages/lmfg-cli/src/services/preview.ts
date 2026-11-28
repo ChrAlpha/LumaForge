@@ -4,7 +4,11 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import type { LumaJpegNodeRuntime } from '@lumaforge/luma-jpeg-runtime/node'
 import type { LumaRawDecodeSession } from '@lumaforge/luma-raw-runtime'
-import type { RenderEnvironment } from '@lumaforge/render-engine/manifest'
+import type {
+  CapturedRenderGraph,
+  ColorGraphDescriptor,
+  RenderEnvironment,
+} from '@lumaforge/render-engine/manifest'
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 import {
   BOUNDED_HQ_PREVIEW_MAX_PIXELS,
@@ -21,7 +25,7 @@ import { writeFileAtomic, writeJsonAtomic } from '../workspace/atomic-fs'
 import { formatPreviewId } from '../workspace/ids'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import { buildColorGraph, resolveExposure } from './color-graph'
+import { captureCliRenderGraph, resolveExposure } from './color-graph'
 import { decodedDimensions } from './inspect'
 import type { ResolvedLut } from './lut'
 import {
@@ -175,13 +179,15 @@ export type PreviewRenderInput = {
    * quick frame when omitted.
    */
   exposure?: RawRenderExposure
+  /** Replay uses the exact graph it verified before decode. */
+  snapshot?: CapturedRenderGraph
   signal?: AbortSignal
 }
 
 export type PreviewRenderResult = {
   frame: DecodedFrame
   exposure: RawRenderExposure
-  graph: SupportedExportColorGraphDescriptor
+  descriptor: ColorGraphDescriptor
   rendered: RenderedFrame
   timings: Record<string, number>
 }
@@ -211,11 +217,8 @@ export async function renderPreview(
         timings,
         signal: input.signal,
       })(input.params))
-    const graph = buildColorGraph(
-      input.params,
-      input.lut?.look ?? null,
-      exposure,
-    )
+    const { graph, descriptor } =
+      input.snapshot ?? captureCliRenderGraph(input.params, input.lut, exposure)
     const rendered = await renderFrameToJpeg({
       frame,
       graph,
@@ -225,7 +228,7 @@ export async function renderPreview(
     timings.render_ms = rendered.timings.render_ms
     timings.encode_ms = rendered.timings.encode_ms
     timings.total_ms = performance.now() - total
-    return { frame, exposure, graph, rendered, timings }
+    return { frame, exposure, descriptor, rendered, timings }
   } finally {
     session.dispose()
   }
@@ -233,7 +236,7 @@ export async function renderPreview(
 
 export type PreviewPublishInput = Omit<
   PreviewRenderInput,
-  'exposure' | 'quality'
+  'exposure' | 'quality' | 'snapshot'
 > & {
   store: SessionStore
   record: SessionRecord
@@ -272,8 +275,8 @@ export async function publishPreview(
   const manifest = buildRenderManifest({
     kind: 'preview',
     source: toSourceIdentity(source, result.frame.sourceDimensions),
-    lut: lut?.identity ?? null,
-    graph: result.graph,
+    lookSource: lut?.identity.source ?? null,
+    descriptor: result.descriptor,
     params,
     exposure: result.exposure,
     policy: {

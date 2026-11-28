@@ -3,7 +3,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { computeManifestSha256 } from '@lumaforge/render-engine/manifest'
+import {
+  computeManifestSha256,
+  describeColorGraph,
+} from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createCliHarness } from '../e2e/fixture'
@@ -52,8 +55,8 @@ function sealed(kind: Kind, edit: (manifest: Json) => void = () => {}): Json {
           filename: 'x.dng',
           decoded_dimensions: SOURCE,
         },
-        lut: null,
-        graph: buildColorGraph(params, null, exposure),
+        lookSource: null,
+        descriptor: describeColorGraph(buildColorGraph(params, null, exposure)),
         params,
         exposure,
         policy:

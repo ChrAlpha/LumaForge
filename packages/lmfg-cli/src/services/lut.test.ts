@@ -3,16 +3,16 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { lutIdentityFromProfile } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { parseRenderParams } from '../schemas/params'
+import { captureCliRenderGraph } from './color-graph'
 import {
-  contractInputFromIdentity,
+  contractInputFromLook,
   inferContract,
   inspectLut,
   loadLutFile,
   resolveLutContract,
-  toLutIdentity,
   validateContract,
 } from './lut'
 
@@ -37,6 +37,29 @@ afterEach(async () => {
 })
 
 describe('lut service', () => {
+  it('refuses a render when its CUBE samples differ from the confirmed look', async () => {
+    await writeFile(
+      join(dir, 'display.cube'),
+      cube([
+        '# LUMAFORGE_INPUT_PROFILE=display-srgb',
+        '# LUMAFORGE_ROLE=display-look',
+      ]),
+    )
+    const lut = resolveLutContract(await loadLutFile('display.cube', dir))
+    const params = parseRenderParams({})
+    const exposure = { ev: 0, multiplier: 1, source: 'user' as const }
+    const snapshot = captureCliRenderGraph(params, lut, exposure)
+    lut.look.operator.data[0] = 0.25
+    expect(
+      snapshot.graph.steps.find((step) => step.kind === 'lut3d')!.data[0],
+    ).toBe(0)
+    expect(() => captureCliRenderGraph(params, lut, exposure)).toThrow(
+      expect.objectContaining({
+        code: 'hash.mismatch',
+        details: expect.objectContaining({ reason: 'input-changed' }),
+      }),
+    )
+  })
   it.each([
     ['LUMAFORGE_INPUT_PROFILE=bogus', 'LUMAFORGE_INPUT_PROFILE'],
     ['LUMAFORGE_OUTPUT_RANGE=', 'LUMAFORGE_OUTPUT_RANGE'],
@@ -111,16 +134,13 @@ describe('lut service', () => {
     expect(loaded.sha256).toMatch(/^[0-9a-f]{64}$/)
     const resolved = resolveLutContract(loaded)
     expect(resolved.source).toBe('metadata')
-    expect(resolved.identity).toMatchObject({
-      kind: 'local-file',
-      filename: 'vlog.cube',
-      sha256: loaded.sha256,
-      input_contract: { gamut: 'v-gamut', transfer: 'v-log', range: 'full' },
-      output_contract: {
-        gamut: 'srgb-rec709',
-        transfer: 'bt709',
-        range: 'full',
-        role: 'combined-look-output',
+    expect(resolved.identity).toEqual({
+      look_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      source: {
+        kind: 'file',
+        format: 'cube',
+        filename: 'vlog.cube',
+        sha256: loaded.sha256,
       },
     })
     expect(inferContract(loaded).complete).toBe(true)
@@ -244,7 +264,7 @@ describe('lut service', () => {
       transfer: 'bt709',
       range: 'full',
     })
-    expect(resolved.identity.input_contract).toEqual({
+    expect(resolved.look.contract.input).toEqual({
       gamut: 'v-gamut',
       transfer: 'v-log',
       range: 'full',
@@ -326,7 +346,7 @@ describe('lut service', () => {
     ).toThrow(expect.objectContaining({ code: 'lut.contract.incomplete' }))
   })
 
-  it('keeps the declared manifest range and replays the effective input range from the descriptor', async () => {
+  it('replays the effective input range from the descriptor', async () => {
     await writeFile(join(dir, 'vlog.cube'), cube(['TITLE "V-Log to Rec709"']))
     const loaded = await loadLutFile('vlog.cube', dir)
     const resolved = resolveLutContract(loaded, {
@@ -336,7 +356,7 @@ describe('lut service', () => {
       output_transfer: 'bt709',
       output_range: 'full',
     })
-    expect(resolved.identity.input_contract.range).toBe('full')
+    expect(resolved.look.contract.input.range).toBe('full')
 
     const assumed = resolveLutContract(loaded, {
       role: 'combined-look-output',
@@ -348,31 +368,11 @@ describe('lut service', () => {
     })
     expect(assumed.assumptions).toEqual(['input-range-assumed-full'])
     expect(assumed.look.contract.input.range).toBe('full')
-    expect(assumed.identity.input_contract.range).toBe('unknown')
-
-    // A browser manifest may carry 'unknown' ranges for the same profile.
-    const unspecified = { ...resolved.contract, inputRange: 'unknown' as const }
-    expect(toLutIdentity(loaded, unspecified).input_contract.range).toBe(
-      'unknown',
-    )
-    const browserIdentity = lutIdentityFromProfile({
-      filename: loaded.filename,
-      sha256: loaded.sha256,
-      profile: unspecified,
-    }).identity!
-    expect(browserIdentity.input_contract.range).toBe('unknown')
-
-    expect(() => contractInputFromIdentity(browserIdentity)).toThrow(
-      expect.objectContaining({ code: 'lut.contract.incomplete' }),
-    )
-    const descriptor = resolved.look.contract
+    expect(assumed.identity).toEqual(resolved.identity)
     const replayed = resolveLutContract(
       loaded,
-      contractInputFromIdentity(browserIdentity, {
-        input_range: descriptor.input.range,
-        output_range: descriptor.output.range,
-      }),
+      contractInputFromLook(assumed.look.contract),
     )
-    expect(replayed.look.contract).toEqual(descriptor)
+    expect(replayed.identity).toEqual(assumed.identity)
   })
 })

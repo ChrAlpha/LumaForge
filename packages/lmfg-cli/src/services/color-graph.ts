@@ -12,12 +12,20 @@ import {
   resolveExportColorGraph,
   resolveRawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
-import type { RenderParams as ManifestRenderParams } from '@lumaforge/render-engine/manifest'
-import { projectManifestRenderParams } from '@lumaforge/render-engine/manifest'
+import type {
+  ColorGraphDescriptor,
+  RenderParams as ManifestRenderParams,
+} from '@lumaforge/render-engine/manifest'
+import {
+  captureRenderGraph,
+  lookSha256FromDescriptor,
+  projectManifestRenderParams,
+} from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 import type { RenderParams, UserColorParamKey } from '../schemas/params'
 import { parseRenderParams, USER_COLOR_PARAM_KEYS } from '../schemas/params'
+import type { ResolvedLut } from './lut'
 
 export type ExposureSourceFrame = {
   data: Uint16Array
@@ -70,6 +78,37 @@ export function buildColorGraph(
   if (!graph.supported)
     throw new LmfgError('lut.contract.incomplete', { message: graph.message })
   return graph
+}
+
+export function requireRenderLook(
+  descriptor: ColorGraphDescriptor,
+  lut: ResolvedLut | null,
+) {
+  const expected = lut?.identity.look_sha256 ?? null
+  const actual = lookSha256FromDescriptor(descriptor)
+  if (actual !== expected) {
+    throw new LmfgError('hash.mismatch', {
+      message: 'The rendered look differs from the confirmed look.',
+      details: {
+        stage: 'look',
+        reason: 'input-changed',
+        expected_sha256: expected,
+        actual_sha256: actual,
+      },
+    })
+  }
+}
+
+export function captureCliRenderGraph(
+  params: RenderParams,
+  lut: ResolvedLut | null,
+  exposure: RawRenderExposure,
+) {
+  const snapshot = captureRenderGraph(
+    buildColorGraph(params, lut?.look ?? null, exposure),
+  )
+  requireRenderLook(snapshot.descriptor, lut)
+  return snapshot
 }
 
 export function toManifestRenderParams(

@@ -2,6 +2,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { describeColorGraph } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { resolveRenderEnvironment } from '../runtime/versions'
@@ -318,8 +319,8 @@ describe('stored candidate records', () => {
         filename: 'x.dng',
         decoded_dimensions: { width: 2, height: 1 },
       },
-      lut: null,
-      graph: buildColorGraph(params, null, exposure),
+      lookSource: null,
+      descriptor: describeColorGraph(buildColorGraph(params, null, exposure)),
       params,
       exposure,
       policy: { kind: 'candidate', row_slice: 32, concurrency: 1 },

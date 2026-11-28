@@ -1,11 +1,9 @@
 import { readFile } from 'node:fs/promises'
 
+import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type {
-  RawRenderExposure,
-  SupportedExportColorGraphDescriptor,
-} from '@lumaforge/luma-color-runtime'
-import type {
-  LutIdentity,
+  ColorGraphDescriptor,
+  LookSource,
   PolicyChoice,
   RecordedGeometryRefusal,
   RenderEnvironment,
@@ -28,8 +26,8 @@ import { toManifestRenderParams } from './color-graph'
 export type BuildManifestInput = {
   kind: RenderManifestKind
   source: SourceRawIdentity
-  lut: LutIdentity | null
-  graph: SupportedExportColorGraphDescriptor
+  lookSource: LookSource | null
+  descriptor: ColorGraphDescriptor
   params: RenderParams
   exposure: RawRenderExposure
   policy: PolicyChoice
@@ -67,8 +65,8 @@ export function buildRenderManifest(input: BuildManifestInput): RenderManifest {
   return createRenderManifest({
     kind: input.kind,
     source_raw: input.source,
-    lut: input.lut,
-    graph: input.graph,
+    lookSource: input.lookSource,
+    descriptor: input.descriptor,
     render_params: toManifestRenderParams(input.params, input.exposure),
     policy: input.policy,
     environment: input.environment,
@@ -85,7 +83,7 @@ type ManifestGeometryRefusal = NonNullable<
 export type ManifestVerification = {
   /** `structural_valid`, and the geometry is not unexecutable. */
   valid: boolean
-  /** The seal over the whole file and the full v1 structure. */
+  /** The seal over the whole file and the full v2 structure. */
   structural_valid: boolean
   /**
    * Whether the recorded geometry and output dimensions describe an export
@@ -191,7 +189,7 @@ export async function verifyManifestFile(
     }
   }
   // The hash is checked over the whole object as read, then every section is
-  // held to the v1 shape: a manifest can be correctly sealed and still not
+  // held to the v2 shape: a manifest can be correctly sealed and still not
   // be safe to execute. Only a structurally valid manifest has its geometry
   // checked, and an unexecutable geometry is reported as its own refusal,
   // never as a seal or structure failure.
@@ -256,7 +254,7 @@ export async function verifyManifestFile(
 }
 
 /**
- * Reads a manifest that passes its seal and the full v1 structure. Its
+ * Reads a manifest that passes its seal and the full v2 structure. Its
  * geometry is not held to executability here: replay checks it before any
  * decode with its own refusals, and `manifest verify` reports it.
  */

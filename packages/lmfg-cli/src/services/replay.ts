@@ -1,8 +1,6 @@
+import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type {
-  RawRenderExposure,
-  SupportedExportColorGraphDescriptor,
-} from '@lumaforge/luma-color-runtime'
-import type {
+  CapturedRenderGraph,
   ColorGraphDescriptor,
   GeometryParams,
   RecordedExportFrame,
@@ -12,8 +10,8 @@ import type {
 import {
   checkRecordedExportGeometry,
   createRenderManifest,
-  describeColorGraph,
   fingerprintColorGraph,
+  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
 import type { CleanupFailure } from '../protocol/errors'
@@ -34,18 +32,14 @@ import {
 } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import {
-  buildColorGraph,
+  captureCliRenderGraph,
   manifestToRenderParams,
   toManifestRenderParams,
 } from './color-graph'
 import type { ExportFrame } from './export'
 import { exposureFromManifest, runFullResolutionExport } from './export'
-import type { EffectiveLutRanges, ResolvedLut } from './lut'
-import {
-  contractInputFromIdentity,
-  loadLutFile,
-  resolveLutContract,
-} from './lut'
+import type { ResolvedLut } from './lut'
+import { contractInputFromLook, loadLutFile, resolveLutContract } from './lut'
 import { describeGeometryRefusal, percentToQuality } from './manifest'
 import { renderPreview } from './preview'
 
@@ -54,29 +48,13 @@ export type ReplayPlan = {
   params: RenderParams
   exposure: RawRenderExposure
   lut: ResolvedLut | null
-  graph: SupportedExportColorGraphDescriptor
+  snapshot: CapturedRenderGraph
   /** A plan exists only once the rebuilt graph reproduces the recorded fingerprint. */
   fingerprintMatch: true
 }
 
 export function replayKey(manifest: RenderManifest): string {
   return manifest.manifest_sha256.slice(0, 12)
-}
-
-/**
- * The verified descriptor records the ranges the graph actually applied;
- * browser manifests may record `'unknown'` in the identity when the user
- * left a range unspecified, and replay must not guess a different one.
- */
-function effectiveLutRangesFromManifest(
-  manifest: RenderManifest,
-): EffectiveLutRanges {
-  const profile = (manifest.color_graph.descriptor as ColorGraphDescriptor)
-    .lut_profile
-  return {
-    input_range: profile?.input.range,
-    output_range: profile?.output.range,
-  }
 }
 
 type Dimensions = { width: number; height: number }
@@ -207,48 +185,52 @@ export async function prepareReplay(input: {
   }
 
   let lut: ResolvedLut | null = null
-  if (manifest.lut) {
-    if (manifest.lut.kind !== 'local-file') {
-      throw new LmfgError('args.invalid', {
-        message: `Replaying ${manifest.lut.kind} LUT identities is not supported; only local-file LUTs can be replayed.`,
-      })
-    }
+  if (manifest.look) {
+    const recorded = manifest.look
+    const provenance = recorded.source
+    const fileHash = lookSourceSha256(provenance)
+    const name =
+      provenance.kind === 'file' ? provenance.filename : provenance.entry_id
     const lutPath =
       input.lutPath ??
-      workspacePaths.lutCacheFile(input.workspaceRoot, manifest.lut.sha256)
+      workspacePaths.lutCacheFile(input.workspaceRoot, fileHash)
     if (!(await fileExists(lutPath))) {
       throw new LmfgError('file.not_found', {
-        message: `LUT ${manifest.lut.filename} (sha256 ${manifest.lut.sha256.slice(0, 12)}…) was not found at ${lutPath}; pass --lut <file> or fetch it into the workspace cache.`,
+        message: `LUT ${name} (sha256 ${fileHash.slice(0, 12)}…) was not found at ${lutPath}; pass --lut <file> or fetch it into the workspace cache.`,
         suggestedNextActions: [
-          `lmfg lut fetch --url <url> --sha256 ${manifest.lut.sha256} --allow-network`,
+          `lmfg lut fetch --url <url> --sha256 ${fileHash} --allow-network`,
         ],
       })
     }
     const loaded = await loadLutFile(lutPath, input.cwd)
-    if (loaded.sha256 !== manifest.lut.sha256) {
-      throw new LmfgError('hash.mismatch', {
-        message: `LUT ${loaded.filename} does not match the manifest (expected sha256 ${manifest.lut.sha256.slice(0, 12)}…, got ${loaded.sha256.slice(0, 12)}…).`,
+    const contract = manifest.color_graph.descriptor.lut_profile!
+    lut = resolveLutContract(loaded, contractInputFromLook(contract))
+    if (lut.identity.look_sha256 !== recorded.look_sha256) {
+      throw new LmfgError('replay.mismatch', {
+        message: 'The rebuilt look does not match the manifest look_sha256.',
         details: {
-          expected_sha256: manifest.lut.sha256,
-          actual_sha256: loaded.sha256,
+          stage: 'look',
+          expected_sha256: recorded.look_sha256,
+          actual_sha256: lut.identity.look_sha256,
         },
       })
     }
-    lut = resolveLutContract(
-      loaded,
-      contractInputFromIdentity(
-        manifest.lut,
-        effectiveLutRangesFromManifest(manifest),
-      ),
-    )
+    if (loaded.sha256 !== fileHash) {
+      throw new LmfgError('hash.mismatch', {
+        message: `LUT ${loaded.filename} does not match the manifest (expected sha256 ${fileHash.slice(0, 12)}…, got ${loaded.sha256.slice(0, 12)}…).`,
+        details: { expected_sha256: fileHash, actual_sha256: loaded.sha256 },
+      })
+    }
+    // A cache filename is just a locator. Replay keeps the verified origin.
+    lut.identity = recorded
   }
 
   const params = manifestToRenderParams(manifest.render_params)
   const exposure = exposureFromManifest(manifest)
-  const graph = buildColorGraph(params, lut?.look ?? null, exposure)
+  const snapshot = captureCliRenderGraph(params, lut, exposure)
   // Every replay holds the graph it rebuilds now to the recorded fingerprint;
   // a descriptor this runtime does not write never reproduces it.
-  const fingerprint = fingerprintColorGraph(describeColorGraph(graph))
+  const fingerprint = fingerprintColorGraph(snapshot.descriptor)
   if (fingerprint !== manifest.color_graph.fingerprint) {
     throw new LmfgError('replay.mismatch', {
       message:
@@ -260,7 +242,7 @@ export async function prepareReplay(input: {
       },
     })
   }
-  return { manifest, params, exposure, lut, graph, fingerprintMatch: true }
+  return { manifest, params, exposure, lut, snapshot, fingerprintMatch: true }
 }
 
 type ReplayEnvironmentField =
@@ -391,7 +373,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
   let sha256: string
   let width: number
   let height: number
-  let graph: SupportedExportColorGraphDescriptor
+  let descriptor: ColorGraphDescriptor
   const quality = manifest.output.quality
   // Only an export manifest records a gain map; the reader refuses it on
   // previews and candidates.
@@ -403,6 +385,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
       source: input.source,
       params: plan.params,
       lut: plan.lut,
+      snapshot: plan.snapshot,
       exposure: plan.exposure,
       quality,
       outputPath: input.outputPath,
@@ -413,7 +396,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
       signal: input.signal,
       onProgress: input.onProgress,
     })
-    ;({ byteLength, sha256, width, height, graph } = result)
+    ;({ byteLength, sha256, width, height, descriptor } = result)
     publish = result.commit
     discard = result.discard
     earlierFailures = result.cleanupFailures
@@ -427,6 +410,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
       source: input.source,
       params: plan.params,
       lut: plan.lut,
+      snapshot: plan.snapshot,
       maxPixels,
       quality: percentToQuality(quality),
       exposure: plan.exposure,
@@ -437,7 +421,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
     sha256 = result.rendered.sha256
     width = result.frame.width
     height = result.frame.height
-    graph = result.graph
+    descriptor = result.descriptor
     Object.assign(timings, result.timings)
   }
 
@@ -493,8 +477,8 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
     replayManifest = createRenderManifest({
       kind: manifest.kind,
       source_raw: manifest.source_raw,
-      lut: plan.lut?.identity ?? null,
-      graph,
+      lookSource: plan.lut?.identity.source ?? null,
+      descriptor,
       render_params: geometry ? { ...renderParams, geometry } : renderParams,
       policy: manifest.policy,
       environment: input.environment,

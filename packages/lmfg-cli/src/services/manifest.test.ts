@@ -7,6 +7,7 @@ import type { ColorGraphDescriptor } from '@lumaforge/render-engine/manifest'
 import {
   COLOR_GRAPH_DESCRIPTOR_VERSION,
   computeManifestSha256,
+  describeColorGraph,
   fingerprintColorGraph,
 } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -43,8 +44,8 @@ function build(kind: 'preview' | 'candidate' | 'export' = 'preview') {
   return buildRenderManifest({
     kind,
     source,
-    lut: null,
-    graph: buildColorGraph(params, null, exposure),
+    lookSource: null,
+    descriptor: describeColorGraph(buildColorGraph(params, null, exposure)),
     params,
     exposure,
     policy: { kind: 'preview-quick', row_slice: 32, concurrency: 1 },
@@ -64,7 +65,7 @@ function build(kind: 'preview' | 'candidate' | 'export' = 'preview') {
 describe('manifest service', () => {
   it('builds a sealed manifest with a color-graph fingerprint', () => {
     const manifest = build()
-    expect(manifest.manifest_version).toBe(1)
+    expect(manifest.manifest_version).toBe(2)
     expect(manifest.manifest_sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.color_graph.fingerprint).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.render_params.tone_curve?.contrast).toBe(5)

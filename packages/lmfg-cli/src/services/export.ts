@@ -1,7 +1,4 @@
-import type {
-  RawRenderExposure,
-  SupportedExportColorGraphDescriptor,
-} from '@lumaforge/luma-color-runtime'
+import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import {
   exposureMultiplierFromEv,
   resolveLutHdrGainMapSupport,
@@ -18,6 +15,8 @@ import {
   runFullResolutionJpegExport,
 } from '@lumaforge/render-engine/export'
 import type {
+  CapturedRenderGraph,
+  ColorGraphDescriptor,
   PolicyChoice,
   RenderEnvironment,
   RenderManifest,
@@ -38,7 +37,7 @@ import type { ExportResult, SessionRecord } from '../schemas/results'
 import { writeJsonAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import { buildColorGraph, resolveExposure } from './color-graph'
+import { captureCliRenderGraph, resolveExposure } from './color-graph'
 import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
@@ -154,6 +153,8 @@ export type ExportRunInput = {
   lut: ResolvedLut | null
   /** Pre-resolved exposure (from a candidate manifest) or `null` to resolve from the quick frame. */
   exposure: RawRenderExposure | null
+  /** Replay uses the exact graph it verified before decode. */
+  snapshot?: CapturedRenderGraph
   quality: number
   /** Final JPEG path; chunks stream into `<path>.tmp` and rename on success. */
   outputPath: string
@@ -177,7 +178,7 @@ export type ExportRunResult = {
   height: number
   /** Decoded source frame the export read from. */
   source: Dimensions
-  graph: SupportedExportColorGraphDescriptor
+  descriptor: ColorGraphDescriptor
   exposure: RawRenderExposure
   /** The JPEG carries the HDR gain map. */
   hdrGainMap: boolean
@@ -240,11 +241,8 @@ export async function runFullResolutionExport(
     )
     const frame = planExportFrame(capability, input.geometry)
     input.verifyFrame?.(frame)
-    const graph = buildColorGraph(
-      input.params,
-      input.lut?.look ?? null,
-      exposure,
-    )
+    const { graph, descriptor } =
+      input.snapshot ?? captureCliRenderGraph(input.params, input.lut, exposure)
 
     const policy: PolicyChoice = {
       kind: 'export-full',
@@ -295,7 +293,7 @@ export async function runFullResolutionExport(
         width: frame.output.width,
         height: frame.output.height,
         source: frame.source,
-        graph,
+        descriptor,
         exposure,
         hdrGainMap,
         policy,
@@ -320,7 +318,7 @@ export async function runFullResolutionExport(
 
 export type ExportPublishInput = Omit<
   ExportRunInput,
-  'geometry' | 'verifyFrame'
+  'geometry' | 'verifyFrame' | 'snapshot'
 > & {
   store: SessionStore
   record: SessionRecord
@@ -349,8 +347,8 @@ export async function publishExport(
   const manifest = buildRenderManifest({
     kind: 'export',
     source: toSourceIdentity(source, result.source),
-    lut: lut?.identity ?? null,
-    graph: result.graph,
+    lookSource: lut?.identity.source ?? null,
+    descriptor: result.descriptor,
     params: input.params,
     exposure: result.exposure,
     policy: result.policy,

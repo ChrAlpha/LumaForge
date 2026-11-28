@@ -8,7 +8,10 @@ import { exposureMultiplierFromEv } from '@lumaforge/luma-color-runtime'
 import type { LumaRawProcessedWindowRequest } from '@lumaforge/luma-raw-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import type { RenderManifest } from '@lumaforge/render-engine/manifest'
-import { createRenderManifest } from '@lumaforge/render-engine/manifest'
+import {
+  createRenderManifest,
+  describeColorGraph,
+} from '@lumaforge/render-engine/manifest'
 import { QUICK_PREVIEW_MAX_PIXELS } from '@lumaforge/render-engine/preview'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,8 +88,8 @@ function sealGeometryManifest(input: {
       filename: input.source.filename,
       decoded_dimensions: input.decoded,
     },
-    lut: null,
-    graph,
+    lookSource: null,
+    descriptor: describeColorGraph(graph),
     render_params: {
       ...toManifestRenderParams(params, exposure),
       geometry: {
