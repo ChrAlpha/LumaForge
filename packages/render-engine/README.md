@@ -4,10 +4,10 @@ Headless render engine for LumaForge. Runs in browser and Node.js.
 
 It holds the render pipeline shared by the `/raw` app and the `lmfg` CLI:
 
-- `RenderManifest` v1 types, canonical-JSON `manifest_sha256`, source content
-  identity, incremental SHA-256, the color-graph descriptor, the
+- `RenderManifest` v2 types, canonical-JSON `manifest_sha256`, source content
+  and look identities, incremental SHA-256, the color-graph descriptor, the
   `render_params` projection, and `parseRenderManifest`, which verifies the
-  hash over the whole file and then the full v1 structure
+  hash over the whole file and then the full v2 structure
   (`@lumaforge/render-engine/manifest`).
 - Full-resolution row-band JPEG export, including strip scheduling and export
   geometry planning and resampling (`@lumaforge/render-engine/export`).
@@ -52,12 +52,17 @@ at runtime instead of carrying a copy.
 
 `parseRenderManifest` is the reader for a manifest that comes from outside:
 it checks `manifest_sha256` over the complete parsed object, unknown fields
-included, then the v1 structure without coercing anything. Everything a
+included, then the v2 structure without coercing anything. Everything a
 replay executes must be recorded the way the current writers record it, with a
 color-graph descriptor of `COLOR_GRAPH_DESCRIPTOR_VERSION` whose fingerprint
 hashes it, and complete tone, color balance, saturation, strength, and RAW
 render exposure fields. Descriptor version 3 records declared inputs,
-operators, literal constants and the LUT table identity. The reader refuses
+operators, literal constants and the LUT table identity.
+`lookIdentity` projects the effective contract and the declared table.
+`lookIdentityFromDescriptor` reconstructs the same record from descriptor v3.
+`fingerprintLook` hashes its canonical JSON. The manifest reader verifies
+`look.look_sha256` against that digest and requires `look: null` for a plain
+graph. Render again to replace a version 1 manifest. The reader refuses
 descriptors of versions 1 and 2 and reports each issue with its field path.
 
 `checkRecordedExportGeometry` then says whether a structurally valid manifest

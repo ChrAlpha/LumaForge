@@ -7,11 +7,8 @@ export {
   verifyManifestSha256,
 } from './canonicalize'
 export {
-  COLOR_GRAPH_DESCRIPTOR_VERSION,
-  type ColorGraphDescriptor,
   colorGraphIdentity,
   describeColorGraph,
-  describeLutProfile,
   fingerprintColorGraph,
 } from './color-graph-descriptor'
 export {
@@ -26,7 +23,15 @@ export {
   type RecordedGeometryRefusal,
 } from './export-geometry'
 export { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
-export { type LutIdentityFailure, lutIdentityFromProfile } from './lut-identity'
+export {
+  describeLutProfile,
+  fileLookSource,
+  fingerprintLook,
+  lookIdentity,
+  lookIdentityFromDescriptor,
+  type LookIdentityRecord,
+  lookSourceSha256,
+} from './look-identity'
 export {
   parseRenderManifest,
   type ParseRenderManifestResult,
@@ -35,12 +40,11 @@ export {
 export type {
   CalibrationIdentity,
   ColorBalanceParams,
+  ColorGraphDescriptor,
   ColorGraphIdentity,
   GeometryParams,
-  LutCatalogIdentity,
-  LutColorContract,
-  LutIdentity,
-  LutLocalFileIdentity,
+  LookManifestIdentity,
+  LookSource,
   NativeArtifactEnvironment,
   OutputHdrGainMapIdentity,
   OutputIdentity,
@@ -56,6 +60,7 @@ export type {
   SourceRawIdentity,
   ToneCurveParams,
 } from './render-manifest'
+export { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
 export {
   type ManifestRenderParamsInput,
   projectManifestRenderParams,

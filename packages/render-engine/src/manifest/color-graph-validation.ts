@@ -20,11 +20,9 @@ import {
   HSL_BAND_IDS,
 } from '@lumaforge/luma-color-runtime'
 
-import type { ColorGraphDescriptor } from './color-graph-descriptor'
-import {
-  COLOR_GRAPH_DESCRIPTOR_VERSION,
-  fingerprintColorGraph,
-} from './color-graph-descriptor'
+import { fingerprintColorGraph } from './color-graph-descriptor'
+import type { ColorGraphDescriptor } from './render-manifest'
+import { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
 
 export type Fields = Readonly<Record<string, unknown>>
 
@@ -54,6 +52,9 @@ type FieldRule =
   | number
   | 'number'
   | 'count'
+  | 'basename'
+  | 'url'
+  | 'nullable-url'
   | 'string'
   | 'sha256'
   | 'vec3'
@@ -102,6 +103,29 @@ function checkField(
     case 'string':
       if (typeof value !== 'string') {
         report(path, `must be a string, got ${describeValue(value)}.`)
+      }
+      return
+    case 'basename':
+      if (
+        typeof value !== 'string' ||
+        !value ||
+        /[/\\]/u.test(value) ||
+        value === '.' ||
+        value === '..'
+      ) {
+        report(path, 'must be a basename.')
+      }
+      return
+    case 'url':
+    case 'nullable-url':
+      if (rule === 'nullable-url' && value === null) return
+      if (typeof value !== 'string' || !URL.canParse(value)) {
+        report(
+          path,
+          rule === 'url'
+            ? 'must be an absolute URL.'
+            : 'must be an absolute URL or null.',
+        )
       }
       return
     case 'sha256':
@@ -302,10 +326,10 @@ export function checkColorGraphIdentity(
   graph: unknown,
   path: string,
   report: IssueReporter,
-): void {
+): ColorGraphDescriptor | null {
   if (!isFields(graph)) {
     report(path, `must be an object, got ${describeValue(graph)}.`)
-    return
+    return null
   }
   let failed = false
   const track: IssueReporter = (issuePath, message) => {
@@ -320,14 +344,14 @@ export function checkColorGraphIdentity(
       descriptorPath,
       `must be an object, got ${describeValue(descriptor)}.`,
     )
-    return
+    return null
   }
   if (descriptor.descriptor_version !== COLOR_GRAPH_DESCRIPTOR_VERSION) {
     track(
       `${descriptorPath}.descriptor_version`,
       `must be ${COLOR_GRAPH_DESCRIPTOR_VERSION}, the descriptor version this engine writes and verifies, got ${describeValue(descriptor.descriptor_version)}.`,
     )
-    return
+    return null
   }
   const { steps, lut_profile: lutProfile, ...rest } = descriptor
   checkRecord(
@@ -349,8 +373,10 @@ export function checkColorGraphIdentity(
     checkRecord(lutProfile, LUT_PROFILE, `${descriptorPath}.lut_profile`, track)
   }
   checkSteps(steps, lutProfile != null, `${descriptorPath}.steps`, track)
-  if (failed) return
+  if (failed) return null
   if (fingerprintOf(descriptor) !== graph.fingerprint) {
     report(`${path}.fingerprint`, 'does not match the recorded descriptor.')
+    return null
   }
+  return descriptor as ColorGraphDescriptor
 }

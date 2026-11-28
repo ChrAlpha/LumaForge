@@ -65,7 +65,7 @@ function manifestOf(input: {
       filename: 'x.dng',
       decoded_dimensions: input.source,
     },
-    lut: null,
+    lookSource: null,
     graph,
     render_params: projectManifestRenderParams({
       userColor: {},
