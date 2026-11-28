@@ -49,7 +49,9 @@ export function MobileLookFooter(props: {
   const { t } = useI18n()
   const view = props.contractView
   const reason = props.lutApplied ? (props.previewLookReason ?? null) : null
-  const reasonText = reason ? t(previewLookReasonMessageKey(reason)) : null
+  const issue = view.status === 'unknown' ? view.issues?.join(' ') : undefined
+  const reasonText =
+    issue ?? (reason ? t(previewLookReasonMessageKey(reason)) : null)
   const reasonId = useId()
 
   const renderStatus = () => {

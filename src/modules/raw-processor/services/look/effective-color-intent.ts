@@ -31,9 +31,7 @@ export function projectEffectiveColorIntent(
   if (!session) return storedIntent
 
   const intensity = projectSessionLookIntensity(session)
-  const styleKind = session.activeStyle ? 'custom' : 'none'
-  return storedIntent.intensity === intensity &&
-    storedIntent.styleKind === styleKind
+  return storedIntent.intensity === intensity
     ? storedIntent
-    : { ...storedIntent, styleKind, intensity }
+    : { ...storedIntent, intensity }
 }

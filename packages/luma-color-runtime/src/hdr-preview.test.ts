@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import type { SupportedExportColorGraphDescriptor } from './color-graph'
 import { resolveExportColorGraph } from './color-graph'
-import { generateIdentityLUT, toLUTData } from './cube-parser'
 import {
   encodeHdrPreviewRows,
   HDR_ABOVE_SDR_BASE_SCALE,
@@ -11,6 +10,7 @@ import {
   LUMA_COLOR_HDR_PREVIEW_WGSL,
 } from './hdr-preview'
 import { HDR_NOMINAL_PEAK_LINEAR } from './hdr-reference'
+import { tableLook } from './look.fixture'
 import { getGamutMatrix } from './matrix'
 import { getLUTColorProfile } from './registry'
 import {
@@ -50,9 +50,9 @@ function view(name: 'above-sdr' | 'stop-down', scene: number) {
 const graph = (() => {
   const resolved = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
-    styleKind: 'none',
+
     intensity: 1,
-    lut: null,
+    look: null,
   })
   if (!resolved.supported) throw new Error(resolved.message)
   return resolved
@@ -125,29 +125,22 @@ describe('createHdrPreviewRowBandProcessor', () => {
     const lutGraph = resolveExportColorGraph({
       ...NEUTRAL_USER_COLOR_INTENT,
       userExposureEv: 2,
-      styleKind: 'custom',
+
       intensity: 1,
-      lut: {
-        ...toLUTData(generateIdentityLUT(17)),
-        profileResolution: {
-          kind: 'confirmed',
-          confidence: 'user',
-          profile: {
-            ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
-            outputGamut: 's-gamut3-cine',
-            outputTransfer: 's-log3',
-            outputRange: 'full',
-          },
-        },
-      },
+      look: tableLook({
+        ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+        outputGamut: 's-gamut3-cine',
+        outputTransfer: 's-log3',
+        outputRange: 'full',
+      }),
     })
     if (!lutGraph.supported) throw new Error(lutGraph.message)
     const plainGraph = resolveExportColorGraph({
       ...NEUTRAL_USER_COLOR_INTENT,
       userExposureEv: 2,
-      styleKind: 'none',
+
       intensity: 1,
-      lut: null,
+      look: null,
     })
     if (!plainGraph.supported) throw new Error(plainGraph.message)
     const source = Uint16Array.of(30_000, 30_000, 30_000, 60_000, 20_000, 9_000)
@@ -173,7 +166,7 @@ describe('createHdrPreviewRowBandProcessor', () => {
   it('refuses a look without an HDR rendition', () => {
     const lutLook: SupportedExportColorGraphDescriptor = {
       ...graph,
-      lutProfile: getLUTColorProfile('display-srgb')!,
+      lookContract: tableLook().contract,
     }
     expect(() =>
       createHdrPreviewRowBandProcessor({

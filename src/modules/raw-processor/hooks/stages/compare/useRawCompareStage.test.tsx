@@ -43,7 +43,7 @@ previewBackend.state = GPU_BACKEND
 
 const INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'custom',
+
   intensity: 0.43,
   userContrast: 18,
 }

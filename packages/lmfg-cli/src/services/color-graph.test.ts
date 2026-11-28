@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { generateIdentityLUT, toLUTData } from '@lumaforge/luma-color-runtime'
+import {
+  createTableLook,
+  generateIdentityLUT,
+} from '@lumaforge/luma-color-runtime'
 import {
   COLOR_GRAPH_DESCRIPTOR_VERSION,
   describeColorGraph,
@@ -11,7 +14,6 @@ import { parseRenderParams } from '../schemas/params'
 import {
   buildColorGraph,
   manifestToRenderParams,
-  requireSupportedGraph,
   resolveExposure,
   toManifestRenderParams,
 } from './color-graph'
@@ -55,14 +57,20 @@ describe('buildColorGraph + describeColorGraph', () => {
   const exposure = { ev: 0, multiplier: 1, source: 'identity' as const }
 
   it('produces a supported graph without a LUT and a stable fingerprint', () => {
-    const a = requireSupportedGraph(
-      buildColorGraph(parseRenderParams({ contrast: 10 }), null, exposure),
+    const a = buildColorGraph(
+      parseRenderParams({ contrast: 10 }),
+      null,
+      exposure,
     )
-    const b = requireSupportedGraph(
-      buildColorGraph(parseRenderParams({ contrast: 10 }), null, exposure),
+    const b = buildColorGraph(
+      parseRenderParams({ contrast: 10 }),
+      null,
+      exposure,
     )
-    const c = requireSupportedGraph(
-      buildColorGraph(parseRenderParams({ contrast: 11 }), null, exposure),
+    const c = buildColorGraph(
+      parseRenderParams({ contrast: 11 }),
+      null,
+      exposure,
     )
     expect(a.steps.map((s) => s.kind)).toContain('user-contrast')
     expect(fingerprintColorGraph(describeColorGraph(a))).toBe(
@@ -74,10 +82,13 @@ describe('buildColorGraph + describeColorGraph', () => {
   })
 
   it('records the LUT table digest and its input gamut', () => {
-    const lut = toLUTData(generateIdentityLUT(17))
-    const graph = requireSupportedGraph(
-      buildColorGraph(parseRenderParams({}), lut, exposure),
-    )
+    const result = createTableLook(generateIdentityLUT(17), {
+      role: 'display-look',
+      inputProfile: 'display-srgb',
+    })
+    if (!result.ok) throw new Error(result.issues[0].message)
+    const lut = result.look
+    const graph = buildColorGraph(parseRenderParams({}), lut, exposure)
     const descriptor = describeColorGraph(graph)
     expect(descriptor.descriptor_version).toBe(COLOR_GRAPH_DESCRIPTOR_VERSION)
     const lutStep = descriptor.steps.find(
@@ -154,9 +165,7 @@ describe('color graph fingerprints', () => {
   const fingerprintOf = (input: unknown) =>
     fingerprintColorGraph(
       describeColorGraph(
-        requireSupportedGraph(
-          buildColorGraph(parseRenderParams(input), null, exposure),
-        ),
+        buildColorGraph(parseRenderParams(input), null, exposure),
       ),
     )
 
@@ -207,14 +216,12 @@ describe('selective color', () => {
   const neutralBand = { hue: 0, saturation: 0, lightness: 0 }
 
   it('fills missing bands with neutral shifts', () => {
-    const graph = requireSupportedGraph(
-      buildColorGraph(
-        parseRenderParams({
-          selective_color: { red: { hue: 10 }, blue: { lightness: -5 } },
-        }),
-        null,
-        exposure,
-      ),
+    const graph = buildColorGraph(
+      parseRenderParams({
+        selective_color: { red: { hue: 10 }, blue: { lightness: -5 } },
+      }),
+      null,
+      exposure,
     )
     const { bands } = graph.steps.find(
       (s) => s.kind === 'user-selective-color',
@@ -235,15 +242,11 @@ describe('selective color', () => {
   })
 
   it('reaches the color graph and changes the fingerprint', () => {
-    const neutral = requireSupportedGraph(
-      buildColorGraph(parseRenderParams({}), null, exposure),
-    )
-    const shifted = requireSupportedGraph(
-      buildColorGraph(
-        parseRenderParams({ selective_color: { red: { hue: 20 } } }),
-        null,
-        exposure,
-      ),
+    const neutral = buildColorGraph(parseRenderParams({}), null, exposure)
+    const shifted = buildColorGraph(
+      parseRenderParams({ selective_color: { red: { hue: 20 } } }),
+      null,
+      exposure,
     )
     const step = shifted.steps.find(
       (s) => s.kind === 'user-selective-color',
@@ -288,9 +291,7 @@ describe('selective color', () => {
     })
     const fingerprintOf = (p: typeof params) =>
       fingerprintColorGraph(
-        describeColorGraph(
-          requireSupportedGraph(buildColorGraph(p, null, exposure)),
-        ),
+        describeColorGraph(buildColorGraph(p, null, exposure)),
       )
     expect(fingerprintOf(restored)).toBe(fingerprintOf(params))
     expect(

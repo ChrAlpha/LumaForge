@@ -94,6 +94,54 @@ describeWithDist('lmfg-mcp over stdio', () => {
     expect(JSON.parse(text.text)).toMatchObject({ ok: true })
   })
 
+  it('preserves malformed cube declarations through the real inspection and validation tools', async () => {
+    const lut = 'bad-profile.cube'
+    const contract = {
+      role: 'display-look',
+      input_profile: 'unregistered',
+      input_gamut: 'srgb-rec709',
+      input_transfer: 'srgb',
+      input_range: 'full',
+    }
+    await writeFile(
+      join(cwd, lut),
+      [
+        '# LUMAFORGE_ROLE=display-look',
+        '# LUMAFORGE_INPUT_PROFILE=unregistered',
+        '# LUMAFORGE_INPUT_GAMUT=srgb-rec709',
+        '# LUMAFORGE_INPUT_TRANSFER=srgb',
+        '# LUMAFORGE_INPUT_RANGE=full',
+        'LUT_3D_SIZE 17',
+        ...Array.from({ length: 17 ** 3 }).fill('0 0 0'),
+      ].join('\n'),
+    )
+    const inspected = await client.callTool({
+      name: 'lmfg_lut_inspect',
+      arguments: { lut },
+    })
+    expect(inspected.structuredContent).toMatchObject({
+      ok: true,
+      result: {
+        resolution: { kind: 'unknown' },
+        valid: false,
+        validation_errors: expect.arrayContaining([
+          expect.stringContaining('LUMAFORGE_INPUT_PROFILE'),
+        ]),
+      },
+    })
+    const validated = await client.callTool({
+      name: 'lmfg_lut_contract_validate',
+      arguments: { lut, contract },
+    })
+    expect(validated.structuredContent).toMatchObject({
+      result: {
+        valid: false,
+        export_supported: false,
+        issues: expect.arrayContaining([expect.stringMatching(/profile/i)]),
+      },
+    })
+  })
+
   it('maps CLI failures to isError with the CLI error code', async () => {
     const result = await client.callTool({
       name: 'lmfg_session_status',

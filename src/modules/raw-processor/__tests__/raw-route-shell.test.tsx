@@ -484,13 +484,11 @@ describe('rawProcessorView online LUT route sources', () => {
       expect(fetchUrls()).toEqual([catalogUrl, entryUrl, cubeUrl]),
     )
     await waitFor(() => expect(getLut()?.title).toBe('Route Flow LUT'))
-    expect(getProcessingParams()).toMatchObject({
-      styleKind: 'custom',
-    })
+    expect(getProcessingParams()).toMatchObject({})
     expect(getLut()?.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
+      contract: {
         role: 'combined-look-output',
         inputGamut: 'arri-wide-gamut-3',
         inputTransfer: 'logc3',
@@ -589,8 +587,6 @@ describe('rawProcessorView online LUT route sources', () => {
       ),
     )
     expect(getLut()).toBeNull()
-    expect(getProcessingParams()).toMatchObject({
-      styleKind: 'none',
-    })
+    expect(getProcessingParams()).toMatchObject({})
   })
 })

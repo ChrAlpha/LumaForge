@@ -1,11 +1,11 @@
-import type { LUTData } from '@lumaforge/luma-color-runtime'
-import { generateIdentityLUT, toLUTData } from '@lumaforge/luma-color-runtime'
+import type { Look } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import type { CpuPreviewFrame } from '@lumaforge/render-engine/preview'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import { identityMatrix, rotationMatrix } from '~/lib/transform/geometry/matrix'
 import type { UprightAnalysis } from '~/lib/transform/geometry/types'
@@ -212,12 +212,12 @@ function decodedFrameOf(n: number, sessionId: string): DecodedPreviewFrame {
   }
 }
 
-const lutRecords = new Map<number, LUTData>()
+const lutRecords = new Map<number, Look>()
 /** One LUT record per number, the same object each time it is asked for. */
-function lutRecord(record: number): LUTData {
+function lutRecord(record: number): Look {
   let lut = lutRecords.get(record)
   if (!lut) {
-    lut = toLUTData(generateIdentityLUT(2))
+    lut = testLook()
     lutRecords.set(record, lut)
   }
   return lut

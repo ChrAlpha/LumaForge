@@ -1,6 +1,5 @@
 import type {
   ColorGraphIntent,
-  LUTData,
   PreviewHistogramState,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -10,6 +9,7 @@ import {
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage, DecodedImageSource } from '~/lib/raw/decoder'
 
@@ -79,13 +79,12 @@ type Ready = Extract<PreviewHistogramState, { state: 'ready' }>
 const baseParams: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 }
 
 // Non-neutral user color, so a measure that drops it shows.
 const adjusted: ColorGraphIntent = {
   ...baseParams,
-  styleKind: 'custom',
+
   userExposureEv: 1,
   userContrast: 30,
   userSaturation: 20,
@@ -106,36 +105,21 @@ function frameImage(
   return image
 }
 
-function createLutData(profileId = 'test-vlog'): LUTData {
-  return {
-    size: 2,
-    data: new Float32Array([
-      0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
-    ]),
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    profileResolution: {
-      kind: 'confirmed',
-      confidence: 'metadata',
-      profile: {
-        id: profileId,
-        label: 'Test V-Log',
-        role: 'scene-creative',
-        inputGamut: 'prophoto-rgb',
-        inputTransfer: 'linear',
-        inputRange: 'full',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'srgb',
-        outputRange: 'full',
-        aliases: [],
-      },
-    },
-  }
+function createLutData() {
+  return testLook({
+    role: 'scene-creative',
+    inputGamut: 'prophoto-rgb',
+    inputTransfer: 'linear',
+    inputRange: 'full',
+    outputGamut: 'srgb-rec709',
+    outputTransfer: 'srgb',
+    outputRange: 'full',
+  })
 }
 
 /** The LUT under a contract export refuses: unconfirmed. */
-function refusedLut(lut = createLutData()): LUTData {
-  return { ...lut, profileResolution: { kind: 'unknown' } }
+function refusedLut() {
+  return null
 }
 
 let frameSequence = 0
@@ -328,9 +312,7 @@ describe('usePreviewHistogram', () => {
         lutData: refusedLut(),
       })
 
-      expect(refused).toEqual(
-        await settledMeasure({ params: { ...adjusted, styleKind: 'none' } }),
-      )
+      expect(refused).toEqual(await settledMeasure({ params: { ...adjusted } }))
       expect(refused).not.toEqual(await settledMeasure({ params: baseParams }))
     })
 
@@ -371,13 +353,13 @@ describe('usePreviewHistogram', () => {
       const withLook = view.result.current
       expect(measure(withLook)).not.toEqual(stripped)
 
-      view.update({ lutData: createLutData('test-vlog-other') })
+      view.update({ lutData: createLutData() })
       expect(view.result.current).toEqual({
         state: 'stale',
         previous: withLook,
       })
 
-      view.update({ lutData: refusedLut(accepted) })
+      view.update({ lutData: refusedLut() })
       await runAll()
       expect(measure(view.result.current)).toEqual(stripped)
     })
@@ -529,7 +511,7 @@ describe('usePreviewHistogram', () => {
       [
         'a drawn look strength between the detents',
         {
-          params: { ...baseParams, styleKind: 'custom' },
+          params: { ...baseParams },
           lutData: createLutData(),
         },
         { intensity: 0.37 },

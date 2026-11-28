@@ -1,9 +1,5 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
-import {
-  NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-  toLUTData,
-} from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
+import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import type {
   ExportOutputResult,
   FileBackedOutputResult,
@@ -13,6 +9,7 @@ import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { createMemoryFileBackedOutputResult } from '~/lib/export/output-result.fixture'
+import { testLook } from '~/lib/lut/look.fixture'
 
 import type { ExportResult, ExportResultKind } from '../../model/export-result'
 import { createExportResult } from '../../model/export-result'
@@ -655,30 +652,8 @@ describe('export result actions', () => {
 
   describe('delivery currency', () => {
     const sourceFile = new File(['raw'], 'frame.dng', { lastModified: 1_000 })
-    const lutTable = new Float32Array(2 * 2 * 2 * 3).fill(0.5)
-    const lut: LUTData = {
-      ...toLUTData(
-        parseCubeLUT(
-          `TITLE "Film"\nLUT_3D_SIZE 2\n${'0.5 0.5 0.5\n'.repeat(8)}`,
-        ),
-      ),
-      data: lutTable,
-      profileResolution: {
-        kind: 'confirmed',
-        profile: {
-          id: 'display-srgb',
-          label: 'Display sRGB',
-          role: 'display-look',
-          inputGamut: 'srgb-rec709',
-          inputTransfer: 'srgb',
-          inputRange: 'full',
-          aliases: [],
-        },
-        confidence: 'user',
-      },
-    }
+    const lut = testLook()
     const intent: ColorGraphIntent = {
-      styleKind: 'custom',
       intensity: 0.37,
       ...NEUTRAL_USER_COLOR_INTENT,
     }
@@ -891,10 +866,7 @@ describe('export result actions', () => {
           }),
         ],
         ['input-changed', { ...state, intent: { ...intent, intensity: 0.4 } }],
-        [
-          'input-changed',
-          { ...state, lut: { ...lut, data: lutTable.slice() } },
-        ],
+        ['input-changed', { ...state, lut: testLook() }],
         ['input-changed', { ...state, lut: null }],
       ]
       for (const [refusal, moved] of cases) {

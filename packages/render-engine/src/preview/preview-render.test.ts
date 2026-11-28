@@ -11,9 +11,8 @@ import { renderCpuPreviewFrame } from './preview-render'
 
 function neutralGraph(): SupportedExportColorGraphDescriptor {
   const g = resolveExportColorGraph({
-    styleKind: 'none',
     intensity: 0,
-    lut: null,
+    look: null,
     selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   })
   if (!g.supported) throw new Error('expected supported graph')

@@ -1,11 +1,11 @@
 import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-runtime'
 import {
   createHdrGainMapRowBandProcessor,
-  getLUTColorProfile,
   HDR_GAIN_MAP_NEUTRAL_CODE,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it, vi } from 'vitest'
 
+import { tableLook } from '../manifest/look.fixture'
 import { runFullResolutionJpegExport } from './full-res-export'
 import {
   concatByteRows,
@@ -142,7 +142,7 @@ describe('runFullResolutionJpegExport with a gain map', () => {
   it('refuses a LUT look before reading the source', async () => {
     const input = exportInput(8, {
       ...graph,
-      lutProfile: getLUTColorProfile('display-srgb')!,
+      lookContract: tableLook().contract,
     })
     const writerFactory = vi.fn(() => collectingWriter().writer)
 

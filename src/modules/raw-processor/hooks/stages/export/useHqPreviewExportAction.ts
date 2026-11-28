@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import type { MutableRefObject } from 'react'
 import { useCallback } from 'react'
 import { toast as sonnerToast } from 'sonner'
@@ -56,7 +56,7 @@ type UseHqPreviewExportActionInput = {
   /** Reads the color intent the photo renders with from the store when called. */
   getColorIntent: () => ColorGraphIntent
   /** Reads the LUT the store holds when called. */
-  getLutData: () => LUTData | null
+  getLutData: () => Look | null
   decodedImageRef: MutableRefObject<DecodedImage | null>
   pipelineRef: MutableRefObject<HqPreviewPipeline | null>
   isMountedRef: MutableRefObject<boolean>
@@ -163,7 +163,7 @@ export function useHqPreviewExportAction({
     // look changed still refuses a look the preview has since left out.
     const intent = getColorIntent()
     const lut = getLutData()
-    if (resolvePreviewLookReason({ intent, lut })) {
+    if (resolvePreviewLookReason(activeSession.activeStyle)) {
       refuse('look-dropped')
       return
     }
@@ -271,9 +271,7 @@ export function useHqPreviewExportAction({
       // look drawn it names none.
       const filename = buildPreviewExportFilename(
         activeSession.sourceFile.name,
-        intent.styleKind === 'none'
-          ? 'neutral'
-          : (activeSession.activeStyle?.name ?? 'neutral'),
+        !lut ? 'neutral' : (activeSession.activeStyle?.name ?? 'neutral'),
       )
       const result = await runPreviewExportJob({
         filename,

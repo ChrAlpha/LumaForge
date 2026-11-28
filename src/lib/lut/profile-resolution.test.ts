@@ -6,7 +6,6 @@ import {
   applyLUTContractSelection,
   applyTrustedLUTContract,
   getStoredLUTContractSelection,
-  getStoredLUTProfileSelection,
   restorePersistedLUTContract,
   storeLUTContractSelection,
 } from './profile-resolution'
@@ -225,8 +224,8 @@ describe('lUT contract provenance', () => {
     expect(trusted?.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
-        id: 'panasonic-vgamut-vlog',
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
         role: 'combined-look-output',
@@ -264,13 +263,44 @@ describe('lUT contract provenance', () => {
     expect(selected?.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'user',
-      profile: { id: 'panasonic-vgamut-vlog' },
+      contract: { inputProfile: 'panasonic-vgamut-vlog' },
     })
     expect(selectionWrites(setItem)).toHaveLength(1)
     expect(getStoredLUTContractSelection('user-choice.cube')).toMatchObject({
       inputProfile: 'panasonic-vgamut-vlog',
       outputTransfer: 'bt709',
     })
+  })
+
+  it('keeps a malformed cube declaration visible until the user supplies a correction', () => {
+    const lut = makeParsedLUTForProfileSelection('malformed')
+    const malformed = {
+      ...lut,
+      profileResolution: resolveLUTProfile({
+        title: lut.title,
+        comments: [
+          'LUMAFORGE_ROLE=display-look',
+          'LUMAFORGE_INPUT_PROFILE=display-srgb',
+          'LUMAFORGE_OUTPUT_RANGE=',
+        ],
+      }),
+    }
+    const display = {
+      role: 'display-look',
+      inputProfile: 'display-srgb',
+    } as const
+    storeLUTContractSelection(lut.fingerprint, display)
+    expect(restorePersistedLUTContract(malformed)).toBe(malformed)
+    expect(applyTrustedLUTContract(malformed, display)).toBe(malformed)
+    expect(malformed.profileResolution).toMatchObject({
+      kind: 'unknown',
+      issues: expect.arrayContaining([
+        expect.stringContaining('LUMAFORGE_OUTPUT_RANGE'),
+      ]),
+    })
+    expect(
+      applyLUTContractSelection(malformed, display)?.profileResolution,
+    ).toMatchObject({ kind: 'confirmed', confidence: 'user' })
   })
 
   it('keeps confirmed metadata ahead of a persisted user contract', () => {
@@ -327,28 +357,6 @@ describe('lUT stored selection records', () => {
     }
   })
 
-  it('maps deployed records to profiles with their IDs, gamut, transfer and ranges', () => {
-    seedSelections(PRODUCTION_RECORDS)
-
-    for (const fingerprint of PRODUCTION_FINGERPRINTS) {
-      const {
-        inputProfile,
-        ...contract
-      }: { inputProfile?: string } & Record<string, string> =
-        PRODUCTION_RECORDS[fingerprint]
-      expect(getStoredLUTProfileSelection(fingerprint)).toMatchObject({
-        id: inputProfile ?? `${contract.inputGamut}-${contract.inputTransfer}`,
-        outputGamut: undefined,
-        outputTransfer: undefined,
-        outputRange: undefined,
-        ...contract,
-      })
-    }
-    expect(getStoredLUTProfileSelection('fp-custom-rwg')?.id).toBe(
-      'red-wide-gamut-rgb-log3g10',
-    )
-  })
-
   it('confirms a deployed record as the persisted user contract on reload', () => {
     seedSelections(PRODUCTION_RECORDS)
     const reloaded = makeParsedLUTForProfileSelection('fp-slog3-scene')
@@ -358,8 +366,8 @@ describe('lUT stored selection records', () => {
     expect(restored.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'persisted-user',
-      profile: {
-        id: 'sony-sgamut3cine-slog3',
+      contract: {
+        inputProfile: 'sony-sgamut3cine-slog3',
         role: 'scene-creative',
         inputGamut: 's-gamut3-cine',
         inputTransfer: 's-log3',
@@ -484,7 +492,6 @@ describe('lUT stored selection records', () => {
       })
 
       expect(getStoredLUTContractSelection(fingerprint)).toBeUndefined()
-      expect(getStoredLUTProfileSelection(fingerprint)).toBeUndefined()
       const lut = makeParsedLUTForProfileSelection(fingerprint)
       expect(restorePersistedLUTContract(lut)).toBe(lut)
       expect(getStoredLUTContractSelection('fp-vlog-rec709')).toEqual(

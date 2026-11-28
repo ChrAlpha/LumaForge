@@ -1,12 +1,11 @@
-import { toLUTData } from '@lumaforge/luma-color-runtime'
+import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
 import { atom } from 'jotai'
 
 import { createAtomHooks } from '~/lib/jotai'
 
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
-import { hasHdrRendition } from '../services/preview/hdr-preview-output'
 import { getHdrExport } from './export-options.atoms'
-import { effectiveColorIntentAtom, lutAtom } from './workflow.atoms'
+import { activeLookResultAtom } from './workflow.atoms'
 
 /**
  * The HDR preview choice the user made while the gain map is on; null keeps
@@ -45,9 +44,7 @@ export const [, , usePreviewExtendedRangeValue, , , setPreviewExtendedRange] =
  * alone.
  */
 export const hdrRenditionAtom = atom((get) => {
-  const lut = get(lutAtom)
-  return hasHdrRendition(
-    get(effectiveColorIntentAtom),
-    lut ? toLUTData(lut) : null,
-  )
+  const result = get(activeLookResultAtom)
+  if (result === undefined) return resolveLookRenditions(null).hdr !== 'none'
+  return !!result?.ok && resolveLookRenditions(result.look).hdr !== 'none'
 })

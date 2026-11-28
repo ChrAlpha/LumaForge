@@ -1,4 +1,7 @@
-import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import {
+  getLUTColorProfile,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -198,7 +201,7 @@ describe('desktop LUT contract status', () => {
         },
         lutProfileResolution: {
           kind: 'confirmed',
-          profile,
+          contract: toLUTContractSelection(profile),
           confidence: 'metadata',
         },
       }),
@@ -239,7 +242,7 @@ describe('desktop LUT contract status', () => {
         },
         lutProfileResolution: {
           kind: 'confirmed',
-          profile,
+          contract: toLUTContractSelection(profile),
           confidence: 'metadata',
         },
       }),
@@ -291,7 +294,7 @@ describe('desktop LUT contract status', () => {
         },
         lutProfileResolution: {
           kind: 'confirmed',
-          profile,
+          contract: toLUTContractSelection(profile),
           confidence: 'metadata',
         },
       }),
@@ -320,7 +323,7 @@ describe('desktop LUT contract status', () => {
         },
         lutProfileResolution: {
           kind: 'confirmed',
-          profile,
+          contract: toLUTContractSelection(profile),
           confidence: 'metadata',
         },
       }),
@@ -347,7 +350,7 @@ describe('desktop LUT contract status', () => {
       },
       lutProfileResolution: {
         kind: 'confirmed',
-        profile: sonyProfile,
+        contract: toLUTContractSelection(sonyProfile),
         confidence: 'metadata',
       },
     })
@@ -376,7 +379,7 @@ describe('desktop LUT contract status', () => {
         },
         lutProfileResolution: {
           kind: 'confirmed',
-          profile: canonProfile,
+          contract: toLUTContractSelection(canonProfile),
           confidence: 'metadata',
         },
       }),
@@ -572,7 +575,7 @@ describe('desktop LUT contract status', () => {
       },
       lutProfileResolution: {
         kind: 'confirmed',
-        profile: resolvedProfile,
+        contract: toLUTContractSelection(resolvedProfile),
         confidence: 'metadata',
       },
     })

@@ -1,5 +1,6 @@
-import type { ParsedLUT } from '@lumaforge/luma-color-runtime'
 import { normalizeLookIntensity } from '@lumaforge/luma-color-runtime'
+
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 
 import type {
   ImageSession,
@@ -15,7 +16,7 @@ import { DEFAULT_LOOK_INTENSITY, toCustomStyle } from './style-system'
  * synthesized style carries the user's current amount instead of a default.
  */
 export function resolveDetachedLookStyle(
-  lut: ParsedLUT | null,
+  lut: LoadedLUT | null,
   intensity: number,
 ): StyleAsset | null {
   if (!lut) {
@@ -36,7 +37,7 @@ export function resolveDetachedLookStyle(
  */
 export function resolveActiveLook(input: {
   session: ImageSession | null
-  lut: ParsedLUT | null
+  lut: LoadedLUT | null
   intensity: number
 }): StyleAsset | null {
   if (input.session) {

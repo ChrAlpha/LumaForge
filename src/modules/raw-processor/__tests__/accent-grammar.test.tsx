@@ -199,7 +199,7 @@ describe('raw lab accent grammar', () => {
           currentLutName: 'Film.cube',
           lutProfileResolution: {
             kind: 'confirmed',
-            profile: displayLook,
+            contract: displayLook,
             confidence: 'user',
           },
         }}

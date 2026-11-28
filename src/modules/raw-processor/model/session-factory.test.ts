@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+
 import type { LUTContractSelectionState, StyleAsset } from './session'
 import { createImageSession } from './session-factory'
 
@@ -98,11 +100,11 @@ describe('createImageSession', () => {
       name: 'Client LUT',
       defaultIntensity: 0.7,
       currentIntensity: 1,
-      lutAsset: {
+      lutAsset: testLutAsset({
         format: 'cube',
         dimension: 17,
         fingerprint: 'lut-fingerprint',
-      },
+      }),
     }
     const lutProfileSelection: LUTContractSelectionState = {
       status: 'unknown',

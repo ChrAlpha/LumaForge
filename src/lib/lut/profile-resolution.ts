@@ -1,5 +1,5 @@
 import type {
-  LUTColorProfile,
+  LookResult,
   LUTContractResolution,
   LUTContractSelection,
   ParsedLUT,
@@ -7,13 +7,13 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import {
   buildStoredContractSelection,
-  storedContractToLUTColorProfile,
+  createTableLook,
 } from '@lumaforge/luma-color-runtime'
 
 // Browser storage and application adapters for LUT contracts. Contract
 // inference from cube text lives in @lumaforge/luma-color-runtime; this module
-// only persists user selections by fingerprint and applies contracts to parsed
-// LUTs on the main thread.
+// persists user selections by fingerprint and constructs the confirmed look
+// once when a loaded LUT or a new contract choice is accepted.
 
 const LUT_PROFILE_SELECTIONS_STORAGE_KEY = 'lumaforge.lutProfileSelections.v1'
 
@@ -63,12 +63,7 @@ function readStoredLUTContractSelection(
     return undefined
   }
 
-  // Every field is a non-empty string here; the builder validates each one.
-  // The writer omits absent fields and never stores an empty string, which the
-  // builder would read as absent, so one is refused above.
-  const built = buildStoredContractSelection(
-    record as unknown as LUTContractSelection,
-  )
+  const built = buildStoredContractSelection(record)
   if (!built.ok) return undefined
   const contract = built.value
 
@@ -130,17 +125,10 @@ export function getStoredLUTContractSelection(
   return readStoredLUTContractSelections()[fingerprint]
 }
 
-export function getStoredLUTProfileSelection(
-  fingerprint: string,
-): LUTColorProfile | undefined {
-  const contract = getStoredLUTContractSelection(fingerprint)
-  return contract ? storedContractToLUTColorProfile(contract) : undefined
-}
-
 export function storeLUTContractSelection(
   fingerprint: string,
   selection: LUTContractSelection,
-): LUTColorProfile | undefined {
+): StoredLUTContractSelection | undefined {
   const contract = buildStoredContractSelection(selection)
   if (!contract.ok) return undefined
 
@@ -149,7 +137,7 @@ export function storeLUTContractSelection(
     [fingerprint]: contract.value,
   })
 
-  return storedContractToLUTColorProfile(contract.value)
+  return contract.value
 }
 
 type ConfirmedLUTContractConfidence = Extract<
@@ -157,15 +145,15 @@ type ConfirmedLUTContractConfidence = Extract<
   { kind: 'confirmed' }
 >['confidence']
 
-function withConfirmedProfile(
+function withConfirmedContract(
   lut: ParsedLUT,
-  profile: LUTColorProfile,
+  contract: StoredLUTContractSelection,
   confidence: ConfirmedLUTContractConfidence,
 ): ParsedLUT {
   const profileResolution: LUTContractResolution = {
     kind: 'confirmed',
     confidence,
-    profile,
+    contract,
   }
 
   return { ...lut, profileResolution }
@@ -179,11 +167,7 @@ function withLUTContract(
 ): ParsedLUT | undefined {
   const contract = buildStoredContractSelection(selection)
   return contract.ok
-    ? withConfirmedProfile(
-        lut,
-        storedContractToLUTColorProfile(contract.value),
-        confidence,
-      )
+    ? withConfirmedContract(lut, contract.value, confidence)
     : undefined
 }
 
@@ -200,28 +184,54 @@ export function applyLUTContractSelection(
   return selected
 }
 
+function hasMalformedDeclaration(lut: ParsedLUT): boolean {
+  const resolution = lut.profileResolution
+  return resolution.kind === 'unknown' && Boolean(resolution.issues?.length)
+}
+
 /**
  * Applies a contract that ships with the LUT source (a trusted catalog entry)
- * as metadata. It is not a user choice, so user storage is left untouched.
+ * as metadata. An invalid field in the file needs an explicit user choice.
  */
 export function applyTrustedLUTContract(
   lut: ParsedLUT,
   selection: LUTContractSelection,
 ): ParsedLUT | undefined {
+  if (hasMalformedDeclaration(lut)) return lut
   return withLUTContract(lut, selection, 'metadata')
 }
 
 /**
  * Re-applies a persisted user contract to a LUT parsed without storage access
  * (the parse worker has none), keyed by fingerprint so the cube text is not
- * scanned again. Confirmed contracts already outrank stored ones; recommended,
- * unknown and unsupported-output resolutions yield to a stored selection.
+ * scanned again. Confirmed contracts and malformed explicit declarations
+ * take precedence over storage.
  */
 export function restorePersistedLUTContract(lut: ParsedLUT): ParsedLUT {
-  if (lut.profileResolution.kind === 'confirmed') return lut
+  if (
+    lut.profileResolution.kind === 'confirmed' ||
+    hasMalformedDeclaration(lut)
+  )
+    return lut
 
-  const storedProfile = getStoredLUTProfileSelection(lut.fingerprint)
+  const storedProfile = getStoredLUTContractSelection(lut.fingerprint)
   return storedProfile
-    ? withConfirmedProfile(lut, storedProfile, 'persisted-user')
+    ? withConfirmedContract(lut, storedProfile, 'persisted-user')
     : lut
+}
+
+/** A loaded table and the result of applying its confirmed declaration, when present. */
+export interface LoadedLUT extends ParsedLUT {
+  readonly lookResult: LookResult | null
+}
+
+export function prepareLoadedLUT(parsed: ParsedLUT): LoadedLUT {
+  const resolution = parsed.profileResolution
+  return {
+    ...parsed,
+    lookResult:
+      resolution.kind === 'confirmed'
+        ? createTableLook(parsed, resolution.contract)
+        : null,
+  }
 }

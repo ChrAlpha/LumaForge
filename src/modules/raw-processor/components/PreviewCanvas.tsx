@@ -4,7 +4,7 @@
 
 import './preview-canvas.css'
 
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { useCallback, useEffect, useRef } from 'react'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
@@ -58,7 +58,7 @@ export interface PreviewCanvasProps {
    * The LUT record the processed surface draws through; a new record is a
    * new object, which uploads and draws again.
    */
-  lutData: LUTData | null
+  lutData: Look | null
   embeddedPreviewUrl?: string | null
   displaySource?: DisplaySource
   originalReferenceSnapshot?: OriginalReferenceSnapshot | null

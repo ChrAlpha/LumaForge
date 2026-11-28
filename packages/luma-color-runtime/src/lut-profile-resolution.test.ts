@@ -89,6 +89,34 @@ describe('lUT explicit profile labels', () => {
     expect(resolution.kind).not.toBe('confirmed')
   })
 
+  it.each([
+    ['LUMAFORGE_INPUT_PROFILE=unregistered', 'LUMAFORGE_INPUT_PROFILE'],
+    ['LUMAFORGE_INPUT_PROFILE=', 'LUMAFORGE_INPUT_PROFILE'],
+    ['LUMAFORGE_OUTPUT_RANGE=', 'LUMAFORGE_OUTPUT_RANGE'],
+    ['LUMAFORGE_OUTPUT_RANGE', 'LUMAFORGE_OUTPUT_RANGE'],
+    ['LUMAFORGE_OUTPUT_GAMUT=missing', 'LUMAFORGE_OUTPUT_GAMUT'],
+    ['LUMAFORGE_OUTPUT_TRANSFER=', 'LUMAFORGE_OUTPUT_TRANSFER'],
+    ['LUMAFORGE_INPUT_RANGE=bogus', 'LUMAFORGE_INPUT_RANGE'],
+    ['LUMAFORGE_INPUT_GAMUT=bogus', 'LUMAFORGE_INPUT_GAMUT'],
+    ['LUMAFORGE_ROLE=', 'LUMAFORGE_ROLE'],
+  ])('keeps %s unconfirmed and identifies its field', (invalid, field) => {
+    const declaration = [
+      'LUMAFORGE_ROLE=display-look',
+      'LUMAFORGE_INPUT_GAMUT=srgb-rec709',
+      'LUMAFORGE_INPUT_TRANSFER=srgb',
+      'LUMAFORGE_INPUT_RANGE=full',
+    ].filter((row) => !row.startsWith(`${field}=`))
+    expect(
+      resolveLUTProfile({
+        title: 'Panasonic V-Log to Rec709',
+        comments: [...declaration, invalid],
+      }),
+    ).toMatchObject({
+      kind: 'unknown',
+      issues: expect.arrayContaining([expect.stringContaining(field)]),
+    })
+  })
+
   it('resolves structured metadata as a full input and output contract', () => {
     const resolution = resolveLUTProfile({
       title: 'Trusted LUT',
@@ -99,8 +127,8 @@ describe('lUT explicit profile labels', () => {
     expect(resolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
-        id: 'panasonic-vgamut-vlog',
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
         inputGamut: 'v-gamut',
         inputTransfer: 'v-log',
         role: 'combined-look-output',
@@ -299,8 +327,8 @@ describe('lUT structured input profile ids', () => {
       expect(resolveInputProfile(inputProfile)).toMatchObject({
         kind: 'confirmed',
         confidence: 'metadata',
-        profile: {
-          id: 'panasonic-vgamut-vlog',
+        contract: {
+          inputProfile: 'panasonic-vgamut-vlog',
           inputGamut: 'v-gamut',
           inputTransfer: 'v-log',
         },
@@ -327,7 +355,7 @@ describe('lUT structured input profile ids', () => {
       }),
     ).toMatchObject({
       kind: 'confirmed',
-      profile: { inputGamut: 'v-gamut', inputTransfer: 'v-log' },
+      contract: { inputGamut: 'v-gamut', inputTransfer: 'v-log' },
     })
   })
 })

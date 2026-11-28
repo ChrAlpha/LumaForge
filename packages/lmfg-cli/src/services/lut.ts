@@ -2,22 +2,19 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 
 import type {
-  LUTColorProfile,
+  Look,
+  LookAssumption,
   LUTContractResolution,
-  LUTContractSelection,
-  LUTData,
   ParsedLUT,
+  StoredLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import {
   buildStoredContractSelection,
+  createTableLook,
+  describeContractInput,
   getLUTColorProfile,
   isSupportedLUT,
   parseCubeLUT,
-  resolveColorGamutId,
-  resolveTransferFunctionId,
-  resolveUnsupportedLUTOutputReason,
-  storedContractToLUTColorProfile,
-  toLUTData,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
 import type { LutLocalFileIdentity } from '@lumaforge/render-engine/manifest'
@@ -48,10 +45,10 @@ export type LoadedLutFile = {
 
 export type ResolvedLut = {
   loaded: LoadedLutFile
-  parsed: ParsedLUT
-  profile: LUTColorProfile
+  contract: StoredLUTContractSelection
   source: 'metadata' | 'params'
-  lutData: LUTData
+  look: Look
+  assumptions: readonly LookAssumption[]
   identity: LutLocalFileIdentity
 }
 
@@ -107,10 +104,13 @@ export async function loadLutFile(
   }
 }
 
-export function profileToOutput(profile: LUTColorProfile): LutProfileOutput {
+export function profileToOutput(
+  profile: StoredLUTContractSelection,
+  names = describeContractInput(profile),
+): LutProfileOutput {
   return {
-    profile_id: profile.id,
-    label: profile.label,
+    profile_id: names.id,
+    label: names.label,
     role: profile.role,
     input_gamut: profile.inputGamut,
     input_transfer: profile.inputTransfer,
@@ -122,9 +122,10 @@ export function profileToOutput(profile: LUTColorProfile): LutProfileOutput {
 }
 
 export function profileToContractInput(
-  profile: LUTColorProfile,
+  profile: StoredLUTContractSelection,
+  id = profile.inputProfile,
 ): LutContractInput {
-  const registered = getLUTColorProfile(profile.id)
+  const registered = id ? getLUTColorProfile(id) : undefined
   return LutContractInputSchema.parse({
     role: profile.role,
     ...(registered ? { input_profile: registered.id } : {}),
@@ -147,14 +148,16 @@ export function resolutionToOutput(
       return {
         kind: 'confirmed',
         confidence: resolution.confidence,
-        profile: profileToOutput(resolution.profile),
+        profile: profileToOutput(resolution.contract),
       }
     }
     case 'recommended':
     case 'unsupported-output': {
       return {
         kind: resolution.kind,
-        recommendations: resolution.recommendations.map(profileToOutput),
+        recommendations: resolution.recommendations.map((p) =>
+          profileToOutput(p, p),
+        ),
       }
     }
     default: {
@@ -163,57 +166,53 @@ export function resolutionToOutput(
   }
 }
 
-function contractInputToSelection(
-  input: LutContractInput,
-): LUTContractSelection {
-  return {
-    inputProfile: input.input_profile,
-    role: input.role,
-    inputGamut: resolveColorGamutId(input.input_gamut),
-    inputTransfer: resolveTransferFunctionId(input.input_transfer),
-    inputRange: input.input_range,
-    outputGamut: resolveColorGamutId(input.output_gamut),
-    outputTransfer: resolveTransferFunctionId(input.output_transfer),
-    outputRange: input.output_range,
-  }
-}
-
 export type AppliedContract =
-  | { ok: true; parsed: ParsedLUT; profile: LUTColorProfile }
+  | { ok: true; contract: StoredLUTContractSelection }
   | { ok: false; issues: string[] }
 
 export function applyContractSelection(
-  parsed: ParsedLUT,
   input: LutContractInput,
 ): AppliedContract {
-  const contract = buildStoredContractSelection(contractInputToSelection(input))
+  const contract = buildStoredContractSelection({
+    role: input.role,
+    ...(Object.hasOwn(input, 'input_profile') && {
+      inputProfile: input.input_profile,
+    }),
+    ...(Object.hasOwn(input, 'input_gamut') && {
+      inputGamut: input.input_gamut,
+    }),
+    ...(Object.hasOwn(input, 'input_transfer') && {
+      inputTransfer: input.input_transfer,
+    }),
+    ...(Object.hasOwn(input, 'input_range') && {
+      inputRange: input.input_range,
+    }),
+    ...(Object.hasOwn(input, 'output_gamut') && {
+      outputGamut: input.output_gamut,
+    }),
+    ...(Object.hasOwn(input, 'output_transfer') && {
+      outputTransfer: input.output_transfer,
+    }),
+    ...(Object.hasOwn(input, 'output_range') && {
+      outputRange: input.output_range,
+    }),
+  })
   if (!contract.ok)
     return {
       ok: false,
       issues: contract.issues.map((issue) => issue.message),
     }
-  const profile = storedContractToLUTColorProfile(contract.value)
-  const profileResolution: LUTContractResolution = {
-    kind: 'confirmed',
-    confidence: 'user',
-    profile,
-  }
-  return {
-    ok: true,
-    profile,
-    parsed: { ...parsed, profileResolution },
-  }
+  return { ok: true, contract: contract.value }
 }
 
 export function toLutIdentity(
   loaded: LoadedLutFile,
-  profile: LUTColorProfile,
+  profile: StoredLUTContractSelection,
 ): LutLocalFileIdentity {
   const result = lutIdentityFromProfile({
     filename: loaded.filename,
     sha256: loaded.sha256,
     profile,
-    requireExplicitRange: true,
   })
   if (result.identity) return result.identity
   if (result.failure.code === 'output-transfer-missing') {
@@ -234,11 +233,11 @@ export function resolveLutContract(
   loaded: LoadedLutFile,
   contractInput?: LutContractInput,
 ): ResolvedLut {
-  let parsed = loaded.parsed
-  let profile: LUTColorProfile
+  const parsed = loaded.parsed
+  let profile: StoredLUTContractSelection
   let source: ResolvedLut['source']
   if (contractInput) {
-    const applied = applyContractSelection(loaded.parsed, contractInput)
+    const applied = applyContractSelection(contractInput)
     if (!applied.ok) {
       throw new LmfgError('lut.contract.invalid', {
         message: `LUT contract for ${loaded.filename} is invalid: ${applied.issues.join(' ')}`,
@@ -247,13 +246,12 @@ export function resolveLutContract(
         details: { issues: applied.issues },
       })
     }
-    parsed = applied.parsed
-    profile = applied.profile
+    profile = applied.contract
     source = 'params'
   } else {
     const resolution = loaded.parsed.profileResolution
     if (resolution.kind === 'confirmed') {
-      profile = resolution.profile
+      profile = resolution.contract
       source = 'metadata'
     } else if (resolution.kind === 'unsupported-output') {
       throw new LmfgError('lut.contract.unsupported_output', {
@@ -262,17 +260,21 @@ export function resolveLutContract(
       })
     } else {
       throw new LmfgError('lut.contract.incomplete', {
-        message: `${loaded.filename} has no confirmed color contract. Pass params.lut.contract (or --contract).`,
+        message:
+          resolution.kind === 'unknown' && resolution.issues?.length
+            ? resolution.issues.join(' ')
+            : `${loaded.filename} has no confirmed color contract. Pass params.lut.contract (or --contract).`,
         retryable: true,
         suggestedNextActions: [INFER_ACTION(loaded.absolutePath)],
         details: { resolution: resolutionToOutput(resolution) },
       })
     }
   }
-  const unsupported = resolveUnsupportedLUTOutputReason(profile)
-  if (unsupported) {
+  const result = createTableLook(parsed, profile)
+  if (!result.ok) {
+    const unsupported = result.issues[0]
     throw new LmfgError(
-      unsupported.code === 'unsupported-output'
+      unsupported.code === 'output-transfer-linear'
         ? 'lut.contract.unsupported_output'
         : 'lut.contract.incomplete',
       {
@@ -285,10 +287,10 @@ export function resolveLutContract(
   const identity = toLutIdentity(loaded, profile)
   return {
     loaded,
-    parsed,
-    profile,
+    contract: profile,
     source,
-    lutData: toLUTData(parsed),
+    look: result.look,
+    assumptions: result.assumptions,
     identity,
   }
 }
@@ -303,7 +305,10 @@ export async function resolveLutForParams(
 }
 
 export function inspectLut(loaded: LoadedLutFile): LutInspectResult {
-  const validation = validateLUT(loaded.parsed)
+  const { errors } = validateLUT(loaded.parsed)
+  const resolution = loaded.parsed.profileResolution
+  if (resolution.kind === 'unknown' && resolution.issues)
+    errors.push(...resolution.issues)
   return {
     path: loaded.absolutePath,
     filename: loaded.filename,
@@ -315,9 +320,9 @@ export function inspectLut(loaded: LoadedLutFile): LutInspectResult {
     domain_max: loaded.parsed.domainMax,
     comments: loaded.parsed.comments,
     fingerprint: loaded.parsed.fingerprint,
-    valid: validation.valid,
-    validation_errors: validation.errors,
-    resolution: resolutionToOutput(loaded.parsed.profileResolution),
+    valid: errors.length === 0,
+    validation_errors: errors,
+    resolution: resolutionToOutput(resolution),
   }
 }
 
@@ -329,7 +334,7 @@ export function inferContract(loaded: LoadedLutFile): LutContractInferResult {
     resolution: resolutionToOutput(resolution),
   }
   if (resolution.kind === 'confirmed') {
-    const contract = profileToContractInput(resolution.profile)
+    const contract = profileToContractInput(resolution.contract)
     return {
       ...base,
       complete: true,
@@ -343,8 +348,8 @@ export function inferContract(loaded: LoadedLutFile): LutContractInferResult {
       ...base,
       complete: false,
       contract: null,
-      suggested_contracts: resolution.recommendations.map(
-        profileToContractInput,
+      suggested_contracts: resolution.recommendations.map((p) =>
+        profileToContractInput(p, p.id),
       ),
       message:
         'Pass one of suggested_contracts as params.lut.contract (or --contract) after confirming the camera log profile.',
@@ -355,8 +360,8 @@ export function inferContract(loaded: LoadedLutFile): LutContractInferResult {
       ...base,
       complete: false,
       contract: null,
-      suggested_contracts: resolution.recommendations.map(
-        profileToContractInput,
+      suggested_contracts: resolution.recommendations.map((p) =>
+        profileToContractInput(p, p.id),
       ),
       message:
         'This LUT appears to target a log/technical output space; only display-referred outputs can be exported.',
@@ -367,7 +372,9 @@ export function inferContract(loaded: LoadedLutFile): LutContractInferResult {
     complete: false,
     contract: null,
     suggested_contracts: [],
-    message: 'No profile hints were found; specify the contract explicitly.',
+    message:
+      resolution.issues?.join(' ') ??
+      'No profile hints were found; specify the contract explicitly.',
   }
 }
 
@@ -375,7 +382,7 @@ export function validateContract(
   loaded: LoadedLutFile,
   input: LutContractInput,
 ): LutContractValidateResult {
-  const applied = applyContractSelection(loaded.parsed, input)
+  const applied = applyContractSelection(input)
   if (!applied.ok) {
     return {
       path: loaded.absolutePath,
@@ -388,11 +395,11 @@ export function validateContract(
       export_reason: applied.issues[0] ?? null,
     }
   }
-  let exportReason: string | null =
-    resolveUnsupportedLUTOutputReason(applied.profile)?.message ?? null
+  const result = createTableLook(loaded.parsed, applied.contract)
+  let exportReason: string | null = result.ok ? null : result.issues[0].message
   if (!exportReason) {
     try {
-      toLutIdentity(loaded, applied.profile)
+      toLutIdentity(loaded, applied.contract)
     } catch (error) {
       exportReason = error instanceof Error ? error.message : String(error)
     }
@@ -402,8 +409,8 @@ export function validateContract(
     sha256: loaded.sha256,
     valid: true,
     issues: [],
-    contract: profileToContractInput(applied.profile),
-    profile: profileToOutput(applied.profile),
+    contract: profileToContractInput(applied.contract),
+    profile: profileToOutput(applied.contract),
     export_supported: exportReason === null,
     export_reason: exportReason,
   }

@@ -186,7 +186,7 @@ describeWithFixture('lmfg agent loop', () => {
       export_supported: true,
     })
     const inspect = await cli.run('lut', 'inspect', 'display.cube')
-    expect(inspect.envelope.result).toMatchObject({ valid: false })
+    expect(inspect.envelope.result).toMatchObject({ valid: true, size: 17 })
   })
 
   it('lut fetch verifies and caches a LUT that renders from the cache', async () => {
@@ -254,6 +254,33 @@ describeWithFixture('lmfg agent loop', () => {
     expect(manifest.policy.max_pixels).toBe(300000)
     expect(manifest.lut.sha256).toBe(DISPLAY_CUBE_SHA)
   }, 60_000)
+
+  it('refuses a malformed declared profile at the render preview command', async () => {
+    const lut = 'malformed-profile.cube'
+    await writeFile(
+      join(cwd, lut),
+      identityCube([
+        'LUMAFORGE_ROLE=display-look',
+        'LUMAFORGE_INPUT_PROFILE=unregistered',
+        'LUMAFORGE_INPUT_GAMUT=srgb-rec709',
+        'LUMAFORGE_INPUT_TRANSFER=srgb',
+        'LUMAFORGE_INPUT_RANGE=full',
+      ]),
+    )
+    const preview = await cli.run(
+      'render',
+      'preview',
+      '--session',
+      sessionId,
+      '--params-json',
+      JSON.stringify({ lut: { path: lut } }),
+    )
+    expect(preview.code).toBe(4)
+    expect(preview.envelope.error).toMatchObject({
+      code: 'lut.contract.incomplete',
+      message: expect.stringContaining('LUMAFORGE_INPUT_PROFILE'),
+    })
+  })
 
   it('render preview writes a verifiable manifest', async () => {
     const preview = await cli.run(

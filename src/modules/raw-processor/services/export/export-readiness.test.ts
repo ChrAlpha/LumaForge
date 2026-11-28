@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExportPlanFacts } from '~/lib/export/export-plan'
 import { selectExportPlan } from '~/lib/export/export-plan'
 import { composeManualTransform } from '~/lib/transform/transform-render'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 import { FOLDING_TRANSFORM } from '~/modules/raw-processor/test-support/transform-geometry-test-cases'
 
 import {
@@ -121,7 +122,7 @@ const lutStyle = (
   name: 'LUT',
   defaultIntensity: 0.7,
   currentIntensity: 0.7,
-  lutAsset: { format: 'cube', dimension: 33, profileResolution },
+  lutAsset: testLutAsset({ format: 'cube', dimension: 33, profileResolution }),
 })
 
 describe('export readiness helpers', () => {
@@ -391,7 +392,7 @@ describe('export readiness helpers', () => {
         { code: 'lut-output-unsupported' },
       ],
       [
-        { kind: 'confirmed', confidence: 'metadata', profile: linear },
+        { kind: 'confirmed', confidence: 'metadata', contract: linear },
         {
           code: 'lut-output-refused',
           detail: resolveUnsupportedLUTOutputReason(linear)!.message,
@@ -416,7 +417,7 @@ describe('export readiness helpers', () => {
         lutStyle({
           kind: 'confirmed',
           confidence: 'metadata',
-          profile: {
+          contract: {
             ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
             role: 'combined-look-output',
             outputGamut: 'srgb-rec709',
@@ -436,7 +437,7 @@ describe('export readiness helpers', () => {
         activeStyle: lutStyle({
           kind: 'confirmed',
           confidence: 'metadata',
-          profile: {
+          contract: {
             ...getLUTColorProfile('arri-awg3-logc3')!,
             role: 'technical-output',
             outputGamut: 'arri-wide-gamut-3',
@@ -461,15 +462,15 @@ describe('export readiness helpers', () => {
       name: 'LUT',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,
-      lutAsset: {
+      lutAsset: testLutAsset({
         format: 'cube',
         dimension: 33,
         profileResolution: {
           kind: 'confirmed',
           confidence: 'metadata',
-          profile: getLUTColorProfile('display-srgb')!,
+          contract: getLUTColorProfile('display-srgb')!,
         },
-      },
+      }),
     }
     const input = {
       sourceFile: new File(['raw'], 'frame.ARW'),
@@ -492,19 +493,19 @@ describe('export readiness helpers', () => {
     // A scene-creative LUT that outputs camera log keeps the scene.
     const sceneLook: ImageSession['activeStyle'] = {
       ...style,
-      lutAsset: {
+      lutAsset: testLutAsset({
         ...style.lutAsset!,
         profileResolution: {
           kind: 'confirmed',
           confidence: 'user',
-          profile: {
+          contract: {
             ...getLUTColorProfile('arri-awg3-logc3')!,
             outputGamut: 'arri-wide-gamut-3',
             outputTransfer: 'logc3',
             outputRange: 'full',
           },
         },
-      },
+      }),
     }
     expect(
       deriveFullResExportReadiness({

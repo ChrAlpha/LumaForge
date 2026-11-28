@@ -2,15 +2,13 @@ import { createHash } from 'node:crypto'
 
 import type {
   ColorGraphIntent,
-  LUTData,
+  Look,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import type { FileBackedOutputResult } from '@lumaforge/render-engine/export'
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
@@ -21,6 +19,8 @@ import {
   parseRenderManifest,
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it, vi } from 'vitest'
+
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 
 import type { ExportResult } from '../../model/export-result'
 import { createExportResult } from '../../model/export-result'
@@ -45,7 +45,7 @@ const PRODUCED_AT = new Date('2026-09-05T00:00:00Z')
 function params(overrides: Partial<ColorGraphIntent> = {}): ColorGraphIntent {
   return {
     intensity: 1,
-    styleKind: 'none',
+
     userExposureEv: 0.3,
     userContrast: 12,
     userHighlights: -5,
@@ -65,7 +65,7 @@ const CONFIRMED_STYLE: StyleAsset = {
   name: 'Look',
   defaultIntensity: 0.7,
   currentIntensity: 0.37,
-  lutAsset: {
+  lutAsset: testLutAsset({
     format: 'cube',
     dimension: 17,
     sourceName: 'look.cube',
@@ -73,27 +73,21 @@ const CONFIRMED_STYLE: StyleAsset = {
     profileResolution: {
       kind: 'confirmed',
       confidence: 'metadata',
-      profile: {
-        id: 'display-srgb',
-        label: 'Display sRGB',
+      contract: {
+        inputProfile: 'display-srgb',
+
         role: 'display-look',
         inputGamut: 'srgb-rec709',
         inputTransfer: 'srgb',
         inputRange: 'full',
-        aliases: [],
       },
     },
-  },
+  }),
 }
 
-const LOOK_LUT: LUTData = {
-  ...toLUTData(
-    parseCubeLUT(
-      `TITLE "Look"\nLUT_3D_SIZE 2\n${'0 0 0\n0.5 0.25 1\n'.repeat(4)}`,
-    ),
-  ),
-  profileResolution: CONFIRMED_STYLE.lutAsset!.profileResolution!,
-}
+const result = CONFIRMED_STYLE.lutAsset.lookResult
+if (!result?.ok) throw new Error('Expected a confirmed style')
+const LOOK_LUT = result.look
 
 function sha256(data: string | Uint8Array): string {
   return createHash('sha256').update(data).digest('hex')
@@ -107,7 +101,7 @@ function setup({
   identity = {},
 }: {
   intent?: ColorGraphIntent
-  lut?: LUTData | null
+  lut?: Look | null
   style?: StyleAsset | null
   identity?: Partial<ExportResultIdentityInput>
 } = {}) {
@@ -118,7 +112,7 @@ function setup({
   })
   const graph = resolveExportColorGraph({
     ...intent,
-    lut,
+    look: lut,
     rawRenderExposure: EXPOSURE,
   })
   if (!graph.supported) throw new Error(graph.message)
@@ -194,7 +188,7 @@ describe('buildManifestForExportResult', () => {
     async (reason, asset) => {
       const style = {
         ...CONFIRMED_STYLE,
-        lutAsset: { ...CONFIRMED_STYLE.lutAsset!, ...asset },
+        lutAsset: testLutAsset({ ...CONFIRMED_STYLE.lutAsset!, ...asset }),
       } as StyleAsset
       const { input } = setup({ style })
 
@@ -408,7 +402,7 @@ describe('buildManifestForExportResult current record', () => {
   })
 
   it('records the selected LUT file and its confirmed contract', async () => {
-    const intent = params({ styleKind: 'custom', intensity: 0.37 })
+    const intent = params({ intensity: 0.37 })
     const { graph, input } = setup({
       intent,
       lut: LOOK_LUT,

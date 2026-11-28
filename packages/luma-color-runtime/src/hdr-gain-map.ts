@@ -8,10 +8,10 @@ import {
   EXPORT_PLAIN_STEP_KINDS,
 } from './color-graph'
 import { HDR_NOMINAL_PEAK_LINEAR } from './hdr-reference'
-import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
-import { resolveEffectiveLUTOutputTransfer } from './look'
+import { isSceneLogTransfer } from './log-encoding'
+import type { LookContract } from './look'
+import { resolveLookRenditions } from './look'
 import { getGamutMatrix } from './matrix'
-import type { LUTColorProfile } from './registry'
 
 /**
  * The HDR rendition a gain-map export carries, and the gain map (ISO 21496-1)
@@ -102,29 +102,14 @@ export type HdrGainMapSupport =
         'unsupported-pipeline' | 'lut-display-output' | 'lut-log-output-role'
     }
 
-/**
- * Whether a LUT's output holds light above SDR white: an HDR (PQ or HLG)
- * output signal, or a scene-creative LUT that outputs a scene-referred log
- * encoding, which maps scene light to scene light.
- */
-export function lutHasHdrRendition(profile: LUTColorProfile): boolean {
-  const outputTransfer = resolveEffectiveLUTOutputTransfer(profile)
-  if (outputTransfer === undefined) return false
-  if (isHdrTransfer(outputTransfer)) return true
-  return profile.role === 'scene-creative' && isSceneLogTransfer(outputTransfer)
-}
-
-/** Whether a confirmed contract supplies HDR, before the source is decoded. */
 export function resolveLutHdrGainMapSupport(
-  profile: LUTColorProfile,
+  contract: LookContract,
 ): HdrGainMapSupport {
-  if (lutHasHdrRendition(profile)) return { supported: true }
-  const transfer = resolveEffectiveLUTOutputTransfer(profile)
-  if (!transfer || transfer === 'linear')
-    return { supported: false, reason: 'unsupported-pipeline' }
+  if (resolveLookRenditions({ contract }).hdr !== 'none')
+    return { supported: true }
   return {
     supported: false,
-    reason: isSceneLogTransfer(transfer)
+    reason: isSceneLogTransfer(contract.output.transfer)
       ? 'lut-log-output-role'
       : 'lut-display-output',
   }
@@ -142,7 +127,7 @@ function hasStepKinds(
 
 /**
  * Whether a graph has an HDR rendition: a supported graph without a LUT, or
- * one whose LUT output holds light above SDR white (`lutHasHdrRendition`).
+ * one whose LUT output holds light above SDR white as declared by its look contract.
  */
 export function resolveHdrGainMapSupport(
   graph: ExportColorGraphDescriptor,
@@ -150,13 +135,13 @@ export function resolveHdrGainMapSupport(
   if (!graph.supported) {
     return { supported: false, reason: 'unsupported-pipeline' }
   }
-  const { lutProfile, steps } = graph
-  if (lutProfile === null) {
+  const { lookContract, steps } = graph
+  if (lookContract === null) {
     return hasStepKinds(steps, EXPORT_PLAIN_STEP_KINDS)
       ? { supported: true }
       : { supported: false, reason: 'unsupported-pipeline' }
   }
-  const support = resolveLutHdrGainMapSupport(lutProfile)
+  const support = resolveLutHdrGainMapSupport(lookContract)
   if (!support.supported) return support
   if (hasStepKinds(steps, EXPORT_HDR_LUT_STEP_KINDS)) return { supported: true }
   const output = steps.find((step) => step.kind === 'lut-output-to-srgb')

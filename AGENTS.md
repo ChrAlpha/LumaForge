@@ -263,8 +263,8 @@ image-editor assumptions.
     `Matrix3`, `Point`). It imports no RAW, JPEG, or color runtime; the app's
     Transform imports its matrix math from here.
   - `packages/render-engine/src/preview`: the CPU preview renderer, the
-    quick/bounded-HQ preview plan, the shared preview color graph and its
-    LUT refusal reasons (`resolvePreviewColorPlan`), JPEG preview encode,
+    quick/bounded-HQ preview plan, the shared preview color graph
+    (`resolvePreviewColorPlan`), JPEG preview encode,
     contact sheets, and the CPU preview worker bridge and protocol.
   - `packages/render-engine/src/policy`: export and interactive policy
     decisions and resource budgets.
@@ -326,12 +326,18 @@ Contract owners inside those homes. Extend these instead of defining a local
 variant:
 
 - `packages/luma-color-runtime/src/user-color-intent.ts` defines
-  `UserColorIntent` (tone, color balance, saturation, HSL) and `LookSelection`
-  (no look or a custom LUT, with continuous strength). `ColorGraphIntent`
-  combines them. The same module owns field bounds, normalization, and
-  signatures. View state, RAW render exposure, LUT bytes, and geometry have
-  separate owners. The app defaults look strength to its standard Strength
-  setting and `lmfg` defaults `intensity` to 1.
+  `UserColorIntent` (tone, color balance, saturation, HSL) and
+  `ColorGraphIntent`, which adds continuous look strength. It owns field
+  bounds, normalization and signatures. The app defaults strength to Standard
+  and `lmfg` defaults `intensity` to 1.
+- `packages/luma-color-runtime/src/look.ts` owns `Look`, its table operator
+  and its confirmed color contract. `createTableLook` resolves the declared
+  signals, records an unknown input range as effective full with the
+  `input-range-assumed-full` assumption, and calls `validateLook`. The
+  public preview and export graph entries run this same check on each look
+  they receive. A malformed cube declaration leaves the look unconfirmed
+  and names the field until the user supplies a valid contract. The browser
+  retains the declaration for contract editing and its v1 manifest.
 - View: `src/lib/preview/preview-view.ts` defines `PreviewView` (view mode and
   frame-anchored compare split) and maps a mode to what each executor draws.
   The session's `viewState` owns the view once a source loads; zoom and pan
@@ -360,11 +366,10 @@ variant:
   `lmfg` reads its params back.
 - `resolvePreviewColorPlan` in
   `packages/render-engine/src/preview/preview-color-plan.ts` returns the graph
-  both preview executors draw and the histogram measures. If a selected LUT
-  is missing or its contract is refused, the graph keeps the user's edits and
-  RAW render exposure, and the plan names the reason.
-  `src/modules/raw-processor/services/surface/raw-reason.ts` turns those
-  reasons into surface copy.
+  both preview executors draw and the histogram measures. A selected LUT
+  with an unresolved or refused contract previews the edited scene with its
+  pinned RAW render exposure. `src/modules/raw-processor/services/surface/raw-reason.ts`
+  maps the ingestion result to the reason the surface shows.
 - Surface availability:
   `src/modules/raw-processor/services/surface/derive-tool-availability.ts`
   decides each tool action separately (edit, strength, LUT application,
@@ -495,9 +500,10 @@ These are owner decisions. They override cleanup advice that says otherwise.
   source reselection or automatic re-export.
 - HDR gain map export and its preview views. `resolveHdrGainMapSupport` in
   `packages/luma-color-runtime/src/hdr-gain-map.ts` decides which graphs have
-  an HDR rendition (`lutHasHdrRendition` for a LUT: scene-creative with a
+  an HDR rendition. `resolveLookRenditions` in
+  `packages/luma-color-runtime/src/look.ts` derives it from the contract: scene-creative with a
   log output, or any role with a PQ or HLG output, whose display light and
-  SDR picture `packages/luma-color-runtime/src/hdr-output.ts` defines), and
+  SDR picture `packages/luma-color-runtime/src/hdr-output.ts` defines. Then
   the engine writes and verifies the ISO 21496-1 container in
   `packages/render-engine/src/export/jpeg/gain-map-container.ts`. HDR export
   uses ISO 21496-1 only. Ultra HDR v1 XMP assumes gains in the primary's

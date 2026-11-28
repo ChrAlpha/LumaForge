@@ -1,416 +1,62 @@
-import type {
-  ColorGraphIntent,
-  ExportColorGraphInput,
-  LUTColorProfile,
-  LUTContractResolution,
-  LUTData,
-  RawRenderExposure,
-  SupportedExportColorGraphDescriptor,
-} from '@lumaforge/luma-color-runtime'
 import {
-  generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
-  pickLookSelection,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import type {
-  PreviewColorPlan,
-  PreviewColorPlanReason,
-} from './preview-color-plan'
-import {
-  PREVIEW_COLOR_PLAN_REASONS,
-  resolvePreviewColorPlan,
-} from './preview-color-plan'
+import { tableLook } from '../manifest/look.fixture'
+import { resolvePreviewColorPlan } from './preview-color-plan'
 
-const INTENSITIES = [0, 0.37, 1] as const
-
-const RAW_RENDER_EXPOSURE: RawRenderExposure = {
+const look = tableLook()
+const exposure = {
   ev: 0.6,
   multiplier: 2 ** 0.6,
   source: 'image-statistics',
-}
-
-/** Non-neutral user color, so a stripped graph that drops it shows. */
-const ADJUSTED: ColorGraphIntent = {
-  styleKind: 'custom',
-  intensity: 0.7,
+} as const
+const edited = {
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.8,
-  userContrast: 25,
-  userHighlights: -30,
-  userShadows: 20,
   userTemperature: 15,
-  userTint: -10,
-  userSaturation: 12,
-  userVibrance: 18,
-  selectiveColor: {
-    ...NEUTRAL_USER_COLOR_INTENT.selectiveColor,
-    orange: { hue: 10, saturation: -20, lightness: 5 },
-  },
+  userContrast: 24,
 }
 
-const NO_LOOK = { styleKind: 'none', intensity: 0 }
-
-function profile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
-  return {
-    id: 'test-profile',
-    label: 'Test profile',
-    role: 'scene-creative',
-    inputGamut: 'v-gamut',
-    inputTransfer: 'v-log',
-    inputRange: 'full',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'srgb',
-    outputRange: 'full',
-    aliases: [],
-    ...overrides,
-  }
-}
-
-function confirmed(p: LUTColorProfile): LUTContractResolution {
-  return { kind: 'confirmed', profile: p, confidence: 'user' }
-}
-
-/** A 2-point identity LUT whose contract is `profileResolution`. */
-function lut(profileResolution: LUTContractResolution): LUTData {
-  return { ...toLUTData(generateIdentityLUT(2)), profileResolution }
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) {
-    for (const child of Object.values(value)) deepFreeze(child)
-    Object.freeze(value)
-  }
-  return value
-}
-
-function supported(
-  input: ExportColorGraphInput,
-): SupportedExportColorGraphDescriptor {
-  const graph = resolveExportColorGraph(input)
-  if (!graph.supported) throw new Error(`expected supported: ${graph.message}`)
-  return graph
-}
-
-/** The graph export would run with the look removed and user color kept. */
-function strippedGraph(intent: ColorGraphIntent = ADJUSTED) {
-  return supported({
-    ...intent,
-    ...NO_LOOK,
-    lut: null,
-    rawRenderExposure: RAW_RENDER_EXPOSURE,
-  } as ExportColorGraphInput)
-}
-
-function plan(
-  intent: ColorGraphIntent,
-  lutData: LUTData | null,
-  variant?: 'processed' | 'neutral',
-): PreviewColorPlan {
-  return resolvePreviewColorPlan({
-    intent,
-    lut: lutData,
-    rawRenderExposure: RAW_RENDER_EXPOSURE,
-    ...(variant ? { variant } : {}),
-  })
-}
-
-function expectStripped(
-  result: PreviewColorPlan,
-  reason: PreviewColorPlanReason,
-  intent: ColorGraphIntent = ADJUSTED,
-) {
-  expect(result.reason).toBe(reason)
-  expect(result.effective).toEqual(NO_LOOK)
-  expect(result.lut).toBeNull()
-  // The look goes; user adjustments and the RAW render exposure stay.
-  expect(result.graph).toEqual(strippedGraph(intent))
-  expect(result.graph.steps.map((step) => step.kind)).not.toContain('lut3d')
-  const rawStep = result.graph.steps.find(
-    (step) => step.kind === 'raw-render-exposure',
-  )
-  expect(rawStep).toMatchObject({ ev: RAW_RENDER_EXPOSURE.ev })
-  const userExposure = result.graph.steps.find(
-    (step) => step.kind === 'user-exposure',
-  )
-  expect(userExposure).toMatchObject({ ev: intent.userExposureEv })
-}
-
-describe('resolvePreviewColorPlan: custom LUT contracts', () => {
-  const LEGAL_LUTS: Array<[string, LUTData]> = [
-    ['scene-creative with an sRGB output', lut(confirmed(profile()))],
-    [
-      'display look',
-      lut(
-        confirmed(
-          profile({
-            role: 'display-look',
-            inputGamut: 'srgb-rec709',
-            inputTransfer: 'srgb',
-            outputGamut: undefined,
-            outputTransfer: undefined,
-            outputRange: undefined,
-          }),
-        ),
-      ),
-    ],
-  ]
-
-  for (const [label, legal] of LEGAL_LUTS) {
-    for (const intensity of INTENSITIES) {
-      it(`draws a legal ${label} at strength ${intensity}`, () => {
-        const intent = { ...ADJUSTED, intensity }
-        const result = plan(intent, legal)
-
-        expect(result.reason).toBeNull()
-        expect(result.selected).toEqual(pickLookSelection(intent))
-        expect(result.effective).toEqual({
-          styleKind: 'custom',
-          intensity,
-        })
-        expect(result.lut).toBe(legal)
-        expect(result.graph).toEqual(
-          supported({
-            ...intent,
-            lut: legal,
-            rawRenderExposure: RAW_RENDER_EXPOSURE,
-          }),
-        )
-        // The strength stays continuous all the way into the graph.
-        expect(
-          result.graph.steps.find((step) => step.kind === 'lut-output-to-srgb'),
-        ).toMatchObject({ intensity })
+describe.each([0, 0.37, 1])('preview at strength %s', (intensity) => {
+  const intent = { ...edited, intensity }
+  it.each([null, look])(
+    'runs the export graph with the accepted look and the edited scene',
+    (selected) => {
+      const plan = resolvePreviewColorPlan({
+        intent,
+        look: selected,
+        rawRenderExposure: exposure,
       })
-    }
-  }
-
-  const REFUSED_LUTS: Array<[string, LUTData, PreviewColorPlanReason]> = [
-    [
-      'a recommended (unconfirmed) contract',
-      lut({ kind: 'recommended', recommendations: [profile()] }),
-      'lut-input-unconfirmed',
-    ],
-    ['an unknown contract', lut({ kind: 'unknown' }), 'lut-input-unconfirmed'],
-    [
-      'an unsupported output contract',
-      lut({ kind: 'unsupported-output', recommendations: [] }),
-      'lut-output-unsupported',
-    ],
-    [
-      'an unknown output range',
-      lut(confirmed(profile({ outputRange: 'unknown' }))),
-      'lut-output-range-unknown',
-    ],
-    [
-      'an unknown output range on a display look',
-      lut(
-        confirmed(
-          profile({
-            role: 'display-look',
-            inputGamut: 'srgb-rec709',
-            inputTransfer: 'srgb',
-            outputRange: 'unknown',
-          }),
-        ),
-      ),
-      'lut-output-range-unknown',
-    ],
-    [
-      'a missing output profile',
-      lut(confirmed(profile({ outputTransfer: undefined }))),
-      'lut-output-profile-missing',
-    ],
-    [
-      'a linear output',
-      lut(confirmed(profile({ outputTransfer: 'linear' }))),
-      'lut-output-transfer-linear',
-    ],
-    [
-      'a display look with a linear output',
-      lut(
-        confirmed(
-          profile({
-            role: 'display-look',
-            inputGamut: 'srgb-rec709',
-            inputTransfer: 'srgb',
-            outputTransfer: 'linear',
-          }),
-        ),
-      ),
-      'lut-output-transfer-linear',
-    ],
-  ]
-
-  for (const [label, refused, reason] of REFUSED_LUTS) {
-    for (const intensity of INTENSITIES) {
-      it(`strips the look only for ${label} at strength ${intensity}`, () => {
-        const intent = deepFreeze({ ...ADJUSTED, intensity })
-        const result = plan(intent, refused)
-
-        expectStripped(result, reason)
-        // The selection is reported as chosen, never rewritten.
-        expect(result.selected).toEqual(pickLookSelection(intent))
-        expect(intent.styleKind).toBe('custom')
-        expect(intent.intensity).toBe(intensity)
-        // Export still refuses the selection the preview stripped.
-        expect(
-          resolveExportColorGraph({
-            ...intent,
-            lut: refused,
-            rawRenderExposure: RAW_RENDER_EXPOSURE,
-          }).supported,
-        ).toBe(false)
-      })
-    }
-  }
-
-  it('draws no look while the selected custom LUT has not loaded', () => {
-    expectStripped(plan(ADJUSTED, null), 'lut-not-loaded')
-  })
-
-  it('ignores a loaded LUT when no look is selected', () => {
-    const intent = { ...ADJUSTED, styleKind: 'none' as const }
-    const result = plan(intent, lut({ kind: 'unknown' }))
-    expect(result.reason).toBeNull()
-    expect(result.effective).toEqual(NO_LOOK)
-    expect(result.lut).toBeNull()
-    expect(result.graph).toEqual(strippedGraph(intent))
-  })
-})
-
-describe('resolvePreviewColorPlan: reasons follow the export authority', () => {
-  const ROLES = [
-    'display-look',
-    'scene-creative',
-    'technical-output',
-    'combined-look-output',
-  ] as const
-  const OUTPUT_TRANSFERS = [
-    undefined,
-    'srgb',
-    'linear',
-    'gamma24',
-    'pq',
-    'hlg',
-  ] as const
-  const OUTPUT_RANGES = [undefined, 'full', 'legal', 'unknown'] as const
-  const OUTPUT_GAMUTS = [undefined, 'srgb-rec709', 'rec2020'] as const
-
-  it('reports a typed reason exactly when export refuses the contract', () => {
-    let refusals = 0
-    for (const role of ROLES) {
-      for (const outputTransfer of OUTPUT_TRANSFERS) {
-        for (const outputRange of OUTPUT_RANGES) {
-          for (const outputGamut of OUTPUT_GAMUTS) {
-            const candidate = lut(
-              confirmed(
-                profile({
-                  role,
-                  inputGamut:
-                    role === 'display-look' ? 'srgb-rec709' : 'v-gamut',
-                  inputTransfer: role === 'display-look' ? 'srgb' : 'v-log',
-                  outputTransfer,
-                  outputRange,
-                  outputGamut,
-                }),
-              ),
-            )
-            const exported = resolveExportColorGraph({
-              ...ADJUSTED,
-              lut: candidate,
-              rawRenderExposure: RAW_RENDER_EXPOSURE,
-            })
-            const result = plan(ADJUSTED, candidate)
-            if (exported.supported) {
-              expect(result.reason).toBeNull()
-              expect(result.graph).toEqual(exported)
-            } else {
-              refusals += 1
-              expect(result.reason).not.toBeNull()
-              expect(result.reason).not.toBe('lut-contract-refused')
-              expect(result.graph).toEqual(strippedGraph())
-            }
-          }
-        }
-      }
-    }
-    expect(refusals).toBeGreaterThan(0)
-  })
-
-  it('returns reason codes from a closed list and no export message', () => {
-    const results = [
-      plan(ADJUSTED, lut({ kind: 'unknown' })),
-      plan(ADJUSTED, null),
-      plan(ADJUSTED, lut(confirmed(profile())), 'neutral'),
-    ]
-    for (const result of results) {
-      expect(PREVIEW_COLOR_PLAN_REASONS).toContain(result.reason)
-      expect(result).not.toHaveProperty('message')
-    }
-  })
-})
-
-describe('resolvePreviewColorPlan: neutral variant', () => {
-  const SELECTIONS: Array<[string, ColorGraphIntent, LUTData | null]> = [
-    ['a legal custom LUT', ADJUSTED, lut(confirmed(profile()))],
-    ['a refused custom LUT', ADJUSTED, lut({ kind: 'unknown' })],
-  ]
-
-  for (const [label, intent, lutData] of SELECTIONS) {
-    it(`draws no look and neutral user color over ${label}`, () => {
-      const result = plan(intent, lutData, 'neutral')
-
-      expect(result.variant).toBe('neutral')
-      expect(result.reason).toBe('neutral-variant')
-      expect(result.selected).toEqual(pickLookSelection(intent))
-      expect(result.effective).toEqual(NO_LOOK)
-      expect(result.effectiveIntent).toEqual({
-        ...NO_LOOK,
-        ...NEUTRAL_USER_COLOR_INTENT,
-      })
-      expect(result.lut).toBeNull()
-      // The intrinsic RAW render exposure stays on the original.
-      expect(result.graph).toEqual(
-        supported({
-          ...NO_LOOK,
-          ...NEUTRAL_USER_COLOR_INTENT,
-          lut: null,
-          rawRenderExposure: RAW_RENDER_EXPOSURE,
-        } as ExportColorGraphInput),
+      expect(plan.look).toBe(selected)
+      expect(plan.effectiveIntent.intensity).toBe(selected ? intensity : 0)
+      expect(plan.graph).toEqual(
+        resolveExportColorGraph({
+          ...intent,
+          look: selected,
+          rawRenderExposure: exposure,
+        }),
       )
+    },
+  )
+
+  it('draws the technical original with the pinned exposure', () => {
+    const plan = resolvePreviewColorPlan({
+      intent,
+      look,
+      rawRenderExposure: exposure,
+      variant: 'neutral',
     })
-  }
-
-  it('defaults to the processed variant', () => {
-    expect(plan(ADJUSTED, null).variant).toBe('processed')
-  })
-})
-
-describe('resolvePreviewColorPlan: complete intent', () => {
-  it('rejects an intent without HSL at compile time', () => {
-    const { selectiveColor: _omitted, ...withoutHsl } = ADJUSTED
-    const input = {
-      // @ts-expect-error The intent must carry HSL; nothing fills it in.
-      intent: withoutHsl,
-      lut: null,
-    } satisfies Parameters<typeof resolvePreviewColorPlan>[0]
-    expect(input.intent).not.toHaveProperty('selectiveColor')
-  })
-
-  it('copies the given intent field for field', () => {
-    const wider = deepFreeze({
-      ...ADJUSTED,
-      lut: lut(confirmed(profile())),
-      rawRenderExposure: RAW_RENDER_EXPOSURE,
-      extra: 'not color',
-    })
-    const result = plan(wider, wider.lut)
-
-    expect(result.reason).toBeNull()
-    expect(result.effectiveIntent).toEqual(ADJUSTED)
-    expect(result.effectiveIntent.selectiveColor).toBe(ADJUSTED.selectiveColor)
+    expect(plan.look).toBeNull()
+    expect(plan.graph).toEqual(
+      resolveExportColorGraph({
+        ...NEUTRAL_USER_COLOR_INTENT,
+        intensity: 0,
+        look: null,
+        rawRenderExposure: exposure,
+      }),
+    )
   })
 })

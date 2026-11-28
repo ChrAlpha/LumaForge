@@ -38,11 +38,7 @@ import type { ExportResult, SessionRecord } from '../schemas/results'
 import { writeJsonAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import {
-  buildColorGraph,
-  requireSupportedGraph,
-  resolveExposure,
-} from './color-graph'
+import { buildColorGraph, resolveExposure } from './color-graph'
 import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
@@ -97,7 +93,7 @@ function requireExportCapability(
 /** HDR eligibility is known from the resolved LUT before RAW initialization. */
 export function requireHdrRendition(lut: ResolvedLut | null): void {
   if (!lut) return
-  const support = resolveLutHdrGainMapSupport(lut.profile)
+  const support = resolveLutHdrGainMapSupport(lut.look.contract)
   if (support.supported) return
   const messages = {
     'lut-display-output':
@@ -244,8 +240,10 @@ export async function runFullResolutionExport(
     )
     const frame = planExportFrame(capability, input.geometry)
     input.verifyFrame?.(frame)
-    const graph = requireSupportedGraph(
-      buildColorGraph(input.params, input.lut?.lutData ?? null, exposure),
+    const graph = buildColorGraph(
+      input.params,
+      input.lut?.look ?? null,
+      exposure,
     )
 
     const policy: PolicyChoice = {

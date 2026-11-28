@@ -157,6 +157,42 @@ function skipUnlessChromium(testInfo: TestInfo) {
 }
 
 test.describe('online LUT catalogs load on first use', () => {
+  test('a local LUT with malformed metadata identifies the field before asking for confirmation', async ({
+    context,
+    page,
+  }, testInfo) => {
+    skipUnlessChromium(testInfo)
+    const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
+    testInfo.setTimeout(240_000)
+    await serveCatalogs(context)
+    await openLab(page, testInfo, { surface: 'desktop' })
+    await loadRaw(page, rawPath)
+    for (const field of ['LUMAFORGE_INPUT_PROFILE', 'LUMAFORGE_OUTPUT_RANGE']) {
+      const content = [
+        '# LUMAFORGE_ROLE=display-look',
+        '# LUMAFORGE_INPUT_GAMUT=srgb-rec709',
+        '# LUMAFORGE_INPUT_TRANSFER=srgb',
+        '# LUMAFORGE_INPUT_RANGE=full',
+        `# ${field}=${field === 'LUMAFORGE_INPUT_PROFILE' ? 'unregistered' : ''}`,
+        createCube(field),
+      ].join('\n')
+      await page
+        .locator('input[type="file"][accept=".cube"]')
+        .first()
+        .setInputFiles({
+          name: `${field}.cube`,
+          mimeType: 'text/plain',
+          buffer: Buffer.from(content),
+        })
+      await expect(
+        page.locator('[data-raw-lut="contract-status"]'),
+      ).toContainText(field, { timeout: 60_000 })
+      await expect(
+        page.getByRole('button', { name: 'Change LUT contract' }),
+      ).toBeVisible()
+    }
+  })
+
   test('desktop: neither the empty route, the open Look card, a RAW nor a local contract requests a catalog; opening the source does, once', async ({
     context,
     page,

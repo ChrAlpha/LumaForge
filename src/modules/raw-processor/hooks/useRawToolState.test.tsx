@@ -6,6 +6,9 @@ import {
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+
 import type { ImageSession, StyleAsset } from '../model/session'
 import { createImageSession } from '../model/session-factory'
 import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
@@ -51,9 +54,14 @@ const CUBE = [
 ].join('\n')
 
 const clientLook: StyleAsset = {
+  lutAsset: testLutAsset(),
   name: 'Client Look',
   defaultIntensity: DEFAULT_LOOK_INTENSITY,
   currentIntensity: 0.35,
+}
+
+function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
+  return prepareLoadedLUT(parseCubeLUT(...args))
 }
 
 function loadSession(activeStyle: StyleAsset | null = null): ImageSession {
@@ -137,7 +145,7 @@ describe('raw tool adjustment slice', () => {
     expect(result.current.activeIntensity).toBe(DEFAULT_LOOK_INTENSITY)
 
     // A LUT loaded before the RAW applies at the stored amount.
-    act(() => setLut(parseCubeLUT(CUBE, { sourceName: 'look.cube' })))
+    act(() => setLut(parseLoadedCube(CUBE, { sourceName: 'look.cube' })))
     expect(result.current.activeIntensity).toBe(0.2)
   })
 

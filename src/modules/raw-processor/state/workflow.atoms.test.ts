@@ -12,7 +12,6 @@ describe('the stored color intent', () => {
 
   it('starts strict and neutral, with the app look strength', () => {
     expect(getProcessingParams()).toEqual({
-      styleKind: 'none',
       intensity: 0.7,
       userExposureEv: 0,
       userContrast: 0,

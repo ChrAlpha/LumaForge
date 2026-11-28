@@ -23,7 +23,6 @@ vi.mock('./usePreviewHistogram', () => ({ usePreviewHistogram: vi.fn() }))
 const params: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 }
 
 const ready = { state: 'ready', source: 'quick' } as ReadyPreviewHistogram

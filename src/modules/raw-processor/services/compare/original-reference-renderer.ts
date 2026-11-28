@@ -34,7 +34,6 @@ export type RenderOriginalReferenceSnapshotInput = {
  * the input sets every color field so none falls back to a pipeline default.
  */
 export const TECHNICAL_ORIGINAL_GPU_INPUT: GpuPreviewParams = Object.freeze({
-  styleKind: 'none',
   intensity: 0,
   ...NEUTRAL_USER_COLOR_INTENT,
   output: 'technical-original',

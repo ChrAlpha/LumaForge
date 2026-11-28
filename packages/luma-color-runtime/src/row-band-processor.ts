@@ -21,6 +21,7 @@ import {
   HLG_SYSTEM_GAMMA,
 } from './hdr-reference'
 import { isHdrTransfer } from './log-encoding'
+import { writeBaseDisplayLinear } from './look'
 import { compressLutInputToDomain } from './lut-domain'
 import { clamp01, mix, sampleLutTrilinear } from './lut3d'
 import { getGamutMatrix } from './matrix'
@@ -62,7 +63,6 @@ function toEncodedByte(encoded: number) {
 const LEGAL_RANGE_SCALE = (940 - 64) / 1023
 const LEGAL_RANGE_OFFSET = 64 / 1023
 const LEGAL_RANGE_INV_SCALE = 1023 / (940 - 64)
-const PROPHOTO_TO_SRGB_MATRIX = getGamutMatrix('prophoto-rgb', 'srgb-rec709')
 const SRGB_TO_PROPHOTO_MATRIX = getGamutMatrix('srgb-rec709', 'prophoto-rgb')
 
 function applySignalRangeForLutInput(value: number, isLegalRange: boolean) {
@@ -282,6 +282,7 @@ type GraphApplier = (
 ) => void
 
 function compilePlainGraphApplier(steps: PlainSteps): GraphApplier {
+  const base: MutableRgb = [0, 0, 0]
   const applyScene = compileSceneStage(steps)
 
   return (linear, bytes, sceneScratch) => {
@@ -292,24 +293,10 @@ function compilePlainGraphApplier(steps: PlainSteps): GraphApplier {
       const sceneR = sceneScratch[index]
       const sceneG = sceneScratch[index + 1]
       const sceneB = sceneScratch[index + 2]
-      const displayLinearR = clampMin0(
-        PROPHOTO_TO_SRGB_MATRIX[0] * sceneR +
-          PROPHOTO_TO_SRGB_MATRIX[1] * sceneG +
-          PROPHOTO_TO_SRGB_MATRIX[2] * sceneB,
-      )
-      const displayLinearG = clampMin0(
-        PROPHOTO_TO_SRGB_MATRIX[3] * sceneR +
-          PROPHOTO_TO_SRGB_MATRIX[4] * sceneG +
-          PROPHOTO_TO_SRGB_MATRIX[5] * sceneB,
-      )
-      const displayLinearB = clampMin0(
-        PROPHOTO_TO_SRGB_MATRIX[6] * sceneR +
-          PROPHOTO_TO_SRGB_MATRIX[7] * sceneG +
-          PROPHOTO_TO_SRGB_MATRIX[8] * sceneB,
-      )
-      bytes[index] = toSrgbByte(displayLinearR)
-      bytes[index + 1] = toSrgbByte(displayLinearG)
-      bytes[index + 2] = toSrgbByte(displayLinearB)
+      writeBaseDisplayLinear(sceneR, sceneG, sceneB, base)
+      bytes[index] = toSrgbByte(base[0])
+      bytes[index + 1] = toSrgbByte(base[1])
+      bytes[index + 2] = toSrgbByte(base[2])
     }
   }
 }
@@ -412,30 +399,6 @@ function compileLutSampler(
     out[1] = removeSignalRangeFromLutOutput(out[1], outputIsLegalRange)
     out[2] = removeSignalRangeFromLutOutput(out[2], outputIsLegalRange)
   }
-}
-
-/** The edited scene (linear ProPhoto) as SDR display light, at or above zero. */
-function writeBaseDisplayLinear(
-  sceneR: number,
-  sceneG: number,
-  sceneB: number,
-  out: MutableRgb,
-) {
-  out[0] = clampMin0(
-    PROPHOTO_TO_SRGB_MATRIX[0] * sceneR +
-      PROPHOTO_TO_SRGB_MATRIX[1] * sceneG +
-      PROPHOTO_TO_SRGB_MATRIX[2] * sceneB,
-  )
-  out[1] = clampMin0(
-    PROPHOTO_TO_SRGB_MATRIX[3] * sceneR +
-      PROPHOTO_TO_SRGB_MATRIX[4] * sceneG +
-      PROPHOTO_TO_SRGB_MATRIX[5] * sceneB,
-  )
-  out[2] = clampMin0(
-    PROPHOTO_TO_SRGB_MATRIX[6] * sceneR +
-      PROPHOTO_TO_SRGB_MATRIX[7] * sceneG +
-      PROPHOTO_TO_SRGB_MATRIX[8] * sceneB,
-  )
 }
 
 /**
@@ -687,7 +650,7 @@ function compileGraphApplier(
   }
   const { steps } = graph
   if (
-    graph.lutProfile === null &&
+    graph.lookContract === null &&
     hasStepKinds(steps, EXPORT_PLAIN_STEP_KINDS)
   ) {
     return compilePlainGraphApplier(steps)

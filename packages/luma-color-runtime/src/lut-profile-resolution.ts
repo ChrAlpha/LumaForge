@@ -1,14 +1,7 @@
-import {
-  buildStoredContractSelection,
-  isLUTRole,
-  isSignalRange,
-  resolveColorGamutId,
-  resolveTransferFunctionId,
-  storedContractToLUTColorProfile,
-} from './lut-contract'
+import { buildStoredContractSelection } from './lut-contract'
 import type { LUTColorProfile } from './registry'
-import { getLUTColorProfile, inferLUTColorProfileHints } from './registry'
-import type { LUTContractResolution } from './types'
+import { inferLUTColorProfileHints } from './registry'
+import type { LUTContractResolution, LUTContractSelection } from './types'
 
 export interface ResolveLUTProfileInput {
   title: string
@@ -30,55 +23,56 @@ function compactProfileText(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
-function readStructuredMetadata(comments: string[]): Map<string, string> {
-  const metadata = new Map<string, string>()
-  for (const comment of comments) {
-    if (!comment.startsWith('LUMAFORGE_')) continue
-    const separatorIndex = comment.indexOf('=')
-    if (separatorIndex < 0) continue
-
-    const key = comment.slice('LUMAFORGE_'.length, separatorIndex).trim()
-    const value = comment.slice(separatorIndex + 1).trim()
-    if (/^[A-Z_]+$/.test(key) && value) metadata.set(key, value)
-  }
-  return metadata
-}
+const METADATA_FIELDS = {
+  ROLE: 'role',
+  INPUT_PROFILE: 'inputProfile',
+  INPUT_GAMUT: 'inputGamut',
+  INPUT_TRANSFER: 'inputTransfer',
+  INPUT_RANGE: 'inputRange',
+  OUTPUT_GAMUT: 'outputGamut',
+  OUTPUT_TRANSFER: 'outputTransfer',
+  OUTPUT_RANGE: 'outputRange',
+} as const satisfies Record<string, keyof LUTContractSelection>
 
 function resolveStructuredMetadataContract(
   comments: string[],
-): LUTColorProfile | undefined {
-  const metadata = readStructuredMetadata(comments)
-  const role = metadata.get('ROLE')
-  if (!isLUTRole(role)) return undefined
-
-  const inputProfile = metadata.get('INPUT_PROFILE')
-  const inputGamut = resolveColorGamutId(metadata.get('INPUT_GAMUT'))
-  const inputTransfer = resolveTransferFunctionId(
-    metadata.get('INPUT_TRANSFER'),
-  )
-  const inputRange = metadata.get('INPUT_RANGE')
-  const outputGamut = resolveColorGamutId(metadata.get('OUTPUT_GAMUT'))
-  const outputTransfer = resolveTransferFunctionId(
-    metadata.get('OUTPUT_TRANSFER'),
-  )
-  const outputRange = metadata.get('OUTPUT_RANGE')
-
-  const contract = buildStoredContractSelection({
-    inputProfile: inputProfile
-      ? getLUTColorProfile(inputProfile)?.id
-      : undefined,
-    role,
-    inputGamut,
-    inputTransfer,
-    inputRange: isSignalRange(inputRange) ? inputRange : undefined,
-    outputGamut,
-    outputTransfer,
-    outputRange: isSignalRange(outputRange) ? outputRange : undefined,
-  })
-
-  return contract.ok
-    ? storedContractToLUTColorProfile(contract.value)
-    : undefined
+): LUTContractResolution | undefined {
+  const fields: Partial<Record<keyof LUTContractSelection, string>> = {}
+  const issues: string[] = []
+  for (const comment of comments) {
+    if (!comment.startsWith('LUMAFORGE_')) continue
+    const equals = comment.indexOf('=')
+    const tag = (equals < 0 ? comment : comment.slice(0, equals)).trim()
+    const key = tag.slice('LUMAFORGE_'.length)
+    if (!Object.hasOwn(METADATA_FIELDS, key)) {
+      issues.push(`${tag} is not a recognized contract field.`)
+      continue
+    }
+    const field = METADATA_FIELDS[key as keyof typeof METADATA_FIELDS]
+    const value = equals < 0 ? '' : comment.slice(equals + 1).trim()
+    if (Object.hasOwn(fields, field) && fields[field] !== value) {
+      issues.push(`${tag} has conflicting declarations.`)
+    }
+    fields[field] = value
+  }
+  if (issues.length) return { kind: 'unknown', issues }
+  if (!Object.keys(fields).length) return undefined
+  const contract = buildStoredContractSelection(fields)
+  if (contract.ok)
+    return {
+      kind: 'confirmed',
+      confidence: 'metadata',
+      contract: contract.value,
+    }
+  return {
+    kind: 'unknown',
+    issues: contract.issues.map((issue) => {
+      const tag = Object.entries(METADATA_FIELDS).find(
+        ([, field]) => field === issue.field,
+      )?.[0]
+      return tag ? `LUMAFORGE_${tag}: ${issue.message}` : issue.message
+    }),
+  }
 }
 
 function buildProfileSignature(input: {
@@ -253,14 +247,8 @@ export function resolveLUTProfile(
 ): LUTContractResolution {
   const signature = buildProfileSignature(input)
 
-  const metadataProfile = resolveStructuredMetadataContract(input.comments)
-  if (metadataProfile) {
-    return {
-      kind: 'confirmed',
-      confidence: 'metadata',
-      profile: metadataProfile,
-    }
-  }
+  const metadata = resolveStructuredMetadataContract(input.comments)
+  if (metadata) return metadata
 
   const inputProfileInput = buildInputProfileInput(input)
   const recommendations = uniqueProfiles(

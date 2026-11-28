@@ -471,26 +471,17 @@ export function RawWorkflowToolProvider({
   const previewAspect =
     getAspect(transformFrame) ?? getAspect(decodedPreviewSize)
   // Without a photo there is no preview to describe.
-  const { params, lutData } = workflow
-  const previewLookReason = useMemo(
-    () =>
-      hasImage
-        ? resolvePreviewLookReason({
-            intent: params,
-            lut: lutData,
-          })
-        : null,
-    [hasImage, lutData, params],
-  )
-
   const { activeStyle } = workflow
+  const previewLookReason = hasImage
+    ? resolvePreviewLookReason(activeStyle)
+    : null
   const appliedLut = useMemo(
     () =>
       activeStyle
         ? {
             name: activeStyle.name,
-            sha256: activeStyle.lutAsset?.sha256 ?? null,
-            sourceName: activeStyle.lutAsset?.sourceName ?? null,
+            sha256: activeStyle.lutAsset.sha256 ?? null,
+            sourceName: activeStyle.lutAsset.sourceName ?? null,
           }
         : null,
     [activeStyle],
@@ -512,7 +503,7 @@ export function RawWorkflowToolProvider({
     appliedLut,
     lutProfileSelection: workflow.lutProfileSelection,
     lutProfileResolution: activeStyle
-      ? activeStyle.lutAsset?.profileResolution
+      ? activeStyle.lutAsset.profileResolution
       : null,
     previewLookReason,
     onlineLutSources: editableOnlineLutSources,

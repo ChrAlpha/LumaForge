@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import {
   pickColorGraphIntent,
   resolveExportColorGraph,
@@ -133,7 +133,7 @@ export interface ExportContext {
    * color, so the export samples all three together, when the command is
    * admitted.
    */
-  getLutData: () => LUTData | null
+  getLutData: () => Look | null
   decodedImageRef: { current: DecodedImage | null }
   /** Asks the page to read the loaded source's interruption hint again. */
   refreshExportInterruption: () => void
@@ -311,12 +311,10 @@ export async function orchestrateFullResExport(
   const lut = ctx.getLutData()
   const graph = resolveExportColorGraph({
     ...colorIntent,
-    lut,
+    look: lut,
     rawRenderExposure: activeRawRenderExposure,
   })
 
-  // The session's look passed readiness; a store look the export graph
-  // cannot reproduce refuses the same way.
   if (!graph.supported) {
     refuse({ code: 'look-unsupported' })
     return

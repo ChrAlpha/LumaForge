@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import {
   CHROMA_CLAMP_HIGH,
   CHROMA_CLAMP_LOW,
@@ -36,7 +36,7 @@ export type GpuPreviewParams = ColorGraphIntent & {
 export const DEFAULT_PARAMS: GpuPreviewParams = {
   intensity: 0.7,
   output: 'processed',
-  styleKind: 'none',
+
   userExposureEv: 0,
   userContrast: 0,
   userHighlights: 0,
@@ -67,7 +67,7 @@ const HDR_OUTPUT_UNIFORMS: Record<PreviewHdrOutput, 1 | 2 | 3> = {
 export function packUniforms(
   v: DataView,
   p: GpuPreviewParams,
-  lut: LUTData | null,
+  lut: Look | null,
   rawRenderExposureMultiplier: number,
   selectiveColorActive: boolean,
 ): void {
@@ -86,7 +86,7 @@ export function packUniforms(
   // The shader draws the look the shared preview policy resolves, not the
   // raw selection: a LUT export refuses is left out, user color kept.
   const drawn = resolveGpuPreviewLook(p, lut)
-  const drawnLut = drawn.lut
+  const drawnLut = drawn.lut?.operator
   const lutProfileUniforms = drawn.uniforms
 
   writeUniformMat3x3f(v, 'inputToLutGamut', lutProfileUniforms.inputToLutGamut)
@@ -102,7 +102,7 @@ export function packUniforms(
     drawnLut ? drawnLut.domainMin[1] : 0,
     drawnLut ? drawnLut.domainMin[2] : 0,
   )
-  writeUniformF32(v, 'intensity', drawn.look.intensity)
+  writeUniformF32(v, 'intensity', drawn.intensity)
   writeUniformVec3f(
     v,
     'lutDomainMax',

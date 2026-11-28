@@ -1,7 +1,6 @@
 import type {
   ColorGraphIntent,
-  LUTColorProfile,
-  LUTContractResolution,
+  LookContract,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportOutputResult } from '@lumaforge/render-engine/export'
@@ -113,35 +112,12 @@ export type ExportManifestState =
  * color graph derives its effective input and output contracts from; labels
  * and aliases are not part of it.
  */
-export type ExportResultLutContract =
-  | Readonly<
-      { status: 'confirmed' } & Pick<
-        LUTColorProfile,
-        | 'role'
-        | 'inputGamut'
-        | 'inputTransfer'
-        | 'inputRange'
-        | 'outputGamut'
-        | 'outputTransfer'
-        | 'outputRange'
-      >
-    >
-  | Readonly<{
-      status: 'unconfirmed'
-      resolution: Exclude<LUTContractResolution['kind'], 'confirmed'>
-    }>
-
-/**
- * The LUT table a result was rendered through. The table is named by an
- * in-memory generation: it tells parsed tables apart on this page only, is
- * not a content hash, and is never written anywhere durable.
- */
 export type ExportResultLutIdentity = Readonly<{
   inMemoryGeneration: number
   size: number
   domainMin: readonly [number, number, number]
   domainMax: readonly [number, number, number]
-  contract: ExportResultLutContract
+  contract: LookContract
 }>
 
 /**

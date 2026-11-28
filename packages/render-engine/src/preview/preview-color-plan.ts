@@ -1,178 +1,57 @@
 import type {
   ColorGraphIntent,
-  ExportColorGraphInput,
-  LookSelection,
-  LUTData,
+  Look,
   RawRenderExposure,
   SupportedExportColorGraphDescriptor,
-  UnsupportedLUTOutputCause,
 } from '@lumaforge/luma-color-runtime'
 import {
-  LOOK_STYLE_KINDS,
   NEUTRAL_USER_COLOR_INTENT,
-  pickLookSelection,
   pickUserColorIntent,
   resolveExportColorGraph,
-  resolveUnsupportedLUTOutputReason,
+  validateLook,
 } from '@lumaforge/luma-color-runtime'
 
 import type { CpuPreviewVariant } from './worker-bridge/protocol'
 
-/*
- * What a preview draws for the look a user selected.
- *
- * The export color graph is the authority: a custom LUT draws only when
- * export would run it. When export refuses the LUT's contract the preview
- * drops the look and keeps the user's adjustments and the RAW render
- * exposure; the selection itself is reported unchanged, and export keeps
- * refusing it. A strength of 0 does not skip the contract check.
- */
-
-/** Why the drawn look or user color differs from the selection. */
-export type PreviewColorPlanReason =
-  /** The original: no look and neutral user color by design. */
-  | 'neutral-variant'
-  /** A custom LUT is selected but its data is not loaded. */
-  | 'lut-not-loaded'
-  /** The LUT's input contract is recommended or unknown, not confirmed. */
-  | 'lut-input-unconfirmed'
-  /** The LUT's contract was resolved to an output this build cannot use. */
-  | 'lut-output-unsupported'
-  /** The confirmed contract leaves the LUT output range unknown. */
-  | 'lut-output-range-unknown'
-  /** The confirmed contract does not fully describe the LUT output. */
-  | 'lut-output-profile-missing'
-  /** The confirmed contract has a linear LUT output, which export refuses. */
-  | 'lut-output-transfer-linear'
-  /** Export refused the contract for a reason not listed above. */
-  | 'lut-contract-refused'
-
-export const PREVIEW_COLOR_PLAN_REASONS: readonly PreviewColorPlanReason[] =
-  Object.freeze([
-    'neutral-variant',
-    'lut-not-loaded',
-    'lut-input-unconfirmed',
-    'lut-output-unsupported',
-    'lut-output-range-unknown',
-    'lut-output-profile-missing',
-    'lut-output-transfer-linear',
-    'lut-contract-refused',
-  ] satisfies PreviewColorPlanReason[])
-
 export interface ResolvePreviewColorPlanInput {
-  /**
-   * The selected look and the complete user color, HSL included; read and
-   * never written. Fields outside the intent are ignored.
-   */
   intent: ColorGraphIntent
-  /** The selected custom LUT's data, when loaded. */
-  lut: LUTData | null
+  look: Look | null
   rawRenderExposure?: RawRenderExposure
-  /** Defaults to `'processed'`. */
   variant?: CpuPreviewVariant
 }
 
 export interface PreviewColorPlan {
   variant: CpuPreviewVariant
-  /** The look as selected. */
-  selected: LookSelection
-  /** The look the executor draws; no look is always the same record. */
-  effective: LookSelection
-  /** The effective look with the user color the executor draws. */
   effectiveIntent: ColorGraphIntent
-  /** The LUT the executor draws; null unless a custom look is drawn. */
-  lut: LUTData | null
-  /** Why `effectiveIntent` differs from the selection; null when it does not. */
-  reason: PreviewColorPlanReason | null
-  /** The color graph shared by the preview and its histogram. */
+  look: Look | null
   graph: SupportedExportColorGraphDescriptor
 }
 
-const NO_LOOK: LookSelection = Object.freeze({
-  styleKind: 'none',
-  intensity: 0,
-})
-
-const LUT_OUTPUT_REFUSAL_REASONS: Record<
-  UnsupportedLUTOutputCause,
-  PreviewColorPlanReason
-> = {
-  'output-range-unknown': 'lut-output-range-unknown',
-  'output-profile-missing': 'lut-output-profile-missing',
-  'output-transfer-linear': 'lut-output-transfer-linear',
-}
-
-/** Why export refuses a custom LUT's contract, or null when it accepts it. */
-function lutContractRefusal(lut: LUTData): PreviewColorPlanReason | null {
-  const resolution = lut.profileResolution
-  if (resolution.kind === 'unsupported-output') return 'lut-output-unsupported'
-  if (resolution.kind !== 'confirmed') return 'lut-input-unconfirmed'
-
-  const refusal = resolveUnsupportedLUTOutputReason(resolution.profile)
-  return refusal ? LUT_OUTPUT_REFUSAL_REASONS[refusal.cause] : null
-}
-
-function resolveTsGraph(
-  input: ExportColorGraphInput,
-): SupportedExportColorGraphDescriptor | null {
-  const graph = resolveExportColorGraph(input)
-  return graph.supported ? graph : null
-}
-
+/** The original drops all user edits. The processed picture draws the confirmed look over them. */
 export function resolvePreviewColorPlan({
   intent,
-  lut,
+  look,
   rawRenderExposure,
   variant = 'processed',
 }: ResolvePreviewColorPlanInput): PreviewColorPlan {
-  if (!LOOK_STYLE_KINDS.includes(intent.styleKind)) {
-    throw new RangeError('unsupported-pipeline')
+  if (variant === 'neutral' && look !== null) {
+    const [issue] = validateLook(look)
+    if (issue)
+      throw new RangeError('unsupported-pipeline', { cause: issue.message })
   }
-  const selected = pickLookSelection(intent)
-  const userColor = pickUserColorIntent(intent)
-  const asSelected: ColorGraphIntent = { ...selected, ...userColor }
-
-  const drawn = (
-    effective: LookSelection,
-    effectiveIntent: ColorGraphIntent,
-    effectiveLut: LUTData | null,
-    reason: PreviewColorPlanReason | null,
-    graph: SupportedExportColorGraphDescriptor,
-  ): PreviewColorPlan => ({
-    variant,
-    selected,
-    effective,
-    effectiveIntent,
-    lut: effectiveLut,
-    reason,
-    graph,
+  const drawn = variant === 'neutral' ? null : look
+  const effectiveIntent = {
+    ...(variant === 'neutral'
+      ? NEUTRAL_USER_COLOR_INTENT
+      : pickUserColorIntent(intent)),
+    intensity: drawn ? intent.intensity : 0,
+  }
+  const graph = resolveExportColorGraph({
+    ...effectiveIntent,
+    look: drawn,
+    rawRenderExposure,
   })
-
-  // No look over the given user color. Export always runs this graph.
-  const withoutLook = (
-    reason: PreviewColorPlanReason | null,
-    effectiveUserColor = userColor,
-  ) => {
-    const effectiveIntent = { ...NO_LOOK, ...effectiveUserColor }
-    const graph = resolveTsGraph({
-      ...effectiveIntent,
-      lut: null,
-      rawRenderExposure,
-    })
-    if (!graph) throw new Error('The color graph without a look must resolve.')
-    return drawn(NO_LOOK, effectiveIntent, null, reason, graph)
-  }
-
-  if (variant === 'neutral') {
-    return withoutLook('neutral-variant', NEUTRAL_USER_COLOR_INTENT)
-  }
-
-  if (selected.styleKind === 'none') return withoutLook(null)
-  if (!lut) return withoutLook('lut-not-loaded')
-
-  const graph = resolveTsGraph({ ...asSelected, lut, rawRenderExposure })
-  if (!graph) {
-    return withoutLook(lutContractRefusal(lut) ?? 'lut-contract-refused')
-  }
-  return drawn(selected, asSelected, lut, null, graph)
+  if (!graph.supported)
+    throw new RangeError(graph.reason, { cause: graph.message })
+  return { variant, effectiveIntent, look: drawn, graph }
 }

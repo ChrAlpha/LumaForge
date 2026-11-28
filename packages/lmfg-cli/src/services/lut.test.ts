@@ -3,15 +3,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import {
-  describeLutProfile,
-  lutIdentityFromProfile,
-} from '@lumaforge/render-engine/manifest'
+import { lutIdentityFromProfile } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import {
   contractInputFromIdentity,
   inferContract,
+  inspectLut,
   loadLutFile,
   resolveLutContract,
   toLutIdentity,
@@ -19,11 +17,12 @@ import {
 } from './lut'
 
 function cube(lines: string[]): string {
-  const size = 2
+  const size = 17
   const rows: string[] = []
   for (let b = 0; b < size; b += 1) {
     for (let g = 0; g < size; g += 1) {
-      for (let r = 0; r < size; r += 1) rows.push(`${r} ${g} ${b}`)
+      for (let r = 0; r < size; r += 1)
+        rows.push(`${r / 16} ${g / 16} ${b / 16}`)
     }
   }
   return [...lines, `LUT_3D_SIZE ${size}`, ...rows].join('\n')
@@ -38,6 +37,64 @@ afterEach(async () => {
 })
 
 describe('lut service', () => {
+  it.each([
+    ['LUMAFORGE_INPUT_PROFILE=bogus', 'LUMAFORGE_INPUT_PROFILE'],
+    ['LUMAFORGE_OUTPUT_RANGE=', 'LUMAFORGE_OUTPUT_RANGE'],
+  ])(
+    'reports the invalid metadata field through inspection, inference and render admission',
+    async (invalid, field) => {
+      await writeFile(
+        join(dir, 'bad.cube'),
+        cube([
+          '# LUMAFORGE_ROLE=display-look',
+          '# LUMAFORGE_INPUT_GAMUT=srgb-rec709',
+          '# LUMAFORGE_INPUT_TRANSFER=srgb',
+          '# LUMAFORGE_INPUT_RANGE=full',
+          `# ${invalid}`,
+        ]),
+      )
+      const loaded = await loadLutFile('bad.cube', dir)
+      expect(inspectLut(loaded)).toMatchObject({
+        resolution: { kind: 'unknown' },
+        valid: false,
+        validation_errors: expect.arrayContaining([
+          expect.stringContaining(field),
+        ]),
+      })
+      expect(inferContract(loaded)).toMatchObject({
+        complete: false,
+        message: expect.stringContaining(field),
+      })
+      expect(() => resolveLutContract(loaded)).toThrow(
+        expect.objectContaining({
+          code: 'lut.contract.incomplete',
+          message: expect.stringContaining(field),
+        }),
+      )
+      const supplied = {
+        role: 'display-look',
+        input_profile: 'unregistered',
+        input_gamut: 'srgb-rec709',
+        input_transfer: 'srgb',
+        input_range: 'full',
+      } as const
+      expect(validateContract(loaded, supplied)).toMatchObject({
+        valid: false,
+        export_supported: false,
+        issues: expect.arrayContaining([expect.stringMatching(/profile/i)]),
+      })
+      expect(() => resolveLutContract(loaded, supplied)).toThrow(
+        expect.objectContaining({ code: 'lut.contract.invalid' }),
+      )
+      expect(
+        resolveLutContract(loaded, {
+          role: 'display-look',
+          input_profile: 'display-srgb',
+        }).source,
+      ).toBe('params')
+    },
+  )
+
   it('confirms a contract from LUMAFORGE_ metadata comments', async () => {
     await writeFile(
       join(dir, 'vlog.cube'),
@@ -87,7 +144,7 @@ describe('lut service', () => {
     )
     const resolved = resolveLutContract(loaded, inferred.suggested_contracts[0])
     expect(resolved.source).toBe('params')
-    expect(resolved.profile.inputTransfer).toBe('s-log3')
+    expect(resolved.contract.inputTransfer).toBe('s-log3')
   })
 
   it('validates explicit contracts and explains issues', async () => {
@@ -145,16 +202,12 @@ describe('lut service', () => {
     )
     const loaded = await loadLutFile('vlog.cube', dir)
     const resolved = resolveLutContract(loaded)
-    expect(resolved.profile).toMatchObject({
-      id: 'panasonic-vgamut-vlog',
+    expect(resolved.contract).toMatchObject({
+      inputProfile: 'panasonic-vgamut-vlog',
       inputGamut: 'v-gamut',
       inputTransfer: 'v-log',
     })
-    expect(resolved.lutData.profileResolution).toEqual({
-      kind: 'confirmed',
-      confidence: 'metadata',
-      profile: resolved.profile,
-    })
+    expect(resolved.look.contract.input.transfer).toBe('v-log')
   })
 
   it('renders an explicit contract over the metadata contract', async () => {
@@ -167,10 +220,7 @@ describe('lut service', () => {
       ]),
     )
     const loaded = await loadLutFile('display.cube', dir)
-    expect(resolveLutContract(loaded).lutData.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'metadata',
-    })
+    expect(resolveLutContract(loaded).look.contract.role).toBe('display-look')
 
     const resolved = resolveLutContract(loaded, {
       role: 'combined-look-output',
@@ -180,8 +230,8 @@ describe('lut service', () => {
       output_range: 'full',
     })
     expect(resolved.source).toBe('params')
-    expect(resolved.profile).toMatchObject({
-      id: 'panasonic-vgamut-vlog',
+    expect(resolved.contract).toMatchObject({
+      inputProfile: 'panasonic-vgamut-vlog',
       role: 'combined-look-output',
       inputGamut: 'v-gamut',
       inputTransfer: 'v-log',
@@ -189,14 +239,11 @@ describe('lut service', () => {
       outputTransfer: 'bt709',
       outputRange: 'full',
     })
-    expect(resolved.parsed.profileResolution).toEqual({
-      kind: 'confirmed',
-      confidence: 'user',
-      profile: resolved.profile,
+    expect(resolved.look.contract.output).toEqual({
+      gamut: 'srgb-rec709',
+      transfer: 'bt709',
+      range: 'full',
     })
-    expect(resolved.lutData.profileResolution).toEqual(
-      resolved.parsed.profileResolution,
-    )
     expect(resolved.identity.input_contract).toEqual({
       gamut: 'v-gamut',
       transfer: 'v-log',
@@ -219,12 +266,8 @@ describe('lut service', () => {
       input_range: 'full',
       ...output,
     })
-    expect(registered.profile.id).toBe('sony-sgamut3cine-slog3')
-    expect(registered.lutData.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'user',
-      profile: { id: 'sony-sgamut3cine-slog3', inputTransfer: 's-log3' },
-    })
+    expect(registered.contract.inputProfile).toBe('sony-sgamut3cine-slog3')
+    expect(registered.look.contract.input.transfer).toBe('s-log3')
 
     const unregistered = resolveLutContract(loaded, {
       role: 'combined-look-output',
@@ -233,15 +276,12 @@ describe('lut service', () => {
       input_range: 'full',
       ...output,
     })
-    expect(unregistered.profile).toMatchObject({
-      id: 'v-gamut-s-log3',
+    expect(unregistered.contract).not.toHaveProperty('inputProfile')
+    expect(unregistered.contract).toMatchObject({
       inputGamut: 'v-gamut',
       inputTransfer: 's-log3',
     })
-    expect(unregistered.lutData.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      profile: { id: 'v-gamut-s-log3' },
-    })
+    expect(unregistered.look.contract.input.gamut).toBe('v-gamut')
   })
 
   it('refuses a LUT whose metadata targets an unsupported output space', async () => {
@@ -286,7 +326,7 @@ describe('lut service', () => {
     ).toThrow(expect.objectContaining({ code: 'lut.contract.incomplete' }))
   })
 
-  it('never records an unspecified range and replays unknown ranges from the descriptor', async () => {
+  it('keeps the declared manifest range and replays the effective input range from the descriptor', async () => {
     await writeFile(join(dir, 'vlog.cube'), cube(['TITLE "V-Log to Rec709"']))
     const loaded = await loadLutFile('vlog.cube', dir)
     const resolved = resolveLutContract(loaded, {
@@ -298,10 +338,22 @@ describe('lut service', () => {
     })
     expect(resolved.identity.input_contract.range).toBe('full')
 
+    const assumed = resolveLutContract(loaded, {
+      role: 'combined-look-output',
+      input_profile: 'panasonic-vgamut-vlog',
+      input_range: 'unknown',
+      output_gamut: 'srgb-rec709',
+      output_transfer: 'bt709',
+      output_range: 'full',
+    })
+    expect(assumed.assumptions).toEqual(['input-range-assumed-full'])
+    expect(assumed.look.contract.input.range).toBe('full')
+    expect(assumed.identity.input_contract.range).toBe('unknown')
+
     // A browser manifest may carry 'unknown' ranges for the same profile.
-    const unspecified = { ...resolved.profile, inputRange: 'unknown' as const }
-    expect(() => toLutIdentity(loaded, unspecified)).toThrow(
-      expect.objectContaining({ code: 'lut.contract.incomplete', exitCode: 4 }),
+    const unspecified = { ...resolved.contract, inputRange: 'unknown' as const }
+    expect(toLutIdentity(loaded, unspecified).input_contract.range).toBe(
+      'unknown',
     )
     const browserIdentity = lutIdentityFromProfile({
       filename: loaded.filename,
@@ -313,7 +365,7 @@ describe('lut service', () => {
     expect(() => contractInputFromIdentity(browserIdentity)).toThrow(
       expect.objectContaining({ code: 'lut.contract.incomplete' }),
     )
-    const descriptor = describeLutProfile(unspecified)!
+    const descriptor = resolved.look.contract
     const replayed = resolveLutContract(
       loaded,
       contractInputFromIdentity(browserIdentity, {
@@ -321,6 +373,6 @@ describe('lut service', () => {
         output_range: descriptor.output.range,
       }),
     )
-    expect(describeLutProfile(replayed.profile)).toEqual(descriptor)
+    expect(replayed.look.contract).toEqual(descriptor)
   })
 })

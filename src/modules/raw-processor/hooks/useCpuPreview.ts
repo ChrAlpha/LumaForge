@@ -1,7 +1,7 @@
 import type {
   ColorGraphIntent,
   HdrPreviewView,
-  LUTData,
+  Look,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import { colorGraphIntentSignature } from '@lumaforge/luma-color-runtime'
@@ -33,7 +33,7 @@ import { sampleRgb16Frame } from '../services/preview/bounded-rgb16-frame'
 
 /** The color intent plus what the CPU graph needs besides it. */
 export type CpuPreviewParams = ColorGraphIntent & {
-  lut: LUTData | null
+  lut: Look | null
   rawRenderExposure: RawRenderExposure
 }
 
@@ -64,7 +64,7 @@ function resolveCpuPreviewPlan(
 ): PreviewColorPlan {
   return resolvePreviewColorPlan({
     intent: params,
-    lut: params.lut,
+    look: params.lut,
     rawRenderExposure: params.rawRenderExposure,
     variant,
   })
@@ -297,7 +297,7 @@ export function useCpuPreview({
       colorGraphIntentSignature(plan.effectiveIntent),
       drawnHdrView ?? 'sdr',
     ].join('|')
-    const effectiveLut = plan.lut
+    const effectiveLut = plan.look
     const prevKey = lastRenderKeyRef.current
     if (prevKey && prevKey.sig === renderSig && prevKey.lut === effectiveLut) {
       return

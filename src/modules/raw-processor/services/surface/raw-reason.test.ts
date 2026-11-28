@@ -1,18 +1,16 @@
 import type {
-  ColorGraphIntent,
   LUTColorProfile,
   LUTContractResolution,
-  LUTData,
 } from '@lumaforge/luma-color-runtime'
-import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
-import { PREVIEW_COLOR_PLAN_REASONS } from '@lumaforge/render-engine/preview'
 import { describe, expect, it } from 'vitest'
 
 import type { Translate } from '~/lib/i18n'
 import enMessages from '~/locales/en.json'
 import zhMessages from '~/locales/zh-CN.json'
+import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
 
 import { FULL_RES_EXPORT_REASON_CODES } from '../../model/export-result'
+import { toCustomStyle } from '../look/style-system'
 import type { PreviewLookReason } from './raw-reason'
 import {
   FULL_RES_EXPORT_REASON_COPY,
@@ -39,44 +37,27 @@ function profile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lut(profileResolution: LUTContractResolution): LUTData {
-  return {
-    size: 2,
-    data: new Float32Array(2 ** 3 * 3),
-    domainMin: [0, 0, 0],
-    domainMax: [1, 1, 1],
-    profileResolution,
-  }
-}
-
-const CUSTOM: ColorGraphIntent = {
-  styleKind: 'custom',
-  intensity: 0.7,
-  ...NEUTRAL_USER_COLOR_INTENT,
-  userExposureEv: 0.4,
+function style(profileResolution: LUTContractResolution) {
+  return toCustomStyle(testLoadedLut(profileResolution))
 }
 
 describe('resolvePreviewLookReason', () => {
   it('reports an unconfirmed contract and nothing once it is confirmed', () => {
     expect(
-      resolvePreviewLookReason({
-        intent: CUSTOM,
-        lut: lut({ kind: 'recommended', recommendations: [profile()] }),
-      }),
+      resolvePreviewLookReason(
+        style({ kind: 'recommended', recommendations: [profile()] }),
+      ),
     ).toBe('lut-input-unconfirmed')
     expect(
-      resolvePreviewLookReason({
-        intent: CUSTOM,
-        lut: lut({ kind: 'confirmed', profile: profile(), confidence: 'user' }),
-      }),
+      resolvePreviewLookReason(
+        style({ kind: 'confirmed', contract: profile(), confidence: 'user' }),
+      ),
     ).toBeNull()
   })
 })
 
 describe('preview look reason copy', () => {
-  const reasons = PREVIEW_COLOR_PLAN_REASONS.filter(
-    (reason): reason is PreviewLookReason => reason !== 'neutral-variant',
-  )
+  const reasons = Object.keys(PREVIEW_LOOK_REASON_COPY) as PreviewLookReason[]
 
   it('names every reason a processed preview can report, in both locales', () => {
     expect(Object.keys(PREVIEW_LOOK_REASON_COPY).sort()).toEqual(

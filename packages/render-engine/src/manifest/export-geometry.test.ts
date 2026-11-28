@@ -20,9 +20,8 @@ import { projectManifestRenderParams } from './render-params'
 const rawRenderExposure = { ev: 0, source: 'dng-baseline' as const }
 
 const resolved = resolveExportColorGraph({
-  styleKind: 'none',
   intensity: 1,
-  lut: null,
+  look: null,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   rawRenderExposure: { ...rawRenderExposure, multiplier: 1 },
 })

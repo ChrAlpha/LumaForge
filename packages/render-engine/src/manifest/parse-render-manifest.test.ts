@@ -1,10 +1,8 @@
 // @vitest-environment node
 import {
-  generateIdentityLUT,
   HSL_BAND_IDS,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
@@ -12,6 +10,7 @@ import { computeManifestSha256 } from './canonicalize'
 import { fingerprintColorGraph } from './color-graph-descriptor'
 import { createRenderManifest } from './create-render-manifest'
 import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
+import { tableLook } from './look.fixture'
 import { parseRenderManifest } from './parse-render-manifest'
 import type { RenderManifest, RenderParams } from './render-manifest'
 import { projectManifestRenderParams } from './render-params'
@@ -20,9 +19,8 @@ const userColor = { userExposureEv: 0.5, userContrast: 10 }
 const rawRenderExposure = { ev: 0.2, source: 'dng-baseline' as const }
 
 const resolved = resolveExportColorGraph({
-  styleKind: 'none',
   intensity: 1,
-  lut: null,
+  look: null,
   ...userColor,
   selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
   rawRenderExposure: {
@@ -174,9 +172,8 @@ describe('parseRenderManifest', () => {
 
   it('accepts an export that applies a LUT', () => {
     const lutGraph = resolveExportColorGraph({
-      styleKind: 'custom',
       intensity: 0.37,
-      lut: toLUTData(generateIdentityLUT(17)),
+      look: tableLook(),
       ...userColor,
       selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
       rawRenderExposure: {

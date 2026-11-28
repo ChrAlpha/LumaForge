@@ -41,16 +41,12 @@ import {
  * The color a user asks for, apart from how the photo is being viewed.
  *
  * `UserColorIntent` is the user's tone, color balance, saturation and HSL.
- * `LookSelection` selects a custom LUT or no look, with continuous
- * strength. `ColorGraphIntent` combines both. View state (view mode and
+ * `ColorGraphIntent` adds the continuous look strength. View state (view mode and
  * compare split), RAW render exposure, LUT bytes and geometry live elsewhere.
  *
  * The look strength has no shared default: each entry point (app, CLI) passes
  * its own when it normalizes.
  */
-
-export const LOOK_STYLE_KINDS = Object.freeze(['none', 'custom'] as const)
-export type LookStyleKind = (typeof LOOK_STYLE_KINDS)[number]
 
 /** The user's numeric color fields, in pipeline order. */
 export const USER_COLOR_SCALAR_KEYS = Object.freeze([
@@ -73,13 +69,8 @@ export const USER_COLOR_INTENT_KEYS = Object.freeze([
   'selectiveColor',
 ] as const)
 
-export const LOOK_SELECTION_KEYS = Object.freeze([
-  'styleKind',
-  'intensity',
-] as const)
-
 export const COLOR_GRAPH_INTENT_KEYS = Object.freeze([
-  ...LOOK_SELECTION_KEYS,
+  'intensity',
   ...USER_COLOR_INTENT_KEYS,
 ] as const)
 
@@ -98,19 +89,13 @@ export type UserColorIntentInput = Readonly<
   readonly selectiveColor?: SelectiveColorBandsInput | null
 }
 
-/** The look applied on top of the user color. */
-export interface LookSelection {
-  readonly styleKind: LookStyleKind
-  /** Look strength, continuous in 0..1. */
+export interface ColorGraphIntent extends UserColorIntent {
   readonly intensity: number
 }
 
-export type LookSelectionInput = Readonly<Partial<LookSelection>>
-
-/** The full color identity a user asked for: look and user color. */
-export interface ColorGraphIntent extends LookSelection, UserColorIntent {}
-
-export type ColorGraphIntentInput = LookSelectionInput & UserColorIntentInput
+export type ColorGraphIntentInput = UserColorIntentInput & {
+  readonly intensity?: number
+}
 
 export interface LookIntensityEntry {
   /** The strength this entry point gives a look that states none. */
@@ -185,23 +170,6 @@ export function normalizeLookIntensity(
 }
 
 /**
- * An omitted style defaults to no look. A supplied style must be supported.
- */
-export function normalizeLookSelection(
-  input: LookSelectionInput | null | undefined,
-  entry: LookIntensityEntry,
-): LookSelection {
-  const { styleKind = 'none' } = input ?? {}
-  if (!LOOK_STYLE_KINDS.includes(styleKind)) {
-    throw new RangeError('unsupported-pipeline')
-  }
-  return {
-    styleKind,
-    intensity: normalizeLookIntensity(input?.intensity, entry.defaultIntensity),
-  }
-}
-
-/**
  * Normalize user color through the tone, color balance, saturation and HSL
  * normalizers: non-finite fields become neutral, fields are clamped to their
  * bounds, and missing HSL bands or axes are neutral.
@@ -233,7 +201,7 @@ export function normalizeColorGraphIntent(
   entry: LookIntensityEntry,
 ): ColorGraphIntent {
   return {
-    ...normalizeLookSelection(input, entry),
+    intensity: normalizeLookIntensity(input?.intensity, entry.defaultIntensity),
     ...normalizeUserColorIntent(input),
   }
 }
@@ -261,19 +229,11 @@ export function pickUserColorIntent(source: UserColorIntent): UserColorIntent {
   }
 }
 
-/** Copy the look selection out of a larger record without changing a value. */
-export function pickLookSelection(source: LookSelection): LookSelection {
-  return {
-    styleKind: source.styleKind,
-    intensity: source.intensity,
-  }
-}
-
 /** Copy the full intent out of a larger record, such as the params. */
 export function pickColorGraphIntent(
   source: ColorGraphIntent,
 ): ColorGraphIntent {
-  return { ...pickLookSelection(source), ...pickUserColorIntent(source) }
+  return { intensity: source.intensity, ...pickUserColorIntent(source) }
 }
 
 /** User fields as the color graph reads them, in a fixed order. */
@@ -302,14 +262,13 @@ export function userColorIntentSignature(source: UserColorIntent): string {
 }
 
 /**
- * Identity of the full intent: the look selection as given, its strength
- * included and never filled in or snapped, plus the user color as the color
+ * Identity of the full intent: the look strength as given, never filled in or
+ * snapped, plus the user color as the color
  * graph reads it. Anything else on the source (view state, RAW render
  * exposure, LUT data, geometry) is ignored.
  */
 export function colorGraphIntentSignature(source: ColorGraphIntent): string {
   return JSON.stringify([
-    source.styleKind,
     encodeNumber(source.intensity),
     ...userColorIdentity(source),
   ])

@@ -7,7 +7,7 @@ import type { TransferFunctionId } from './log-encoding'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
 import { linearProPhotoToOklab, oklabToLinearProPhoto } from './oklab'
-import type { LUTColorProfile, LUTRole } from './registry'
+import type { LUTRole } from './registry'
 import { createRowBandProcessor } from './row-band-processor'
 import {
   CHROMA_CLAMP_HIGH,
@@ -24,9 +24,9 @@ function resolvedGraph(
 ): SupportedExportColorGraphDescriptor {
   const graph = resolveExportColorGraph({
     ...NEUTRAL_USER_COLOR_INTENT,
-    styleKind: 'none',
+
     intensity: 1,
-    lut: null,
+    look: null,
     ...overrides,
   })
   if (!graph.supported) throw new Error(graph.message)
@@ -34,19 +34,6 @@ function resolvedGraph(
 }
 
 const noLutGraph = resolvedGraph()
-
-const LINEAR_PROBE_LUT_PROFILE: LUTColorProfile = {
-  id: 'test-linear-prophoto-probe',
-  label: 'Test Linear ProPhoto Probe',
-  role: 'scene-creative',
-  inputGamut: 'prophoto-rgb',
-  inputTransfer: 'linear',
-  inputRange: 'full',
-  outputGamut: 'srgb-rec709',
-  outputTransfer: 'linear',
-  outputRange: 'full',
-  aliases: [],
-}
 
 function clamp01(value: number) {
   return Math.min(1, Math.max(0, value))
@@ -114,7 +101,11 @@ function makeLinearLutGraph({
     supported: true,
     outputGamut: 'srgb-rec709',
     outputTransfer: 'srgb',
-    lutProfile: LINEAR_PROBE_LUT_PROFILE,
+    lookContract: {
+      role,
+      input: { gamut: 'prophoto-rgb', transfer: inputTransfer, range },
+      output: { gamut: 'srgb-rec709', transfer: outputTransfer, range },
+    },
     steps: [
       ...sceneSteps,
       {

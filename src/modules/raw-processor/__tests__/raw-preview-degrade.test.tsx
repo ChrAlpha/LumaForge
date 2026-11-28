@@ -6,12 +6,10 @@
  *   - a failed primary GPU LUT upload moves the real capability gate to the
  *     CPU preview without dropping the selected look
  */
-
-import type { LUTData } from '@lumaforge/luma-color-runtime'
-import { parseCubeLUT, toLUTData } from '@lumaforge/luma-color-runtime'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import {
   getPreviewBackendSnapshot,
   resetPreviewBackendForTest,
@@ -26,7 +24,7 @@ import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow'
 import { RawProcessorView } from '../RawProcessorView'
 import { getLut, getProcessingParams } from '../state/workflow.atoms'
 import {
-  createTestCubeFile,
+  createTestCube,
   createTestDecodedImage,
 } from '../test-support/builders'
 import { resetToDefaults } from '../test-support/workflow-store'
@@ -254,7 +252,12 @@ describe('rawProcessorView GPU LUT upload failure', () => {
       null
     await act(async () => {
       outcome = await workflowHarness.latest!.loadLUT(
-        createTestCubeFile('Failing Look', 'failing-look.cube'),
+        new File(
+          [
+            `# LUMAFORGE_INPUT_PROFILE=display-srgb\n# LUMAFORGE_ROLE=display-look\n${createTestCube('Failing Look')}`,
+          ],
+          'failing-look.cube',
+        ),
       )
     })
     expect(outcome).toBe('loaded')
@@ -290,13 +293,13 @@ describe('rawProcessorView GPU LUT upload failure', () => {
     const lutData = workflowHarness.latest!.lutData
     expect(lutData).not.toBeNull()
     expect(getLut()?.title).toBe('Failing Look')
-    expect(getProcessingParams()).toMatchObject({ styleKind: 'custom' })
+    expect(getProcessingParams()).toMatchObject({})
     expect(vi.mocked(useCpuPreview).mock.lastCall?.[0]).toMatchObject({
       enabled: true,
       image: decodedImage,
       params: {
         lut: lutData,
-        styleKind: 'custom',
+
         intensity: getProcessingParams().intensity,
       },
     })
@@ -314,10 +317,7 @@ describe('rawProcessorView GPU LUT upload failure', () => {
     gpu.executors.at(-1)!.uploadLUT.mockImplementation(() => {
       throw new Error('Failed to create LUT texture')
     })
-    const lut: LUTData = {
-      ...toLUTData(parseCubeLUT(`LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`)),
-      profileResolution: { kind: 'unknown' },
-    }
+    const lut = testLook()
 
     expect(() => auxiliary.uploadLUT(lut)).toThrow(
       'Failed to create LUT texture',

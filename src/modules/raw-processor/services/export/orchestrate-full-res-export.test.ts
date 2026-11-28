@@ -1,11 +1,13 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type {
+  ColorGraphIntent,
+  Look,
+  LUTContractResolution,
+} from '@lumaforge/luma-color-runtime'
 import {
   getLUTColorProfile,
   NEUTRAL_SELECTIVE_COLOR,
-  parseCubeLUT,
   pickColorGraphIntent,
   resolveExportColorGraph,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import type {
   ExportGeometry,
@@ -41,9 +43,11 @@ import type {
 import { selectExportPlan } from '~/lib/export/export-plan'
 import type { ResourceRegistry } from '~/lib/export/resource-registry'
 import { createResourceRegistry } from '~/lib/export/resource-registry'
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import { getCapabilityVectorSnapshot } from '~/lib/runtime/capability-vector'
 import { composeManualTransform } from '~/lib/transform/transform-render'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 import { FOLDING_TRANSFORM } from '~/modules/raw-processor/test-support/transform-geometry-test-cases'
 
 import type {
@@ -150,7 +154,7 @@ const RAW_RENDER_EXPOSURE = {
 
 const DEFAULT_PARAMS: ColorGraphIntent = {
   intensity: 0.7,
-  styleKind: 'none',
+
   userExposureEv: 0,
   userContrast: 0,
   userHighlights: 0,
@@ -225,9 +229,10 @@ const SEALED_MANIFEST = {
 const OPTIONS = {} as const
 
 /** A parsed two-point "Teal" cube carrying the given contract resolution. */
-function tealLut(profileResolution: LUTData['profileResolution']): LUTData {
-  const cube = `TITLE "Teal"\nLUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-  return { ...toLUTData(parseCubeLUT(cube)), profileResolution }
+function tealLut(profileResolution: LUTContractResolution) {
+  return profileResolution.kind === 'confirmed'
+    ? testLook(profileResolution.contract)
+    : null
 }
 
 /** Its projective horizon crosses the unconstrained output frame. */
@@ -509,7 +514,7 @@ type HarnessOptions = {
   atomsSession?: ImageSession | null
   /** The color intent the store holds when the test starts. */
   params?: ColorGraphIntent
-  lut?: LUTData | null
+  lut?: Look | null
   registry?: ResourceRegistry | null
   capability?: CapabilityVector
   runtime?: ExportRuntimeResources
@@ -555,7 +560,7 @@ function createHarness(options: HarnessOptions = {}) {
     session: initialSession,
   }
   let colorIntent: ColorGraphIntent = options.params ?? DEFAULT_PARAMS
-  let storedLut: LUTData | null = options.lut ?? null
+  let storedLut: Look | null = options.lut ?? null
 
   function createMarkerPage(page: string) {
     let attempts = 0
@@ -815,7 +820,7 @@ function createHarness(options: HarnessOptions = {}) {
      * Writes the LUT to the store, as a LUT apply or a contract change does,
      * before the workflow's LUT effect runs.
      */
-    writeLut(next: LUTData | null) {
+    writeLut(next: Look | null) {
       storedLut = next
     },
   }
@@ -1021,7 +1026,7 @@ describe('orchestrateFullResExport success', () => {
     expect(input.executionPlan).toBe(h.plans[0])
     expect(input.beforeStart).toBe(h.ctx.previewRuntime.terminate)
     expect(input.signal).toBe(controller?.signal)
-    expect(input.graph).toMatchObject({ supported: true, lutProfile: null })
+    expect(input.graph).toMatchObject({ supported: true, lookContract: null })
     expect(input.graph.steps[1]).toEqual({
       kind: 'raw-render-exposure',
       ev: RAW_RENDER_EXPOSURE.ev,
@@ -1638,7 +1643,7 @@ describe('orchestrateFullResExport refusals', () => {
         name: 'Teal',
         defaultIntensity: 0.7,
         currentIntensity: 0.7,
-        lutAsset: { format: 'cube', dimension: 17 },
+        lutAsset: testLutAsset({ profileResolution: { kind: 'unknown' } }),
       },
       exportState: {
         status: 'ready',
@@ -1646,7 +1651,7 @@ describe('orchestrateFullResExport refusals', () => {
       },
     })
     const h = createHarness({
-      params: { ...DEFAULT_PARAMS, styleKind: 'custom' },
+      params: { ...DEFAULT_PARAMS },
       lut,
       session,
     })
@@ -1657,7 +1662,7 @@ describe('orchestrateFullResExport refusals', () => {
 
     expect(h.trace).toEqual(['notify:refused'])
     expect(h.notifications).toEqual([
-      { kind: 'refused', refusal: { code: 'look-unsupported' } },
+      { kind: 'refused', refusal: { code: 'lut-input-unconfirmed' } },
     ])
     expect(h.state.session).toBe(session)
     expect(otherExport.signal.aborted).toBe(false)
@@ -1683,10 +1688,10 @@ describe('orchestrateFullResExport refusals', () => {
       const lut = tealLut({
         kind: 'confirmed',
         confidence: 'metadata',
-        profile,
+        contract: profile,
       })
       const h = createHarness({
-        params: { ...DEFAULT_PARAMS, styleKind: 'custom' },
+        params: { ...DEFAULT_PARAMS },
         lut,
       })
 
@@ -3031,25 +3036,24 @@ describe('orchestrateFullResExport color intent', () => {
   const CONFIRMED_LUT = tealLut({
     kind: 'confirmed',
     confidence: 'metadata',
-    profile: {
-      id: 'display-srgb',
-      label: 'Display sRGB',
+    contract: {
+      inputProfile: 'display-srgb',
+
       role: 'display-look',
       inputGamut: 'srgb-rec709',
       inputTransfer: 'srgb',
       inputRange: 'full',
-      aliases: [],
     },
   })
   const TEAL_STYLE: ImageSession['activeStyle'] = {
     name: 'Teal',
     defaultIntensity: 0.7,
     currentIntensity: 0.37,
-    lutAsset: { format: 'cube', dimension: 17 },
+    lutAsset: testLutAsset({ format: 'cube', dimension: 17 }),
   }
   const EDITED_PARAMS: ColorGraphIntent = {
     ...DEFAULT_PARAMS,
-    styleKind: 'custom',
+
     // Between the Light (0.4) and Standard (0.7) detents.
     intensity: 0.37,
     userContrast: 12,
@@ -3101,10 +3105,7 @@ describe('orchestrateFullResExport color intent', () => {
     // without ending the attempt: the intent record in place, the LUT the
     // store holds, the decoded image the ref holds, and the view.
     Object.assign(params, { intensity: 1, userContrast: -40 })
-    h.writeLut({
-      ...CONFIRMED_LUT,
-      data: new Float32Array(2 * 2 * 2 * 3).fill(1),
-    })
+    h.writeLut(testLook())
     h.ctx.decodedImageRef.current = {
       ...createDecodedImage(),
       renderExposure: { ev: 2, multiplier: 4, source: 'user' },
@@ -3194,7 +3195,7 @@ describe('orchestrateFullResExport color intent', () => {
     expect(input.graph).toEqual(
       resolveExportColorGraph({
         ...pickColorGraphIntent(EDITED_PARAMS),
-        lut: CONFIRMED_LUT,
+        look: CONFIRMED_LUT,
         rawRenderExposure: RAW_RENDER_EXPOSURE,
       }),
     )
@@ -3253,39 +3254,30 @@ describe('orchestrateFullResExport color intent', () => {
       outputTransfer: 'srgb',
       outputRange: 'full',
     } as const
-    const SLATE_LUT: LUTData = {
-      ...CONFIRMED_LUT,
-      data: new Float32Array(2 * 2 * 2 * 3).fill(0.5),
-      title: 'Slate',
-      profileResolution: {
-        kind: 'confirmed',
-        confidence: 'metadata',
-        profile: SLOG3_PROFILE,
-      },
-    }
+    const SLATE_LUT = testLook(SLOG3_PROFILE)
 
     function styleFor(
-      lut: LUTData,
       sha256: string,
     ): NonNullable<ImageSession['activeStyle']> {
       return {
-        name: lut.title ?? 'Custom LUT',
+        name: 'Slate',
         defaultIntensity: 0.7,
         currentIntensity: 0.37,
-        lutAsset: {
-          format: 'cube',
-          dimension: 17,
-          title: lut.title,
-          profileResolution: lut.profileResolution,
+        lutAsset: testLutAsset({
+          profileResolution: {
+            kind: 'confirmed',
+            confidence: 'metadata',
+            contract: SLOG3_PROFILE,
+          },
           sha256,
-        },
+        }),
       }
     }
 
     async function exportAfterSameTickLutChange(setup: {
-      rendered: { lut: LUTData | null; style: ImageSession['activeStyle'] }
+      rendered: { lut: Look | null; style: ImageSession['activeStyle'] }
       renderedParams: ColorGraphIntent
-      written: { lut: LUTData; style: NonNullable<ImageSession['activeStyle']> }
+      written: { lut: Look; style: NonNullable<ImageSession['activeStyle']> }
     }) {
       const h = createHarness({
         params: setup.renderedParams,
@@ -3313,7 +3305,7 @@ describe('orchestrateFullResExport color intent', () => {
       expect(input.graph).toEqual(
         resolveExportColorGraph({
           ...pickColorGraphIntent(EDITED_PARAMS),
-          lut,
+          look: lut,
           rawRenderExposure: RAW_RENDER_EXPOSURE,
         }),
       )
@@ -3331,15 +3323,14 @@ describe('orchestrateFullResExport color intent', () => {
         }),
       )
       expect(published?.identity?.lut?.contract).toMatchObject({
-        status: 'confirmed',
-        inputGamut: SLOG3_PROFILE.inputGamut,
+        input: { gamut: SLOG3_PROFILE.inputGamut },
       })
       const [manifestInput] = h.manifestInputs
       expect(manifestInput.result).toBe(published)
       expect(manifestInput.graph).toBe(input.graph)
       expect(manifestInput.style).toBe(setup.written.style)
       expect(manifestInput.style?.lutAsset?.profileResolution).toBe(
-        lut.profileResolution,
+        setup.written.style.lutAsset.profileResolution,
       )
       return input
     }
@@ -3348,13 +3339,13 @@ describe('orchestrateFullResExport color intent', () => {
       const input = await exportAfterSameTickLutChange({
         rendered: { lut: CONFIRMED_LUT, style: TEAL_STYLE },
         renderedParams: EDITED_PARAMS,
-        written: { lut: SLATE_LUT, style: styleFor(SLATE_LUT, 'slate-sha') },
+        written: { lut: SLATE_LUT, style: styleFor('slate-sha') },
       })
 
       expect(input.graph).not.toEqual(
         resolveExportColorGraph({
           ...pickColorGraphIntent(EDITED_PARAMS),
-          lut: CONFIRMED_LUT,
+          look: CONFIRMED_LUT,
           rawRenderExposure: RAW_RENDER_EXPOSURE,
         }),
       )

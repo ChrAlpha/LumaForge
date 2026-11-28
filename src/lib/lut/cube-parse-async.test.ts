@@ -172,8 +172,8 @@ describe('parseCubeLUTOffThread', () => {
     expect(reloaded.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'persisted-user',
-      profile: {
-        id: 'panasonic-vgamut-vlog',
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
         role: 'combined-look-output',
         outputGamut: 'srgb-rec709',
         outputTransfer: 'bt709',

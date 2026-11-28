@@ -202,7 +202,7 @@ export function LUTProfileStatus({
         </ContractNote>
       ) : (
         <ContractNote data-raw-lut="contract-status">
-          {t('raw.lutContract.unknown')}
+          {view.issues?.join(' ') ?? t('raw.lutContract.unknown')}
         </ContractNote>
       )}
 

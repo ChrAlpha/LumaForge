@@ -1,17 +1,7 @@
-import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
-import {
-  getLUTColorProfile,
-  parseCubeLUT,
-  resolveExportColorGraph,
-  toLUTData,
-} from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { DEFAULT_COLOR_INTENT } from '../../state/workflow.atoms'
-import { createTestCube } from '../../test-support/builders'
 import {
   cpuHdrPreviewView,
-  hasHdrRendition,
   hdrPreviewChoices,
   resolveHdrPreviewChoice,
   resolvePreviewHdrOutput,
@@ -39,26 +29,6 @@ describe('hdr preview choices', () => {
 })
 
 describe('hdr rendition', () => {
-  it('follows the gain-map export: a look without a LUT has one, a LUT look none', () => {
-    expect(hasHdrRendition(DEFAULT_COLOR_INTENT, null)).toBe(true)
-    const lut = {
-      ...toLUTData(parseCubeLUT(createTestCube('look', 2))),
-      profileResolution: {
-        kind: 'confirmed' as const,
-        confidence: 'user' as const,
-        profile: getLUTColorProfile('display-srgb')!,
-      },
-    }
-    const look: ColorGraphIntent = {
-      ...DEFAULT_COLOR_INTENT,
-      styleKind: 'custom',
-      intensity: 1,
-    }
-    // The SDR export takes the look; only the HDR rendition refuses it.
-    expect(resolveExportColorGraph({ ...look, lut }).supported).toBe(true)
-    expect(hasHdrRendition(look, lut)).toBe(false)
-  })
-
   it('draws the rendition only while the gain map is on and the look has one', () => {
     const on = {
       hdrExport: true,

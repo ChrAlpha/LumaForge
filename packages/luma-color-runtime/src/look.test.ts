@@ -11,6 +11,33 @@ const display: LUTContractSelection = {
 }
 
 describe('createTableLook', () => {
+  it.each([
+    'inputProfile',
+    'inputGamut',
+    'inputTransfer',
+    'inputRange',
+    'outputGamut',
+    'outputTransfer',
+    'outputRange',
+  ] as const)(
+    'refuses every invalid supplied %s without substituting the profile or implied output',
+    (field) => {
+      for (const value of ['', 'not-registered', null, undefined, false]) {
+        const result = createTableLook(table, {
+          ...display,
+          inputGamut: 'srgb-rec709',
+          inputTransfer: 'srgb',
+          inputRange: 'full',
+          [field]: value,
+        })
+        expect(result, `${field}=${value}`).toMatchObject({
+          ok: false,
+          issues: expect.arrayContaining([expect.objectContaining({ field })]),
+        })
+      }
+    },
+  )
+
   it('resolves display defaults and records a declared unknown input separately', () => {
     const result = createTableLook(table, { ...display, inputRange: 'unknown' })
     expect(result.ok).toBe(true)
@@ -30,6 +57,11 @@ describe('createTableLook', () => {
   })
 
   it.each([
+    [
+      { data: Array.from(table.data) as unknown as Float32Array },
+      'Float32Array',
+    ],
+    [{ domainMax: null as unknown as [number, number, number] }, 'domain'],
     [{ size: 5 }, 'size'],
     [{ data: new Float32Array(3) }, 'length'],
     [
@@ -44,12 +76,12 @@ describe('createTableLook', () => {
     const result = createTableLook({ ...table, ...invalid }, display)
     expect(result).toMatchObject({
       ok: false,
-      issues: [
+      issues: expect.arrayContaining([
         expect.objectContaining({
           code: 'invalid-table',
           message: expect.stringMatching(new RegExp(detail, 'i')),
         }),
-      ],
+      ]),
     })
   })
 
@@ -107,10 +139,12 @@ describe('createTableLook', () => {
   ] as const)(
     'reports the contract issue before a bad table',
     (selection, code) => {
-      expect(createTableLook({ ...table, size: 2 }, selection)).toMatchObject({
-        ok: false,
-        issues: [{ code }],
-      })
+      const result = createTableLook({ ...table, size: 2 }, selection)
+      expect(result.ok).toBe(false)
+      if (result.ok) throw new Error('Expected the contract to be refused')
+      expect(new Set(result.issues.map((issue) => issue.code))).toEqual(
+        new Set([code]),
+      )
     },
   )
 })

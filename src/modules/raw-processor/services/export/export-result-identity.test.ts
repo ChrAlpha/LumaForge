@@ -1,16 +1,17 @@
 import type {
   ColorGraphIntent,
   LUTColorProfile,
-  LUTData,
+  ParsedLUT,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import {
+  generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import { describe, expect, expectTypeOf, it } from 'vitest'
+
+import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
 
 import type { ExportResultIdentity } from '../../model/export-result'
 import type { ExportResultIdentityInput } from './export-result-identity'
@@ -34,28 +35,22 @@ const displayLook: LUTColorProfile = {
   aliases: [],
 }
 
-const lutTable = new Float32Array(2 * 2 * 2 * 3).fill(0.5)
+const lutTable = new Float32Array(17 ** 3 * 3).fill(0.5)
 
-const filmCube = `TITLE "Film"\nLUT_3D_SIZE 2\n${'0.5 0.5 0.5\n'.repeat(8)}`
-
-function makeLut(overrides: Partial<LUTData> = {}): LUTData {
-  return {
-    ...toLUTData(parseCubeLUT(filmCube)),
+function makeLut(overrides: Partial<ParsedLUT> = {}) {
+  const parsed = testLoadedLut(undefined, {
+    ...generateIdentityLUT(17),
     data: lutTable,
-    profileResolution: {
-      kind: 'confirmed',
-      profile: displayLook,
-      confidence: 'user',
-    },
     ...overrides,
-  }
+  })
+  if (!parsed.lookResult?.ok) throw new Error('Expected a confirmed look')
+  return parsed.lookResult.look
 }
 
 function makeIntent(
   overrides: Partial<ColorGraphIntent> = {},
 ): ColorGraphIntent {
   return {
-    styleKind: 'custom',
     intensity: 0.37,
     ...NEUTRAL_USER_COLOR_INTENT,
     ...overrides,
@@ -135,7 +130,7 @@ describe('captureExportResultIdentity', () => {
       },
     ],
     ['look strength', { intent: makeIntent({ intensity: 0.38 }) }],
-    ['look kind', { intent: makeIntent({ styleKind: 'none' }) }],
+    ['look', { lut: null }],
     ['LUT table bytes', { lut: makeLut({ data: new Float32Array(lutTable) }) }],
     ['LUT table domain', { lut: makeLut({ domainMax: [2, 2, 2] }) }],
     ['missing LUT', { lut: null }],
@@ -176,28 +171,20 @@ describe('captureExportResultIdentity', () => {
         lut: makeLut({
           profileResolution: {
             kind: 'confirmed',
-            profile: { ...displayLook, inputRange: 'legal' },
+            contract: { ...displayLook, inputRange: 'legal' },
             confidence: 'user',
           },
         }),
       }),
     )
-    const unconfirmed = captureExportResultIdentity(
-      makeInput({ lut: makeLut({ profileResolution: { kind: 'unknown' } }) }),
-    )
+    const unconfirmed = captureExportResultIdentity(makeInput({ lut: null }))
 
     expect(recontracted.lut?.inMemoryGeneration).toBe(
       baseline.lut?.inMemoryGeneration,
     )
-    expect(unconfirmed.lut?.inMemoryGeneration).toBe(
-      baseline.lut?.inMemoryGeneration,
-    )
     expect(isSameExportResultInput(recontracted, baseline)).toBe(false)
     expect(isSameExportResultInput(unconfirmed, baseline)).toBe(false)
-    expect(unconfirmed.lut?.contract).toEqual({
-      status: 'unconfirmed',
-      resolution: 'unknown',
-    })
+    expect(unconfirmed.lut).toBeNull()
   })
 
   it('keeps only the contract, not how it was confirmed or labelled', () => {
@@ -207,7 +194,7 @@ describe('captureExportResultIdentity', () => {
           title: 'Renamed',
           profileResolution: {
             kind: 'confirmed',
-            profile: { ...displayLook, label: 'Other label', aliases: ['x'] },
+            contract: { ...displayLook },
             confidence: 'metadata',
           },
         }),
@@ -216,11 +203,9 @@ describe('captureExportResultIdentity', () => {
 
     expect(isSameExportResultInput(relabelled, baseline)).toBe(true)
     expect(baseline.lut?.contract).toEqual({
-      status: 'confirmed',
       role: 'display-look',
-      inputGamut: 'srgb-rec709',
-      inputTransfer: 'srgb',
-      inputRange: 'full',
+      input: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
+      output: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
     })
   })
 
@@ -237,18 +222,7 @@ describe('captureExportResultIdentity', () => {
   })
 
   it('records no LUT when the look draws none', () => {
-    const noLook = captureExportResultIdentity(
-      makeInput({ intent: makeIntent({ styleKind: 'none' }) }),
-    )
-    const noLookOtherLut = captureExportResultIdentity(
-      makeInput({
-        intent: makeIntent({ styleKind: 'none' }),
-        lut: makeLut({ data: new Float32Array(lutTable) }),
-      }),
-    )
-
-    expect(noLook.lut).toBeNull()
-    expect(isSameExportResultInput(noLook, noLookOtherLut)).toBe(true)
+    expect(captureExportResultIdentity(makeInput({ lut: null })).lut).toBeNull()
   })
 
   it.each([
@@ -277,7 +251,7 @@ describe('captureExportResultIdentity', () => {
       makeInput({ intent: makeIntent({ intensity: 0 }) }),
     )
     const none = captureExportResultIdentity(
-      makeInput({ intent: makeIntent({ intensity: 0, styleKind: 'none' }) }),
+      makeInput({ intent: makeIntent({ intensity: 0 }), lut: null }),
     )
 
     expect(isSameExportResultInput(zero, none)).toBe(false)
@@ -342,7 +316,11 @@ describe('captureExportResultIdentity', () => {
     const pinned = { ...exposure }
     const profile = { ...displayLook }
     const lut = makeLut({
-      profileResolution: { kind: 'confirmed', profile, confidence: 'user' },
+      profileResolution: {
+        kind: 'confirmed',
+        contract: profile,
+        confidence: 'user',
+      },
     })
     const identity = captureExportResultIdentity(
       makeInput({
@@ -360,13 +338,15 @@ describe('captureExportResultIdentity', () => {
     matrix[2] = 0.5
     pinned.ev = 3
     profile.inputTransfer = 'v-log'
-    lut.domainMax[0] = 4
+    Reflect.set(lut.operator.domainMax, 0, 4)
 
     expect(identity.colorIntent.userExposureEv).toBe(0)
     expect(identity.colorIntent.selectiveColor.red.hue).toBe(5)
     expect(identity.geometry?.matrix[2]).toBe(0)
     expect(identity.rawRenderExposure?.ev).toBe(0.5)
-    expect(identity.lut?.contract).toMatchObject({ inputTransfer: 'srgb' })
+    expect(identity.lut?.contract).toMatchObject({
+      input: { transfer: 'srgb' },
+    })
     expect(identity.lut?.domainMax[0]).toBe(1)
     expect(identity.inputSignature).toBe(signature)
 

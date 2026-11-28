@@ -13,7 +13,6 @@ export function createMockExportResultIdentity(
     sessionId: 'session-mock',
     source: { name: 'test.dng', size: 1000, lastModified: 0 },
     colorIntent: {
-      styleKind: 'none',
       intensity: 0,
       userExposureEv: 0,
       userContrast: 0,

@@ -1,12 +1,11 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
-  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 
 import {
@@ -16,11 +15,11 @@ import {
 
 const INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'custom',
+
   intensity: 0.37,
 }
 
-const LUT = toLUTData(generateIdentityLUT(2))
+const LUT = testLook()
 
 const FRAME: DecodedPreviewFrame = {
   sessionId: 'session-a',
@@ -160,12 +159,7 @@ describe('current-photo transform source', () => {
     expect(
       transformInputKey(FRAME, LUT, { ...INTENT, intensity: 0.371 }),
     ).not.toBe(key)
-    expect(
-      transformInputKey(FRAME, LUT, {
-        ...INTENT,
-        styleKind: 'none',
-      }),
-    ).not.toBe(key)
+    expect(transformInputKey(FRAME, null, INTENT)).not.toBe(key)
     expect(
       transformInputKey(FRAME, LUT, {
         ...INTENT,

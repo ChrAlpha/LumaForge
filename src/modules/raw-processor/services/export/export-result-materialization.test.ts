@@ -284,7 +284,6 @@ describe('export result materialization', () => {
       const intent: {
         -readonly [K in keyof ColorGraphIntent]: ColorGraphIntent[K]
       } = {
-        styleKind: 'none',
         intensity: 0.42,
         ...NEUTRAL_USER_COLOR_INTENT,
         userExposureEv: 0.25,

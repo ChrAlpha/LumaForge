@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import {
   COLOR_GRAPH_INTENT_KEYS,
   pickColorGraphIntent,
@@ -74,7 +74,7 @@ export interface ProcessedPreviewOptions<
    * The LUT record the processed surface draws through; a new record is a
    * new object, which uploads and draws again.
    */
-  lutData: LUTData | null
+  lutData: Look | null
   embeddedPreviewUrl?: string | null
   dualGpuAllowed: boolean
   suspended: boolean

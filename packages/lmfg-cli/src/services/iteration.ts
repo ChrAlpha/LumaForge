@@ -18,7 +18,7 @@ import { toFileUri } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
 import type { CandidateTask, ConcurrencyRequest } from './candidate-pool'
 import { renderCandidates, resolveConcurrency } from './candidate-pool'
-import { buildColorGraph, requireSupportedGraph } from './color-graph'
+import { buildColorGraph } from './color-graph'
 import type { SheetTile } from './contact-sheet'
 import { fitTileSize, writeIterationContactSheet } from './contact-sheet'
 import type { ResolvedLut } from './lut'
@@ -155,12 +155,10 @@ export async function runIteration(
       exposures.push(await resolveExposure(candidate.params))
     const renderParams: CandidateTask[] = plan.candidates.map(
       (candidate, index) => ({
-        graph: requireSupportedGraph(
-          buildColorGraph(
-            candidate.params,
-            luts[index]?.lutData ?? null,
-            exposures[index],
-          ),
+        graph: buildColorGraph(
+          candidate.params,
+          luts[index]?.look ?? null,
+          exposures[index],
         ),
         quality: percentToQuality(input.options.quality),
       }),

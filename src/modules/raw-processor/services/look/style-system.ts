@@ -1,4 +1,6 @@
-import type { ParsedLUT } from '@lumaforge/luma-color-runtime'
+import { describeContractInput } from '@lumaforge/luma-color-runtime'
+
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 
 import type { LUTContractSelectionState } from '../../model/session'
 
@@ -16,14 +18,14 @@ export const LOOK_INTENSITY_PRESETS = {
 export const DEFAULT_LOOK_INTENSITY = LOOK_INTENSITY_PRESETS.standard
 
 export function buildLUTContractSelectionState(
-  lut: ParsedLUT,
+  lut: LoadedLUT,
 ): LUTContractSelectionState {
   const resolution = lut.profileResolution
   if (resolution.kind === 'confirmed') {
     return {
       status: 'confirmed',
       fingerprint: lut.fingerprint,
-      profileId: resolution.profile.id,
+      profileId: describeContractInput(resolution.contract).id,
       confidence: resolution.confidence,
     }
   }
@@ -54,7 +56,7 @@ export function buildLUTContractSelectionState(
 }
 
 export function toCustomStyle(
-  lut: ParsedLUT,
+  lut: LoadedLUT,
   options: { sha256?: string } = {},
 ) {
   return {
@@ -66,6 +68,7 @@ export function toCustomStyle(
       dimension: lut.size as 17 | 33 | 65,
       title: lut.title,
       profileResolution: lut.profileResolution,
+      lookResult: lut.lookResult,
       fingerprint: lut.fingerprint,
       sha256: options.sha256 ?? lut.sha256,
       sourceName: lut.sourceName,

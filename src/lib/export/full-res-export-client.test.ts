@@ -9,8 +9,7 @@ import { runFullResolutionJpegExportInWorker } from './full-res-export-client'
 
 class FakeWorker {
   onmessage:
-    | ((event: MessageEvent<FullResExportWorkerResponse>) => void)
-    | null = null
+    ((event: MessageEvent<FullResExportWorkerResponse>) => void) | null = null
   onerror: ((event: ErrorEvent) => void) | null = null
   onmessageerror: ((event: MessageEvent) => void) | null = null
   readonly requests: FullResExportWorkerRequest[] = []
@@ -37,7 +36,7 @@ const JOB: RunFullResolutionJpegExportInWorkerInput = {
     supported: true,
     outputGamut: 'srgb-rec709',
     outputTransfer: 'srgb',
-    lutProfile: null,
+    lookContract: null,
     steps: [{ kind: 'input-linear-prophoto' }, { kind: 'output-srgb' }],
   },
   executionPlan: {

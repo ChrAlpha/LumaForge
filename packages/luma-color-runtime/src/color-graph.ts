@@ -1,4 +1,3 @@
-import type { LumaColorBalanceParams } from './color-balance'
 import { resolveColorBalanceParams } from './color-balance'
 import type { ColorGamutId } from './constants'
 import { HDR_TO_SDR_TONE_MAP } from './hdr-output'
@@ -9,15 +8,12 @@ import {
 } from './hdr-reference'
 import type { HdrTransferFunctionId, TransferFunctionId } from './log-encoding'
 import { isHdrTransfer } from './log-encoding'
-import {
-  resolveEffectiveLUTOutputTransfer,
-  resolveUnsupportedLUTOutputReason,
-} from './look'
+import type { Look, LookContract, LookSignal, TableLookOperator } from './look'
+import { validateLook } from './look'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
 import type { RawRenderExposure } from './raw-render-exposure'
-import type { LUTColorProfile, LUTRole, SignalRange } from './registry'
-import type { LumaColorSaturationParams } from './saturation'
+import type { LUTRole } from './registry'
 import {
   normalizeSaturationParams,
   SKIN_HUE_CENTER_DEG,
@@ -37,11 +33,8 @@ import {
   LUT_CONSTANTS_VERSION,
   normalizeSelectiveColorParams,
 } from './selective-color'
-import type { LumaColorToneParams } from './tone'
 import { resolveToneParams } from './tone'
-import type { LUTData } from './types'
-import type { LookSelection } from './user-color-intent'
-import { LOOK_STYLE_KINDS } from './user-color-intent'
+import type { UserColorIntent } from './user-color-intent'
 
 export type ExportColorGraphStep =
   | { kind: 'input-linear-prophoto' }
@@ -92,20 +85,20 @@ export type ExportColorGraphStep =
   | {
       kind: 'encode-lut-transfer'
       transfer: TransferFunctionId
-      range: SignalRange
+      range: LookSignal['range']
     }
   | {
       kind: 'lut3d'
       size: number
       data: Float32Array
-      domainMin: [number, number, number]
-      domainMax: [number, number, number]
+      domainMin: TableLookOperator['domainMin']
+      domainMax: TableLookOperator['domainMax']
     }
   | {
       kind: 'lut-output-to-srgb'
       matrix: Mat3
       transfer: TransferFunctionId
-      range: SignalRange
+      range: LookSignal['range']
       role: LUTRole
       intensity: number
     }
@@ -119,7 +112,7 @@ export type ExportColorGraphStep =
       kind: 'lut-hdr-output-to-srgb'
       matrix: Mat3
       transfer: HdrTransferFunctionId
-      range: SignalRange
+      range: LookSignal['range']
       role: LUTRole
       intensity: number
       referenceWhiteNits: number
@@ -134,7 +127,7 @@ export type ExportColorGraphDescriptor =
       supported: true
       outputGamut: 'srgb-rec709'
       outputTransfer: 'srgb'
-      lutProfile: LUTColorProfile | null
+      lookContract: LookContract | null
       steps: ExportColorGraphStep[]
     }
   | {
@@ -195,39 +188,31 @@ const IDENTITY_RAW_RENDER_EXPOSURE: RawRenderExposure = {
 }
 
 /**
- * What the export color graph reads: the look and user color (see
- * `ColorGraphIntent`), the LUT data, and the RAW render exposure. Missing
+ * The confirmed look and its apply parameters, including RAW render exposure. Missing
  * scalar user fields read as neutral; HSL is required as complete bands, so
  * partial HSL goes through `normalizeColorGraphIntent` first.
  */
-export interface ExportColorGraphInput {
-  styleKind: LookSelection['styleKind']
-  intensity: LookSelection['intensity']
-  lut: LUTData | null
-  rawRenderExposure?: RawRenderExposure
-  userExposureEv?: LumaColorToneParams['userExposureEv']
-  userContrast?: LumaColorToneParams['userContrast']
-  userHighlights?: LumaColorToneParams['userHighlights']
-  userShadows?: LumaColorToneParams['userShadows']
-  userWhites?: LumaColorToneParams['userWhites']
-  userBlacks?: LumaColorToneParams['userBlacks']
-  userTemperature?: LumaColorBalanceParams['userTemperature']
-  userTint?: LumaColorBalanceParams['userTint']
-  userSaturation?: LumaColorSaturationParams['userSaturation']
-  userVibrance?: LumaColorSaturationParams['userVibrance']
-  selectiveColor: LumaColorSelectiveColorParams['selectiveColor']
+export interface ExportColorGraphInput extends Partial<
+  Omit<UserColorIntent, 'selectiveColor'>
+> {
+  readonly look: Look | null
+  readonly intensity: number
+  readonly rawRenderExposure?: RawRenderExposure
+  readonly selectiveColor: LumaColorSelectiveColorParams['selectiveColor']
 }
 
 export function resolveExportColorGraph(
   input: ExportColorGraphInput,
 ): ExportColorGraphDescriptor {
-  if (!LOOK_STYLE_KINDS.includes(input.styleKind)) {
-    return {
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message: 'Unknown look style kind.',
-      steps: [],
-    }
+  if (input.look !== null) {
+    const [issue] = validateLook(input.look)
+    if (issue)
+      return {
+        supported: false,
+        reason: 'unsupported-pipeline',
+        message: issue.message,
+        steps: [],
+      }
   }
   const rawRenderExposure =
     input.rawRenderExposure ?? IDENTITY_RAW_RENDER_EXPOSURE
@@ -313,65 +298,47 @@ export function resolveExportColorGraph(
     },
   ]
 
-  if (input.styleKind === 'none' || !input.lut) {
+  if (input.look === null) {
     return {
       supported: true,
       outputGamut: OUTPUT_GAMUT,
       outputTransfer: OUTPUT_TRANSFER,
-      lutProfile: null,
+      lookContract: null,
       steps: [...base, { kind: 'output-srgb' }],
     }
   }
 
-  if (input.lut.profileResolution.kind !== 'confirmed') {
-    return {
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message: 'Choose a LUT input profile before full-resolution export.',
-      steps: [],
-    }
-  }
-
-  const profile = input.lut.profileResolution.profile
-  const effectiveOutputTransfer = resolveEffectiveLUTOutputTransfer(profile)
-  const unsupportedOutputReason = resolveUnsupportedLUTOutputReason(profile)
-  if (unsupportedOutputReason) {
-    return {
-      supported: false,
-      reason: 'unsupported-pipeline',
-      message: unsupportedOutputReason.message,
-      steps: [],
-    }
-  }
-
+  const { contract, operator } = input.look
   const inputMatrix =
-    profile.inputGamut === 'prophoto-rgb'
+    contract.input.gamut === 'prophoto-rgb'
       ? mat3Identity()
-      : getGamutMatrix('prophoto-rgb', profile.inputGamut)
-  const outputGamut = profile.outputGamut ?? profile.inputGamut
-  const outputRange = profile.outputRange ?? 'full'
+      : getGamutMatrix('prophoto-rgb', contract.input.gamut)
+  const {
+    gamut: outputGamut,
+    range: outputRange,
+    transfer: outputTransfer,
+  } = contract.output
   const outputMatrix =
     outputGamut === OUTPUT_GAMUT
       ? mat3Identity()
       : getGamutMatrix(outputGamut, OUTPUT_GAMUT)
-  const outputTransfer = effectiveOutputTransfer!
   const lutSteps: ExportColorGraphStep[] = [
     {
       kind: 'gamut-to-lut-input',
       matrix: inputMatrix,
-      gamut: profile.inputGamut,
+      gamut: contract.input.gamut,
     },
     {
       kind: 'encode-lut-transfer',
-      transfer: profile.inputTransfer,
-      range: profile.inputRange,
+      transfer: contract.input.transfer,
+      range: contract.input.range,
     },
     {
       kind: 'lut3d',
-      size: input.lut.size,
-      data: input.lut.data,
-      domainMin: input.lut.domainMin,
-      domainMax: input.lut.domainMax,
+      size: operator.size,
+      data: operator.data,
+      domainMin: operator.domainMin,
+      domainMax: operator.domainMax,
     },
   ]
 
@@ -380,7 +347,7 @@ export function resolveExportColorGraph(
       supported: true,
       outputGamut: OUTPUT_GAMUT,
       outputTransfer: OUTPUT_TRANSFER,
-      lutProfile: profile,
+      lookContract: contract,
       steps: [
         ...base,
         ...lutSteps,
@@ -389,7 +356,7 @@ export function resolveExportColorGraph(
           matrix: outputMatrix,
           transfer: outputTransfer,
           range: outputRange,
-          role: profile.role,
+          role: contract.role,
           intensity: input.intensity,
           referenceWhiteNits: HDR_REFERENCE_WHITE_NITS,
           nominalPeakNits: HDR_NOMINAL_PEAK_NITS,
@@ -405,7 +372,7 @@ export function resolveExportColorGraph(
     supported: true,
     outputGamut: OUTPUT_GAMUT,
     outputTransfer: OUTPUT_TRANSFER,
-    lutProfile: profile,
+    lookContract: contract,
     steps: [
       ...base,
       ...lutSteps,
@@ -414,7 +381,7 @@ export function resolveExportColorGraph(
         matrix: outputMatrix,
         transfer: outputTransfer,
         range: outputRange,
-        role: profile.role,
+        role: contract.role,
         intensity: input.intensity,
       },
       { kind: 'output-srgb' },

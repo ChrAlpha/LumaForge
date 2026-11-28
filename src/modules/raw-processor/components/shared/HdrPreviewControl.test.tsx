@@ -3,6 +3,8 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
+
 import { setHdrExport } from '../../state/export-options.atoms'
 import { setHdrPreviewChoice } from '../../state/hdr-preview.atoms'
 import {
@@ -99,10 +101,10 @@ describe('hdrPreviewControl', () => {
     act(() => {
       setProcessingParams({
         ...DEFAULT_COLOR_INTENT,
-        styleKind: 'custom',
+
         intensity: 1,
       })
-      setLut(generateIdentityLUT(2))
+      setLut(prepareLoadedLUT(generateIdentityLUT(17)))
     })
     rerender(
       <HdrPreviewControl

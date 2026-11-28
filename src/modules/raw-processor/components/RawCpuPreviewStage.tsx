@@ -1,7 +1,7 @@
 import type {
   ColorGraphIntent,
   HdrPreviewView,
-  LUTData,
+  Look,
 } from '@lumaforge/luma-color-runtime'
 import { pickColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import type {
@@ -24,7 +24,7 @@ export interface RawCpuPreviewStageProps {
   decodedFrame: DecodedPreviewFrame | null
   /** The processed frame's color; the neutral frame ignores it. */
   color: ColorGraphIntent
-  lut: LUTData | null
+  lut: Look | null
   fallbackThumbnailUrl: string | null
   /**
    * The frame the stage shows while it shows the processed photo (null for

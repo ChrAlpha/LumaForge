@@ -1,13 +1,12 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_SELECTIVE_COLOR,
-  parseCubeLUT,
   pickColorGraphIntent,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
@@ -56,7 +55,6 @@ const defaultParams: ColorGraphIntent = {
   userVibrance: 0,
   selectiveColor: NEUTRAL_SELECTIVE_COLOR,
   intensity: 0.7,
-  styleKind: 'none',
 }
 const defaultColor = pickColorGraphIntent(defaultParams)
 
@@ -84,11 +82,8 @@ function acceptedFrame(
   }
 }
 
-function createTestLut(): LUTData {
-  return {
-    ...toLUTData(parseCubeLUT(`LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`)),
-    profileResolution: { kind: 'unknown' },
-  }
+function createTestLut() {
+  return testLook()
 }
 
 type Options = ProcessedPreviewOptions<TestPipeline>
@@ -298,7 +293,7 @@ describe('useProcessedPreview', () => {
     pipeline.waitForGpu.mockReturnValueOnce(inFlight.promise)
     const view = renderProcessed({
       lutData: createTestLut(),
-      color: { ...defaultColor, styleKind: 'custom' },
+      color: { ...defaultColor },
     })
     await view.publish(pipeline)
     expect(pipeline.uploadLUT).toHaveBeenCalledOnce()
@@ -316,7 +311,7 @@ describe('useProcessedPreview', () => {
     expect(view.onStatsUpdate).not.toHaveBeenCalled()
     expect(view.result.current.currentProcessedFrameReady).toBe(false)
     view.update({
-      color: { ...defaultColor, styleKind: 'custom', intensity: 0.4 },
+      color: { ...defaultColor, intensity: 0.4 },
     })
     act(() => view.result.current.redraw())
     await flush()

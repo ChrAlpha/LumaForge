@@ -1,5 +1,8 @@
+import type { LUTContractResolution } from '@lumaforge/luma-color-runtime'
+import { generateIdentityLUT } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
 import type { ImageSession, TransformState } from '../model/session'
@@ -7,6 +10,7 @@ import {
   createImageSession,
   createTransformState,
 } from '../model/session-factory'
+import { toCustomStyle } from '../services/look/style-system'
 import type {
   TransformEvent,
   TransformStatus,
@@ -189,4 +193,26 @@ export function createDeferredTestCubeFile(title: string, name: string) {
   const file = new File([bytes], name)
   Object.defineProperty(file, 'arrayBuffer', { value: () => read })
   return { file, finishRead }
+}
+
+export function testLoadedLut(
+  resolution?: LUTContractResolution,
+  table = generateIdentityLUT(17),
+) {
+  return prepareLoadedLUT({
+    ...table,
+    profileResolution: resolution ?? table.profileResolution,
+  })
+}
+
+export function testLutAsset({
+  dimension = 17,
+  profileResolution,
+  ...metadata
+}: Partial<
+  Omit<NonNullable<ImageSession['activeStyle']>['lutAsset'], 'lookResult'>
+> = {}) {
+  const table = generateIdentityLUT(dimension)
+  const asset = toCustomStyle(testLoadedLut(profileResolution, table)).lutAsset
+  return { ...asset, ...metadata, lookResult: asset.lookResult }
 }

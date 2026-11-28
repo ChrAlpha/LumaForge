@@ -99,9 +99,9 @@ export function contactSheetMap(
 
 const neutralGraph = resolveExportColorGraph({
   ...NEUTRAL_USER_COLOR_INTENT,
-  styleKind: 'none',
+
   intensity: 1,
-  lut: null,
+  look: null,
 })
 if (!neutralGraph.supported) throw new Error(neutralGraph.message)
 

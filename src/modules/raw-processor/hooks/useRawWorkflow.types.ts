@@ -2,8 +2,8 @@ import type {
   ColorGraphIntent,
   HSLBandId,
   HSLBandShift,
+  Look,
   LUTColorProfile,
-  LUTData,
 } from '@lumaforge/luma-color-runtime'
 import type { RefObject } from 'react'
 
@@ -72,7 +72,7 @@ export interface UseRawWorkflowReturn {
    * The LUT record the store holds, as the preview draws it. A new load or
    * contract choice is a new record, so its identity names the LUT.
    */
-  lutData: LUTData | null
+  lutData: Look | null
   /** The preview pipeline's facts, without its frame timings. */
   previewFacts: PipelineFacts | null
   hasImage: boolean

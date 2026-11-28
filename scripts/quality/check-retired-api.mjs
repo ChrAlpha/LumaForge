@@ -39,6 +39,9 @@ const RETIRED_EXPORTS = Object.freeze({
     // Preview and histogram use one backend-independent color plan.
     'PreviewColorExecutor',
     'PreviewHistogramPlan',
+    'PreviewColorPlanReason',
+    'PREVIEW_COLOR_PLAN_REASONS',
+    'ColorGraphLutProfileDescriptor',
     // The context object and checkpoint journal no engine function took.
     'CheckpointStore',
     'ExportCheckpointManifest',
@@ -112,6 +115,19 @@ const RETIRED_EXPORTS = Object.freeze({
     // The built-in style selection.
     'BuiltinStylePreset',
     'BUILTIN_STYLE_PRESETS',
+    // Render inputs carry a confirmed look separately from strength.
+    'LookStyleKind',
+    'LOOK_STYLE_KINDS',
+    'LookSelection',
+    'LookSelectionInput',
+    'LOOK_SELECTION_KEYS',
+    'LUTData',
+    'toLUTData',
+    'contractToLUTColorProfile',
+    'storedContractToLUTColorProfile',
+    'pickLookSelection',
+    'normalizeLookSelection',
+    'lutHasHdrRendition',
     // The duplicate color graph intent.
     'ProcessingParams',
     // Color intent whose HSL may be missing.
@@ -155,16 +171,17 @@ const RETIRED_MEMBERS = Object.freeze({
     // Color intent carries user adjustments and the LUT selection.
     ColorGraphIntent: Object.freeze([
       'builtinPreset',
+      'styleKind',
       'compareSplit',
       'viewMode',
     ]),
-    ColorGraphIntentInput: Object.freeze(['builtinPreset']),
-    LookSelection: Object.freeze(['builtinPreset']),
-    LookSelectionInput: Object.freeze(['builtinPreset']),
-    ExportColorGraphInput: Object.freeze(['builtinPreset']),
+    ColorGraphIntentInput: Object.freeze(['builtinPreset', 'styleKind']),
+    ExportColorGraphInput: Object.freeze(['builtinPreset', 'styleKind', 'lut']),
     ExportColorGraphStep: Object.freeze(['preset']),
+    ExportColorGraphDescriptor: Object.freeze(['lutProfile']),
+    SupportedExportColorGraphDescriptor: Object.freeze(['lutProfile']),
+    LUTContractResolution: Object.freeze(['profile']),
     // The binary LUT input projection.
-    LUTData: Object.freeze(['inputProfile']),
     ParsedLUT: Object.freeze(['inputProfile']),
     // The parser reads no stored contracts; the host restores them.
     ParseCubeOptions: Object.freeze(['lookupStoredProfile']),
@@ -174,8 +191,15 @@ const RETIRED_MEMBERS = Object.freeze({
     ]),
   }),
   '@lumaforge/render-engine': Object.freeze({
-    ResolvePreviewColorPlanInput: Object.freeze(['executor']),
-    PreviewColorPlan: Object.freeze(['executor', 'histogram']),
+    ResolvePreviewColorPlanInput: Object.freeze(['executor', 'lut']),
+    PreviewColorPlan: Object.freeze([
+      'executor',
+      'histogram',
+      'lut',
+      'selected',
+      'effective',
+      'reason',
+    ]),
     // No writer records a Kelvin temperature.
     ColorBalanceParams: Object.freeze(['temp_k']),
     // No export state outlives an attempt and no host wires a streaming sink.
@@ -232,18 +256,29 @@ const RETIRED_MEMBERS = Object.freeze({
 })
 
 /** Strings a public type or an exported list's element type must exclude. */
-const RETIRED_LITERALS = Object.freeze({
-  '@lumaforge/luma-color-runtime': Object.freeze({
-    LookStyleKind: Object.freeze(['builtin']),
-    LOOK_STYLE_KINDS: Object.freeze(['builtin']),
-  }),
-})
+const RETIRED_LITERALS = Object.freeze({})
 
 /**
  * Identifiers no code or document outside a test may name: each can only
  * mean the retired API.
  */
 const RETIRED_IDENTIFIERS = Object.freeze([
+  'PreviewColorPlanReason',
+  'LookStyleKind',
+  'LOOK_STYLE_KINDS',
+  'LookSelection',
+  'LookSelectionInput',
+  'LOOK_SELECTION_KEYS',
+  'LUTData',
+  'toLUTData',
+  'contractToLUTColorProfile',
+  'storedContractToLUTColorProfile',
+  'pickLookSelection',
+  'normalizeLookSelection',
+  'lutHasHdrRendition',
+  'PREVIEW_COLOR_PLAN_REASONS',
+  'ColorGraphLutProfileDescriptor',
+  'styleKind',
   'BUILTIN_STYLE_PRESETS',
   'BuiltinStylePreset',
   'BytesJpegEncoder',

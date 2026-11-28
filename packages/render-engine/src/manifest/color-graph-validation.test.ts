@@ -4,11 +4,9 @@ import type {
   LUTColorProfile,
 } from '@lumaforge/luma-color-runtime'
 import {
-  generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
   TIER1_LUT_COLOR_PROFILES,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
@@ -17,6 +15,7 @@ import {
   fingerprintColorGraph,
 } from './color-graph-descriptor'
 import { checkColorGraphIdentity } from './color-graph-validation'
+import { tableLook } from './look.fixture'
 
 type Json = Record<string, any>
 
@@ -28,9 +27,8 @@ const exposure = {
 
 function identityFor(input: Partial<ExportColorGraphInput> = {}): Json {
   const graph = resolveExportColorGraph({
-    styleKind: input.lut ? 'custom' : 'none',
     intensity: 0.6,
-    lut: null,
+    look: null,
     rawRenderExposure: exposure,
     ...input,
     selectiveColor:
@@ -38,17 +36,6 @@ function identityFor(input: Partial<ExportColorGraphInput> = {}): Json {
   })
   if (!graph.supported) throw new Error(graph.message)
   return JSON.parse(JSON.stringify(colorGraphIdentity(graph))) as Json
-}
-
-function lutWith(profile: LUTColorProfile) {
-  return {
-    ...toLUTData(generateIdentityLUT(17)),
-    profileResolution: {
-      kind: 'confirmed' as const,
-      profile,
-      confidence: 'user' as const,
-    },
-  }
 }
 
 function issuesOf(graph: unknown): string[] {
@@ -114,21 +101,18 @@ describe('checkColorGraphIdentity on what the current writers record', () => {
           },
         }),
     ],
-    [
-      'a display-look LUT',
-      () => identityFor({ lut: toLUTData(generateIdentityLUT(17)) }),
-    ],
+    ['a display-look LUT', () => identityFor({ look: tableLook() })],
     [
       'a legal-range technical LUT with an explicit output',
-      () => identityFor({ lut: lutWith(logProfile) }),
+      () => identityFor({ look: tableLook(logProfile) }),
     ],
     [
       'a LUT with a PQ output',
-      () => identityFor({ lut: lutWith(hdrProfile('pq')) }),
+      () => identityFor({ look: tableLook(hdrProfile('pq')) }),
     ],
     [
       'a LUT with an HLG output',
-      () => identityFor({ lut: lutWith(hdrProfile('hlg')) }),
+      () => identityFor({ look: tableLook(hdrProfile('hlg')) }),
     ],
   ]
 
@@ -136,12 +120,17 @@ describe('checkColorGraphIdentity on what the current writers record', () => {
     expect(issuesOf(build())).toEqual([])
   })
 
-  it('accepts every built-in LUT input profile as a display look', () => {
-    // A display look outputs its input transfer, so the Rec.2100 profiles
-    // end in the HDR output step.
+  it('accepts every built-in LUT input profile with a confirmed output contract', () => {
     for (const profile of TIER1_LUT_COLOR_PROFILES) {
       const graph = identityFor({
-        lut: lutWith({ ...profile, role: 'display-look' }),
+        look: tableLook({
+          ...profile,
+          role: 'technical-output',
+          outputGamut: profile.inputGamut,
+          outputTransfer:
+            profile.inputTransfer === 'linear' ? 'srgb' : profile.inputTransfer,
+          outputRange: 'full',
+        }),
       })
       expect(issuesOf(graph), profile.id).toEqual([])
     }
@@ -265,7 +254,7 @@ describe('checkColorGraphIdentity refusals', () => {
         d.steps[10].data_encoding = 'float16-le'
         delete d.steps[8].gamut
       },
-      identityFor({ lut: toLUTData(generateIdentityLUT(17)) }),
+      identityFor({ look: tableLook() }),
     )
     expect(pathsOf(graph)).toEqual([
       'color_graph.descriptor.lut_profile.output.range',
@@ -286,7 +275,7 @@ describe('checkColorGraphIdentity refusals', () => {
         d.steps[8].matrix = matrix
         d.steps[11].matrix = matrix
       },
-      identityFor({ lut: toLUTData(generateIdentityLUT(17)) }),
+      identityFor({ look: tableLook() }),
     )
     expect(pathsOf(graph)).toEqual([
       'color_graph.descriptor.steps.1.multiplier',
@@ -308,7 +297,7 @@ describe('checkColorGraphIdentity refusals', () => {
         delete d.steps[11].hlgSystemGamma
         d.steps[11].matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1]
       },
-      identityFor({ lut: lutWith(hdrProfile('hlg')) }),
+      identityFor({ look: tableLook(hdrProfile('hlg')) }),
     )
     expect(pathsOf(graph)).toEqual([
       'color_graph.descriptor.steps.11.transfer',
@@ -323,7 +312,7 @@ describe('checkColorGraphIdentity refusals', () => {
   it('refuses an HDR output step in the SDR LUT sequence', () => {
     const graph = refingerprinted(
       (d) => (d.steps[11].kind = 'lut-output-to-srgb'),
-      identityFor({ lut: lutWith(hdrProfile('pq')) }),
+      identityFor({ look: tableLook(hdrProfile('pq')) }),
     )
     expect(pathsOf(graph)).toEqual([
       'color_graph.descriptor.steps.11.referenceWhiteNits',

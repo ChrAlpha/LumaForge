@@ -127,7 +127,7 @@ describe('check-retired-api', () => {
       ])
     })
 
-    it('rejects the retired style literal on both public color runtime exports', () => {
+    it('rejects both retired public style selectors', () => {
       expect(
         checkPublicSurface({
           root,
@@ -137,8 +137,8 @@ describe('check-retired-api', () => {
           retiredMembers: {},
         }),
       ).toEqual([
-        "@lumaforge/luma-color-runtime LookStyleKind admits retired literal 'builtin'",
-        "@lumaforge/luma-color-runtime LOOK_STYLE_KINDS admits retired literal 'builtin'",
+        '@lumaforge/luma-color-runtime exports retired LookStyleKind',
+        '@lumaforge/luma-color-runtime exports retired LOOK_STYLE_KINDS',
       ])
     })
   })

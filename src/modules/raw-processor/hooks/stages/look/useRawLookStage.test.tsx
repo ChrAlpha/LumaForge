@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_USER_COLOR_INTENT,
   parseCubeLUT,
@@ -9,9 +9,14 @@ import type { ComponentType, PropsWithChildren } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
-import { getStoredLUTContractSelection } from '~/lib/lut/profile-resolution'
+import type { LoadedLUT } from '~/lib/lut/profile-resolution'
+import {
+  getStoredLUTContractSelection,
+  prepareLoadedLUT,
+} from '~/lib/lut/profile-resolution'
 import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
 import { fetchVerifiedCubeAsset } from '~/lib/profiles/fetch'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 
 import type { ImageSession, StyleAsset } from '../../../model/session'
 import type { LutLoadOutcome } from '../../../services/look/orchestrate-lut-load'
@@ -66,12 +71,16 @@ afterEach(() => {
 const baseIntent: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 })
-const detachedLook: ColorGraphIntent = { ...baseIntent, styleKind: 'custom' }
+const detachedLook: ColorGraphIntent = { ...baseIntent }
+
+function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
+  return prepareLoadedLUT(parseCubeLUT(...args))
+}
 
 function clientLook(currentIntensity = 1): StyleAsset {
   return {
+    lutAsset: testLutAsset(),
     name: 'Client Look',
     defaultIntensity: 0.7,
     currentIntensity,
@@ -83,7 +92,7 @@ function createSession(activeStyle: StyleAsset | null = clientLook()) {
 }
 
 function createLut() {
-  return parseCubeLUT(createTestCube('Client Look'), {
+  return parseLoadedCube(createTestCube('Client Look'), {
     sourceName: 'look.cube',
   })
 }
@@ -122,20 +131,19 @@ function renderLookStage({
 }: {
   session: ImageSession | null
   params?: ColorGraphIntent
-  lut?: ParsedLUT | null
+  lut?: LoadedLUT | null
   wrapper?: ComponentType<PropsWithChildren>
 }) {
   setCurrentSession(session)
   setLut(lut)
   setProcessingParams(params)
   const invalidations: Array<{
-    styleKind: ColorGraphIntent['styleKind']
     intensity: number
     lut: string | null
   }> = []
   const invalidateExportGraph = vi.fn(() => {
-    const { styleKind, intensity } = getEffectiveColorIntent()
-    invalidations.push({ styleKind, intensity, lut: getLut()?.title ?? null })
+    const { intensity } = getEffectiveColorIntent()
+    invalidations.push({ intensity, lut: getLut()?.title ?? null })
   })
   const scheduled: Array<() => void> = []
   const scheduleToast = vi.fn((show: () => void) => {
@@ -177,7 +185,7 @@ describe('useRawLookStage', () => {
 
     expect(actions.params).toEqual({
       ...baseIntent,
-      styleKind: 'custom',
+
       intensity: 0.37,
     })
     expect(actions.currentLutName).toBe('Client Look')
@@ -250,9 +258,9 @@ describe('useRawLookStage', () => {
       harness.actions.setIntensity(0.4)
 
       expect(harness.invalidations).toEqual([
-        { styleKind: 'custom', intensity: 0.62, lut: 'Client Look' },
-        { styleKind: 'none', intensity: 0.7, lut: null },
-        { styleKind: 'none', intensity: 0.4, lut: null },
+        { intensity: 0.62, lut: 'Client Look' },
+        { intensity: 0.7, lut: null },
+        { intensity: 0.4, lut: null },
       ])
     })
 
@@ -350,12 +358,12 @@ describe('useRawLookStage', () => {
                 ...prev,
                 activeStyle: {
                   ...prev.activeStyle,
-                  lutAsset: {
+                  lutAsset: testLutAsset({
                     format: 'cube',
                     dimension: 17,
                     fingerprint,
                     sha256,
-                  },
+                  }),
                 },
               }
             : prev,

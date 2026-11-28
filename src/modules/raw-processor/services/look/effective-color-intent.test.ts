@@ -1,13 +1,13 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   COLOR_GRAPH_INTENT_KEYS,
-  generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
-  resolveLUTProfile,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 
 import type { ImageSession, StyleAsset } from '../../model/session'
 import { createTestSession } from '../../test-support/builders'
@@ -17,12 +17,10 @@ import {
 } from './effective-color-intent'
 import { DEFAULT_LOOK_INTENSITY } from './style-system'
 
-const IDENTITY_EXPOSURE = { ev: 0, multiplier: 1, source: 'identity' } as const
-
 const storedIntent: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,
-  styleKind: 'none',
+
   intensity: 0.42,
 })
 
@@ -36,6 +34,7 @@ function createSession(activeStyle: StyleAsset | null): ImageSession {
 
 function customLook(currentIntensity: number): StyleAsset {
   return {
+    lutAsset: testLutAsset(),
     name: 'Client Look',
     defaultIntensity: DEFAULT_LOOK_INTENSITY,
     currentIntensity,
@@ -62,7 +61,7 @@ describe('projectEffectiveColorIntent', () => {
   it('projects a look-less session to no look at the default strength', () => {
     const detachedLook: ColorGraphIntent = {
       ...storedIntent,
-      styleKind: 'custom',
+
       intensity: 1,
     }
 
@@ -70,7 +69,7 @@ describe('projectEffectiveColorIntent', () => {
       projectEffectiveColorIntent(detachedLook, createSession(null)),
     ).toEqual({
       ...storedIntent,
-      styleKind: 'none',
+
       intensity: 0.7,
     })
   })
@@ -91,7 +90,7 @@ describe('projectEffectiveColorIntent', () => {
 
     expect(effective).toEqual({
       ...storedIntent,
-      styleKind: 'custom',
+
       intensity: 0.37,
     })
     expect(Object.keys(effective).sort()).toEqual(
@@ -102,7 +101,7 @@ describe('projectEffectiveColorIntent', () => {
   it('reuses the stored intent when it already carries the session look', () => {
     const carried: ColorGraphIntent = {
       ...storedIntent,
-      styleKind: 'custom',
+
       intensity: 0.37,
     }
 
@@ -116,29 +115,11 @@ describe('projectEffectiveColorIntent', () => {
       storedIntent,
       createSession(customLook(0)),
     )
-    const confirmedLut = toLUTData(generateIdentityLUT(2))
-    const unconfirmedLut = {
-      ...confirmedLut,
-      profileResolution: resolveLUTProfile({ title: 'Unknown', comments: [] }),
-    }
-
-    expect(effective.styleKind).toBe('custom')
-    expect(effective.intensity).toBe(0)
-    const graph = resolveExportColorGraph({
-      ...effective,
-      lut: confirmedLut,
-      rawRenderExposure: IDENTITY_EXPOSURE,
-    })
-    expect(graph.supported).toBe(true)
-    expect(graph.steps.map((step) => step.kind)).toContain('lut3d')
-    expect(unconfirmedLut.profileResolution.kind).not.toBe('confirmed')
-    expect(
-      resolveExportColorGraph({
-        ...effective,
-        lut: unconfirmedLut,
-        rawRenderExposure: IDENTITY_EXPOSURE,
-      }).supported,
-    ).toBe(false)
+    const graph = resolveExportColorGraph({ ...effective, look: testLook() })
+    if (!graph.supported) throw new Error(graph.message)
+    expect(graph.steps).toContainEqual(
+      expect.objectContaining({ kind: 'lut-output-to-srgb', intensity: 0 }),
+    )
   })
 
   it('never carries session view state into the projected intent', () => {

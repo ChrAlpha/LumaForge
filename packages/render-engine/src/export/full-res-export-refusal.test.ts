@@ -243,7 +243,7 @@ describe('runFullResolutionJpegExport', () => {
           supported: true,
           outputGamut: 'srgb-rec709',
           outputTransfer: 'srgb',
-          lutProfile: null,
+          lookContract: null,
           steps: [
             ...neutralSceneSteps(),
             {
@@ -280,7 +280,7 @@ describe('runFullResolutionJpegExport', () => {
           supported: true,
           outputGamut: 'srgb-rec709',
           outputTransfer: 'srgb',
-          lutProfile: null,
+          lookContract: null,
           steps: [
             ...neutralSceneSteps(),
             {

@@ -1,10 +1,7 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
-import {
-  getLUTColorProfile,
-  parseCubeLUT,
-  toLUTData,
-} from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
+
+import { testLook } from '~/lib/lut/look.fixture'
 
 import {
   getShaderSpecialization,
@@ -13,16 +10,8 @@ import {
 import type { GpuPreviewParams } from './uniforms'
 import { DEFAULT_PARAMS } from './uniforms'
 
-function lut(): LUTData {
-  const cube = `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-  return {
-    ...toLUTData(parseCubeLUT(cube)),
-    profileResolution: {
-      kind: 'confirmed',
-      confidence: 'user',
-      profile: getLUTColorProfile('display-srgb')!,
-    },
-  }
+function lut() {
+  return testLook()
 }
 
 describe('shader specialization features', () => {
@@ -43,7 +32,7 @@ describe('shader specialization features', () => {
       intensity: 0.2,
       output: 'technical-original',
     }
-    const b = getShaderSpecialization(withView, lut())
+    const b = getShaderSpecialization(withView, null)
     expect(getShaderSpecializationKey(a)).toBe(getShaderSpecializationKey(b))
     expect(a).toEqual({
       useLut: false,
@@ -93,44 +82,19 @@ describe('shader specialization features', () => {
   })
 
   it('only enables a custom LUT after its contract is renderable', () => {
-    const params = { ...DEFAULT_PARAMS, styleKind: 'custom' as const }
+    const params = { ...DEFAULT_PARAMS }
     const source = lut()
     expect(getShaderSpecialization(params, source)).toMatchObject({
       useLut: true,
     })
-    for (const profileResolution of [
-      { kind: 'unknown' },
-      { kind: 'recommended', recommendations: [] },
-      { kind: 'unsupported-output', recommendations: [] },
-    ] as const) {
-      expect(
-        getShaderSpecialization(params, {
-          ...source,
-          profileResolution,
-        } as LUTData),
-      ).toMatchObject({ useLut: false })
-    }
-    if (source.profileResolution.kind !== 'confirmed')
-      throw new Error('Missing fixture contract')
-    const incomplete = {
-      ...source,
-      profileResolution: {
-        ...source.profileResolution,
-        profile: {
-          ...source.profileResolution.profile,
-          role: 'technical-output' as const,
-          outputTransfer: undefined,
-        },
-      },
-    }
-    expect(getShaderSpecialization(params, incomplete)).toMatchObject({
+    expect(getShaderSpecialization(params, null)).toMatchObject({
       useLut: false,
     })
   })
 
   it('keys resolved LUT contracts while leaving texels, domains and numeric edits dynamic', () => {
     const source = lut()
-    const params = { ...DEFAULT_PARAMS, styleKind: 'custom' as const }
+    const params = { ...DEFAULT_PARAMS }
     const initial = getShaderSpecialization(params, source)
     expect(initial).toMatchObject({
       useLut: true,
@@ -146,26 +110,23 @@ describe('shader specialization features', () => {
           { ...params, userExposureEv: 2 },
           {
             ...source,
-            domainMax: [2, 2, 2],
-            data: new Float32Array(24).fill(0.4),
+            operator: {
+              ...source.operator,
+              domainMax: [2, 2, 2],
+              data: source.operator.data.map(() => 0.4),
+            },
           },
         ),
       ),
     ).toBe(getShaderSpecializationKey(initial))
-    if (source.profileResolution.kind !== 'confirmed')
-      throw new Error('Missing fixture')
-    const changed = {
-      ...source,
-      profileResolution: {
-        ...source.profileResolution,
-        profile: {
-          ...source.profileResolution.profile,
-          inputTransfer: 'n-log' as const,
-          outputTransfer: 'bt709' as const,
-          inputRange: 'legal' as const,
-        },
-      },
-    }
+    const changed = testLook({
+      role: 'technical-output',
+      inputProfile: 'nikon-bt2020-nlog',
+      inputRange: 'legal',
+      outputGamut: 'srgb-rec709',
+      outputTransfer: 'bt709',
+      outputRange: 'full',
+    })
     expect(getShaderSpecialization(params, changed)).toMatchObject({
       lutInputTransfer: 8,
       lutOutputTransfer: 1,

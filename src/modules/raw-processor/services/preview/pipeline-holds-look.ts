@@ -1,6 +1,6 @@
 import type {
   ColorGraphIntent,
-  LUTData,
+  Look,
   RawRenderExposure,
 } from '@lumaforge/luma-color-runtime'
 import { colorGraphIntentSignature } from '@lumaforge/luma-color-runtime'
@@ -26,7 +26,7 @@ type LookHoldingPipeline = Pick<
 function holdsColorAndLut(
   pipeline: LookHoldingPipeline,
   intent: ColorGraphIntent,
-  lut: LUTData | null,
+  lut: Look | null,
 ): boolean {
   let held: ColorGraphIntent
   try {
@@ -37,16 +37,7 @@ function holdsColorAndLut(
   if (colorGraphIntentSignature(held) !== colorGraphIntentSignature(intent)) {
     return false
   }
-  if (intent.styleKind !== 'custom') return true
-  const heldLut = pipeline.getLutData()
-  if (!heldLut || !lut) return heldLut === lut
-  return (
-    heldLut.data === lut.data &&
-    heldLut.size === lut.size &&
-    heldLut.domainMin === lut.domainMin &&
-    heldLut.domainMax === lut.domainMax &&
-    heldLut.profileResolution === lut.profileResolution
-  )
+  return pipeline.getLutData() === lut
 }
 
 type PipelineHoldsLookInput = Readonly<{
@@ -57,7 +48,7 @@ type PipelineHoldsLookInput = Readonly<{
   /** The RAW render exposure of the frame the preview draws now. */
   frameExposure: RawRenderExposure | null
   intent: ColorGraphIntent
-  lut: LUTData | null
+  lut: Look | null
   rawRenderExposure: RawRenderExposure | null
 }>
 

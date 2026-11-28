@@ -23,6 +23,7 @@ import {
 import { viewportWidthAtom } from '~/atoms/viewport'
 import { jotaiStore } from '~/lib/jotai'
 import { NEUTRAL_TRANSFORM } from '~/lib/transform/transform-types'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import { useHdrPreview } from '../hooks/preview/useHdrPreview'
@@ -335,11 +336,11 @@ describe('rawWorkflowToolProvider export decisions', () => {
       name: 'Unknown',
       defaultIntensity: 0.7,
       currentIntensity: 0.7,
-      lutAsset: {
+      lutAsset: testLutAsset({
         format: 'cube',
         dimension: 33,
         profileResolution: { kind: 'unknown' },
-      },
+      }),
     },
   }
   it.each([
@@ -497,12 +498,12 @@ describe('rawWorkflowToolProvider stage facts', () => {
         name: 'Kodak 2383',
         defaultIntensity: 0.7,
         currentIntensity: 0.7,
-        lutAsset: {
+        lutAsset: testLutAsset({
           format: 'cube',
           dimension: 33,
           sha256: 'a'.repeat(64),
           sourceName: 'kodak-2383.cube',
-        },
+        }),
       },
       deliveredExportSize: { width: 9728, height: 6656 },
       exportInterrupted: true,

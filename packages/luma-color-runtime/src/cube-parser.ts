@@ -1,5 +1,5 @@
 import { resolveLUTProfile } from './lut-profile-resolution'
-import type { LUTContractResolution, LUTData } from './types'
+import type { LUTContractResolution } from './types'
 
 export interface ParsedLUT {
   title: string
@@ -249,17 +249,6 @@ export function parseCubeLUT(
     data,
     fingerprint,
     profileResolution,
-  }
-}
-
-export function toLUTData(parsed: ParsedLUT): LUTData {
-  return {
-    size: parsed.size,
-    data: parsed.data,
-    domainMin: parsed.domainMin,
-    domainMax: parsed.domainMax,
-    title: parsed.title,
-    profileResolution: parsed.profileResolution,
   }
 }
 

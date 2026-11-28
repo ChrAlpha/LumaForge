@@ -1,24 +1,20 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
-import {
-  createTestCube,
-  createTestDecodedImage,
-} from '../test-support/builders'
+import { createTestDecodedImage } from '../test-support/builders'
 import { PreviewCanvas } from './PreviewCanvas'
 
 const gpu = vi.hoisted(() => {
@@ -56,7 +52,6 @@ type CanvasProps = ComponentProps<typeof PreviewCanvas>
 const defaultColor: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 }
 
 const decodedImage = createTestDecodedImage()
@@ -89,11 +84,8 @@ function deferred() {
   return { promise, resolve }
 }
 
-function createTestLut(): LUTData {
-  return {
-    ...toLUTData(parseCubeLUT(createTestCube('test', 2))),
-    profileResolution: { kind: 'unknown' },
-  }
+function createTestLut() {
+  return testLook()
 }
 
 const isOriginalCanvas = (canvas: HTMLCanvasElement) =>
@@ -190,7 +182,7 @@ describe('previewCanvas', () => {
     gpu.initialize.mockReturnValueOnce(initialized.promise)
     const failedLut = createTestLut()
     const view = renderCanvas({
-      color: { ...defaultColor, styleKind: 'custom' },
+      color: { ...defaultColor },
       lutData: failedLut,
     })
     const pipeline = processedPipeline()

@@ -11,7 +11,7 @@ import {
   IterationRecordSchema,
   SessionRecordSchema,
 } from '../schemas/results'
-import { buildColorGraph, requireSupportedGraph } from '../services/color-graph'
+import { buildColorGraph } from '../services/color-graph'
 import { buildRenderManifest } from '../services/manifest'
 import { computeImageMetrics } from '../services/metrics'
 import { createTempDir } from '../test-support/files'
@@ -319,7 +319,7 @@ describe('stored candidate records', () => {
         decoded_dimensions: { width: 2, height: 1 },
       },
       lut: null,
-      graph: requireSupportedGraph(buildColorGraph(params, null, exposure)),
+      graph: buildColorGraph(params, null, exposure),
       params,
       exposure,
       policy: { kind: 'candidate', row_slice: 32, concurrency: 1 },

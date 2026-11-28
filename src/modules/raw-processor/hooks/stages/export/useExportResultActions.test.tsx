@@ -1,8 +1,11 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type {
+  ColorGraphIntent,
+  Look,
+  ParsedLUT,
+} from '@lumaforge/luma-color-runtime'
 import {
+  generateIdentityLUT,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import type { FileBackedOutputResult } from '@lumaforge/render-engine/export'
 import type { RenderManifest } from '@lumaforge/render-engine/manifest'
@@ -15,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '~/lib/i18n'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import type { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
+import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
 
 import type {
   ExportCopyCapability,
@@ -47,33 +51,19 @@ function deferred<T>(): Deferred<T> {
 }
 
 const sourceFile = new File(['raw'], 'frame.dng', { lastModified: 1_000 })
-const lutTable = new Float32Array(2 * 2 * 2 * 3).fill(0.5)
+const lutTable = new Float32Array(17 ** 3 * 3).fill(0.5)
 
-const filmCube = `TITLE "Film"\nLUT_3D_SIZE 2\n${'0.5 0.5 0.5\n'.repeat(8)}`
-
-function makeLut(overrides: Partial<LUTData> = {}): LUTData {
-  return {
-    ...toLUTData(parseCubeLUT(filmCube)),
+function makeLut(overrides: Partial<ParsedLUT> = {}) {
+  const parsed = testLoadedLut(undefined, {
+    ...generateIdentityLUT(17),
     data: lutTable,
-    profileResolution: {
-      kind: 'confirmed',
-      profile: {
-        id: 'display-srgb',
-        label: 'Display sRGB',
-        role: 'display-look',
-        inputGamut: 'srgb-rec709',
-        inputTransfer: 'srgb',
-        inputRange: 'full',
-        aliases: [],
-      },
-      confidence: 'user',
-    },
     ...overrides,
-  }
+  })
+  if (!parsed.lookResult?.ok) throw new Error('Expected a confirmed look')
+  return parsed.lookResult.look
 }
 
 const intent: ColorGraphIntent = {
-  styleKind: 'custom',
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
 }
@@ -97,7 +87,7 @@ function createResult({
   kind?: ExportResultKind
   attemptId?: string
   session: ImageSession
-  lut?: LUTData | null
+  lut?: Look | null
   output: ExportResult['output']
   copyCapability?: ExportCopyCapability
 }): ExportResult {
@@ -211,7 +201,7 @@ function setup({
     exportState: { ...session.exportState, result: stored },
   })
   const intentAtom = atom<ColorGraphIntent>(intent)
-  const lutAtom = atom<LUTData | null>(makeLut())
+  const lutAtom = atom<Look | null>(makeLut())
   const getSession = () => store.get(sessionAtom)
   // The pipeline draws the look it holds, which follows the store only when
   // a test says the preview's effects have run; it starts caught up.
@@ -266,7 +256,7 @@ function setup({
     setSession: (session: ImageSession | null) =>
       store.set(sessionAtom, session),
     setIntent: (next: ColorGraphIntent) => store.set(intentAtom, next),
-    setLut: (next: LUTData | null) => store.set(lutAtom, next),
+    setLut: (next: Look | null) => store.set(lutAtom, next),
   }
 }
 

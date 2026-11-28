@@ -1,16 +1,10 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-  LUTData,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import {
   getGamutMatrix,
   getLUTColorProfile,
   mat3ToColumnMajor,
   NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
   TIER1_LUT_COLOR_PROFILES,
-  toLUTData,
 } from '@lumaforge/luma-color-runtime'
 import {
   LUT_RANGE_UNIFORMS,
@@ -19,22 +13,18 @@ import {
 } from '@lumaforge/luma-color-runtime/wgsl'
 import { describe, expect, it } from 'vitest'
 
+import { testLook } from '~/lib/lut/look.fixture'
+
 import { resolveGpuPreviewLook } from './lut-profile'
 
-function lutData(profileResolution: LUTContractResolution): LUTData {
-  const cube = `LUT_3D_SIZE 2\n${'0 0 0\n'.repeat(8)}`
-  return { ...toLUTData(parseCubeLUT(cube)), profileResolution }
-}
-
 const CUSTOM = {
-  styleKind: 'custom',
   intensity: 0.37,
   ...NEUTRAL_USER_COLOR_INTENT,
   userExposureEv: 0.5,
 } as const
 
 function drawn(profile: LUTColorProfile) {
-  const lut = lutData({ kind: 'confirmed', profile, confidence: 'metadata' })
+  const lut = testLook(profile)
   const look = resolveGpuPreviewLook(CUSTOM, lut)
   expect(look.lut).toBe(lut)
   return look.uniforms

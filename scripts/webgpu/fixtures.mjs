@@ -1,3 +1,5 @@
+import { createTableLook } from '@lumaforge/luma-color-runtime'
+
 export const LIMITS = Object.freeze({
   // Presented canvas vs the processed texture it samples.
   maxByteError: 2,
@@ -42,7 +44,7 @@ export function makeLut(
   inputTransfer = 'srgb',
   legal = false,
 ) {
-  const size = 5
+  const size = 17
   const data = new Float32Array(size ** 3 * 3)
   for (let b = 0; b < size; b++)
     for (let g = 0; g < size; g++)
@@ -52,9 +54,7 @@ export function makeLut(
         data[offset + 1] = 0.03 + (0.9 * g) / (size - 1)
         data[offset + 2] = 0.05 + 0.8 * (b / (size - 1)) ** 1.1
       }
-  const profile = {
-    id: `validation-${role}-${inputTransfer}`,
-    label: 'Synthetic validation profile',
+  const selection = {
     role,
     inputGamut: role === 'display-look' ? 'srgb-rec709' : 'rec2020',
     inputTransfer,
@@ -62,15 +62,23 @@ export function makeLut(
     outputGamut: 'srgb-rec709',
     outputTransfer: 'srgb',
     outputRange: legal ? 'legal' : 'full',
-    aliases: [],
   }
   return {
     size,
     data,
     domainMin: [0, 0, 0],
     domainMax: [1, 1, 1],
-    profileResolution: { kind: 'confirmed', profile, confidence: 'user' },
+    selection,
   }
+}
+
+export function resolveFixtureLook(candidate) {
+  if (!candidate) return { look: null, refusal: null }
+  if (!candidate.selection) return { look: null, refusal: 'Unconfirmed input' }
+  const result = createTableLook(candidate, candidate.selection)
+  return result.ok
+    ? { look: result.look, refusal: null }
+    : { look: null, refusal: result.issues[0].message }
 }
 
 /** Non-neutral user color, so a preview that drops it with the look shows. */
@@ -157,17 +165,17 @@ export function scenarios(transferIds = []) {
       result.push({
         name: `lut-${role}${intensity === 1 ? '-full' : ''}`,
         lut: makeLut(role, transfer, legal),
-        params: { styleKind: 'custom', intensity },
+        params: { intensity },
       })
   }
   // Display looks may declare a wider output gamut; export converts it to sRGB.
   for (const outputGamut of ['display-p3', 'rec2020']) {
     const wide = makeLut('display-look', 'srgb')
-    wide.profileResolution.profile.outputGamut = outputGamut
+    wide.selection.outputGamut = outputGamut
     result.push({
       name: `lut-display-look-${outputGamut}-output`,
       lut: wide,
-      params: { styleKind: 'custom', intensity: 1 },
+      params: { intensity: 1 },
     })
   }
   // An HDR (PQ or HLG) output: the SDR picture rolls the LUT's light off
@@ -177,7 +185,7 @@ export function scenarios(transferIds = []) {
       result.push({
         name: `lut-hdr-output-${transfer}${intensity === 1 ? '-full' : ''}`,
         lut: makeHdrOutputLut(transfer),
-        params: { ...ADJUSTED_USER_COLOR, styleKind: 'custom', intensity },
+        params: { ...ADJUSTED_USER_COLOR, intensity },
       })
   }
   const domain = makeLut()
@@ -186,22 +194,27 @@ export function scenarios(transferIds = []) {
   result.push({
     name: 'lut-nonunit-domain',
     lut: domain,
-    params: { styleKind: 'custom', intensity: 1 },
+    params: { intensity: 1 },
   })
   for (const transfer of transferIds) {
-    const input = makeLut('display-look', transfer)
+    const input = makeLut(
+      ['srgb', 'bt709', 'gamma24'].includes(transfer)
+        ? 'display-look'
+        : 'technical-output',
+      transfer,
+    )
     const output = makeLut('display-look', 'srgb')
-    output.profileResolution.profile.outputTransfer = transfer
+    output.selection.outputTransfer = transfer
     result.push(
       {
         name: `transfer-input-${transfer}`,
         lut: input,
-        params: { styleKind: 'custom', intensity: 1 },
+        params: { intensity: 1 },
       },
       {
         name: `transfer-output-${transfer}`,
         lut: output,
-        params: { styleKind: 'custom', intensity: 1 },
+        params: { intensity: 1 },
         // Export refuses a linear LUT output.
         ...(transfer === 'linear' ? { exportRefused: true } : {}),
       },
@@ -214,8 +227,8 @@ export function scenarios(transferIds = []) {
 /** A Rec.2100 output LUT from ACEScct, in PQ or HLG. */
 export function makeHdrOutputLut(transfer) {
   const lut = makeLut('combined-look-output', 'acescct')
-  lut.profileResolution.profile.outputGamut = 'rec2020'
-  lut.profileResolution.profile.outputTransfer = transfer
+  lut.selection.outputGamut = 'rec2020'
+  lut.selection.outputTransfer = transfer
   return lut
 }
 
@@ -226,19 +239,16 @@ export function makeHdrOutputLut(transfer) {
  */
 export function refusedLutScenarios() {
   const linearDisplay = makeLut('display-look', 'srgb')
-  linearDisplay.profileResolution.profile.outputTransfer = 'linear'
+  linearDisplay.selection.outputTransfer = 'linear'
   const linearTechnical = makeLut('technical-output', 'acescct')
-  linearTechnical.profileResolution.profile.outputGamut = 'rec2020'
-  linearTechnical.profileResolution.profile.outputTransfer = 'linear'
+  linearTechnical.selection.outputGamut = 'rec2020'
+  linearTechnical.selection.outputTransfer = 'linear'
   const unknownRange = makeLut('display-look', 'srgb')
-  unknownRange.profileResolution.profile.outputRange = 'unknown'
+  unknownRange.selection.outputRange = 'unknown'
   const missingOutput = makeLut('combined-look-output', 's-log3', true)
-  missingOutput.profileResolution.profile.outputTransfer = undefined
+  missingOutput.selection.outputTransfer = undefined
   const unconfirmed = makeLut('scene-creative', 'n-log')
-  unconfirmed.profileResolution = {
-    kind: 'recommended',
-    recommendations: [unconfirmed.profileResolution.profile],
-  }
+  unconfirmed.selection = null
   return [
     ['display-linear-output', linearDisplay, 0.63],
     ['technical-linear-output', linearTechnical, 0.37],
@@ -248,7 +258,7 @@ export function refusedLutScenarios() {
   ].map(([name, lut, intensity]) => ({
     name: `lut-refused-${name}`,
     lut,
-    params: { ...ADJUSTED_USER_COLOR, styleKind: 'custom', intensity },
+    params: { ...ADJUSTED_USER_COLOR, intensity },
     exportRefused: true,
   }))
 }

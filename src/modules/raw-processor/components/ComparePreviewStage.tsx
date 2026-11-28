@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, LUTData } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { Check, Upload } from 'lucide-react'
 
 import { clsxm } from '~/lib/cn'
@@ -39,7 +39,7 @@ export interface ComparePreviewStageProps {
   viewMode: PreviewViewMode
   /** The HDR view the processed photo shows in place of SDR, if any. */
   hdrOutput?: PreviewHdrOutput
-  lutData: LUTData | null
+  lutData: Look | null
   embeddedPreviewUrl?: string | null
   displaySource?: DisplaySource
   originalReferenceSnapshot?: OriginalReferenceSnapshot | null

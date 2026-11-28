@@ -21,32 +21,17 @@ const SUPPORTED_INTENT_ROLES = new Set<LUTRole>([
 export interface LUTContractIssue {
   code: 'unsupported-contract'
   message: string
+  field?: keyof LUTContractSelection
 }
 
 export type LUTContractResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; issues: LUTContractIssue[] }
+  { ok: true; value: T } | { ok: false; issues: LUTContractIssue[] }
 
-function issue(message: string): LUTContractIssue {
-  return { code: 'unsupported-contract', message }
-}
-
-function readRecordField(
-  value: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> | undefined {
-  const field = value[key]
-
-  return isRecord(field) ? field : undefined
-}
-
-function readString(
-  value: Record<string, unknown> | undefined,
-  key: string,
-): string | undefined {
-  const field = value?.[key]
-
-  return typeof field === 'string' ? field : undefined
+function issue(
+  message: string,
+  field?: keyof LUTContractSelection,
+): LUTContractIssue {
+  return { code: 'unsupported-contract', message, ...(field && { field }) }
 }
 
 export function isSignalRange(value: unknown): value is SignalRange {
@@ -85,30 +70,7 @@ export function hasDisplayLikeInput(selection: {
   )
 }
 
-function profileInputConflicts(
-  profile: LUTColorProfile | undefined,
-  selection: LUTContractSelection,
-): LUTContractIssue[] {
-  if (!profile) return []
-  const issues: LUTContractIssue[] = []
-  if (
-    selection.inputGamut &&
-    resolveColorGamutId(selection.inputGamut) !== profile.inputGamut
-  ) {
-    issues.push(issue('Input gamut conflicts with the input profile.'))
-  }
-  if (
-    selection.inputTransfer &&
-    resolveTransferFunctionId(selection.inputTransfer) !== profile.inputTransfer
-  ) {
-    issues.push(issue('Input transfer conflicts with the input profile.'))
-  }
-  return issues
-}
-
-function roleRequiresOutputContract(role: LUTRole): boolean {
-  return role !== 'display-look'
-}
+const OUTPUT_FIELDS = ['outputGamut', 'outputTransfer', 'outputRange'] as const
 
 function resolveInputProfileId(input: {
   inputProfile?: string
@@ -141,92 +103,99 @@ export function hasCompleteOutputContract(selection: {
   )
 }
 
-function hasAnyOutputContractField(selection: {
-  outputGamut?: ColorGamutId
-  outputTransfer?: TransferFunctionId
-  outputRange?: SignalRange
-}): boolean {
-  return Boolean(
-    selection.outputGamut || selection.outputTransfer || selection.outputRange,
-  )
-}
-
 /**
  * The contract a selection stores, or every reason it cannot be stored. An
  * input profile supplies the input gamut, transfer, and range the selection
  * leaves out and must agree with the ones it states.
  */
 export function buildStoredContractSelection(
-  selection: LUTContractSelection,
+  selection: Readonly<Partial<Record<keyof LUTContractSelection, unknown>>>,
 ): LUTContractResult<StoredLUTContractSelection> {
+  if (!isRecord(selection))
+    return { ok: false, issues: [issue('A LUT contract is required.')] }
+
   const issues: LUTContractIssue[] = []
+  const supplied = (key: keyof LUTContractSelection) =>
+    Object.hasOwn(selection, key)
   const role = isLUTRole(selection.role) ? selection.role : undefined
-  if (!role) issues.push(issue('LUT role is unsupported.'))
+  if (!role) issues.push(issue('LUT role is unsupported.', 'role'))
 
-  const profile = selection.inputProfile
-    ? getLUTColorProfile(selection.inputProfile)
-    : undefined
-  issues.push(...profileInputConflicts(profile, selection))
+  const profile =
+    typeof selection.inputProfile === 'string'
+      ? getLUTColorProfile(selection.inputProfile)
+      : undefined
+  if (supplied('inputProfile') && !profile)
+    issues.push(
+      issue('Input profile is unregistered or invalid.', 'inputProfile'),
+    )
 
-  const inputGamut =
-    profile?.inputGamut ?? resolveColorGamutId(selection.inputGamut)
-  const inputTransfer =
-    profile?.inputTransfer ?? resolveTransferFunctionId(selection.inputTransfer)
-  const inputRange = selection.inputRange ?? profile?.inputRange
-  const outputGamut = resolveColorGamutId(selection.outputGamut)
-  const outputTransfer = resolveTransferFunctionId(selection.outputTransfer)
-  const outputRange = selection.outputRange
-
-  if (!inputGamut) {
+  const gamut = resolveColorGamutId(selection.inputGamut)
+  const transfer = resolveTransferFunctionId(selection.inputTransfer)
+  if (profile && gamut && gamut !== profile.inputGamut)
+    issues.push(
+      issue('Input gamut conflicts with the input profile.', 'inputGamut'),
+    )
+  if (profile && transfer && transfer !== profile.inputTransfer)
+    issues.push(
+      issue(
+        'Input transfer conflicts with the input profile.',
+        'inputTransfer',
+      ),
+    )
+  const inputGamut = profile?.inputGamut ?? gamut
+  const inputTransfer = profile?.inputTransfer ?? transfer
+  const inputRange = supplied('inputRange')
+    ? selection.inputRange
+    : profile?.inputRange
+  if (!inputGamut || (supplied('inputGamut') && !gamut)) {
     issues.push(
       issue(
         'Input gamut is missing or unsupported; name an input profile or gamut.',
+        'inputGamut',
       ),
     )
   }
-  if (!inputTransfer) {
+  if (!inputTransfer || (supplied('inputTransfer') && !transfer)) {
     issues.push(
       issue(
         'Input transfer is missing or unsupported; name an input profile or transfer.',
+        'inputTransfer',
       ),
     )
   }
-  if (!isSignalRange(inputRange)) {
+  if (!isSignalRange(inputRange))
     issues.push(
       issue(
         'Input range is missing or unsupported; name an input profile or range.',
+        'inputRange',
       ),
     )
-  }
-  if (outputRange && !isSignalRange(outputRange)) {
-    issues.push(issue('Output range is unsupported.'))
-  }
 
-  const output = { outputGamut, outputTransfer, outputRange }
+  const outputGamut = resolveColorGamutId(selection.outputGamut)
+  const outputTransfer = resolveTransferFunctionId(selection.outputTransfer)
+  const outputRange = isSignalRange(selection.outputRange)
+    ? selection.outputRange
+    : undefined
+  if (supplied('outputGamut') && !outputGamut)
+    issues.push(issue('Output gamut is unsupported.', 'outputGamut'))
+  if (supplied('outputTransfer') && !outputTransfer)
+    issues.push(issue('Output transfer is unsupported.', 'outputTransfer'))
+  if (supplied('outputRange') && !outputRange)
+    issues.push(issue('Output range is unsupported.', 'outputRange'))
+
   if (
     role === 'display-look' &&
     inputGamut &&
     inputTransfer &&
     !hasDisplayLikeInput({ inputGamut, inputTransfer })
   ) {
-    issues.push(issue('Display-look LUT input must be display-like.'))
+    issues.push(issue('Display-look LUT input must be display-like.', 'role'))
   }
-  if (role && roleRequiresOutputContract(role)) {
-    if (!hasCompleteOutputContract(output)) {
-      issues.push(
-        issue(`A ${role} LUT requires an output gamut, transfer, and range.`),
-      )
+  if (role && (role !== 'display-look' || OUTPUT_FIELDS.some(supplied))) {
+    for (const field of OUTPUT_FIELDS) {
+      if (!supplied(field))
+        issues.push(issue(`The ${role} declaration requires ${field}.`, field))
     }
-  } else if (
-    role &&
-    hasAnyOutputContractField(output) &&
-    !hasCompleteOutputContract(output)
-  ) {
-    issues.push(
-      issue(
-        'A display-look output contract must be complete when any output field is given.',
-      ),
-    )
   }
 
   if (
@@ -239,80 +208,59 @@ export function buildStoredContractSelection(
     return { ok: false, issues }
   }
 
+  const inputProfile = resolveInputProfileId({
+    inputProfile: profile?.id,
+    inputGamut,
+    inputTransfer,
+  })
   return {
     ok: true,
     value: {
-      inputProfile: resolveInputProfileId({
-        inputProfile: profile?.id,
-        inputGamut,
-        inputTransfer,
-      }),
+      ...(inputProfile && { inputProfile }),
       role,
       inputGamut,
       inputTransfer,
       inputRange,
-      outputGamut,
-      outputTransfer,
-      outputRange,
+      ...(outputGamut && { outputGamut }),
+      ...(outputTransfer && { outputTransfer }),
+      ...(outputRange && { outputRange }),
     },
   }
 }
 
 export function toLUTContractSelection(
   profile: LUTColorProfile,
-): LUTContractSelection {
+): StoredLUTContractSelection {
   return {
     inputProfile: profile.id,
     role: profile.role,
     inputGamut: profile.inputGamut,
     inputTransfer: profile.inputTransfer,
     inputRange: profile.inputRange,
-    outputGamut: profile.outputGamut,
-    outputTransfer: profile.outputTransfer,
-    outputRange: profile.outputRange,
+    ...(profile.outputGamut !== undefined && {
+      outputGamut: profile.outputGamut,
+    }),
+    ...(profile.outputTransfer !== undefined && {
+      outputTransfer: profile.outputTransfer,
+    }),
+    ...(profile.outputRange !== undefined && {
+      outputRange: profile.outputRange,
+    }),
   }
 }
 
-export function contractToLUTColorProfile(
-  id: string,
-  contract: StoredLUTContractSelection,
-): LUTColorProfile {
-  const baseProfile = contract.inputProfile
-    ? getLUTColorProfile(contract.inputProfile)
-    : undefined
-
-  return {
-    id,
-    label:
-      baseProfile?.label ??
-      `${contract.inputGamut} / ${contract.inputTransfer}`,
-    aliases: baseProfile?.aliases ?? [],
-    source: baseProfile?.source,
-    role: contract.role,
-    inputGamut: contract.inputGamut,
-    inputTransfer: contract.inputTransfer,
-    inputRange: contract.inputRange,
-    outputGamut: contract.outputGamut,
-    outputTransfer: contract.outputTransfer,
-    outputRange: contract.outputRange,
-  }
-}
-
-/**
- * The LUT color profile a stored contract confirms. Its ID is the contract's
- * input profile, canonicalized through the registry, or
- * `${inputGamut}-${inputTransfer}` when the contract names no input profile.
- */
-export function storedContractToLUTColorProfile(
-  contract: StoredLUTContractSelection,
-): LUTColorProfile {
-  const id =
-    (contract.inputProfile
-      ? getLUTColorProfile(contract.inputProfile)?.id
-      : undefined) ??
-    contract.inputProfile ??
-    `${contract.inputGamut}-${contract.inputTransfer}`
-  return contractToLUTColorProfile(id, contract)
+export function describeContractInput(contract: StoredLUTContractSelection): {
+  id: string
+  label: string
+} {
+  const profile =
+    contract.inputProfile && getLUTColorProfile(contract.inputProfile)
+  return profile
+    ? { id: profile.id, label: profile.label }
+    : {
+        id: `${contract.inputGamut}-${contract.inputTransfer}`,
+        label: `${contract.inputGamut} / ${contract.inputTransfer}`,
+      }
 }
 
 function resolveRole(
@@ -342,162 +290,98 @@ function resolveRole(
   return { ok: false, issues: [issue('LUT intent is unsupported.')] }
 }
 
-function resolveGamut(
-  value: string | undefined,
-  label: string,
-): LUTContractResult<ColorGamutId> {
-  const gamut = resolveColorGamutId(value)
-
-  if (!gamut) {
-    return {
-      ok: false,
-      issues: [issue(`${label} gamut is missing or unsupported.`)],
+/**
+ * A catalog may spell its signals as nested records or as flat fields.
+ * Validate each supplied spelling and report a contradiction before merging.
+ */
+function readCatalogSignal(
+  lut: Record<string, unknown>,
+  side: 'input' | 'output',
+  issues: LUTContractIssue[],
+) {
+  const declared = Object.hasOwn(lut, side)
+  const nested = lut[side]
+  if (declared && !isRecord(nested)) {
+    issues.push(issue(`The catalog ${side} must be a signal record.`))
+  }
+  const signal: Partial<
+    Record<'gamut' | 'transfer' | 'range' | 'profile', unknown>
+  > = {}
+  const keys =
+    side === 'input'
+      ? (['gamut', 'transfer', 'range', 'profile'] as const)
+      : (['gamut', 'transfer', 'range'] as const)
+  for (const key of keys) {
+    const flat = side + key[0].toUpperCase() + key.slice(1)
+    const hasFlat = Object.hasOwn(lut, flat)
+    const hasNested = isRecord(nested) && Object.hasOwn(nested, key)
+    if (hasNested && hasFlat && nested[key] !== lut[flat]) {
+      // Both notations may use aliases of the same registered identifier.
+      const resolve =
+        key === 'gamut'
+          ? resolveColorGamutId
+          : key === 'transfer'
+            ? resolveTransferFunctionId
+            : undefined
+      if (
+        !resolve ||
+        !resolve(nested[key]) ||
+        resolve(nested[key]) !== resolve(lut[flat])
+      ) {
+        issues.push(issue(`Catalog ${side}.${key} conflicts with ${flat}.`))
+      }
     }
+    if (hasNested) signal[key] = nested[key]
+    else if (hasFlat) signal[key] = lut[flat]
   }
-
-  return { ok: true, value: gamut }
-}
-
-function resolveTransfer(
-  value: string | undefined,
-  label: string,
-): LUTContractResult<TransferFunctionId> {
-  const transfer = resolveTransferFunctionId(value)
-
-  if (!transfer) {
-    return {
-      ok: false,
-      issues: [issue(`${label} transfer is missing or unsupported.`)],
-    }
-  }
-
-  return { ok: true, value: transfer }
-}
-
-function resolveRange(
-  value: unknown,
-  label: string,
-): LUTContractResult<SignalRange> {
-  if (value === undefined || value === null) {
-    return { ok: true, value: 'full' }
-  }
-
-  if (isSignalRange(value)) {
-    return { ok: true, value }
-  }
-
-  return {
-    ok: false,
-    issues: [issue(`${label} range is unsupported.`)],
-  }
+  return signal
 }
 
 export function mapProfileLUTContract(
   lut: unknown,
 ): LUTContractResult<LUTContractSelection> {
-  if (!isRecord(lut)) {
+  if (!isRecord(lut))
     return { ok: false, issues: [issue('LUT contract is missing.')] }
-  }
 
-  const input = readRecordField(lut, 'input')
-  const output = readRecordField(lut, 'output')
-  const inputGamutValue =
-    readString(input, 'gamut') ?? readString(lut, 'inputGamut')
-  const inputTransferValue =
-    readString(input, 'transfer') ?? readString(lut, 'inputTransfer')
-  const inputRangeValue = input?.range ?? lut.inputRange
-  const outputGamutValue =
-    readString(output, 'gamut') ?? readString(lut, 'outputGamut')
-  const outputTransferValue =
-    readString(output, 'transfer') ?? readString(lut, 'outputTransfer')
-  const outputRangeValue = output?.range ?? lut.outputRange
-  const hasCompleteOutput = Boolean(outputGamutValue && outputTransferValue)
   const issues: LUTContractIssue[] = []
-  const role = resolveRole(lut.intent, hasCompleteOutput)
-
-  if (!role.ok) issues.push(...role.issues)
-
-  const inputGamut = resolveGamut(inputGamutValue, 'Input')
-  if (!inputGamut.ok) issues.push(...inputGamut.issues)
-
-  const inputTransfer = resolveTransfer(inputTransferValue, 'Input')
-  if (!inputTransfer.ok) issues.push(...inputTransfer.issues)
-
-  const inputRange = resolveRange(inputRangeValue, 'Input')
-  if (!inputRange.ok) issues.push(...inputRange.issues)
-
-  const outputGamut = resolveGamut(outputGamutValue, 'Output')
-  const outputTransfer = resolveTransfer(outputTransferValue, 'Output')
-  const outputRange = resolveRange(outputRangeValue, 'Output')
-  let resolvedRole = role.ok ? role.value : undefined
-  if (
-    resolvedRole === 'display-look' &&
-    hasCompleteOutput &&
-    inputGamut.ok &&
-    inputTransfer.ok &&
-    !hasDisplayLikeInput({
-      inputGamut: inputGamut.value,
-      inputTransfer: inputTransfer.value,
-    })
-  ) {
-    resolvedRole = 'combined-look-output'
-  }
-  const requiresOutput = resolvedRole !== 'display-look'
+  const input = readCatalogSignal(lut, 'input', issues)
+  const output = readCatalogSignal(lut, 'output', issues)
   const hasOutput =
-    outputGamutValue || outputTransferValue || outputRangeValue !== undefined
-
-  if (requiresOutput || hasOutput) {
-    if (!outputGamut.ok) issues.push(...outputGamut.issues)
-    if (!outputTransfer.ok) issues.push(...outputTransfer.issues)
-    if (!outputRange.ok) issues.push(...outputRange.issues)
-  }
-
+    Object.hasOwn(lut, 'output') || Object.keys(output).length > 0
+  const completeOutput =
+    Object.hasOwn(output, 'gamut') && Object.hasOwn(output, 'transfer')
+  const intent = resolveRole(lut.intent, completeOutput)
+  if (!intent.ok) return { ok: false, issues: [...issues, ...intent.issues] }
+  const profile =
+    typeof input.profile === 'string'
+      ? getLUTColorProfile(input.profile)
+      : undefined
+  let role = intent.value
   if (
-    resolvedRole === 'display-look' &&
-    inputGamut.ok &&
-    inputTransfer.ok &&
+    role === 'display-look' &&
+    completeOutput &&
     !hasDisplayLikeInput({
-      inputGamut: inputGamut.value,
-      inputTransfer: inputTransfer.value,
+      inputGamut: resolveColorGamutId(input.gamut) ?? profile?.inputGamut,
+      inputTransfer:
+        resolveTransferFunctionId(input.transfer) ?? profile?.inputTransfer,
     })
-  ) {
-    issues.push(issue('Display-look LUT input must be display-like.'))
-  }
+  )
+    role = 'combined-look-output'
 
-  if (issues.length > 0) {
-    return { ok: false, issues }
-  }
-
-  if (
-    !role.ok ||
-    !resolvedRole ||
-    !inputGamut.ok ||
-    !inputTransfer.ok ||
-    !inputRange.ok
-  ) {
-    return {
-      ok: false,
-      issues: [issue('LUT contract is incomplete.')],
-    }
-  }
-
-  return {
-    ok: true,
-    value: {
-      inputProfile:
-        inputGamut.ok && inputTransfer.ok
-          ? resolveInputProfileId({
-              inputGamut: inputGamut.value,
-              inputTransfer: inputTransfer.value,
-            })
-          : undefined,
-      role: resolvedRole,
-      inputGamut: inputGamut.value,
-      inputTransfer: inputTransfer.value,
-      inputRange: inputRange.value,
-      outputGamut: outputGamut.ok ? outputGamut.value : undefined,
-      outputTransfer: outputTransfer.ok ? outputTransfer.value : undefined,
-      outputRange: hasOutput && outputRange.ok ? outputRange.value : undefined,
-    },
-  }
+  const selection = buildStoredContractSelection({
+    role,
+    ...(Object.hasOwn(input, 'profile') && { inputProfile: input.profile }),
+    ...(Object.hasOwn(input, 'gamut') && { inputGamut: input.gamut }),
+    ...(Object.hasOwn(input, 'transfer') && { inputTransfer: input.transfer }),
+    inputRange: Object.hasOwn(input, 'range') ? input.range : 'full',
+    ...(Object.hasOwn(output, 'gamut') && { outputGamut: output.gamut }),
+    ...(Object.hasOwn(output, 'transfer') && {
+      outputTransfer: output.transfer,
+    }),
+    ...(hasOutput && {
+      outputRange: Object.hasOwn(output, 'range') ? output.range : 'full',
+    }),
+  })
+  if (!selection.ok) issues.push(...selection.issues)
+  return issues.length ? { ok: false, issues } : selection
 }

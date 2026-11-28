@@ -1,10 +1,16 @@
 import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PreviewView } from '~/lib/preview/preview-view'
+import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 
 import type { StyleAsset } from '../../model/session'
 import { prepareRawLoadState } from './raw-load-preparation'
+
+function parseLoadedCube(...args: Parameters<typeof parseCubeLUT>) {
+  return prepareLoadedLUT(parseCubeLUT(...args))
+}
 
 function createView(overrides: Partial<PreviewView> = {}): PreviewView {
   return { mode: 'processed', compareSplit: 0.5, ...overrides }
@@ -30,11 +36,11 @@ function createActiveStyle(overrides: Partial<StyleAsset> = {}): StyleAsset {
     name: 'Previous LUT',
     defaultIntensity: 0.7,
     currentIntensity: 1,
-    lutAsset: {
+    lutAsset: testLutAsset({
       format: 'cube',
       dimension: 17,
       title: 'Previous LUT',
-    },
+    }),
     ...overrides,
   }
 }
@@ -64,7 +70,7 @@ describe('raw load preparation', () => {
   })
 
   it('keeps a continuous custom strength when the next source retains the LUT', () => {
-    const lut = parseCubeLUT(makeCube('Client LUT'))
+    const lut = parseLoadedCube(makeCube('Client LUT'))
 
     const prepared = prepareRawLoadState({
       view: createView(),
@@ -92,7 +98,6 @@ describe('raw load preparation', () => {
     })
     expect(prepared.lookSelectionPatch).toEqual({
       intensity: 0.7,
-      styleKind: 'none',
     })
     expect(prepared.lookSelectionPatch).not.toHaveProperty('viewMode')
     expect(prepared.lookSelectionPatch).not.toHaveProperty('compareSplit')
@@ -105,7 +110,7 @@ describe('raw load preparation', () => {
   })
 
   it('carries detached LUT state into a new RAW session with default custom intensity', () => {
-    const lut = parseCubeLUT(makeCube('Client LUT'), {
+    const lut = parseLoadedCube(makeCube('Client LUT'), {
       sourceName: 'client.cube',
     })
 
@@ -134,7 +139,7 @@ describe('raw load preparation', () => {
   })
 
   it('preserves active custom intensity when replacing a RAW with a custom LUT loaded', () => {
-    const lut = parseCubeLUT(makeCube('Client LUT'))
+    const lut = parseLoadedCube(makeCube('Client LUT'))
 
     const prepared = prepareRawLoadState({
       view: createView(),

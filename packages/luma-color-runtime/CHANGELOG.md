@@ -8,16 +8,28 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Breaking
 
-- Removed `BuiltinStylePreset` and `BUILTIN_STYLE_PRESETS`. A `LookSelection`
-  now has just `styleKind` (`'none'` or `'custom'`) and `intensity`. Omit
-  `builtinPreset` from color intent and export graph inputs. The
-  `builtin-style` step and its `preset` member are retired.
-  `colorGraphIntentSignature` omits the former preset slot, so its strings
-  change for existing no-look and custom LUT intents. For an unrecognized
-  style kind, `resolveExportColorGraph` returns `unsupported-pipeline`
-  and the look and color intent normalizers throw a `RangeError` with that
-  message. Omitting the optional kind during normalization still selects
-  `'none'`.
+- Pass a confirmed `Look | null` to the export graph and pass continuous
+  `intensity` separately. Construct a table look with `createTableLook`.
+  Contract failures and invalid tables are reported before graph construction.
+  The public graph descriptor's `lutProfile` member is now `lookContract`.
+  Both export and preview graph entries recheck the operator and its complete
+  contract. Malformed structured declarations name their offending fields
+  in the unconfirmed resolution.
+  `LookSelection`, `LookSelectionInput`, `LookStyleKind`, `LOOK_STYLE_KINDS`,
+  `LOOK_SELECTION_KEYS`, `styleKind`, `pickLookSelection`,
+  `normalizeLookSelection`, `LUTData` and `toLUTData` are removed.
+  `colorGraphIntentSignature` now covers user color and strength.
+- A confirmed parser resolution carries its declared `contract`. The graph
+  uses the effective input and output of `look.contract`. Removed
+  `contractToLUTColorProfile` and `storedContractToLUTColorProfile`.
+  `resolveLookRenditions` describes SDR and HDR and replaces
+  `lutHasHdrRendition`. The gain-map support check takes a look contract.
+- A declared unknown input range resolves to full with the
+  `input-range-assumed-full` assumption. Its pixels are identical, but the
+  encode step now records full and its graph fingerprint changes. Previously
+  sealed manifests for those graphs cannot replay.
+- Removed `BuiltinStylePreset`, `BUILTIN_STYLE_PRESETS`, `builtinPreset`
+  and the `builtin-style` step with its `preset` member.
 - `TransferFunctionId` gains `pq` (SMPTE ST 2084) and `hlg` (BT.2100 HLG).
   Code that switches exhaustively over the union needs a case for each.
 - `ExportColorGraphStep` gains `lut-hdr-output-to-srgb`, the output step of
@@ -27,8 +39,7 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   than 20 significant decimal digits. Round these values to 20 significant
   digits or fewer so every JavaScript engine reads the same LUT.
 - Removed `ProcessingParams`, a duplicate of `ColorGraphIntent`. Use
-  `ColorGraphIntent` for the complete color intent and `LookSelection` for
-  its look fields.
+  `ColorGraphIntent` for user adjustments and look strength.
 - Removed the `lookupStoredProfile` option of `parseCubeLUT` and
   `resolveLUTProfile`, and the `fingerprint` input that only fed it. The
   parser no longer reads stored contracts; a host that keeps user contracts

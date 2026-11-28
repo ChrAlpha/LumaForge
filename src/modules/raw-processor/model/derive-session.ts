@@ -1,8 +1,5 @@
 import type { HdrGainMapSupport } from '@lumaforge/luma-color-runtime'
-import {
-  resolveLutHdrGainMapSupport,
-  resolveUnsupportedLUTOutputReason,
-} from '@lumaforge/luma-color-runtime'
+import { resolveLutHdrGainMapSupport } from '@lumaforge/luma-color-runtime'
 
 import type { FullResExportReason } from './export-result'
 import type { ImageSession, PreviewBundle, StyleAsset } from './session'
@@ -30,16 +27,14 @@ export function deriveCanEdit(session: ImageSession): boolean {
 export function deriveLutContractExportRefusal(
   activeStyle: StyleAsset | null | undefined,
 ): FullResExportReason | undefined {
-  const profileResolution = activeStyle?.lutAsset?.profileResolution
-  if (!profileResolution) {
-    return undefined
-  }
+  if (!activeStyle) return undefined
+  const { profileResolution, lookResult } = activeStyle.lutAsset
 
   if (profileResolution.kind === 'confirmed') {
-    const detail = resolveUnsupportedLUTOutputReason(
-      profileResolution.profile,
-    )?.message
-    return detail ? { code: 'lut-output-refused', detail } : undefined
+    if (!lookResult) return { code: 'look-unsupported' }
+    return lookResult.ok
+      ? undefined
+      : { code: 'lut-output-refused', detail: lookResult.issues[0].message }
   }
 
   if (profileResolution.kind === 'unsupported-output') {
@@ -68,9 +63,9 @@ export function deriveStyleHdrExportRefusal(
   activeStyle: StyleAsset | null | undefined,
 ): FullResExportReason | undefined {
   if (!activeStyle) return undefined
-  const resolution = activeStyle.lutAsset?.profileResolution
-  if (resolution?.kind !== 'confirmed') return { code: 'look-unsupported' }
-  return hdrExportRefusal(resolveLutHdrGainMapSupport(resolution.profile))
+  const result = activeStyle.lutAsset.lookResult
+  if (!result?.ok) return { code: 'look-unsupported' }
+  return hdrExportRefusal(resolveLutHdrGainMapSupport(result.look.contract))
 }
 
 /**

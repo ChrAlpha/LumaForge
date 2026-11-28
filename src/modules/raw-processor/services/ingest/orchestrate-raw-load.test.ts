@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   NEUTRAL_USER_COLOR_INTENT,
   parseCubeLUT,
@@ -6,6 +6,7 @@ import {
 import type { CapabilityVector } from '@lumaforge/render-engine/policy'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { DecodedImage, ProgressCallback } from '~/lib/raw/decoder'
 import type { RawRuntimeSessionLease } from '~/lib/raw/raw-runtime-host'
 import type {
@@ -54,7 +55,6 @@ const CAPABILITY: CapabilityVector = {
 const INTENT: ColorGraphIntent = {
   ...NEUTRAL_USER_COLOR_INTENT,
   intensity: 0.7,
-  styleKind: 'none',
 }
 
 function deferred<T>() {
@@ -233,7 +233,6 @@ describe('orchestrateRawLoad', () => {
     expect(typeof write === 'function' ? write(intent) : write).toEqual({
       ...intent,
       intensity: 0.7,
-      styleKind: 'none',
     })
     expect(h.store.get()?.viewState).toMatchObject({
       mode: 'compare',
@@ -242,13 +241,13 @@ describe('orchestrateRawLoad', () => {
   })
 
   it('retains the stored LUT look and its strength into the next session', () => {
-    const lut: ParsedLUT = {
+    const lut = prepareLoadedLUT({
       ...parseCubeLUT(createTestCube('Store Look', 2), {
         sourceName: 'store-look.cube',
       }),
       fingerprint: 'store-look-fingerprint',
       profileResolution: { kind: 'unknown' },
-    }
+    })
     const h = createLoad(
       createTestSession({
         activeStyle: { ...toCustomStyle(lut), currentIntensity: 0.33 },
