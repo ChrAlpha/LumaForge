@@ -8,6 +8,15 @@ predates this file.
 
 ### Breaking
 
+- Render manifest v2 replaces `lut` with `look`. A rendered look carries
+  `look_sha256` and its file or catalog source. `createRenderManifest` takes
+  `lookSource` and derives the hash from the graph. Removed `LutIdentity`,
+  `LutCatalogIdentity`, `LutLocalFileIdentity`, `LutColorContract`,
+  `LutIdentityFailure` and `lutIdentityFromProfile`. The reader refuses v1
+  manifests for verification, display, replay, and candidate export. Render
+  again to produce a v2 manifest. Verification also rejects an unsupported
+  look declaration, disagreement between the contract and graph steps, and
+  incomplete source provenance, even when the hashes match.
 - Preview takes a confirmed `Look | null`. `resolvePreviewColorPlan`
   returns the drawn look, effective intent, variant and graph. Both preview
   variants reject a malformed look with an `unsupported-pipeline` RangeError. Ingest
@@ -19,8 +28,7 @@ predates this file.
   `ColorGraphLutProfileDescriptor`.
   An unknown input range now records full in the encode step as well as
   the profile. This changes that graph's fingerprint with identical pixels.
-  Previously sealed manifests for those graphs cannot replay. The v1
-  manifest LUT block continues to record the declared range.
+  The v2 manifest identifies the look by its effective contract.
 - Color-graph descriptor version 3 fingerprints the declared parameters,
   operator identifiers, literal constants and LUT table identity. The table
   digest covers its float32 values in little-endian order. Executors

@@ -11,6 +11,7 @@ import { fingerprintColorGraph } from './color-graph-descriptor'
 import { createRenderManifest } from './create-render-manifest'
 import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
 import { tableLook } from './look.fixture'
+import { fingerprintLook, lookIdentityFromDescriptor } from './look-identity'
 import { parseRenderManifest } from './parse-render-manifest'
 import type { RenderManifest, RenderParams } from './render-manifest'
 import { projectManifestRenderParams } from './render-params'
@@ -31,12 +32,6 @@ const resolved = resolveExportColorGraph({
 if (!resolved.supported) throw new Error(resolved.message)
 const graph = resolved
 
-const lutContract = {
-  gamut: 'srgb-rec709',
-  transfer: 'srgb',
-  range: 'full' as const,
-}
-
 /** An export as the current writers seal it: Transform applied, HSL neutral. */
 function sealed(): RenderManifest {
   return createRenderManifest({
@@ -47,7 +42,7 @@ function sealed(): RenderManifest {
       filename: 'x.dng',
       decoded_dimensions: { width: 4032, height: 3024 },
     },
-    lut: null,
+    lookSource: null,
     graph,
     render_params: projectManifestRenderParams({
       userColor,
@@ -113,12 +108,68 @@ function issuePaths(value: unknown): string[] {
   return result.ok ? [] : result.issues.map((issue) => issue.path)
 }
 
+function exportWithLook(source: NonNullable<RenderManifest['look']>['source']) {
+  const lutGraph = resolveExportColorGraph({
+    intensity: 0.37,
+    look: tableLook(),
+    ...userColor,
+    selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
+    rawRenderExposure: {
+      ...rawRenderExposure,
+      multiplier: 2 ** rawRenderExposure.ev,
+    },
+  })
+  if (!lutGraph.supported) throw new Error(lutGraph.message)
+  return createRenderManifest({
+    ...sealed(),
+    lookSource: source,
+    graph: lutGraph,
+    render_params: projectManifestRenderParams({
+      userColor,
+      intensity: 0.37,
+      rawRenderExposure,
+    }),
+    output: {
+      width: 4032,
+      height: 3024,
+      quality: 92,
+      filename: 'final.jpg',
+      sha256: 'b'.repeat(64),
+    },
+  })
+}
+
+const file = {
+  kind: 'file',
+  format: 'cube',
+  filename: 'look.cube',
+  sha256: 'd'.repeat(64),
+} as const
+const entry = {
+  kind: 'catalog',
+  catalog_url: 'https://example.com/catalog.json',
+  entry_url: 'https://example.com/entry.json',
+  entry_id: 'look',
+  entry_version: '1',
+  asset_sha256: file.sha256,
+  license: 'CC0-1.0',
+} as const
+
 describe('parseRenderManifest', () => {
   it('accepts a sealed manifest and returns the object it was given', () => {
     const manifest = JSON.parse(JSON.stringify(sealed())) as unknown
     const result = parseRenderManifest(manifest)
     expect(result).toEqual({ ok: true, manifest })
     expect(result.ok && result.manifest).toBe(manifest)
+  })
+
+  it('refuses a v1 manifest with its original LUT block even when the seal matches', () => {
+    const record = resealed((m) => {
+      m.manifest_version = 1
+      m.lut = null
+      delete m.look
+    })
+    expect(issuePaths(record)).toContain('manifest_version')
   })
 
   it('accepts a current export without the fields its writer omits', () => {
@@ -170,46 +221,235 @@ describe('parseRenderManifest', () => {
     }
   })
 
-  it('accepts an export that applies a LUT', () => {
-    const lutGraph = resolveExportColorGraph({
-      intensity: 0.37,
-      look: tableLook(),
-      ...userColor,
-      selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
-      rawRenderExposure: {
-        ...rawRenderExposure,
-        multiplier: 2 ** rawRenderExposure.ev,
+  it.each([file, entry, { ...entry, catalog_url: null }])(
+    'accepts the same look from its recorded source',
+    (source) => {
+      const record = exportWithLook(source)
+      expect(record.look).toEqual({
+        look_sha256: exportWithLook(file).look!.look_sha256,
+        source,
+      })
+      expect(parseRenderManifest(record)).toEqual({
+        ok: true,
+        manifest: record,
+      })
+    },
+  )
+
+  it.each<[string, (record: Json) => void, string]>([
+    [
+      'wrong look hash',
+      (m) => {
+        m.look.look_sha256 = 'e'.repeat(64)
       },
-    })
-    if (!lutGraph.supported) throw new Error(lutGraph.message)
-    const written = createRenderManifest({
-      ...sealed(),
-      lut: {
-        kind: 'local-file',
-        filename: 'look.cube',
-        sha256: 'd'.repeat(64),
-        input_contract: lutContract,
-        output_contract: lutContract,
+      'look.look_sha256',
+    ],
+    [
+      'absent look for a LUT graph',
+      (m) => {
+        m.look = null
       },
-      graph: lutGraph,
-      render_params: projectManifestRenderParams({
-        userColor,
-        intensity: 0.37,
-        rawRenderExposure,
-      }),
-      output: {
-        width: 4032,
-        height: 3024,
-        quality: 92,
-        filename: 'final.jpg',
-        sha256: 'b'.repeat(64),
+      'look',
+    ],
+    [
+      'unknown source kind',
+      (m) => {
+        m.look.source.kind = 'remote'
       },
-    })
-    const record = JSON.parse(JSON.stringify(written)) as unknown
-    expect(parseRenderManifest(record)).toEqual({ ok: true, manifest: record })
+      'look.source.kind',
+    ],
+    [
+      'file path',
+      (m) => {
+        m.look.source.filename = 'folder/look.cube'
+      },
+      'look.source.filename',
+    ],
+    [
+      'unknown file format',
+      (m) => {
+        m.look.source.format = 'xmp'
+      },
+      'look.source.format',
+    ],
+    [
+      'missing asset hash',
+      (m) => {
+        delete m.look.source.sha256
+      },
+      'look.source.sha256',
+    ],
+    [
+      'entry with missing catalog URL',
+      (m) => {
+        m.look.source = { ...entry }
+        delete m.look.source.catalog_url
+      },
+      'look.source.catalog_url',
+    ],
+    [
+      'entry without license',
+      (m) => {
+        m.look.source = { ...entry }
+        delete m.look.source.license
+      },
+      'look.source.license',
+    ],
+  ])('refuses a correctly resealed %s', (_label, edit, path) => {
+    const record = JSON.parse(JSON.stringify(exportWithLook(file)))
+    edit(record)
+    record.manifest_sha256 = computeManifestSha256(record)
+    expect(issuePaths(record)).toEqual([path])
   })
 
-  it('accepts calibration and both LUT identity kinds', () => {
+  it.each([
+    ['entry_id', ''],
+    ['entry_version', ' '],
+    ['license', ''],
+    ['entry_url', 'relative.json'],
+    ['catalog_url', '/catalog.json'],
+    ['asset_sha256', 'A'.repeat(64)],
+  ])('refuses an invalid catalog source %s', (field, value) => {
+    const record = JSON.parse(JSON.stringify(exportWithLook(entry)))
+    record.look.source[field] = value
+    record.manifest_sha256 = computeManifestSha256(record)
+    expect(issuePaths(record)).toEqual([`look.source.${field}`])
+  })
+
+  it.each<[string, (descriptor: Json) => void, string]>([
+    [
+      'invalid role',
+      (d) => {
+        d.lut_profile.role = d.steps[11].role = 'invented'
+      },
+      'lut_profile',
+    ],
+    [
+      'noncanonical gamut',
+      (d) => {
+        d.lut_profile.input.gamut = d.steps[8].gamut = 'Rec709'
+      },
+      'lut_profile',
+    ],
+    [
+      'unknown output gamut',
+      (d) => {
+        d.lut_profile.output.gamut = 'invented'
+      },
+      'lut_profile',
+    ],
+    [
+      'noncanonical transfer',
+      (d) => {
+        d.lut_profile.input.transfer = d.steps[9].transfer = 'sRGB'
+      },
+      'lut_profile',
+    ],
+    [
+      'unknown range',
+      (d) => {
+        d.lut_profile.output.range = d.steps[11].range = 'unknown'
+      },
+      'lut_profile.output.range',
+    ],
+    [
+      'linear output',
+      (d) => {
+        d.lut_profile.output.transfer = d.steps[11].transfer = 'linear'
+      },
+      'lut_profile',
+    ],
+    [
+      'log input for a display look',
+      (d) => {
+        d.lut_profile.input.transfer = d.steps[9].transfer = 'logc3'
+      },
+      'lut_profile',
+    ],
+    [
+      'unsupported grid',
+      (d) => {
+        d.steps[10].size = 1
+        d.steps[10].data_length = 3
+      },
+      'steps.10.size',
+    ],
+    [
+      'wrong sample count',
+      (d) => {
+        d.steps[10].data_length = 3
+      },
+      'steps.10.data_length',
+    ],
+    [
+      'collapsed domain',
+      (d) => {
+        d.steps[10].domain_min[1] = d.steps[10].domain_max[1]
+      },
+      'steps.10.domain_max',
+    ],
+    [
+      'input gamut disagreement',
+      (d) => {
+        d.steps[8].gamut = 'rec2020'
+      },
+      'steps.8.gamut',
+    ],
+    [
+      'encode transfer disagreement',
+      (d) => {
+        d.steps[9].transfer = 'bt709'
+      },
+      'steps.9.transfer',
+    ],
+    [
+      'encode range disagreement',
+      (d) => {
+        d.lut_profile.input.range = 'legal'
+      },
+      'steps.9.range',
+    ],
+    [
+      'output role disagreement',
+      (d) => {
+        d.steps[11].role = 'technical-output'
+      },
+      'steps.11.role',
+    ],
+    [
+      'output transfer disagreement',
+      (d) => {
+        d.steps[11].transfer = 'gamma24'
+      },
+      'steps.11.transfer',
+    ],
+    [
+      'output range disagreement',
+      (d) => {
+        d.steps[11].range = 'legal'
+      },
+      'steps.11.range',
+    ],
+    [
+      'SDR step for HDR output',
+      (d) => {
+        d.lut_profile.output.transfer = d.steps[11].transfer = 'pq'
+      },
+      'steps.11.kind',
+    ],
+  ])('refuses %s even when all three digests match', (_name, edit, path) => {
+    const record = JSON.parse(JSON.stringify(exportWithLook(file)))
+    const descriptor = record.color_graph.descriptor
+    edit(descriptor)
+    record.color_graph.fingerprint = fingerprintColorGraph(descriptor)
+    record.look.look_sha256 = fingerprintLook(
+      lookIdentityFromDescriptor(descriptor)!,
+    )
+    record.manifest_sha256 = computeManifestSha256(record)
+    expect(issuePaths(record)).toContain(`color_graph.descriptor.${path}`)
+  })
+
+  it('accepts a catalog calibration', () => {
     expect(
       parseRenderManifest(
         resealed((manifest) => {
@@ -222,32 +462,6 @@ describe('parseRenderManifest', () => {
             white_neutral: [0.5, 1, 0.7],
             alpha: 0.25,
             converged: true,
-          }
-          manifest.lut = {
-            kind: 'catalog',
-            catalog_id: 'cat',
-            entry: 'look',
-            version: '1',
-            sha256: 'd'.repeat(64),
-            input_contract: lutContract,
-            output_contract: {
-              ...lutContract,
-              range: 'unknown',
-              role: 'display-look',
-            },
-          }
-        }),
-      ).ok,
-    ).toBe(true)
-    expect(
-      parseRenderManifest(
-        resealed((manifest) => {
-          manifest.lut = {
-            kind: 'local-file',
-            filename: 'look.cube',
-            sha256: 'd'.repeat(64),
-            input_contract: lutContract,
-            output_contract: lutContract,
           }
         }),
       ).ok,
@@ -304,7 +518,7 @@ describe('parseRenderManifest', () => {
 
   it('keeps the hash of an ordinary sealed manifest', () => {
     expect(sealed().manifest_sha256).toBe(
-      '03803a02a6a8c82e76229cca2aec227ec14cef353af7726cc8128a072b9bd7f2',
+      '7c7180a8a5942a7d2e9fe59b14afc870fe1a6b4e219fab6ff086b047fcf9a3b0',
     )
   })
 
@@ -342,12 +556,12 @@ describe('parseRenderManifest', () => {
     ],
     [
       'an unsupported version',
-      (m) => (m.manifest_version = 2),
+      (m) => (m.manifest_version = 1),
       ['manifest_version'],
     ],
     [
       'a string version',
-      (m) => (m.manifest_version = '1'),
+      (m) => (m.manifest_version = '2'),
       ['manifest_version'],
     ],
     ['an unknown kind', (m) => (m.kind = 'draft'), ['kind']],
@@ -402,21 +616,18 @@ describe('parseRenderManifest', () => {
       ['calibration.white_neutral', 'calibration.converged'],
     ],
     [
-      'an unknown LUT kind',
-      (m) => (m.lut = { kind: 'remote', sha256: 'd'.repeat(64) }),
-      ['lut.kind'],
+      'a look for a plain graph',
+      (m) => (m.look = exportWithLook(file).look),
+      ['look'],
     ],
     [
-      'a LUT without contracts',
-      (m) =>
-        (m.lut = {
-          kind: 'local-file',
-          filename: 'look.cube',
-          sha256: 'd'.repeat(64),
-          input_contract: { ...lutContract, range: 'video' },
-        }),
-      ['lut.input_contract.range', 'lut.output_contract'],
+      'a retired LUT block',
+      (m) => {
+        m.lut = null
+      },
+      ['lut'],
     ],
+    ['a missing look', (m) => delete m.look, ['look']],
     [
       'a string color graph descriptor',
       (m) => (m.color_graph.descriptor = 'v2'),

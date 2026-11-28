@@ -1,6 +1,6 @@
 import type { ColorGamutId } from './constants'
 import type { ParsedLUT } from './cube-parser'
-import { SUPPORTED_LUT_SIZES } from './cube-parser'
+import { isSupportedLUTSize, lutTableSampleCount } from './cube-parser'
 import type { TransferFunctionId } from './log-encoding'
 import { isHdrTransfer, isSceneLogTransfer } from './log-encoding'
 import {
@@ -15,10 +15,12 @@ import { isRecord } from './record'
 import type { LUTRole } from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
 
+export const LOOK_SIGNAL_RANGES = Object.freeze(['full', 'legal'] as const)
+
 export interface LookSignal {
   readonly gamut: ColorGamutId
   readonly transfer: TransferFunctionId
-  readonly range: 'full' | 'legal'
+  readonly range: (typeof LOOK_SIGNAL_RANGES)[number]
 }
 
 export interface LookContract {
@@ -175,6 +177,19 @@ function isFloat32Array(data: unknown): data is Float32Array {
   )
 }
 
+export function hasValidLUTDomain(min: unknown, max: unknown): boolean {
+  return (
+    Array.isArray(min) &&
+    Array.isArray(max) &&
+    min.length === 3 &&
+    max.length === 3 &&
+    [0, 1, 2].every(
+      (i) =>
+        Number.isFinite(min[i]) && Number.isFinite(max[i]) && min[i] < max[i],
+    )
+  )
+}
+
 export function validateLUT(lut: unknown): {
   valid: boolean
   errors: string[]
@@ -186,24 +201,13 @@ export function validateLUT(lut: unknown): {
     return { valid: false, errors: ['LUT size must be a number.'] }
   const errors: string[] = []
 
-  if (!SUPPORTED_LUT_SIZES.includes(size)) {
+  if (!isSupportedLUTSize(size)) {
     errors.push(
       `Unsupported LUT size: ${size}. Only 17, 33, and 65 are allowed in phase 1.`,
     )
   }
 
-  if (
-    !Array.isArray(domainMin) ||
-    !Array.isArray(domainMax) ||
-    domainMin.length !== 3 ||
-    domainMax.length !== 3 ||
-    [0, 1, 2].some(
-      (channel) =>
-        !Number.isFinite(domainMin[channel]) ||
-        !Number.isFinite(domainMax[channel]) ||
-        domainMin[channel] >= domainMax[channel],
-    )
-  ) {
+  if (!hasValidLUTDomain(domainMin, domainMax)) {
     errors.push(
       'Every LUT domain minimum must be finite and below its finite maximum.',
     )
@@ -214,7 +218,7 @@ export function validateLUT(lut: unknown): {
     return { valid: false, errors }
   }
 
-  const expectedLength = size * size * size * 3
+  const expectedLength = lutTableSampleCount(size)
   if (data.length !== expectedLength) {
     errors.push(
       `Data length mismatch: expected ${expectedLength}, got ${data.length}`,
@@ -238,16 +242,13 @@ function isLookSignal(value: unknown): value is LookSignal {
     typeof value.transfer === 'string' &&
     resolveColorGamutId(value.gamut) === value.gamut &&
     resolveTransferFunctionId(value.transfer) === value.transfer &&
-    (value.range === 'full' || value.range === 'legal')
+    (LOOK_SIGNAL_RANGES as readonly unknown[]).includes(value.range)
   )
 }
 
-/**
- * Validate the effective contract and the actual samples, including on a look
- * supplied by a JavaScript caller or changed since construction.
- */
-export function validateLook(look: unknown): readonly LookIssue[] {
-  if (!isRecord(look) || !isRecord(look.contract)) {
+/** Check the effective declaration shared by executable looks and persisted identities. */
+export function validateLookContract(contract: unknown): readonly LookIssue[] {
+  if (!isRecord(contract)) {
     return [
       {
         code: 'unsupported-contract',
@@ -255,7 +256,7 @@ export function validateLook(look: unknown): readonly LookIssue[] {
       },
     ]
   }
-  const { role, input, output } = look.contract
+  const { role, input, output } = contract
   if (!isLUTRole(role) || !isLookSignal(input) || !isLookSignal(output)) {
     return [
       {
@@ -287,7 +288,14 @@ export function validateLook(look: unknown): readonly LookIssue[] {
       },
     ]
   }
-  const operator = look.operator
+  return []
+}
+
+/** Validate the contract and actual samples, including on a look changed since construction. */
+export function validateLook(look: unknown): readonly LookIssue[] {
+  const { contract, operator } = isRecord(look) ? look : {}
+  const contractIssues = validateLookContract(contract)
+  if (contractIssues.length) return contractIssues
   if (!isRecord(operator) || operator.kind !== 'table3d')
     return [
       {

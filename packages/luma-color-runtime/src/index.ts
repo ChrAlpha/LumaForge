@@ -5,6 +5,8 @@ export type { ParseCubeOptions, ParsedLUT } from './cube-parser'
 export {
   generateIdentityLUT,
   isSupportedLUT,
+  isSupportedLUTSize,
+  lutTableSampleCount,
   parseCubeLUT,
   SUPPORTED_LUT_EXTENSIONS,
 } from './cube-parser'

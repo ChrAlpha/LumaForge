@@ -13,139 +13,30 @@ import {
   EXPORT_HDR_LUT_STEP_KINDS,
   EXPORT_LUT_STEP_KINDS,
   EXPORT_PLAIN_STEP_KINDS,
+  hasValidLUTDomain,
   HDR_NOMINAL_PEAK_NITS,
   HDR_REFERENCE_WHITE_NITS,
   HDR_TO_SDR_TONE_MAP,
+  HDR_TRANSFER_IDS,
   HLG_SYSTEM_GAMMA,
   HSL_BAND_IDS,
+  isHdrTransfer,
+  isSupportedLUTSize,
+  LOOK_SIGNAL_RANGES,
+  lutTableSampleCount,
+  validateLookContract,
 } from '@lumaforge/luma-color-runtime'
 
-import type { ColorGraphDescriptor } from './color-graph-descriptor'
+import { fingerprintColorGraph } from './color-graph-descriptor'
+import type { FieldRules, Fields, IssueReporter } from './record-validation'
 import {
-  COLOR_GRAPH_DESCRIPTOR_VERSION,
-  fingerprintColorGraph,
-} from './color-graph-descriptor'
-
-export type Fields = Readonly<Record<string, unknown>>
-
-/** Receives each issue as a dotted path and a message. */
-type IssueReporter = (path: string, message: string) => void
-
-export const SHA256_HEX = /^[0-9a-f]{64}$/
-
-export function isFields(value: unknown): value is Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export function describeValue(value: unknown): string {
-  if (value === undefined) return 'missing'
-  if (value === null) return 'null'
-  if (Array.isArray(value)) return 'an array'
-  if (typeof value === 'string') return `the string ${JSON.stringify(value)}`
-  if (typeof value === 'number') return `the number ${String(value)}`
-  return `a ${typeof value}`
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
-type FieldRule =
-  | number
-  | 'number'
-  | 'count'
-  | 'string'
-  | 'sha256'
-  | 'vec3'
-  | { readonly oneOf: readonly string[] }
-  | { readonly record: FieldRules }
-
-export type FieldRules = Readonly<Record<string, FieldRule>>
-
-function checkField(
-  value: unknown,
-  rule: FieldRule,
-  path: string,
-  report: IssueReporter,
-): void {
-  if (typeof rule === 'number') {
-    if (value !== rule)
-      report(path, `must be ${rule}, got ${describeValue(value)}.`)
-    return
-  }
-  if (typeof rule === 'object') {
-    if ('record' in rule) {
-      checkRecord(value, rule.record, path, report)
-    } else if (typeof value !== 'string' || !rule.oneOf.includes(value)) {
-      report(
-        path,
-        `must be ${rule.oneOf.length === 1 ? '' : 'one of '}${rule.oneOf.map((item) => `"${item}"`).join(', ')}, got ${describeValue(value)}.`,
-      )
-    }
-    return
-  }
-  switch (rule) {
-    case 'number':
-      if (!isFiniteNumber(value)) {
-        report(path, `must be a finite number, got ${describeValue(value)}.`)
-      }
-      return
-    case 'count':
-      if (
-        typeof value !== 'number' ||
-        !Number.isSafeInteger(value) ||
-        value < 1
-      ) {
-        report(path, `must be an integer >= 1, got ${describeValue(value)}.`)
-      }
-      return
-    case 'string':
-      if (typeof value !== 'string') {
-        report(path, `must be a string, got ${describeValue(value)}.`)
-      }
-      return
-    case 'sha256':
-      if (typeof value !== 'string' || !SHA256_HEX.test(value)) {
-        report(
-          path,
-          `must be a lowercase hex SHA-256, got ${describeValue(value)}.`,
-        )
-      }
-      return
-    case 'vec3':
-      if (
-        !Array.isArray(value) ||
-        value.length !== 3 ||
-        !value.every(isFiniteNumber)
-      ) {
-        report(path, 'must be an array of 3 finite numbers.')
-      }
-  }
-}
-
-/**
- * Hold a value to exactly `rules`: an object with every listed field present
- * and of its kind, and no field its writer never records.
- */
-export function checkRecord(
-  value: unknown,
-  rules: FieldRules,
-  path: string,
-  report: IssueReporter,
-): void {
-  if (!isFields(value)) {
-    report(path, `must be an object, got ${describeValue(value)}.`)
-    return
-  }
-  for (const [key, rule] of Object.entries(rules)) {
-    checkField(value[key], rule, `${path}.${key}`, report)
-  }
-  for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(rules, key)) {
-      report(`${path}.${key}`, 'is not a field of this record.')
-    }
-  }
-}
+  checkField,
+  checkRecord,
+  describeValue,
+  isFields,
+} from './record-validation'
+import type { ColorGraphDescriptor } from './render-manifest'
+import { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
 
 const BAND_SHIFT: FieldRules = {
   hue: 'number',
@@ -159,7 +50,7 @@ export const HSL_BANDS: FieldRules = Object.fromEntries(
 )
 
 const LUMINANCE = 'vec3'
-const SIGNAL_RANGE = { oneOf: ['full', 'legal', 'unknown'] }
+const SIGNAL_RANGE = { oneOf: LOOK_SIGNAL_RANGES }
 
 /** The fields each step of a current descriptor records. */
 const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
@@ -225,7 +116,7 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
     intensity: 'number',
   },
   'lut-hdr-output-to-srgb': {
-    transfer: { oneOf: ['pq', 'hlg'] },
+    transfer: { oneOf: HDR_TRANSFER_IDS },
     range: SIGNAL_RANGE,
     role: 'string',
     intensity: 'number',
@@ -240,7 +131,7 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
 const CONTRACT: FieldRules = {
   gamut: 'string',
   transfer: 'string',
-  range: { oneOf: ['full', 'legal'] },
+  range: SIGNAL_RANGE,
 }
 const LUT_PROFILE: FieldRules = {
   role: 'string',
@@ -285,6 +176,71 @@ function checkSteps(
   })
 }
 
+/** The declared table and every repeated signal identifier must describe the same executable look. */
+function checkDescriptorLook(
+  descriptor: ColorGraphDescriptor,
+  path: string,
+  report: IssueReporter,
+): void {
+  const profile = descriptor.lut_profile
+  if (!profile) return
+  const issues = validateLookContract(profile)
+  if (issues.length) {
+    for (const issue of issues) report(`${path}.lut_profile`, issue.message)
+    return
+  }
+
+  for (const [index, step] of descriptor.steps.entries()) {
+    const stepPath = `${path}.steps.${index}`
+    let identifiers: Record<string, string>
+    switch (step.kind) {
+      case 'lut3d':
+        if (!isSupportedLUTSize(step.size))
+          report(`${stepPath}.size`, 'must be a supported LUT size.')
+        if (step.data_length !== lutTableSampleCount(step.size))
+          report(
+            `${stepPath}.data_length`,
+            'must equal the RGB sample count for the declared size.',
+          )
+        if (!hasValidLUTDomain(step.domain_min, step.domain_max))
+          report(
+            `${stepPath}.domain_max`,
+            'must exceed the domain minimum on each channel.',
+          )
+        continue
+      case 'gamut-to-lut-input':
+        identifiers = { gamut: profile.input.gamut }
+        break
+      case 'encode-lut-transfer':
+        identifiers = {
+          transfer: profile.input.transfer,
+          range: profile.input.range,
+        }
+        break
+      case 'lut-output-to-srgb':
+      case 'lut-hdr-output-to-srgb':
+        identifiers = {
+          kind: isHdrTransfer(profile.output.transfer)
+            ? 'lut-hdr-output-to-srgb'
+            : 'lut-output-to-srgb',
+          transfer: profile.output.transfer,
+          range: profile.output.range,
+          role: profile.role,
+        }
+        break
+      default:
+        continue
+    }
+    for (const [field, declared] of Object.entries(identifiers)) {
+      if (step[field] !== declared)
+        report(
+          `${stepPath}.${field}`,
+          `must agree with the look contract (${declared}).`,
+        )
+    }
+  }
+}
+
 function fingerprintOf(descriptor: Fields): string | null {
   try {
     return fingerprintColorGraph(descriptor as ColorGraphDescriptor)
@@ -302,10 +258,10 @@ export function checkColorGraphIdentity(
   graph: unknown,
   path: string,
   report: IssueReporter,
-): void {
+): ColorGraphDescriptor | null {
   if (!isFields(graph)) {
     report(path, `must be an object, got ${describeValue(graph)}.`)
-    return
+    return null
   }
   let failed = false
   const track: IssueReporter = (issuePath, message) => {
@@ -320,14 +276,14 @@ export function checkColorGraphIdentity(
       descriptorPath,
       `must be an object, got ${describeValue(descriptor)}.`,
     )
-    return
+    return null
   }
   if (descriptor.descriptor_version !== COLOR_GRAPH_DESCRIPTOR_VERSION) {
     track(
       `${descriptorPath}.descriptor_version`,
       `must be ${COLOR_GRAPH_DESCRIPTOR_VERSION}, the descriptor version this engine writes and verifies, got ${describeValue(descriptor.descriptor_version)}.`,
     )
-    return
+    return null
   }
   const { steps, lut_profile: lutProfile, ...rest } = descriptor
   checkRecord(
@@ -349,8 +305,16 @@ export function checkColorGraphIdentity(
     checkRecord(lutProfile, LUT_PROFILE, `${descriptorPath}.lut_profile`, track)
   }
   checkSteps(steps, lutProfile != null, `${descriptorPath}.steps`, track)
-  if (failed) return
+  if (!failed)
+    checkDescriptorLook(
+      descriptor as ColorGraphDescriptor,
+      descriptorPath,
+      track,
+    )
+  if (failed) return null
   if (fingerprintOf(descriptor) !== graph.fingerprint) {
     report(`${path}.fingerprint`, 'does not match the recorded descriptor.')
+    return null
   }
+  return descriptor as ColorGraphDescriptor
 }
