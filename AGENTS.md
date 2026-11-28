@@ -289,8 +289,10 @@ image-editor assumptions.
   at the same scene point in V-Log/V-Gamut. Structural exact eligibility comes
   from the model validation and the recorded node-copy or resampling facts.
   The CLI stores immutable fidelity reports by their own digest and associates
-  each artifact with its accepted reports. Verification measures against
-  every associated report unless the caller selects one. Real-body agreement
+  each artifact with its accepted reports. Each camera name has one workspace
+  digest claim. Card delivery flushes a temporary file and renames it under
+  the card lock. Verification checks the assigned name and the requested
+  look’s accepted reports. An explicit look with no baseline is measured afresh. Real-body agreement
   is unverified.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,

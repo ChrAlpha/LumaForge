@@ -5,6 +5,15 @@ follows Keep a Changelog; versions follow semver.
 
 ## Unreleased
 
+### Fixed
+
+- Concurrent LUMIX compiles claim distinct card names for distinct bytes.
+  Card delivery publishes a complete file under a per-card lock. A busy card
+  returns `compile.card_busy`.
+- `look verify` checks a delivered name’s claimed digest and uses only the
+  requested look’s reports when `--look` is explicit. LUMIX file titles are
+  sanitized to round-trip through the header reader.
+
 ### Breaking
 
 - `lmfg.look.verify.v1` returns a `results` array, with its recorded report

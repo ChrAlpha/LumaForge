@@ -234,9 +234,10 @@ layers agree up to coordinate-conversion rounding. The report retains
 the worse of trilinear and tetrahedral interpolation.
 `exact` requires a matching grid and passing measurements. `close` also
 allows delivery. `approximate` needs `--accept-approximate`, and `refused`
-produces only the report. `--out <directory>` also copies an accepted file
-under its camera name, using a hash suffix for collisions. Place the file in
-the card root. FAT32 permits eight alphanumeric characters before the
+produces only the report. Each case-insensitive camera filename is claimed
+for one artifact digest in the workspace. A collision gets a hash-suffixed
+name. `--out <directory>` delivers the accepted bytes under that name in the
+card root. FAT32 permits eight alphanumeric characters before the
 extension. The model assumes ideal capture. Chart agreement on a LUMIX body
 remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
 
@@ -245,13 +246,17 @@ artifact. Each measurement is stored immutably under its report SHA-256.
 Several looks or strengths can produce identical artifact bytes. Denials
 return their report path in the error details. Delivery chooses a card name
 after measuring the bytes, so a filename collision leaves the report hash
-stable.
+stable. The writer normalizes the look title to printable Basic Latin,
+removes title delimiters and directive markers, and fits the quoted
+`TITLE` line into the CUBE format’s 250-byte limit.
 
 `look verify` returns a `results` entry with `recorded_report_sha256`,
 the fresh report and its comparison for each matching accepted measurement.
 `--report` selects a single report, including a denied measurement.
-A third-party artifact with an explicit reference look can receive a fresh
-measurement. Use `--format lumix-cube` for an untagged camera file. A fresh
+Verification checks a workspace-assigned card name against its claimed
+digest first. A swap returns `verify.mismatch` with the expected and actual
+SHA-256. An explicit `--look` selects its own accepted reports for the
+artifact. If it has none, the command measures it afresh. Use `--format lumix-cube` for an untagged camera file. A fresh
 measurement has a null recorded digest and comparison. Verification checks
 identities and reproduces the statistics within 0.02 ΔE00. It reports
 `borderline` at a threshold and `verify.mismatch` for changed artifact bytes.
@@ -343,13 +348,18 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 .lmfg/replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}   (replay without --session)
 .lmfg/looks/<look_sha256>/look.json
 .lmfg/looks/<look_sha256>/source.cube
+.lmfg/compiled/panasonic-lumix-cube/names/<uppercase card filename>/sha256
 .lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.CUBE
 .lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/reports/<report_sha256>/fidelity.json
 .lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.accepted/<report_sha256>.<card filename>
 .lmfg/sources/<sha256>.cube
 ```
 
-Workspace artifacts and reports are published by atomic rename. Card delivery uses exclusive file creation.
+Workspace artifacts and reports are published by atomic rename. Card delivery
+holds an exclusive lock while it flushes a temporary file and renames it to
+the camera filename. Identical files are reused. A retry takes over a dead
+local owner's lock and clears the interrupted temporary file. A busy card
+returns the retryable error `compile.card_busy`.
 
 The package entry exports this layout as a contract for hosts that read the
 workspace (the MCP server does): `resolveWorkspaceRoot`,
