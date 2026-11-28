@@ -1,4 +1,5 @@
 export * from './color-balance'
+export * from './color-difference'
 export * from './color-graph'
 export type { ColorGamutId } from './constants'
 export type { ParseCubeOptions, ParsedLUT } from './cube-parser'
@@ -58,8 +59,10 @@ export * from './look'
 export * from './lut-contract'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'
 export { resolveLUTProfile } from './lut-profile-resolution'
-export type { Mat3 } from './matrix'
+export type { ColorTriplet, Mat3 } from './matrix'
 export {
+  createD65RgbTransform,
+  D65_WHITE_XYZ,
   getGamutMatrix,
   getRgbToXyzTransform,
   mat3Identity,

@@ -22,6 +22,7 @@
  */
 
 import { D50_WHITE } from './constants'
+import { matVec3 } from './matrix'
 
 export interface DcpIlluminant {
   readonly cct: number
@@ -225,20 +226,6 @@ export function invert3x3(m: Float64Array | readonly number[]): Float64Array {
   out[7] = (b * g - a * h) * invDet
   out[8] = (a * e - b * d) * invDet
   return out
-}
-
-/**
- * Float64 3x3 · 3-vector multiply (row-major).
- */
-export function matVec3(
-  m: Float64Array | readonly number[],
-  v: readonly [number, number, number],
-): readonly [number, number, number] {
-  return [
-    m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-    m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-    m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-  ]
 }
 
 /**

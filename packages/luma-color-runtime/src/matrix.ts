@@ -4,7 +4,7 @@
  */
 
 import type { ColorGamutId, ColorSpaceDef } from './constants'
-import { COLOR_SPACES } from './constants'
+import { COLOR_SPACES, D65_WHITE } from './constants'
 
 /**
  * 3x3 Matrix type for color transformations
@@ -175,6 +175,31 @@ export function getRgbToXyzTransform(
   return {
     rgbToXyz: mat3Multiply(chromaticAdaptation, computeRGBtoXYZMatrix(space)),
     chromaticAdaptation,
+  }
+}
+
+export type ColorTriplet = readonly [number, number, number]
+
+export const D65_WHITE_XYZ: ColorTriplet = Object.freeze(xyToXYZ(...D65_WHITE))
+
+/**
+ * 3x3 · 3-vector multiply (row-major).
+ */
+export function matVec3(m: ArrayLike<number>, v: ColorTriplet): ColorTriplet {
+  return [
+    m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+    m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+    m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+  ]
+}
+
+/** Convert between linear RGB in the named gamut and XYZ at D65, Yn = 1. */
+export function createD65RgbTransform(gamut: ColorGamutId) {
+  const { rgbToXyz } = getRgbToXyzTransform(gamut, D65_WHITE_XYZ)
+  const xyzToRgb = mat3Invert(rgbToXyz)
+  return {
+    toXyz: (rgb: ColorTriplet) => matVec3(rgbToXyz, rgb),
+    fromXyz: (xyz: ColorTriplet) => matVec3(xyzToRgb, xyz),
   }
 }
 

@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   invert3x3,
   matLerp9,
-  matVec3,
   mccamyXyToCct,
   solveDcpInterpolation,
   xyFromXyz,
 } from './dcp-interpolate'
+import { matVec3 } from './matrix'
 
 // CIE illuminants A (~2856K) and D65 (~6504K) chromaticities.
 const ILLUMINANT_A_XY: readonly [number, number] = [0.44757, 0.40745]

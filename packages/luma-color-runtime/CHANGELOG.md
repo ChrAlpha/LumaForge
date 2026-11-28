@@ -117,6 +117,11 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `srgb8ToCielab` and `ciede2000` measure SDR output in CIELAB at D65.
+  `cielabToXyz` takes the chart's reference white, and
+  `createD65RgbTransform` converts between linear RGB and scene XYZ at
+  `D65_WHITE_XYZ`.
+
 - `getRgbToXyzTransform` returns a linear RGB-to-XYZ matrix at the requested
   white and its Bradford adaptation matrix for profile writers.
 
