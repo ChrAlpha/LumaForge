@@ -316,7 +316,9 @@ const STALE_CHANGES: Array<[string, (harness: Harness) => void]> = [
   [
     'the LUT table is replaced',
     (harness) => {
-      harness.setLut(makeLut({ data: lutTable.slice() }))
+      const different = lutTable.slice()
+      different[0] = 0.25
+      harness.setLut(makeLut({ data: different }))
     },
   ],
   [
@@ -373,7 +375,7 @@ describe('useExportResultActions', () => {
   it('downloads the attached manifest and stays silent when none exists', async () => {
     const { createObjectURL } = stubDelivery()
     const manifest = {
-      manifest_version: 1,
+      manifest_version: 2,
       kind: 'export',
       manifest_sha256: 'b'.repeat(64),
     } as unknown as RenderManifest
@@ -483,7 +485,7 @@ describe('useExportResultActions', () => {
 
   it('refuses the manifest of a result the workflow moved on from', async () => {
     const { createObjectURL } = stubDelivery()
-    const manifest = { manifest_version: 1 } as unknown as RenderManifest
+    const manifest = { manifest_version: 2 } as unknown as RenderManifest
     const harness = setup({
       result: (session) => ({
         ...createResult({ session, output: blobOutput() }),
@@ -887,7 +889,7 @@ describe('useExportResultActions notification copy', () => {
         wrapper,
         result: (session) => ({
           ...createResult({ session, output: blobOutput() }),
-          manifest: { manifest_version: 1 } as unknown as RenderManifest,
+          manifest: { manifest_version: 2 } as unknown as RenderManifest,
         }),
       })
       prepare(delivery, harness)

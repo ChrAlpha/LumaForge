@@ -2,7 +2,6 @@ import type {
   ColorGraphIntent,
   LUTColorProfile,
   LUTContractSelection,
-  ParsedLUT,
 } from '@lumaforge/luma-color-runtime'
 import {
   getLUTColorProfile,
@@ -11,7 +10,11 @@ import {
   toLUTContractSelection,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
-import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
+import {
+  fileLookSource,
+  sourceContentIdFromBytes,
+} from '@lumaforge/render-engine/manifest'
 
 import { parseCubeLUTOffThread } from '~/lib/lut/cube-parse-async'
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
@@ -76,8 +79,7 @@ interface LoadLUTContentOptions {
   /** Raw .cube text, or undecoded bytes (decoded on the parse worker). */
   source: string | Uint8Array
   sourceName: string
-  /** SHA-256 of the .cube bytes, recorded on the style for export manifests. */
-  sha256?: string
+  lookSource: LookSource
   /** Catalog contract: applied as metadata, never stored as a user choice. */
   trustedContract?: LUTContractSelection
   /** Checked just before the LUT applies, so a stale load never lands. */
@@ -140,12 +142,8 @@ function reportLUTLoadFailure(error: unknown, ctx: LutLoadContext): void {
   )
 }
 
-function applyLoadedLUT(
-  parsed: LoadedLUT,
-  ctx: LutLoadContext,
-  sha256?: string,
-): void {
-  const style = toCustomStyle(parsed, { sha256 })
+function applyLoadedLUT(parsed: LoadedLUT, ctx: LutLoadContext): void {
+  const style = toCustomStyle(parsed)
   ctx.services.invalidateExportGraph()
   ctx.atoms.setLut(parsed)
   ctx.atoms.setSession((prev) =>
@@ -174,18 +172,15 @@ async function loadLUTContent(
   options: LoadLUTContentOptions,
   ctx: LutLoadContext,
 ): Promise<void> {
-  const parsedLut = await parseCubeLUTOffThread(options.source, {
+  const parsed = await parseCubeLUTOffThread(options.source, {
     sourceName: options.sourceName,
   })
-  const parsed: ParsedLUT = options.sha256
-    ? { ...parsedLut, sha256: options.sha256 }
-    : parsedLut
   const contracted = options.trustedContract
     ? applyTrustedLUTContract(parsed, options.trustedContract)
     : parsed
   if (!contracted) throw new UnsupportedLUTContractError()
 
-  const loaded = prepareLoadedLUT(contracted)
+  const loaded = prepareLoadedLUT(contracted, options.lookSource)
   if (!loaded.lookResult?.ok) {
     // An unresolved contract can still be edited, provided the table is valid.
     const [error] = validateLUT(contracted).errors
@@ -195,7 +190,7 @@ async function loadLUTContent(
   if (!options.mayApply()) {
     throw new DOMException('LUT load aborted.', 'AbortError')
   }
-  applyLoadedLUT(loaded, ctx, options.sha256)
+  applyLoadedLUT(loaded, ctx)
 }
 
 /** Browsers expose `arrayBuffer()`; older DOM shims (jsdom) only expose `text()`. */
@@ -241,7 +236,12 @@ export async function orchestrateLutLoadFromFile(
     const { sha256 } = await sourceContentIdFromBytes(bytes)
     if (!mayApply()) return 'aborted'
     await loadLUTContent(
-      { source: bytes, sourceName: file.name, sha256, mayApply },
+      {
+        source: bytes,
+        sourceName: file.name,
+        lookSource: fileLookSource(file.name, sha256),
+        mayApply,
+      },
       ctx,
     )
     return 'loaded'
@@ -267,32 +267,42 @@ export async function orchestrateOnlineLutLoad(
 
     // A catalog asset comes back with the hash it was verified against;
     // direct URLs declare none, so their bytes are hashed here.
-    const { bytes, sha256: verifiedSha256 } =
-      entry.sourceType === 'catalog-entry'
-        ? await fetchVerifiedCubeAsset(entry.cube, {
-            signal: options?.signal,
-            maxBytes: MAX_ONLINE_CUBE_BYTES,
-            cache: onlineProfileCache,
-            onProgress: options?.onProgress,
-          })
-        : {
-            bytes: await fetchCachedBytesWithLimit(entry.cube.url, {
-              signal: options?.signal,
-              maxBytes: MAX_ONLINE_CUBE_BYTES,
-              cache: onlineProfileCache,
-              onProgress: options?.onProgress,
-            }),
-            sha256: null,
-          }
-
+    const download = {
+      signal: options?.signal,
+      maxBytes: MAX_ONLINE_CUBE_BYTES,
+      cache: onlineProfileCache,
+      onProgress: options?.onProgress,
+    }
+    let bytes: Uint8Array
+    let lookSource: LookSource
+    if (entry.sourceType === 'catalog-entry') {
+      const verified = await fetchVerifiedCubeAsset(entry.cube, download)
+      bytes = verified.bytes
+      lookSource = {
+        kind: 'catalog',
+        catalog_url: entry.catalogUrl,
+        entry_url: entry.sourceUrl,
+        entry_id: entry.id,
+        entry_version: entry.version,
+        license: entry.license,
+        asset_sha256:
+          verified.sha256 ?? (await sourceContentIdFromBytes(bytes)).sha256,
+      }
+    } else {
+      bytes = await fetchCachedBytesWithLimit(entry.cube.url, download)
+      const filename = new URL(entry.cube.url).pathname.split('/').at(-1)!
+      lookSource = fileLookSource(
+        filename,
+        (await sourceContentIdFromBytes(bytes)).sha256,
+      )
+    }
     if (options?.signal?.aborted) return 'aborted'
 
     await loadLUTContent(
       {
         source: bytes,
         sourceName: entry.title,
-        sha256:
-          verifiedSha256 ?? (await sourceContentIdFromBytes(bytes)).sha256,
+        lookSource,
         trustedContract:
           entry.sourceType === 'catalog-entry'
             ? entry.trustedContract
@@ -315,15 +325,6 @@ export async function orchestrateOnlineLutLoad(
     reportLUTLoadFailure(err, ctx)
     return 'failed'
   }
-}
-
-function resolveSelectedLUTSha256(
-  lut: ParsedLUT,
-  session: ImageSession,
-): string | undefined {
-  if (lut.sha256) return lut.sha256
-  const asset = session.activeStyle?.lutAsset
-  return asset?.fingerprint === lut.fingerprint ? asset.sha256 : undefined
 }
 
 export function orchestrateProfileSelection(
@@ -352,20 +353,22 @@ export function orchestrateProfileSelection(
     return
   }
 
-  const updatedLut = prepareLoadedLUT(selected)
+  const activeAsset = ctx.atoms.getSession()?.activeStyle?.lutAsset
+  const source =
+    lut.lookSource ??
+    (activeAsset?.fingerprint === lut.fingerprint
+      ? activeAsset.source
+      : undefined)
+  const updatedLut = prepareLoadedLUT(selected, source)
   ctx.atoms.setLut(updatedLut)
   ctx.services.invalidateExportGraph()
   // The look keeps the strength it holds when the choice lands, so a Strength
-  // write in the same tick survives a contract change. The hash belongs to the
-  // LUT the choice applies to: the session look's hash is inherited only when
-  // that look is the same LUT.
+  // write in the same tick survives a contract change.
   ctx.atoms.setSession((prev) =>
     prev
       ? applyActiveLookToSession(prev, {
           style: preserveCustomLookIntensity(
-            toCustomStyle(updatedLut, {
-              sha256: resolveSelectedLUTSha256(updatedLut, prev),
-            }),
+            toCustomStyle(updatedLut),
             prev.activeStyle,
           ),
           lutProfileSelection: buildLUTContractSelectionState(updatedLut),

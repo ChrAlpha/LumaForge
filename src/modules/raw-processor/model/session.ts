@@ -4,6 +4,7 @@ import type {
   LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
 
 import type { ExportAttemptPlan } from '~/lib/export/export-plan'
 import type { PreviewViewMode } from '~/lib/preview/preview-view'
@@ -87,8 +88,8 @@ export type StyleAsset = {
     title?: string
     sourceName?: string
     fingerprint?: string
-    /** SHA-256 of the .cube bytes; recorded in export manifests. */
-    sha256?: string
+    /** Origin of the table bytes applied to this photo. */
+    source?: LookSource
     profileResolution: LUTContractResolution
     lookResult: LookResult | null
   }

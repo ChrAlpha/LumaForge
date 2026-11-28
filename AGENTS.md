@@ -51,7 +51,7 @@ image-editor assumptions.
   preview JPEG is a fallback. The full-resolution export is authoritative.
 - Today the CLI and MCP expose LUT inspection, fetch and contract operations,
   render previews and exports, replay recorded renders, and show or verify
-  manifests. `lmfg manifest verify` checks the manifest hash, its structure,
+  manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash against descriptor v3,
   and whether the recorded geometry and output dimensions can be exported.
   Measuring fidelity against a reference render belongs to the product
   direction above.
@@ -269,10 +269,10 @@ image-editor assumptions.
   - `packages/render-engine/src/policy`: export and interactive policy
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
-    canonical-JSON `manifest_sha256`, source and LUT identity, the color
+    canonical-JSON `manifest_sha256`, RAW and look identity, the color
     graph descriptor (v3), the optional HDR gain-map record, and
     `parseRenderManifest` (the hash over the whole
-    file, then the full v1 structure), which `lmfg` and `lmfg-mcp` read
+    file, then the v2 structure and descriptor-derived look hash), which `lmfg` and `lmfg-mcp` read
     manifests through.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
@@ -340,7 +340,11 @@ variant:
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look
   unconfirmed and names the field until the user supplies a valid contract. The browser
-  retains the declaration for contract editing and its v1 manifest.
+  retains the declaration for contract editing. The manifest hashes the effective
+  contract and declared table through `packages/render-engine/src/manifest/look-identity.ts`.
+  Its `look.source` holds the CUBE basename and byte hash or the catalog and
+  entry URLs, entry ID and version, license, and verified asset hash. An entry
+  opened directly records a null catalog URL.
 - View: `src/lib/preview/preview-view.ts` defines `PreviewView` (view mode and
   frame-anchored compare split) and maps a mode to what each executor draws.
   The session's `viewState` owns the view once a source loads; zoom and pan
@@ -391,7 +395,7 @@ variant:
   `src/modules/raw-processor/services/export/export-result-actions.ts`, which
   checks after every await and right before each side effect that the
   workflow still asks for that result: the same session, source, color
-  intent, LUT, committed geometry, and a Transform status the result's kind
+  intent, look SHA-256, committed geometry, and a Transform status the result's kind
   accepts. A stale delivery has no side effect.
 - Transform geometry: the matrix kernel is `@lumaforge/render-engine/geometry`
   and export planning is `packages/render-engine/src/export/geometry`. The

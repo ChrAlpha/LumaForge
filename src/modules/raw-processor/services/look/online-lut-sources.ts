@@ -60,10 +60,7 @@ export interface OnlineLUTSourceState {
  * `inactive` until a surface or query asks for its catalog.
  */
 export type OnlineLUTSourceActivation =
-  | 'inactive'
-  | 'loading'
-  | 'ready'
-  | 'error'
+  'inactive' | 'loading' | 'ready' | 'error'
 
 export interface OnlineLUTSourceResolution {
   resource: ProfileSourceResource
@@ -469,7 +466,7 @@ export async function resolveOnlineLUTSourceEntry(
 
   const { value, issues } = await fetchParsed(
     entry.sourceUrl,
-    parseReleaseEntry,
+    (document, url) => parseReleaseEntry(document, url, entry.catalogUrl),
     options,
     { resourceId: entry.resourceId, entryId: entry.id },
   )

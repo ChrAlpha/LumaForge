@@ -57,6 +57,9 @@ describe('useOnlineLutResourceState', () => {
           title: 'A One',
           sourceUrl: 'https://example.test/a.cube',
           sourceType: 'catalog-entry',
+          catalogUrl: 'https://example.com/catalog.json',
+          version: '1.0.0',
+          license: 'CC0-1.0',
           cube: {
             url: 'https://example.test/a.cube',
             sha256: 'a'.repeat(64),
@@ -70,6 +73,9 @@ describe('useOnlineLutResourceState', () => {
           title: 'B One',
           sourceUrl: 'https://example.test/b.cube',
           sourceType: 'catalog-entry',
+          catalogUrl: 'https://example.com/catalog.json',
+          version: '1.0.0',
+          license: 'CC0-1.0',
           cube: {
             url: 'https://example.test/b.cube',
             sha256: 'b'.repeat(64),

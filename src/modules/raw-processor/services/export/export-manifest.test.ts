@@ -69,7 +69,12 @@ const CONFIRMED_STYLE: StyleAsset = {
     format: 'cube',
     dimension: 17,
     sourceName: 'look.cube',
-    sha256: 'a'.repeat(64),
+    source: {
+      kind: 'file',
+      format: 'cube',
+      filename: 'look.cube',
+      sha256: 'a'.repeat(64),
+    },
     profileResolution: {
       kind: 'confirmed',
       confidence: 'metadata',
@@ -169,7 +174,8 @@ describe('buildManifestForExportResult', () => {
         filename: 'frame.arw',
         decoded_dimensions: { width: 4, height: 2 },
       },
-      lut: null,
+      manifest_version: 2,
+      look: null,
       policy: { kind: 'export-full', row_slice: 256, concurrency: 2 },
       output: {
         sha256: sha256(jpegBytes),
@@ -181,7 +187,7 @@ describe('buildManifestForExportResult', () => {
   })
 
   it.each([
-    ['lut-unhashed', { sha256: undefined }],
+    ['lut-unhashed', { source: undefined }],
     ['lut-unconfirmed', { profileResolution: { kind: 'unknown' } }],
   ] as const)(
     'refuses to seal a custom LUT it cannot identify (%s)',
@@ -415,18 +421,26 @@ describe('buildManifestForExportResult current record', () => {
       selectiveColor: false,
       geometry: false,
     })
-    expect(manifest.lut).toEqual({
-      kind: 'local-file',
-      filename: 'look.cube',
-      sha256: 'a'.repeat(64),
-      input_contract: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
-      output_contract: {
-        gamut: 'srgb-rec709',
-        transfer: 'srgb',
-        range: 'full',
-        role: 'display-look',
-      },
+    expect(manifest.look).toEqual({
+      look_sha256: input.result.identity.lookSha256,
+      source: CONFIRMED_STYLE.lutAsset.source,
     })
+    expect(manifest.color_graph.descriptor.lut_profile).toEqual(
+      LOOK_LUT.contract,
+    )
+  })
+
+  it('refuses to seal a look that changed after the request was captured', async () => {
+    const { input } = setup({ lut: LOOK_LUT, style: CONFIRMED_STYLE })
+    await expect(
+      buildManifestForExportResult({
+        ...input,
+        result: {
+          ...input.result,
+          identity: { ...input.result.identity, lookSha256: 'f'.repeat(64) },
+        },
+      }),
+    ).rejects.toMatchObject({ reason: 'internal' })
   })
 
   it('writes an applied geometry and keeps the source frame apart from the output', async () => {

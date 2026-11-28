@@ -109,6 +109,9 @@ const onlineEntry: OnlineLUTEntry = {
   title: 'Online Look',
   sourceUrl: 'https://example.com/online-look.json',
   sourceType: 'catalog-entry',
+  catalogUrl: 'https://example.com/catalog.json',
+  version: '1.0.0',
+  license: 'CC0-1.0',
   cube: {
     url: 'https://example.com/online-look.cube',
     sha256: 'a'.repeat(64),
@@ -350,8 +353,14 @@ describe('useRawLookStage', () => {
     it('keeps the hash the session look holds only for the same LUT when the contract changes', () => {
       const lut = createLut()
       const harness = renderLookStage({ session: createSession(), lut })
-      const sha256 = 'c'.repeat(64)
+      const source = {
+        kind: 'file',
+        format: 'cube',
+        filename: 'look.cube',
+        sha256: 'c'.repeat(64),
+      } as const
       const choose = (fingerprint: string) => {
+        setLut(lut)
         setCurrentSession((prev) =>
           prev?.activeStyle
             ? {
@@ -362,7 +371,7 @@ describe('useRawLookStage', () => {
                     format: 'cube',
                     dimension: 17,
                     fingerprint,
-                    sha256,
+                    source,
                   }),
                 },
               }
@@ -372,10 +381,10 @@ describe('useRawLookStage', () => {
         return getCurrentSession()?.activeStyle?.lutAsset
       }
 
-      expect(choose(lut.fingerprint)?.sha256).toBe(sha256)
+      expect(choose(lut.fingerprint)?.source).toEqual(source)
       const other = choose('lut-other')
       expect(other?.fingerprint).toBe(lut.fingerprint)
-      expect(other?.sha256).toBeUndefined()
+      expect(other?.source).toBeUndefined()
     })
   })
 

@@ -3269,7 +3269,12 @@ describe('orchestrateFullResExport color intent', () => {
             confidence: 'metadata',
             contract: SLOG3_PROFILE,
           },
-          sha256,
+          source: {
+            kind: 'file',
+            format: 'cube',
+            filename: 'slate.cube',
+            sha256,
+          },
         }),
       }
     }
@@ -3322,9 +3327,7 @@ describe('orchestrateFullResExport color intent', () => {
           geometry: null,
         }),
       )
-      expect(published?.identity?.lut?.contract).toMatchObject({
-        input: { gamut: SLOG3_PROFILE.inputGamut },
-      })
+      expect(published?.identity.lookSha256).toMatch(/^[0-9a-f]{64}$/)
       const [manifestInput] = h.manifestInputs
       expect(manifestInput.result).toBe(published)
       expect(manifestInput.graph).toBe(input.graph)

@@ -853,7 +853,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   expect(manifest.output.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(first.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(manifest.render_params.intensity).toBeCloseTo(0.37, 6)
-  expect(manifest.lut).toBeTruthy()
+  expect(manifest.look?.look_sha256).toMatch(/^[0-9a-f]{64}$/)
   expect(manifest.source_raw).toMatchObject({
     filename: source.name,
     sha256: sha256(source.buffer),

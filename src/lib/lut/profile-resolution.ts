@@ -9,6 +9,7 @@ import {
   buildStoredContractSelection,
   createTableLook,
 } from '@lumaforge/luma-color-runtime'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
 
 // Browser storage and application adapters for LUT contracts. Contract
 // inference from cube text lives in @lumaforge/luma-color-runtime; this module
@@ -223,12 +224,17 @@ export function restorePersistedLUTContract(lut: ParsedLUT): ParsedLUT {
 /** A loaded table and the result of applying its confirmed declaration, when present. */
 export interface LoadedLUT extends ParsedLUT {
   readonly lookResult: LookResult | null
+  readonly lookSource?: LookSource
 }
 
-export function prepareLoadedLUT(parsed: ParsedLUT): LoadedLUT {
+export function prepareLoadedLUT(
+  parsed: ParsedLUT,
+  lookSource?: LookSource,
+): LoadedLUT {
   const resolution = parsed.profileResolution
   return {
     ...parsed,
+    lookSource,
     lookResult:
       resolution.kind === 'confirmed'
         ? createTableLook(parsed, resolution.contract)

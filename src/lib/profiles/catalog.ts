@@ -19,8 +19,7 @@ export interface OnlineProfileIssue {
 }
 
 export type OnlineProfileResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; issues: OnlineProfileIssue[] }
+  { ok: true; value: T } | { ok: false; issues: OnlineProfileIssue[] }
 
 export interface OnlineLUTAsset {
   url: string
@@ -38,17 +37,24 @@ export interface OnlineLUTPreviewAsset {
   title?: string
 }
 
-export interface OnlineLUTEntry {
+export type OnlineLUTEntry = {
   id: string
   title: string
   sourceUrl: string
-  sourceType: 'catalog-entry' | 'direct-cube'
   cube: OnlineLUTAsset
   preview?: OnlineLUTPreviewAsset
   trustedContract?: LUTContractSelection
   tags: string[]
   family?: string
-}
+} & (
+  | { sourceType: 'direct-cube' }
+  | {
+      sourceType: 'catalog-entry'
+      catalogUrl: string | null
+      version: string
+      license: string
+    }
+)
 
 export type OnlineCatalogEntry = OnlineLUTEntry
 
@@ -347,6 +353,7 @@ function buildEntry(
   entry: Record<string, unknown>,
   sourceUrl: string,
   asset: ValidatedAsset,
+  catalogUrl: string | null,
   trustedContract?: LUTContractSelection,
 ): OnlineLUTEntry {
   const title = readString(entry, 'title')!
@@ -356,6 +363,9 @@ function buildEntry(
     title,
     sourceUrl,
     sourceType: 'catalog-entry',
+    catalogUrl,
+    version: readString(entry, 'version')!,
+    license: readString(entry, 'license')!,
     cube: {
       url: asset.url,
       sha256: asset.sha256,
@@ -452,7 +462,7 @@ export function parseReleaseCatalog(
 
     if (entryUrl && isProfileTransportUrl(entryUrl)) {
       const validatedAsset = asset.value
-      entries.push(buildEntry(entry, entryUrl, validatedAsset))
+      entries.push(buildEntry(entry, entryUrl, validatedAsset, sourceUrl))
     }
   }
 
@@ -488,6 +498,7 @@ export function parseReleaseCatalog(
 export function parseReleaseEntry(
   document: unknown,
   sourceUrl: string,
+  catalogUrl: string | null = null,
 ): OnlineProfileResult<OnlineLUTEntry> {
   if (!isProfileTransportUrl(sourceUrl)) {
     return {
@@ -561,6 +572,12 @@ export function parseReleaseEntry(
 
   return {
     ok: true,
-    value: buildEntry(document, sourceUrl, asset.value, contract.value),
+    value: buildEntry(
+      document,
+      sourceUrl,
+      asset.value,
+      catalogUrl,
+      contract.value,
+    ),
   }
 }

@@ -114,6 +114,9 @@ function sourceEntry(
     title: 'Kodak 2383 Rec.709',
     sourceUrl: entryUrl,
     sourceType: 'catalog-entry',
+    catalogUrl: 'https://example.com/catalog.json',
+    version: '1.0.0',
+    license: 'CC0-1.0',
     cube: { url: cubeUrl, sha256 },
     tags: [],
     ...overrides,
@@ -195,6 +198,10 @@ describe('online LUT source metadata service', () => {
       entry: {
         id: 'kodak-2383-rec709',
         resourceId: 'source-1',
+        catalogUrl,
+        sourceUrl: entryUrl,
+        version: '1.0.0',
+        license: 'NOASSERTION',
         trustedContract: { inputTransfer: 'logc3' },
         tags: ['film-print'],
       },
@@ -233,6 +240,10 @@ describe('online LUT source metadata service', () => {
       {
         id: 'kodak-2383-rec709',
         resourceId: 'entry-source',
+        catalogUrl: null,
+        sourceUrl: entryUrl,
+        version: '1.0.0',
+        license: 'NOASSERTION',
         trustedContract: { outputTransfer: 'gamma24' },
       },
     ])
