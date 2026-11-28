@@ -11,12 +11,12 @@ import { describe, expect, it } from 'vitest'
 
 import { renderCpuPreviewFrame } from '../preview/preview-render'
 import {
-  COLOR_GRAPH_DESCRIPTOR_VERSION,
   colorGraphIdentity,
   describeColorGraph,
   fingerprintColorGraph,
 } from './color-graph-descriptor'
 import { tableLook } from './look.fixture'
+import { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
 
 const exposure = { ev: 0, multiplier: 1, source: 'identity' as const }
 

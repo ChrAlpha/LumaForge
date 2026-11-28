@@ -6,16 +6,14 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { verifyManifestSha256 } from './canonicalize'
-import type { ColorGraphDescriptor } from './color-graph-descriptor'
-import {
-  COLOR_GRAPH_DESCRIPTOR_VERSION,
-  fingerprintColorGraph,
-} from './color-graph-descriptor'
+import { fingerprintColorGraph } from './color-graph-descriptor'
 import type { CreateRenderManifestInput } from './create-render-manifest'
 import { createRenderManifest } from './create-render-manifest'
 import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
-import { lutIdentityFromProfile } from './lut-identity'
+import { tableLook } from './look.fixture'
 import { parseRenderManifest } from './parse-render-manifest'
+import type { ColorGraphDescriptor } from './render-manifest'
+import { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
 import { projectManifestRenderParams } from './render-params'
 
 const userColor = { userExposureEv: 0.5, userContrast: 10, userVibrance: 12 }
@@ -43,7 +41,7 @@ function sealedExport(overrides: Partial<CreateRenderManifestInput> = {}) {
       filename: 'x.dng',
       decoded_dimensions: { width: 4, height: 2 },
     },
-    lut: null,
+    lookSource: null,
     graph,
     // The render params both writers record, through the shared projection.
     render_params: projectManifestRenderParams({
@@ -164,53 +162,32 @@ describe('createRenderManifest', () => {
     })
   })
 
+  it('requires a source exactly when its graph uses a look', () => {
+    const lookGraph = resolveExportColorGraph({
+      look: tableLook(),
+      intensity: 1,
+      selectiveColor: NEUTRAL_SELECTIVE_COLOR,
+    })
+    if (!lookGraph.supported) throw new Error(lookGraph.message)
+    expect(() => sealedExport({ graph: lookGraph })).toThrow(/look source/)
+    expect(() =>
+      sealedExport({ graph: lookGraph, lookSource: undefined }),
+    ).toThrow(/look source/)
+    expect(() =>
+      sealedExport({
+        lookSource: {
+          kind: 'file',
+          format: 'cube',
+          filename: 'look.cube',
+          sha256: 'c'.repeat(64),
+        },
+      }),
+    ).toThrow(/look source/)
+  })
+
   it('keeps the hash of the current export shape', () => {
     expect(sealedExport().manifest_sha256).toBe(
-      'c3c247d8b763f65f606852dabd4e0de311b483c346f2077073a5d250f07f4a5f',
+      'f3d5ad3d8a736743f09bd5eb7faf49cbba50ab5c6b5170aadb34b15706c68086',
     )
-  })
-})
-
-describe('lutIdentityFromProfile', () => {
-  it('records effective contracts and marks unspecified ranges as unknown', () => {
-    const result = lutIdentityFromProfile({
-      filename: 'look.cube',
-      sha256: 'c'.repeat(64),
-      profile: {
-        role: 'combined-look-output',
-        inputGamut: 'v-gamut',
-        inputTransfer: 'v-log',
-        inputRange: 'unknown',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'full',
-      },
-    })
-    expect(result.identity).toEqual({
-      kind: 'local-file',
-      filename: 'look.cube',
-      sha256: 'c'.repeat(64),
-      input_contract: { gamut: 'v-gamut', transfer: 'v-log', range: 'unknown' },
-      output_contract: {
-        gamut: 'srgb-rec709',
-        transfer: 'bt709',
-        range: 'full',
-        role: 'combined-look-output',
-      },
-    })
-  })
-
-  it('refuses profiles without an output transfer', () => {
-    const result = lutIdentityFromProfile({
-      filename: 'x.cube',
-      sha256: 'd'.repeat(64),
-      profile: {
-        role: 'scene-creative',
-        inputGamut: 'v-gamut',
-        inputTransfer: 'v-log',
-        inputRange: 'full',
-      },
-    })
-    expect(result.identity).toBeNull()
   })
 })

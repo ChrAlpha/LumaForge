@@ -34,7 +34,15 @@ const TABLE_DIRECTIVES = new Set([
   'DOMAIN_MAX',
   'LUT_3D_INPUT_RANGE',
 ])
-export const SUPPORTED_LUT_SIZES: readonly number[] = [17, 33, 65]
+const SUPPORTED_LUT_SIZES: readonly number[] = [17, 33, 65]
+
+export function isSupportedLUTSize(size: unknown): size is number {
+  return typeof size === 'number' && SUPPORTED_LUT_SIZES.includes(size)
+}
+
+export function lutTableSampleCount(size: number): number {
+  return size ** 3 * 3
+}
 
 const MAX_SIGNIFICANT_DIGITS = 20
 
@@ -168,7 +176,7 @@ export function parseCubeLUT(
       if (tokens.length !== 1 || !/^[+-]?\d+$/.test(tokens[0]))
         throw invalidData(lineIndex, line)
       size = parseCubeNumber(tokens[0], lineIndex, line)
-      if (!SUPPORTED_LUT_SIZES.includes(size))
+      if (!isSupportedLUTSize(size))
         throw new Error(
           `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${SUPPORTED_LUT_SIZES.join(', ')}.`,
         )
@@ -215,14 +223,15 @@ export function parseCubeLUT(
     domainMax = [rangeMax, rangeMax, rangeMax]
   }
 
-  const expectedEntries = size * size * size
+  const sampleCount = lutTableSampleCount(size)
+  const expectedEntries = sampleCount / 3
   if (dataLineIndices.length !== expectedEntries) {
     throw new Error(
       `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLineIndices.length}`,
     )
   }
 
-  const data = new Float32Array(expectedEntries * 3)
+  const data = new Float32Array(sampleCount)
 
   for (let i = 0; i < expectedEntries; i++) {
     const lineIndex = dataLineIndices[i]
@@ -271,7 +280,7 @@ export function parseCubeLUT(
 }
 
 export function generateIdentityLUT(size = 33): ParsedLUT {
-  const data = new Float32Array(size * size * size * 3)
+  const data = new Float32Array(lutTableSampleCount(size))
   const step = 1 / (size - 1)
 
   let idx = 0

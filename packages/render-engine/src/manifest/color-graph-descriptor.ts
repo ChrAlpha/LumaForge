@@ -3,44 +3,24 @@
 
 import type {
   ExportColorGraphStep,
-  LookContract,
-  LookSignal,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 import { HSL_BAND_IDS } from '@lumaforge/luma-color-runtime'
 
 import { canonicalizeJson } from './canonicalize'
-import type { ColorGraphIdentity } from './render-manifest'
-import { createStreamingSha256, sha256Hex } from './streaming-sha256'
+import type { IdentifiedLook, LookIdentityRecord } from './look-identity'
+import { lookIdentity } from './look-identity'
+import type {
+  ColorGraphDescriptor,
+  ColorGraphIdentity,
+} from './render-manifest'
+import { COLOR_GRAPH_DESCRIPTOR_VERSION } from './render-manifest'
+import { sha256Hex } from './streaming-sha256'
 
-export const COLOR_GRAPH_DESCRIPTOR_VERSION = 3 as const
-
-export type ColorGraphDescriptor = {
-  descriptor_version: typeof COLOR_GRAPH_DESCRIPTOR_VERSION
-  output_gamut: string
-  output_transfer: string
-  lut_profile: LookContract | null
-  steps: unknown[]
-}
-
-/** Hash the LUT in float32-le order with a bounded encoding buffer. */
-function lutTableSha256(data: Float32Array): string {
-  const hash = createStreamingSha256()
-  const bytes = new Uint8Array(Math.min(data.byteLength, 16 * 1024))
-  const view = new DataView(bytes.buffer)
-  let used = 0
-  for (const value of data) {
-    view.setFloat32(used, value, true)
-    used += Float32Array.BYTES_PER_ELEMENT
-    if (used === bytes.byteLength) {
-      hash.update(bytes)
-      used = 0
-    }
-  }
-  return hash.update(bytes.subarray(0, used)).digestHex()
-}
-
-function describeStep(step: ExportColorGraphStep): object {
+function describeStep(
+  step: ExportColorGraphStep,
+  look: LookIdentityRecord | null,
+): ColorGraphDescriptor['steps'][number] {
   const { kind } = step
   switch (kind) {
     case 'input-linear-prophoto':
@@ -111,15 +91,8 @@ function describeStep(step: ExportColorGraphStep): object {
     case 'encode-lut-transfer':
       return { kind, transfer: step.transfer, range: step.range }
     case 'lut3d':
-      return {
-        kind,
-        size: step.size,
-        domain_min: [...step.domainMin],
-        domain_max: [...step.domainMax],
-        data_length: step.data.length,
-        data_sha256: lutTableSha256(step.data),
-        data_encoding: 'float32-le',
-      }
+      if (!look) throw new Error('The LUT step requires a look contract.')
+      return { ...look.operator, kind }
     case 'lut-output-to-srgb':
       return {
         kind,
@@ -143,31 +116,27 @@ function describeStep(step: ExportColorGraphStep): object {
   }
 }
 
-function describeSignal({ gamut, transfer, range }: LookSignal): LookSignal {
-  return { gamut, transfer, range }
-}
-
-/** Copy the declared identifiers that descriptor v3 hashes. */
-export function describeLutProfile(
-  contract: LookContract | null,
-): LookContract | null {
-  if (!contract) return null
-  return {
-    role: contract.role,
-    input: describeSignal(contract.input),
-    output: describeSignal(contract.output),
-  }
-}
-
 export function describeColorGraph(
   graph: SupportedExportColorGraphDescriptor,
+  identifiedLook?: IdentifiedLook,
 ): ColorGraphDescriptor {
+  const table = graph.steps.find((step) => step.kind === 'lut3d')
+  if (graph.lookContract && !table)
+    throw new Error('The look requires a LUT step.')
+  const look = identifiedLook
+    ? identifiedLook.recordFor(graph.lookContract, table)
+    : graph.lookContract && table
+      ? lookIdentity({
+          contract: graph.lookContract,
+          operator: { ...table, kind: 'table3d' },
+        })
+      : null
   return {
     descriptor_version: COLOR_GRAPH_DESCRIPTOR_VERSION,
     output_gamut: graph.outputGamut,
     output_transfer: graph.outputTransfer,
-    lut_profile: describeLutProfile(graph.lookContract),
-    steps: graph.steps.map(describeStep),
+    lut_profile: look?.contract ?? null,
+    steps: graph.steps.map((step) => describeStep(step, look)),
   }
 }
 
@@ -181,7 +150,8 @@ export function fingerprintColorGraph(
 
 export function colorGraphIdentity(
   graph: SupportedExportColorGraphDescriptor,
+  identifiedLook?: IdentifiedLook,
 ): ColorGraphIdentity {
-  const descriptor = describeColorGraph(graph)
+  const descriptor = describeColorGraph(graph, identifiedLook)
   return { fingerprint: fingerprintColorGraph(descriptor), descriptor }
 }

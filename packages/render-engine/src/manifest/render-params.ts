@@ -1,8 +1,7 @@
 // Shared projection of user color intent onto manifest `render_params`.
 //
 // `render_params` records the user color, the look strength, the RAW render
-// exposure and the geometry. Readers identify the selected LUT from the
-// manifest's `lut` identity.
+// exposure and the geometry. The manifest's `look` block identifies the selected look.
 
 import type {
   RawRenderExposureSource,

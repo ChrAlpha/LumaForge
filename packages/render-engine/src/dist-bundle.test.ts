@@ -60,7 +60,7 @@ if (!DIST_AVAILABLE) {
 
 function buildMinimalManifest() {
   return {
-    manifest_version: 1,
+    manifest_version: 2,
     kind: 'preview',
     produced_at: '2026-06-13T12:00:00Z',
     parent_manifest_sha256: null,
@@ -71,7 +71,7 @@ function buildMinimalManifest() {
       decoded_dimensions: { width: 1, height: 1 },
     },
     calibration: null,
-    lut: null,
+    look: null,
     color_graph: { fingerprint: '0'.repeat(64), descriptor: {} },
     render_params: { exposure_ev: 0 },
     output: {

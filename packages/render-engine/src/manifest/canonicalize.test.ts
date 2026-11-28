@@ -16,6 +16,7 @@ import {
 } from './canonicalize'
 import { colorGraphIdentity } from './color-graph-descriptor'
 import { tableLook } from './look.fixture'
+import { fingerprintLook, lookIdentity } from './look-identity'
 import { parseRenderManifest } from './parse-render-manifest'
 import type { RenderManifest } from './render-manifest'
 import { projectManifestRenderParams } from './render-params'
@@ -128,21 +129,16 @@ describe('computeManifestSha256', () => {
 
 describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
   const rawRenderExposure = { ev: -0.5, source: 'dng-baseline' as const }
-  const displayContract = {
-    gamut: 'srgb-rec709',
-    transfer: 'srgb',
-    range: 'full',
-  } as const
-
   // A quick preview through a display-look LUT, as the current writers
   // record it: no calibration, a versioned descriptor, complete params.
   function buildExampleManifest(
     userExposureEv = 0.3,
   ): Omit<RenderManifest, 'manifest_sha256'> {
     const userColor = { userExposureEv, userTemperature: 12, userTint: -2 }
+    const look = tableLook()
     const graph = resolveExportColorGraph({
       intensity: 0.8,
-      look: tableLook(),
+      look,
       ...userColor,
       selectiveColor: NEUTRAL_SELECTIVE_COLOR,
       rawRenderExposure: {
@@ -152,7 +148,7 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
     })
     if (!graph.supported) throw new Error(graph.message)
     return {
-      manifest_version: 1,
+      manifest_version: 2,
       kind: 'preview',
       produced_at: '2026-06-13T12:00:00Z',
       parent_manifest_sha256: null,
@@ -167,15 +163,18 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
 
       calibration: null,
 
-      lut: {
-        kind: 'catalog',
-        catalog_id: 'lumaforge-profiles@v2026.06.10',
-        entry: 'display/identity',
-        version: '1.2.0',
-        sha256:
-          'a1b2c30000000000000000000000000000000000000000000000000000000000',
-        input_contract: displayContract,
-        output_contract: { ...displayContract, role: 'display-look' },
+      look: {
+        look_sha256: fingerprintLook(lookIdentity(look)),
+        source: {
+          kind: 'catalog',
+          catalog_url: 'https://profiles.example/catalog.json',
+          entry_url: 'https://profiles.example/display/manifest.json',
+          entry_id: 'display/identity',
+          entry_version: '1.2.0',
+          asset_sha256:
+            'a1b2c30000000000000000000000000000000000000000000000000000000000',
+          license: 'CC0-1.0',
+        },
       },
 
       color_graph: colorGraphIdentity(graph),
@@ -257,7 +256,7 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
         '"tone_curve":{"blacks":0,"contrast":0,"highlights":0,"shadows":0,"whites":0}}',
     )
     expect(sealed.manifest_sha256).toBe(
-      '1834b5fe6a96526f43b787410338a3840beb09b7b16695db6ebc16f8ec27adad',
+      'a798049e4ffc275899ba7c6ddfa585812d838c0ff417529e6b44b3076536f041',
     )
     expect(sealed.manifest_sha256).toBe(
       nodeSha256OfText(canonicalizeJson(buildExampleManifest())),
@@ -275,23 +274,23 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
     // fields they don't recognize. A writer that adds a new field gets a
     // different hash; that hash still verifies for a reader that ignores
     // the new field, as long as the reader hashes what's on disk.
-    const sealedV1 = sealRenderManifest(buildExampleManifest())
-    const v2WithExtra = {
-      ...sealedV1,
-      future_unknown_field: 'hello from v2',
+    const original = sealRenderManifest(buildExampleManifest())
+    const withExtra = {
+      ...original,
+      future_unknown_field: 'extra',
       manifest_sha256: '',
     }
-    delete (v2WithExtra as { manifest_sha256?: string }).manifest_sha256
-    const sealedV2 = sealRenderManifest(
-      v2WithExtra as Omit<RenderManifest, 'manifest_sha256'>,
+    delete (withExtra as { manifest_sha256?: string }).manifest_sha256
+    const extended = sealRenderManifest(
+      withExtra as Omit<RenderManifest, 'manifest_sha256'>,
     )
 
     // The two hashes differ — the unknown field is part of the canonical
     // form, so it authenticates.
-    expect(sealedV2.manifest_sha256).not.toBe(sealedV1.manifest_sha256)
-    // And the V2-sealed manifest still verifies (because the verifier
+    expect(extended.manifest_sha256).not.toBe(original.manifest_sha256)
+    // And the extended manifest still verifies (because the verifier
     // hashes whatever is on disk).
-    expect(verifyManifestSha256(sealedV2)).toBe(true)
+    expect(verifyManifestSha256(extended)).toBe(true)
   })
 
   it('detects tampering of any field', () => {
@@ -304,15 +303,15 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
   })
 
   it('detects tampering of an unknown field (the forward-compat guarantee)', () => {
-    const v2 = {
+    const withExtra = {
       ...sealRenderManifest(buildExampleManifest()),
       future_unknown_field: 'original',
     } as Record<string, unknown>
-    delete v2.manifest_sha256
-    const sealedV2 = sealRenderManifest(
-      v2 as Omit<RenderManifest, 'manifest_sha256'>,
+    delete withExtra.manifest_sha256
+    const extended = sealRenderManifest(
+      withExtra as Omit<RenderManifest, 'manifest_sha256'>,
     )
-    const tampered = { ...sealedV2, future_unknown_field: 'mutated' }
+    const tampered = { ...extended, future_unknown_field: 'mutated' }
     expect(verifyManifestSha256(tampered)).toBe(false)
   })
 
