@@ -7,6 +7,10 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- Manifest tools require render manifest v2 and verify its look against
+  the color-graph descriptor. Verification, show, replay, candidate export,
+  image reads and export detail refuse v1 manifests. Render again to
+  generate a v2 manifest.
 - Requires Node.js 22.12.0 or newer.
 - The sharp decoder used by `lmfg_export_detail` adds a FreeBSD WebAssembly
   build and deprecates its 32-bit Windows binaries. On platforms without a

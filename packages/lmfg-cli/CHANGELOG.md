@@ -7,6 +7,10 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- Renders write manifest v2 with a descriptor-derived `look_sha256` and
+  source provenance. Preview and export dry runs report the resolved identity
+  in `look`. Verify, show, replay, and candidate export refuse v1 manifests.
+  Render the source again to generate a v2 manifest.
 - Requires Node.js 22.12.0 or newer.
 - Manifests with color-graph descriptor version 2 no longer verify, show or
   replay, and their candidates cannot be exported. Render them again to

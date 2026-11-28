@@ -283,33 +283,42 @@ session, and candidate identifiers a stored record names to the same rule.
 
 ## Manifests and reproducibility
 
-Every preview, candidate, and export writes a `RenderManifest` v1 sealed with
+Every preview, candidate, export, and replay writes a `RenderManifest` v2 sealed with
 `manifest_sha256` (SHA-256 of the canonical JSON without that field). It
-records the source RAW SHA-256, the LUT file SHA-256 and contracts, the
+records the source RAW SHA-256, the look identity and provenance, the
 color-graph descriptor, user params, the resolved raw-render exposure,
 policy, and runtime versions including the native artifact build id. The
 descriptor fingerprints declared step parameters, operators, literal
 constants and the LUT table digest. Each executor computes its exposure
 multipliers, color-balance gains, contrast factor and gamut matrices.
+The `look` block is null for a plain render. Otherwise, `look.look_sha256`
+hashes the effective input and output contracts, role, table size, domain,
+encoding and little-endian float32 table digest. Files with different
+comments or titles can produce the same look. A file source records its
+CUBE basename and byte SHA-256. A catalog source records the entry URL,
+entry ID and version, license, asset SHA-256, and the catalog URL or null
+for an entry opened directly.
+
 `render export --candidate` reuses the candidate's exposure
 and sets `parent_manifest_sha256` so the chain preview → candidate → export can
 be audited with `manifest verify`.
 
 `manifest verify`, `manifest show`, `render export --candidate`,
 `render replay`, and `metrics rank` read a manifest through the render-engine
-`parseRenderManifest`: `manifest_sha256` over the whole file, then the
-complete v1 structure, without coercing anything. A correctly sealed manifest
+`parseRenderManifest`. It verifies `manifest_sha256` over the complete file,
+checks the v2 structure and rebuilds the look hash from descriptor v3.
+The effective contract must match the graph steps, and the table must
+declare a supported grid, domain and sample count. A correctly sealed manifest
 the current writers would not produce is refused with `manifest.invalid`
 (exit 1), each issue naming its field path. That covers malformed values and
 every executable field an earlier writer recorded differently or left out.
 The reader requires color-graph descriptor version 3, complete `tone_curve`,
 `color_balance` and `saturation` records, and explicit `intensity`,
-`raw_render_exposure_ev` and `raw_render_exposure_source`. Manifests from
-`lmfg` 0.1.0 (descriptor version 1) and 0.2.0 (version 2) no longer verify,
-show or replay, and their candidates cannot be exported. Render them again.
+`raw_render_exposure_ev` and `raw_render_exposure_source`. Version 1 manifests are refused by verify, show, replay,
+and candidate export. Render the source again to produce a v2 manifest.
 
 `manifest verify` reports two checks separately. `structural_valid` is the
-seal over the whole file and the full v1 structure. `geometry_executable` says
+seal over the whole file and the full v2 structure. `geometry_executable` says
 whether the recorded geometry and output dimensions describe an export the
 engine can produce: the recorded geometry must plan, from the recorded source
 frame, to its recorded output, and the recorded output must be that frame (the
@@ -326,19 +335,18 @@ Export fails closed (exit 8) when the source bytes changed, the LUT file
 changed, the JPEG stream is incomplete, or the manifest fails
 self-verification. Unsupported RAWs exit 3; incomplete LUT contracts exit 4.
 
-`render replay --manifest` re-renders from the manifest alone, after the
-strict read above: the recorded params, LUT contract, raw-render exposure,
-decode budget (`policy.max_pixels`), JPEG quality, and the HDR gain map an export recorded. The source comes from `--source` or from the `--session`
-source, and the LUT from `--lut` or the workspace cache by SHA-256. Replay
-refuses (exit 8, `replay.mismatch`) when the color-graph fingerprint no longer
-matches, and refuses the same way before decoding when the manifest's
-`luma_raw_runtime` version or native `build_id`/`variant` is missing,
-`unknown`, or differs from this install: a different RAW runtime build can
-decode the same file to different pixels, so old manifests replay only on the
-build that rendered them (pass `--memory-profile` to match the recorded
-variant). It exits 6 when the source or LUT bytes differ from the recorded
-hashes, and reports `reproduced: true` only when the new output SHA-256 equals
-the recorded one. A replay that does not reproduce the recorded dimensions and
+`render replay --manifest` uses the recorded params, effective look contract,
+RAW render exposure, decode budget (`policy.max_pixels`), JPEG quality and
+HDR gain-map option. It reads the RAW from `--source` or `--session` and the
+LUT from `--lut` or the workspace cache keyed by the source byte hash.
+Before decoding, it rebuilds the look and graph and verifies `look_sha256`
+and the graph fingerprint. A mismatch exits 8 with `replay.mismatch`. Replay
+requires the recorded `luma_raw_runtime` version and native `build_id` and
+`variant` to be known and match the installed runtime. Use `--memory-profile`
+to select the recorded variant. A RAW byte-hash mismatch, or an equivalent
+look read from different file bytes, exits 6. A successful replay reports
+`reproduced: true` after checking the output dimensions and SHA-256.
+A replay that does not reproduce the recorded dimensions and
 SHA-256 publishes nothing (exit 8, `replay.mismatch`, with both hashes in the
 error details, and `cleanup_failures` when the provisional file could not be
 removed), and an existing replay at its path keeps its bytes. Output lands in

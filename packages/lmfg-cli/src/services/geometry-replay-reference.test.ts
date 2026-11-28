@@ -85,7 +85,7 @@ function sealGeometryManifest(input: {
       filename: input.source.filename,
       decoded_dimensions: input.decoded,
     },
-    lut: null,
+    lookSource: null,
     graph,
     render_params: {
       ...toManifestRenderParams(params, exposure),

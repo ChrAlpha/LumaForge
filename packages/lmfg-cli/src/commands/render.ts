@@ -111,7 +111,7 @@ function registerPreview(render: Command, host: CommandHost): void {
             return {
               session_id: record.id,
               params,
-              lut: lut?.identity ?? null,
+              look: lut?.identity ?? null,
               max_pixels: clampMaxPixels(options.maxPixels),
               quality: options.quality,
             }
@@ -420,7 +420,7 @@ function registerExport(render: Command, host: CommandHost): void {
             return {
               session_id: record.id,
               params,
-              lut: lut?.identity ?? null,
+              look: lut?.identity ?? null,
               parent_manifest_sha256: parent,
               output_path: outputPath,
               quality: options.quality,

@@ -318,7 +318,7 @@ describe('stored candidate records', () => {
         filename: 'x.dng',
         decoded_dimensions: { width: 2, height: 1 },
       },
-      lut: null,
+      lookSource: null,
       graph: buildColorGraph(params, null, exposure),
       params,
       exposure,

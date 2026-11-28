@@ -69,7 +69,7 @@ export async function readJsonRecord(path: string): Promise<unknown> {
   )
 }
 
-/** A manifest that passes its seal over the whole file and the full v1 structure. */
+/** A manifest that passes its seal over the whole file and the full v2 structure. */
 export async function readSealedManifest(
   path: string,
 ): Promise<RenderManifest> {

@@ -580,7 +580,7 @@ export const ManifestVerifyResultSchema = z.object({
   path: z.string(),
   /** `structural_valid`, and the geometry is not unexecutable. */
   valid: z.boolean(),
-  /** The seal over the whole file and the full v1 structure. */
+  /** The seal over the whole file and the full v2 structure. */
   structural_valid: z.boolean(),
   /**
    * Whether the recorded geometry and output dimensions describe an export

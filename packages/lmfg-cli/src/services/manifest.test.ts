@@ -43,7 +43,7 @@ function build(kind: 'preview' | 'candidate' | 'export' = 'preview') {
   return buildRenderManifest({
     kind,
     source,
-    lut: null,
+    lookSource: null,
     graph: buildColorGraph(params, null, exposure),
     params,
     exposure,
@@ -64,7 +64,7 @@ function build(kind: 'preview' | 'candidate' | 'export' = 'preview') {
 describe('manifest service', () => {
   it('builds a sealed manifest with a color-graph fingerprint', () => {
     const manifest = build()
-    expect(manifest.manifest_version).toBe(1)
+    expect(manifest.manifest_version).toBe(2)
     expect(manifest.manifest_sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.color_graph.fingerprint).toMatch(/^[0-9a-f]{64}$/)
     expect(manifest.render_params.tone_curve?.contrast).toBe(5)

@@ -349,7 +349,7 @@ export async function publishExport(
   const manifest = buildRenderManifest({
     kind: 'export',
     source: toSourceIdentity(source, result.source),
-    lut: lut?.identity ?? null,
+    lookSource: lut?.identity.source ?? null,
     graph: result.graph,
     params: input.params,
     exposure: result.exposure,
