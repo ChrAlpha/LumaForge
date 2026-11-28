@@ -1,4 +1,8 @@
-import type { FidelityStats, PipelineFidelity } from './fidelity-layer'
+import type {
+  ExactEligibility,
+  FidelityStats,
+  PipelineFidelity,
+} from './fidelity-layer'
 
 export const VERDICTS = ['exact', 'close', 'approximate', 'refused'] as const
 export type FidelityVerdict = (typeof VERDICTS)[number]
@@ -28,21 +32,19 @@ function layerVerdict(stats: FidelityStats): FidelityVerdict {
 export function fidelityVerdict(
   encoding: FidelityStats | null,
   pipeline: PipelineFidelity | null,
-  labels: readonly string[] = [],
+  eligibility: ExactEligibility | null,
 ): FidelityVerdict {
   if (!pipeline) return 'refused'
   const pipelineRank = VERDICTS.indexOf(layerVerdict(pipeline))
   const encodingRank = encoding ? VERDICTS.indexOf(layerVerdict(encoding)) : 0
-  const modelRank =
-    pipeline.model.validation === 'unverified' ? VERDICTS.indexOf('close') : 0
-  // An exact artifact preserves the source grid. A newly sampled grid is at best close.
-  const structuralRank =
-    labels.includes('non-spec-pipeline') ||
-    labels.some((label) => /^resampled-\d+-to-\d+$/.test(label))
-      ? VERDICTS.indexOf('close')
-      : 0
+  const eligible =
+    pipeline.model.validation === 'spec' && eligibility?.nodes === 'copied'
   return VERDICTS[
-    Math.max(pipelineRank, encodingRank, modelRank, structuralRank)
+    Math.max(
+      pipelineRank,
+      encodingRank,
+      eligible ? 0 : VERDICTS.indexOf('close'),
+    )
   ]
 }
 

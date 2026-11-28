@@ -14,7 +14,7 @@ import { fidelityVerdict } from './verdict'
 
 export type LookFidelityInput = Pick<
   LookFidelityReport,
-  'target' | 'artifact'
+  'target' | 'artifact' | 'exact_eligibility'
 > & {
   readonly look: Look
   readonly intensity: number
@@ -27,10 +27,20 @@ export type LookFidelityInput = Pick<
   readonly labels?: readonly string[]
 }
 
-function requiredLabels(pipeline: LookFidelityReport['pipeline']): string[] {
-  return pipeline?.model.validation === 'unverified'
-    ? ['ideal-capture', 'model-unverified']
-    : ['ideal-capture']
+function requiredLabels(
+  pipeline: LookFidelityReport['pipeline'],
+  eligibility: LookFidelityReport['exact_eligibility'],
+): string[] {
+  const labels = ['ideal-capture']
+  if (pipeline && pipeline.model.validation !== 'spec')
+    labels.push('non-spec-pipeline')
+  if (pipeline?.model.validation === 'unverified')
+    labels.push('model-unverified')
+  if (eligibility?.nodes === 'resampled')
+    labels.push(
+      `resampled-${eligibility.source_grid}-to-${eligibility.artifact_grid}`,
+    )
+  return labels
 }
 
 /** Measure both candidate layers against one authoritative, privately rendered reference. */
@@ -56,10 +66,14 @@ export function measureLookFidelity(
     reference,
     encoding,
     pipeline,
-    verdict: fidelityVerdict(encoding, pipeline, input.labels),
+    exact_eligibility: input.exact_eligibility,
+    verdict: fidelityVerdict(encoding, pipeline, input.exact_eligibility),
     thresholds_version: 1 as const,
     labels: [
-      ...new Set([...(input.labels ?? []), ...requiredLabels(pipeline)]),
+      ...new Set([
+        ...(input.labels ?? []),
+        ...requiredLabels(pipeline, input.exact_eligibility),
+      ]),
     ],
     environment: {
       look_compiler: compilerVersion,
@@ -88,7 +102,7 @@ function readReport(value: unknown): LookFidelityReport {
       throw new Error('Layer counts must match the test-set membership.')
   }
   if (
-    !requiredLabels(report.pipeline).every((label) =>
+    !requiredLabels(report.pipeline, report.exact_eligibility).every((label) =>
       report.labels.includes(label),
     )
   )

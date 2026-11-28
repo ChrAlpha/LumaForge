@@ -4,7 +4,11 @@ import {
 } from '@lumaforge/luma-color-runtime'
 import { z } from 'zod'
 
-import { pipelineSchema, statsSchema } from './fidelity-layer'
+import {
+  exactEligibilitySchema,
+  pipelineSchema,
+  statsSchema,
+} from './fidelity-layer'
 import { TEST_SET_DEFINITION } from './test-set-definition'
 import { fidelityVerdict, VERDICTS } from './verdict'
 
@@ -89,6 +93,7 @@ export const reportSchema = z
         rendition: z.literal('sdr'),
       })
       .readonly(),
+    exact_eligibility: exactEligibilitySchema.nullable(),
     encoding: statsSchema.readonly().nullable(),
     pipeline: pipelineSchema.nullable(),
     verdict: z.enum(VERDICTS),
@@ -106,7 +111,11 @@ export const reportSchema = z
   .refine(
     (report) =>
       report.verdict ===
-      fidelityVerdict(report.encoding, report.pipeline, report.labels),
+      fidelityVerdict(
+        report.encoding,
+        report.pipeline,
+        report.exact_eligibility,
+      ),
     {
       path: ['verdict'],
       message: 'The verdict does not match the layer measurements.',

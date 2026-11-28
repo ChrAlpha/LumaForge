@@ -1,10 +1,7 @@
 import type { ColorTriplet, Look } from '@lumaforge/luma-color-runtime'
 import {
-  compressLutInputToDomain,
   createD65RgbTransform,
   createRowBandProcessor,
-  decodeLutSignalRange,
-  encodeLutSignalRange,
   getGamutMatrix,
   isHdrTransfer,
   isLumixGrid,
@@ -29,6 +26,7 @@ type Interpolation = 'trilinear' | 'tetrahedral'
 // https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf
 const vlog = TRANSFER_FUNCTIONS['v-log']
 const vgamut = createD65RgbTransform('v-gamut')
+const toCamera = getGamutMatrix('prophoto-rgb', 'v-gamut')
 const toProPhoto = getGamutMatrix('v-gamut', 'prophoto-rgb')
 
 function hasVlogInput({ contract: { input } }: Look): boolean {
@@ -142,9 +140,13 @@ export const panasonicLumixCube = {
       table.data.every((value, i) => Object.is(value, look.operator.data[i]))
     return {
       options: { grid: table.size },
-      labels: copied
-        ? []
-        : [`resampled-${look.operator.size}-to-${table.size}`],
+      eligibility: copied
+        ? { nodes: 'copied' }
+        : {
+            nodes: 'resampled',
+            source_grid: look.operator.size,
+            artifact_grid: table.size,
+          },
     }
   },
   renderPipeline(table, set, mode) {
@@ -155,39 +157,14 @@ export const panasonicLumixCube = {
       mode,
     )
   },
-  renderEncoding(table, look, set, mode) {
-    // A display look's base clips scene light. Its display signal cannot uniquely
-    // locate a sample on the camera grid. Scene inputs have an explicit inverse.
-    if (look.contract.role === 'display-look') return null
-    const { input } = look.contract
-    const { domainMin, domainMax } = look.operator
-    const sourceMatrix = getGamutMatrix('prophoto-rgb', input.gamut)
-    const toCamera = getGamutMatrix(input.gamut, 'v-gamut')
-    const transfer = TRANSFER_FUNCTIONS[input.transfer]
-    const legal = input.range === 'legal'
+  renderEncoding(table, set, mode) {
+    // Under ideal capture, encoding and pipeline fidelity coincide up to the
+    // conversion from the same scene's ProPhoto RGB or D65 XYZ coordinates.
+    // The artifact already bakes the complete look at every camera grid node.
     return render(
       table,
       set.prophotoLinear,
-      (rgb) => {
-        const [r, g, b] = matVec3(sourceMatrix, rgb)
-        const encode = (x: number) =>
-          encodeLutSignalRange(transfer.encode(x), legal)
-        const signal = compressLutInputToDomain(
-          [encode(r), encode(g), encode(b)],
-          domainMin,
-          domainMax,
-        )
-        if (hasVlogInput(look)) return signal
-        const decode = (x: number) =>
-          transfer.decode(decodeLutSignalRange(x, legal))
-        return vlogCodes(
-          matVec3(toCamera, [
-            decode(signal[0]),
-            decode(signal[1]),
-            decode(signal[2]),
-          ]),
-        )
-      },
+      (rgb) => vlogCodes(matVec3(toCamera, rgb)),
       mode,
     )
   },

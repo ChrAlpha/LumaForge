@@ -24,6 +24,7 @@ const input = {
   ...measurement(look, 1, reference.encodedSrgb),
   artifact: { sha256: 'a'.repeat(64), byte_size: 80, filename: 'CHART.cube' },
 }
+const copy = { nodes: 'copied' } as const
 const baseline = measureLookFidelity(input)
 const exact = baseline.encoding!
 const unverified: TargetModelRef = { ...spec, validation: 'unverified' }
@@ -38,7 +39,7 @@ function report(
     ...body,
     encoding,
     pipeline,
-    verdict: fidelityVerdict(encoding, pipeline),
+    verdict: fidelityVerdict(encoding, pipeline, copy),
   })
   const parsed = parseLookFidelityReport(wire)
   if (!parsed.ok) throw new Error(parsed.message)
@@ -79,28 +80,38 @@ it.each([
   '%s %s at %d qualifies as %s and just above is %s',
   (group, field, limit, at, above) => {
     expect(
-      fidelityVerdict(null, {
-        ...changed(group, { [field]: limit }),
-        model: spec,
-      }),
+      fidelityVerdict(
+        null,
+        {
+          ...changed(group, { [field]: limit }),
+          model: spec,
+        },
+        copy,
+      ),
     ).toBe(at)
     expect(
-      fidelityVerdict(null, {
-        ...changed(group, { [field]: limit + 0.001 }),
-        model: spec,
-      }),
+      fidelityVerdict(
+        null,
+        {
+          ...changed(group, { [field]: limit + 0.001 }),
+          model: spec,
+        },
+        copy,
+      ),
     ).toBe(above)
   },
 )
 
 it('takes the worse layer and caps and labels an unverified pipeline', () => {
   const far = changed('overall', { p95: 7, p99: 7, max: 7 })
-  expect(fidelityVerdict(far, { ...exact, model: spec })).toBe('refused')
-  expect(fidelityVerdict(exact, { ...far, model: unverified })).toBe('refused')
-  expect(fidelityVerdict(null, null)).toBe('refused')
-  expect(fidelityVerdict(changed('sky', { p95: 12 }), baseline.pipeline)).toBe(
-    'exact',
+  expect(fidelityVerdict(far, { ...exact, model: spec }, copy)).toBe('refused')
+  expect(fidelityVerdict(exact, { ...far, model: unverified }, copy)).toBe(
+    'refused',
   )
+  expect(fidelityVerdict(null, null, null)).toBe('refused')
+  expect(
+    fidelityVerdict(changed('sky', { p95: 12 }), baseline.pipeline, copy),
+  ).toBe('exact')
   const encodingOnly = measureLookFidelity({ ...input, pipeline: null })
   expect(encodingOnly.encoding).toEqual(exact)
   expect(encodingOnly.verdict).toBe('refused')
@@ -116,7 +127,11 @@ it('takes the worse layer and caps and labels an unverified pipeline', () => {
     pipeline: { encodedSrgb: reference.encodedSrgb, model: unverified },
   })
   expect(capped.verdict).toBe('close')
-  expect(capped.labels).toEqual(['ideal-capture', 'model-unverified'])
+  expect(capped.labels).toEqual([
+    'ideal-capture',
+    'non-spec-pipeline',
+    'model-unverified',
+  ])
   expect(formatFidelityVerdict(capped)).toBe('close (model unverified)')
   for (const model of [
     spec,
@@ -127,9 +142,10 @@ it('takes the worse layer and caps and labels an unverified pipeline', () => {
       encoding: null,
       pipeline: { encodedSrgb: reference.encodedSrgb, model },
     })
-    expect(verified.verdict).toBe('exact')
-    expect(formatFidelityVerdict(verified)).toBe('exact')
-    expect(verified.labels).toEqual(['ideal-capture'])
+    const expected = model.validation === 'spec' ? 'exact' : 'close'
+    expect(verified.verdict).toBe(expected)
+    expect(formatFidelityVerdict(verified)).toBe(expected)
+    expect(verified.labels).toContain('ideal-capture')
   }
 })
 
@@ -314,4 +330,24 @@ it('accepts numerical reproduction across versions, describes borderline gates, 
     checkFidelityReproduction(baseline, { ...baseline, verdict: 'close' })
       .mismatches,
   ).toContain('verdict')
+})
+
+it('uses typed exact eligibility when diagnostic labels change', () => {
+  const report = measureLookFidelity({
+    ...input,
+    exact_eligibility: {
+      nodes: 'resampled',
+      source_grid: 17,
+      artifact_grid: 33,
+    },
+  })
+  expect(report.verdict).toBe('close')
+  expect(report.labels).toContain('resampled-17-to-33')
+  expect(
+    fidelityVerdict(report.encoding, report.pipeline, { nodes: 'copied' }),
+  ).toBe('exact')
+  const { report_sha256: _hash, ...body } = report
+  expect(
+    parseLookFidelityReport(reseal({ ...body, verdict: 'exact' })).ok,
+  ).toBe(false)
 })

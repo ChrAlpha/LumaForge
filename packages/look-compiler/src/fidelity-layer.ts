@@ -43,6 +43,18 @@ const modelSchema = z
   .readonly()
 export type TargetModelRef = z.infer<typeof modelSchema>
 
+export const exactEligibilitySchema = z
+  .discriminatedUnion('nodes', [
+    z.strictObject({ nodes: z.literal('copied') }),
+    z.strictObject({
+      nodes: z.literal('resampled'),
+      source_grid: z.int().positive(),
+      artifact_grid: z.int().positive(),
+    }),
+  ])
+  .readonly()
+export type ExactEligibility = z.infer<typeof exactEligibilitySchema>
+
 export const pipelineSchema = statsSchema
   .extend({ model: modelSchema })
   .readonly()

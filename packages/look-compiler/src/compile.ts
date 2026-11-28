@@ -2,7 +2,7 @@ import type { Look } from '@lumaforge/luma-color-runtime'
 import { LOOK_INTENSITY_BOUNDS } from '@lumaforge/luma-color-runtime'
 import { IdentifiedLook, sha256Hex } from '@lumaforge/render-engine/manifest'
 
-import type { TargetModelRef } from './fidelity-layer'
+import type { ExactEligibility, TargetModelRef } from './fidelity-layer'
 import { measureLookFidelity } from './report'
 import type { CompileTargetId, LookFidelityReport } from './report-schema'
 import type { LookTestSet } from './test-set'
@@ -49,7 +49,7 @@ export interface CompileTarget<Params, Interpolation extends string> {
     intensity: number,
   ) => {
     options: LookFidelityReport['target']['options']
-    labels: readonly string[]
+    eligibility: ExactEligibility
   }
   renderPipeline: (
     params: Params,
@@ -58,7 +58,6 @@ export interface CompileTarget<Params, Interpolation extends string> {
   ) => Float64Array
   renderEncoding: (
     params: Params,
-    look: Look,
     set: LookTestSet,
     interpolation: Interpolation,
   ) => Float64Array | null
@@ -89,12 +88,7 @@ export function measureArtifact<Params, Mode extends string>(
     filename,
   }
   const params = target.decode(bytes)
-  const description = target.describe(params, look, intensity)
-  const options = description.options
-  const labels =
-    target.model.validation === 'spec'
-      ? description.labels
-      : [...description.labels, 'non-spec-pipeline']
+  const { options, eligibility } = target.describe(params, look, intensity)
   const samples = copyLookTestSet()
   const reports = target.interpolations.map((mode) =>
     measureLookFidelity({
@@ -102,15 +96,14 @@ export function measureArtifact<Params, Mode extends string>(
       intensity,
       artifact,
       target: { id: target.id, version: target.version, options },
-      encoding: target.renderEncoding(params, look, samples, mode),
+      exact_eligibility: eligibility,
+      encoding: target.renderEncoding(params, samples, mode),
       pipeline: {
         encodedSrgb: target.renderPipeline(params, samples, mode),
         model: target.model,
       },
       labels:
-        target.interpolations.length > 1
-          ? [...labels, 'interpolation-assumed', mode]
-          : labels,
+        target.interpolations.length > 1 ? ['interpolation-assumed', mode] : [],
     }),
   )
   return reports.reduce((worst, next) =>
@@ -156,6 +149,7 @@ export async function compileLook<Params, Mode extends string>(
             intensity,
             artifact: null,
             target: { id: target.id, version: target.version, options: {} },
+            exact_eligibility: null,
             pipeline: null,
             encoding: null,
             labels: [acceptance.reason],

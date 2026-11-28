@@ -5,6 +5,7 @@ export {
   type TargetAcceptance,
 } from './compile'
 export type {
+  ExactEligibility,
   FidelityStat,
   FidelityStats,
   TargetModelRef,

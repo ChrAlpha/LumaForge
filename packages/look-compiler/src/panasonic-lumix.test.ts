@@ -1,8 +1,10 @@
 import type { LUTContractSelection } from '@lumaforge/luma-color-runtime'
 import {
+  ciede2000,
   createTableLook,
   generateIdentityLUT,
   parseCubeLUT,
+  srgbToCielab,
   TRANSFER_FUNCTIONS,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -14,8 +16,11 @@ import { expect, it } from 'vitest'
 
 import {
   compileLook,
+  copyLookTestSet,
+  measureLookFidelity,
   panasonicLumixCube as target,
   parseLookFidelityReport,
+  renderLookReference,
   verifyArtifact,
 } from './index'
 
@@ -184,4 +189,87 @@ it('names card artifacts portably and resolves both case and short hash collisio
   expect(new Set([first.filename, second.filename, third.filename]).size).toBe(
     3,
   )
+})
+
+it('measures the camera input independently of the source domain at zero strength', async () => {
+  const unit = fixture(33)
+  const narrow = {
+    ...unit,
+    operator: { ...unit.operator, domainMax: [0.15, 0.15, 0.15] as const },
+  }
+  const compile = (look: typeof unit) =>
+    compileLook(look, target, {
+      title: 'Domain',
+      intensity: 0,
+      acceptApproximate: true,
+    })
+  const [a, b] = await Promise.all([compile(unit), compile(narrow)])
+  expect(b.report?.artifact).toEqual(a.report?.artifact)
+  expect(b.report?.encoding).toEqual(a.report?.encoding)
+  expect(b.report?.pipeline).toEqual(a.report?.pipeline)
+  expect(a.report?.verdict).toBe('approximate')
+  expect(b.report?.verdict).toBe(a.report?.verdict)
+})
+
+it('measures a display-look encoding on all scene samples under each interpolation', () => {
+  const look = fixture(17, {
+    role: 'display-look',
+    inputProfile: 'display-srgb',
+  })
+  const table = target.fit(look, 1)
+  const set = copyLookTestSet()
+  for (const mode of target.interpolations) {
+    const report = measureLookFidelity({
+      look,
+      intensity: 1,
+      artifact: null,
+      target: { id: target.id, version: 1, options: { grid: 33 } },
+      exact_eligibility: target.describe(table, look, 1).eligibility,
+      encoding: target.renderEncoding(table, set, mode),
+      pipeline: {
+        model: target.model,
+        encodedSrgb: target.renderPipeline(table, set, mode),
+      },
+    })
+    expect(report.encoding?.overall.n).toBe(set.identity.sample_count)
+    expect(report.encoding?.overall.p95).toBeCloseTo(
+      report.pipeline!.overall.p95,
+      4,
+    )
+  }
+})
+
+it('exposes peak compression versus per-channel clipping at the two over-range blue highlights', async () => {
+  const look = fixture(33)
+  const reference = renderLookReference(look, 1).encodedSrgb
+  const table = target.fit(look, 1)
+  const set = copyLookTestSet()
+  const cases = [
+    {
+      i: 836,
+      raw: [0.815075673, 0.848195755, 1.042243382],
+      distance: 2.840583,
+    },
+    { i: 843, raw: [0.887720706, 0.920856475, 1.1149397], distance: 9.027893 },
+  ]
+  for (const mode of target.interpolations) {
+    const encoding = target.renderEncoding(table, set, mode)
+    const pipeline = target.renderPipeline(table, set, mode)
+    for (const { i, raw, distance } of cases) {
+      const rgb = (band: Float64Array) =>
+        [band[3 * i], band[3 * i + 1], band[3 * i + 2]] as const
+      const ref = rgb(reference)
+      for (let c = 0; c < 3; c++) {
+        expect(ref[c]).toBeCloseTo(raw[c] / raw[2], 5)
+        expect(rgb(encoding)[c]).toBeCloseTo(Math.min(1, raw[c]), 5)
+        expect(rgb(pipeline)[c]).toBeCloseTo(Math.min(1, raw[c]), 5)
+      }
+      expect(
+        ciede2000(srgbToCielab(ref), srgbToCielab(rgb(pipeline))),
+      ).toBeCloseTo(distance, 5)
+    }
+  }
+  expect(
+    (await compileLook(look, target, { title: 'Identity' })).report?.verdict,
+  ).toBe('close')
 })

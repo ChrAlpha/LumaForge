@@ -44,6 +44,7 @@ export function measurement(
     look,
     intensity,
     artifact: null,
+    exact_eligibility: { nodes: 'copied' },
     target: { id: 'panasonic-lumix-cube', version: 1, options: {} },
     encoding: band,
     pipeline: { encodedSrgb: band, model: spec },

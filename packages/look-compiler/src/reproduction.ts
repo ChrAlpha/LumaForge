@@ -29,6 +29,7 @@ export function checkFidelityReproduction(
     'test_set',
     'metric',
     'reference',
+    'exact_eligibility',
     'thresholds_version',
   ] as const) {
     if (canonicalizeJson(recorded[field]) !== canonicalizeJson(actual[field]))

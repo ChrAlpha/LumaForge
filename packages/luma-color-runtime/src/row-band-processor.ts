@@ -57,12 +57,12 @@ const LEGAL_RANGE_OFFSET = 64 / 1023
 const LEGAL_RANGE_INV_SCALE = 1023 / (940 - 64)
 const SRGB_TO_PROPHOTO_MATRIX = getGamutMatrix('srgb-rec709', 'prophoto-rgb')
 
-export function encodeLutSignalRange(value: number, isLegalRange: boolean) {
+function encodeLutSignalRange(value: number, isLegalRange: boolean) {
   if (!isLegalRange) return value
   return value * LEGAL_RANGE_SCALE + LEGAL_RANGE_OFFSET
 }
 
-export function decodeLutSignalRange(value: number, isLegalRange: boolean) {
+function decodeLutSignalRange(value: number, isLegalRange: boolean) {
   if (!isLegalRange) return value
   return (value - LEGAL_RANGE_OFFSET) * LEGAL_RANGE_INV_SCALE
 }
