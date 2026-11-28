@@ -325,3 +325,28 @@ describe('lUMIX file contracts', () => {
     })
   })
 })
+
+it.each(['misplaced', 'unlisted'])(
+  'returns a non-retryable parse issue on %s Photo Style metadata',
+  async (variant) => {
+    const header = 'TITLE "Camera"\n'
+    const table = `LUT_3D_SIZE 2\n${  '0 0 0\n'.repeat(8)}`
+    const file = 'bad-header.cube'
+    await writeFile(
+      join(cwd, file),
+      header +
+        (variant === 'misplaced'
+          ? `${table  }#LUMIXPHOTOSTYLE STD`
+          : `#LUMIXPHOTOSTYLE BAD\n${  table}`),
+    )
+    for (const verb of ['inspect', 'ingest']) {
+      const result = await cli.run('look', verb, file)
+      expect(result.envelope.error).toMatchObject({
+        code: 'look.parse_failed',
+        retryable: false,
+        details: { issue: 'lumix-photo-style-invalid' },
+        suggested_next_actions: ['Repair or replace the .cube file.'],
+      })
+    }
+  },
+)

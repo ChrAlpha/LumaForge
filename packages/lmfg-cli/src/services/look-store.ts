@@ -163,7 +163,7 @@ export async function loadStoredLook(
     root,
     {
       expectedSha256: lookSourceSha256(record.provenance.source),
-      format:
+      recordedFormat:
         record.provenance.source.kind === 'file'
           ? record.provenance.source.format
           : undefined,

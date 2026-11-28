@@ -65,7 +65,7 @@ export async function resolveReplayLook(input: {
   const loadFile = async (path: string) =>
     resolveFileLook(
       await loadLookFile(path, input.cwd, {
-        format:
+        recordedFormat:
           recorded.source.kind === 'file' ? recorded.source.format : undefined,
       }),
       contractInputFromLook(input.manifest.color_graph.descriptor.lut_profile!),

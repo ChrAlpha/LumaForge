@@ -15,6 +15,7 @@ import {
   describeContractInput,
   getLUTColorProfile,
   isSupportedLUT,
+  LumixPhotoStyleError,
   parseCubeLUT,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
@@ -49,9 +50,12 @@ export type ResolvedLook = {
 }
 
 const inspectAction = (path: string) => `lmfg look inspect "${path}"`
-const repairAction = 'Repair or replace the .cube file.'
+export const repairAction = 'Repair or replace the .cube file.'
 
-function requireCubeFormat(filename: string, format?: string): CubeFormat {
+export function requireCubeFormat(
+  filename: string,
+  format?: string,
+): CubeFormat {
   if (
     format === undefined
       ? !isSupportedLUT(filename)
@@ -83,11 +87,18 @@ export async function readLookSourceBytes(path: string) {
 export async function loadLookFile(
   path: string,
   cwd: string,
-  options: { format?: string; expectedSha256?: string } = {},
+  options: {
+    format?: string
+    recordedFormat?: CubeFormat
+    expectedSha256?: string
+  } = {},
 ): Promise<LoadedLookFile> {
   const absolutePath = resolve(cwd, path)
   const filename = basename(absolutePath)
-  const format = requireCubeFormat(filename, options.format)
+  const format = requireCubeFormat(
+    filename,
+    options.recordedFormat ?? options.format,
+  )
   const source = await readLookSourceBytes(absolutePath)
   if (!source)
     throw new LmfgError('file.not_found', {
@@ -107,6 +118,7 @@ export async function loadLookFile(
     source.bytes,
     source.sha256,
     format,
+    options.recordedFormat,
   )
 }
 
@@ -117,17 +129,25 @@ export function parseLookBytes(
   bytes: Uint8Array,
   sha256: string,
   format?: string,
+  recordedFormat?: CubeFormat,
 ): LoadedLookFile {
   const cubeFormat = requireCubeFormat(filename, format)
   const content = new TextDecoder().decode(bytes)
   let parsed: ParsedLUT
   try {
-    parsed = parseCubeLUT(content, { sourceName: filename, format: cubeFormat })
+    parsed = parseCubeLUT(content, {
+      sourceName: filename,
+      format: cubeFormat,
+      recordedFormat,
+    })
     const table = validateLUT(parsed)
     if (!table.valid) throw new Error(table.errors.join(' '))
   } catch (error) {
     throw new LmfgError('look.parse_failed', {
       suggestedNextActions: [repairAction],
+      ...(error instanceof LumixPhotoStyleError && {
+        details: { issue: error.code },
+      }),
       message: `Failed to parse ${filename}: ${error instanceof Error ? error.message : String(error)}`,
       cause: error,
     })

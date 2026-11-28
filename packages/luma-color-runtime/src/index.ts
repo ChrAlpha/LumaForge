@@ -61,6 +61,7 @@ export {
   type CubeFormat,
   isLumixGrid,
   LUMIX_MAX_GRID,
+  LumixPhotoStyleError,
 } from './lumix-cube'
 export * from './lut-contract'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'

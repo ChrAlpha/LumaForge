@@ -17,16 +17,67 @@ export function isLumixGrid(size: unknown): size is number {
   )
 }
 
+// Listed Photo Style settings in the DC-L10 manual above and the DC-S1RM2 manual.
+// https://eww.pavc.panasonic.co.jp/dscoi/DC-S1RM2/html/DC-S1RM2_DVQP3245_eng/0077.html
+const photoStyles = new Set([
+  'STD',
+  'STDHLG',
+  'VIVD',
+  'NAT',
+  'LCLAS',
+  'LCLASN',
+  'LCLASG',
+  'FLAT',
+  'LAND',
+  'PORT',
+  'MONO',
+  'MONOHLG',
+  'LMONO',
+  'LMONOD',
+  'LMONOS',
+  'LEICAMONO',
+  'CNEA2',
+  'CNED2',
+  'CNEV2',
+  '709L',
+  'VLOG',
+  'HLG',
+  '2100HLG',
+  '2100HLGF',
+])
+
+export class LumixPhotoStyleError extends Error {
+  readonly code = 'lumix-photo-style-invalid'
+  constructor(line: number) {
+    super(
+      `lumix-photo-style-invalid at line ${line}: put one #LUMIXPHOTOSTYLE tag directly below TITLE with a listed setting.`,
+    )
+  }
+}
+
 export function lumixPhotoStyle(
-  content: string,
+  lines: readonly string[],
   format?: CubeFormat,
 ): string | undefined {
-  const tags = content.matchAll(/^[ \t]*#LUMIXPHOTOSTYLE\b([^\r\n]*)/gm)
+  let titleLine = -2
+  let dataStarted = false
   let style: string | undefined
-  for (const match of tags) {
-    if (style || !/^ [A-Z0-9]+[ \t]*$/i.test(match[1]))
-      throw new Error('Invalid or repeated #LUMIXPHOTOSTYLE declaration.')
-    style = match[1].trim()
+  for (const [i, raw] of lines.entries()) {
+    const line = raw.trim()
+    if (/^TITLE[ \t]+(?:"[^"]*"|[^\s"#][^"#]*)$/.test(line)) {
+      if (!dataStarted) titleLine = i
+    } else if (/#\s*LUMIXPHOTOSTYLE\b/i.test(line)) {
+      const value = /^#LUMIXPHOTOSTYLE ([A-Z0-9]+)$/.exec(line)?.[1]
+      if (
+        style ||
+        dataStarted ||
+        i !== titleLine + 1 ||
+        !value ||
+        !photoStyles.has(value)
+      )
+        throw new LumixPhotoStyleError(i + 1)
+      style = value
+    } else if (/^[+.0-9-]/.test(line)) dataStarted = true
   }
   return style ?? (format === 'lumix-cube' ? 'VLOG' : undefined)
 }

@@ -25,6 +25,8 @@ export interface ParsedLUT {
 
 export interface ParseCubeOptions {
   format?: CubeFormat
+  /** Persisted interpretation takes precedence over format detection on fresh input. */
+  recordedFormat?: CubeFormat
   sourceName?: string
 }
 
@@ -89,8 +91,16 @@ export function parseCubeLUT(
   content: string,
   options: ParseCubeOptions = {},
 ): ParsedLUT {
-  const photoStyle = lumixPhotoStyle(content, options.format)
   const lines = content.split(/\r?\n/)
+  const format = options.recordedFormat ?? options.format
+  const photoStyle =
+    options.recordedFormat === 'cube'
+      ? undefined
+      : /lumixphotostyle/i.test(content)
+        ? lumixPhotoStyle(lines, format)
+        : format === 'lumix-cube'
+          ? 'VLOG'
+          : undefined
 
   let title = ''
   let size = 0
