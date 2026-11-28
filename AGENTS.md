@@ -51,7 +51,7 @@ image-editor assumptions.
   preview JPEG is a fallback. The full-resolution export is authoritative.
 - Today the CLI and MCP expose LUT inspection, fetch and contract operations,
   render previews and exports, replay recorded renders, and show or verify
-  manifests. `lmfg manifest verify` checks the manifest hash, its structure,
+  manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
   and whether the recorded geometry and output dimensions can be exported.
   Measuring fidelity against a reference render belongs to the product
   direction above.
@@ -269,10 +269,10 @@ image-editor assumptions.
   - `packages/render-engine/src/policy`: export and interactive policy
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
-    canonical-JSON `manifest_sha256`, source and LUT identity, the color
+    canonical-JSON `manifest_sha256`, RAW and look identity, the color
     graph descriptor (v3), the optional HDR gain-map record, and
     `parseRenderManifest` (the hash over the whole
-    file, then the full v1 structure), which `lmfg` and `lmfg-mcp` read
+    file, then the v2 structure and descriptor-derived look hash), which `lmfg` and `lmfg-mcp` read
     manifests through.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
@@ -340,7 +340,13 @@ variant:
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look
   unconfirmed and names the field until the user supplies a valid contract. The browser
-  retains the declaration for contract editing and its v1 manifest.
+  retains the declaration for contract editing. The manifest hashes the effective
+  contract and declared table through `packages/render-engine/src/manifest/look-identity.ts`.
+  Its `look.source` holds the CUBE basename and byte hash or the catalog and
+  entry URLs, entry ID and version, license, and verified asset hash. An entry
+  opened directly records a null catalog URL. Loading a catalog look requires
+  its entry document to resolve and declare an asset and contract. A failed
+  entry leaves its issues on the listed row for retry.
 - View: `src/lib/preview/preview-view.ts` defines `PreviewView` (view mode and
   frame-anchored compare split) and maps a mode to what each executor draws.
   The session's `viewState` owns the view once a source loads; zoom and pan
@@ -386,12 +392,18 @@ variant:
 - Export result currency: `src/modules/raw-processor/model/export-result.ts`
   defines the immutable identity a completed result carries, and
   `src/modules/raw-processor/services/export/export-result-identity.ts`
-  captures it from the request before any work. Delivery (download, copy,
-  share, manifest) goes through
+  captures it from the request before any work. At confirmation the browser
+  takes an owned copy of the table and its declared look hash through
+  `src/lib/lut/profile-resolution.ts`. Before starting the worker, full export
+  captures its own graph and descriptor through `captureRenderGraph` and
+  refuses `input-changed` if that look hash differs from the acquired hash.
+  The worker renders the snapshot and its manifest seals the captured descriptor.
+  Delivery compares a sealed look hash with the request digest. Download, copy,
+  share and manifest delivery go through
   `src/modules/raw-processor/services/export/export-result-actions.ts`, which
   checks after every await and right before each side effect that the
   workflow still asks for that result: the same session, source, color
-  intent, LUT, committed geometry, and a Transform status the result's kind
+  intent, look SHA-256, committed geometry, and a Transform status the result's kind
   accepts. A stale delivery has no side effect.
 - Transform geometry: the matrix kernel is `@lumaforge/render-engine/geometry`
   and export planning is `packages/render-engine/src/export/geometry`. The
@@ -718,7 +730,9 @@ These are owner decisions. They override cleanup advice that says otherwise.
 - User-visible `/raw` behavior changes should include browser validation when
   the change affects interaction, rendering, export handoff, or mobile/WebKit
   behavior.
-- Browser specs live under `tests/browser`. Use `pnpm test:browser` or a focused
+- Browser specs live under `tests/browser`. On a fresh checkout build their
+  manifest-parser dependencies with `pnpm cli:build:deps`, as the CI app job
+  does before its Chromium smoke tests. Use `pnpm test:browser` or a focused
   `pnpm exec playwright test <spec>` run as appropriate.
 - Changes to WGSL, `src/lib/webgpu`, or the color graph must keep
   `pnpm test:webgpu` green: it holds the WebGPU preview to the TS export

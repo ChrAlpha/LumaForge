@@ -3,6 +3,7 @@ import {
   createTableLook,
   generateIdentityLUT,
 } from '@lumaforge/luma-color-runtime'
+import { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 
 export function testLook(
   contract: LUTContractSelection = {
@@ -13,5 +14,5 @@ export function testLook(
 ) {
   const result = createTableLook(table, contract)
   if (!result.ok) throw new Error(result.issues[0].message)
-  return result.look
+  return new IdentifiedLook(result.look)
 }

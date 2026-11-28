@@ -1108,9 +1108,8 @@ describe('useRawWorkflow', () => {
       ).toMatchObject({ gamut: 'v-gamut' })
       const lut3d = steps.find((step) => step.kind === 'lut3d')
       expect(lut3d).toMatchObject({ size: 33 })
-      expect(lut3d?.kind === 'lut3d' ? lut3d.data : null).toBe(
-        lutB.operator.data,
-      )
+      expect(lut3d?.data).toEqual(lutB.operator.data)
+      expect(lut3d?.data.buffer).not.toBe(lutB.operator.data.buffer)
 
       await waitFor(() =>
         expect(session()?.exportState.result?.manifestState?.status).toBe(
@@ -1118,18 +1117,19 @@ describe('useRawWorkflow', () => {
         ),
       )
       const sealed = session()!.exportState.result!
-      expect(sealed.identity?.lut).toMatchObject({
-        size: 33,
-        contract: { input: { gamut: 'v-gamut' } },
-      })
-      const lutBSha256 = session()?.activeStyle?.lutAsset?.sha256
-      expect(lutBSha256).toMatch(/^[0-9a-f]{64}$/)
-      expect(sealed.manifest?.lut).toMatchObject({
-        kind: 'local-file',
+      const source = session()?.activeStyle?.lutAsset.source
+      expect(source).toMatchObject({
+        kind: 'file',
         filename: 'look-b.cube',
-        sha256: lutBSha256,
-        input_contract: { gamut: 'v-gamut', transfer: 'v-log' },
+        sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
       })
+      expect(sealed.manifest?.look).toEqual({
+        source,
+        look_sha256: sealed.identity.lookSha256,
+      })
+      expect(
+        sealed.manifest?.color_graph.descriptor.lut_profile?.input,
+      ).toMatchObject({ gamut: 'v-gamut', transfer: 'v-log' })
     })
   })
 

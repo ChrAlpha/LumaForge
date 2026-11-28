@@ -1,11 +1,14 @@
 import type { ParsedLUT } from '@lumaforge/luma-color-runtime'
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
+import {
+  lookSourceSha256,
+  sourceContentIdFromBytes,
+} from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import { getStoredLUTContractSelection } from '~/lib/lut/profile-resolution'
-import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
+import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import {
   fetchCachedBytesWithLimit,
   fetchVerifiedCubeAsset,
@@ -98,8 +101,8 @@ function verifiedCube(text: string, sha256 = 'a'.repeat(64)) {
   return { bytes: new TextEncoder().encode(text), sha256 }
 }
 
-function lastAppliedSha256(ctx: LutLoadContext): string | undefined {
-  return vi.mocked(ctx.atoms.setLut).mock.calls.at(-1)?.[0]?.sha256
+function lastAppliedSha256(ctx: LutLoadContext) {
+  return lookSourceSha256(ctx.atoms.getLut()?.lookSource)
 }
 
 async function realSha256(text: string): Promise<string> {
@@ -112,11 +115,15 @@ async function realSha256(text: string): Promise<string> {
   ).join('')
 }
 
-const entry: OnlineLUTEntry = {
+const entry: ResolvedOnlineLUTEntry = {
   id: 'entry-1',
   title: 'Entry One',
   sourceUrl: 'https://example.com/entry-1.json',
   sourceType: 'catalog-entry',
+  trustedContract: { role: 'display-look', inputProfile: 'display-srgb' },
+  catalogUrl: 'https://example.com/catalog.json',
+  version: '1.0.0',
+  license: 'CC0-1.0',
   cube: {
     url: 'https://example.com/entry-1.cube',
     sha256: 'a'.repeat(64),
@@ -132,19 +139,34 @@ describe('orchestrateOnlineLutLoad outcome', () => {
     vi.mocked(sourceContentIdFromBytes).mockClear()
   })
 
-  it('records the verified catalog hash without hashing the bytes again', async () => {
-    const verifiedSha256 = 'b'.repeat(64)
-    vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue(
-      verifiedCube(createTestCube('Outcome Fixture'), verifiedSha256),
-    )
-    const { ctx } = buildCtx()
+  it.each([entry.catalogUrl, null])(
+    'records the verified entry and its originating catalog %s',
+    async (catalogUrl) => {
+      const verifiedSha256 = 'b'.repeat(64)
+      vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue(
+        verifiedCube(createTestCube('Outcome Fixture'), verifiedSha256),
+      )
+      const { ctx } = buildCtx()
 
-    const outcome = await orchestrateOnlineLutLoad(entry, undefined, ctx)
+      const outcome = await orchestrateOnlineLutLoad(
+        { ...entry, catalogUrl },
+        undefined,
+        ctx,
+      )
 
-    expect(outcome).toBe('loaded')
-    expect(lastAppliedSha256(ctx)).toBe(verifiedSha256)
-    expect(sourceContentIdFromBytes).not.toHaveBeenCalled()
-  })
+      expect(outcome).toBe('loaded')
+      expect(ctx.atoms.getLut()?.lookSource).toEqual({
+        kind: 'catalog',
+        entry_url: entry.sourceUrl,
+        catalog_url: catalogUrl,
+        entry_id: entry.id,
+        entry_version: entry.version,
+        license: entry.license,
+        asset_sha256: verifiedSha256,
+      })
+      expect(sourceContentIdFromBytes).not.toHaveBeenCalled()
+    },
+  )
 
   it('hashes the bytes of a direct .cube URL, which declares no hash', async () => {
     const text = createTestCube('Outcome Fixture')
@@ -167,7 +189,12 @@ describe('orchestrateOnlineLutLoad outcome', () => {
     expect(outcome).toBe('loaded')
     expect(fetchVerifiedCubeAsset).not.toHaveBeenCalled()
     expect(sourceContentIdFromBytes).toHaveBeenCalledTimes(1)
-    expect(lastAppliedSha256(ctx)).toBe(await realSha256(text))
+    expect(ctx.atoms.getLut()?.lookSource).toEqual({
+      kind: 'file',
+      format: 'cube',
+      filename: 'direct.cube',
+      sha256: await realSha256(text),
+    })
   })
 
   it("returns 'aborted' without applying when the signal aborts after the verified fetch", async () => {
@@ -302,7 +329,7 @@ describe('orchestrateOnlineLutLoad outcome', () => {
 
 describe('lUT contract provenance', () => {
   const SELECTIONS_KEY = 'lumaforge.lutProfileSelections.v1'
-  const catalogEntry: OnlineLUTEntry = {
+  const catalogEntry: ResolvedOnlineLUTEntry = {
     ...entry,
     id: 'catalog-vlog',
     title: 'Catalog V-Log',
@@ -652,7 +679,7 @@ describe('orchestrateProfileSelection against the stored LUT', () => {
     expect(selected.fingerprint).toBe(lutB.fingerprint)
     expect(selected.data).toBe(lutB.data)
     expect(selected.title).toBe('Second Fixture')
-    expect(selected.sha256).toBe(lutB.sha256)
+    expect(selected.lookSource).toEqual(lutB.lookSource)
     expect(getStoredLUTContractSelection(lutB.fingerprint)).toBeDefined()
     expect(getStoredLUTContractSelection(lutA.fingerprint)).toBeUndefined()
   })

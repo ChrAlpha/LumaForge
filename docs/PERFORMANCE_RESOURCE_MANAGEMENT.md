@@ -650,7 +650,11 @@ starts without one.
 A completed export result is current only while the session still holds it
 and the live inputs still name its request; delivery checks that through
 `src/modules/raw-processor/services/export/export-result-actions.ts` before
-and during each delivery. Released preview pixels do not make a result stale,
+and during each delivery. Before rendering a full export, the app makes its
+own copy of the graph's samples, captures its descriptor, and checks its look
+hash against the acquisition hash. The JPEG can be delivered while the source
+hash is pending. The late manifest seals the same descriptor and delivery
+checks the recorded digest. Released preview pixels do not make a result stale,
 and restoring the preview does not make a stale one current. Reset,
 replacement, and route departure dispose the delivered results with the
 source, and an edit that retires the result makes a delivery still reading

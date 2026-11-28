@@ -177,7 +177,7 @@ describe('export result actions', () => {
   it('downloads the sealed manifest as JSON named after the JPEG', async () => {
     vi.useFakeTimers()
     const manifest = {
-      manifest_version: 1,
+      manifest_version: 2,
       kind: 'export',
       manifest_sha256: 'a'.repeat(64),
     } as unknown as RenderManifest
@@ -866,7 +866,17 @@ describe('export result actions', () => {
           }),
         ],
         ['input-changed', { ...state, intent: { ...intent, intensity: 0.4 } }],
-        ['input-changed', { ...state, lut: testLook() }],
+        [
+          'input-changed',
+          {
+            ...state,
+            lut: testLook({
+              role: 'display-look',
+              inputProfile: 'display-srgb',
+              inputRange: 'legal',
+            }),
+          },
+        ],
         ['input-changed', { ...state, lut: null }],
       ]
       for (const [refusal, moved] of cases) {
@@ -1161,7 +1171,7 @@ describe('export result actions', () => {
         downloadExportManifest(
           {
             ...createResult(),
-            manifest: { manifest_version: 1 } as unknown as RenderManifest,
+            manifest: { manifest_version: 2 } as unknown as RenderManifest,
           },
           {
             URL: {

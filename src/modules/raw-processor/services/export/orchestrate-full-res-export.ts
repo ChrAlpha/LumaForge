@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import {
   pickColorGraphIntent,
   resolveExportColorGraph,
@@ -8,6 +8,11 @@ import type {
   ExportGeometry,
   ExportOutputResult,
 } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
+import {
+  captureRenderGraph,
+  lookSha256FromDescriptor,
+} from '@lumaforge/render-engine/manifest'
 import type { PerformancePreference } from '@lumaforge/render-engine/policy'
 
 import {
@@ -133,7 +138,7 @@ export interface ExportContext {
    * color, so the export samples all three together, when the command is
    * admitted.
    */
-  getLutData: () => Look | null
+  getLutData: () => IdentifiedLook | null
   decodedImageRef: { current: DecodedImage | null }
   /** Asks the page to read the loaded source's interruption hint again. */
   refreshExportInterruption: () => void
@@ -309,19 +314,19 @@ export async function orchestrateFullResExport(
   // clear the look.
   const colorIntent = pickColorGraphIntent(ctx.getColorIntent())
   const lut = ctx.getLutData()
-  const graph = resolveExportColorGraph({
+  const resolved = resolveExportColorGraph({
     ...colorIntent,
     look: lut,
     rawRenderExposure: activeRawRenderExposure,
   })
 
-  if (!graph.supported) {
+  if (!resolved.supported) {
     refuse({ code: 'look-unsupported' })
     return
   }
   // The color runtime decides which looks have an HDR rendition.
   if (hdrGainMap) {
-    const refusal = hdrExportRefusal(resolveHdrGainMapSupport(graph))
+    const refusal = hdrExportRefusal(resolveHdrGainMapSupport(resolved))
     if (refusal) {
       refuse(refusal)
       return
@@ -340,6 +345,11 @@ export async function orchestrateFullResExport(
     geometry: exportGeometry,
     hdrGainMap,
   })
+  const { graph, descriptor } = captureRenderGraph(resolved)
+  if (lookSha256FromDescriptor(descriptor) !== identity.lookSha256) {
+    refuse({ code: 'input-changed' })
+    return
+  }
 
   const exportSessionId = activeSession.id
   const attempt = beginExportAttempt(activeSession, identity.attemptId, ctx)
@@ -603,7 +613,7 @@ export async function orchestrateFullResExport(
     void buildManifestForExportResult({
       result: exportResult,
       sourceFile: activeSourceFile,
-      graph,
+      descriptor,
       sourceDimensions: {
         width: completedCapability.width,
         height: completedCapability.height,

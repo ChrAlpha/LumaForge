@@ -39,6 +39,9 @@ function catalogEntry(id: string, title: string) {
     title,
     sourceUrl: `https://profiles.example.com/entries/${id}.json`,
     sourceType: 'catalog-entry' as const,
+    catalogUrl: 'https://example.com/catalog.json',
+    version: '1.0.0',
+    license: 'CC0-1.0',
     cube: {
       url: `https://profiles.example.com/blobs/${id}.cube`,
       sha256: 'a'.repeat(64),

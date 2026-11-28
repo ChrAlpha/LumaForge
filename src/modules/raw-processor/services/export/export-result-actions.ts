@@ -1,5 +1,6 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { materializeOutputBlob } from '@lumaforge/render-engine/export'
+import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 
 import type {
   ExportCopyCapability,
@@ -113,7 +114,7 @@ export type ExportDeliveryLiveState = {
   /** The color intent the workflow holds; view fields are not read. */
   intent: ColorGraphIntent
   /** The LUT the workflow holds. */
-  lut: Look | null
+  lut: IdentifiedLook | null
 }
 
 /**
@@ -172,6 +173,13 @@ function resolveLiveInputRefusal(
 ): ExportDeliveryRefusal | null {
   const session = live.session
   if (!session || session.id !== identity.sessionId) return 'session-changed'
+  const manifest = session.exportState.result?.manifest
+  if (
+    manifest &&
+    (manifest.look?.look_sha256 ?? null) !== identity.lookSha256
+  ) {
+    return 'input-changed'
+  }
   const sourceFile = session.sourceFile.file
   if (!sourceFile) return 'session-changed'
   if (deriveTransformExportRefusalReason(session, identity.resultKind)) {

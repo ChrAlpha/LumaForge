@@ -35,7 +35,7 @@ export function createMockExportResultIdentity(
         magenta: { hue: 0, saturation: 0, lightness: 0 },
       },
     },
-    lut: null,
+    lookSha256: null,
     rawRenderExposure: null,
     geometry: null,
     hdrGainMap: false,

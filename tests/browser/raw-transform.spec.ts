@@ -7,10 +7,10 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
+import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-import type { ExportManifest } from './support/files'
 import { downloadJpeg, downloadManifest, sha256 } from './support/files'
 import {
   dngFile,
@@ -1334,7 +1334,7 @@ type ReplayEnvelope =
 async function replayWithLmfg(
   testInfo: TestInfo,
   manifestPath: string,
-  manifest: ExportManifest,
+  manifest: RenderManifest,
   rawPath: string,
 ) {
   expect(

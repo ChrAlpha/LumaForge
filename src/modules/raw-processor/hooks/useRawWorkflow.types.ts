@@ -9,7 +9,7 @@ import type { RefObject } from 'react'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { PreviewViewMode } from '~/lib/preview/preview-view'
-import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
+import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import type { DecodedImage, ImageMetadata } from '~/lib/raw/decoder'
 import type { RawRuntimeHost } from '~/lib/raw/raw-runtime-host'
 import type {
@@ -113,7 +113,7 @@ export interface UseRawWorkflowReturn {
   loadFile: (file: File) => Promise<void>
   loadLUT: (file: File) => Promise<LutLoadOutcome>
   loadOnlineLUT: (
-    entry: OnlineLUTEntry,
+    entry: ResolvedOnlineLUTEntry,
     options?: {
       signal?: AbortSignal
       onProgress?: (receivedBytes: number, totalBytes?: number) => void

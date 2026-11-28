@@ -34,10 +34,12 @@ import {
   deck,
   dockTab,
   dockTabs,
+  downloadButton,
   expectWebGPUPreview,
   exportAction,
   exportFullResolution,
   exportSurface,
+  fullExportButton,
   gpuCanvas,
   isChromium,
   lens,
@@ -272,6 +274,60 @@ async function applyRecommendedContract(page: Page) {
   await expect(
     lookStrip(page).locator('[data-mobile-lut-tile="custom"]'),
   ).toHaveAttribute('data-state', 'applied')
+}
+
+/** Keep the confirmed 17³ sample buffer for a deliberate write, and hold the RAW hash independently of JPEG delivery. */
+function observeConfirmedTable(page: Page) {
+  return page.evaluateHandle(() => {
+    let samples: Float32Array | undefined
+    const NativeFloat32Array = window.Float32Array
+    window.Float32Array = new Proxy(NativeFloat32Array, {
+      construct(target, args, newTarget) {
+        const copy = Reflect.construct(target, args, newTarget) as Float32Array
+        if (
+          args[0] instanceof NativeFloat32Array &&
+          copy.length === 17 ** 3 * 3
+        ) {
+          samples = copy
+          window.Float32Array = NativeFloat32Array
+        }
+        return copy
+      },
+    })
+    function setRed(value: number) {
+      if (!samples)
+        throw new Error('The confirmed table has not been acquired.')
+      samples[0] = value
+    }
+    let releaseHash: (() => void) | undefined
+    return {
+      setRed,
+      holdNextSeal() {
+        const post = Worker.prototype.postMessage
+        let jobStarted = false
+        Worker.prototype.postMessage = function (message, options?) {
+          const send = () =>
+            Reflect.apply(
+              post,
+              this,
+              options === undefined ? [message] : [message, options],
+            )
+          if (message?.kind === 'start' && message.graph?.supported) {
+            jobStarted = true
+            setRed(0.25)
+          }
+          if (jobStarted && message?.blob instanceof File) {
+            releaseHash = send
+            Worker.prototype.postMessage = post
+          } else {
+            send()
+          }
+        }
+      },
+      hashHeld: () => releaseHash !== undefined,
+      resumeHash: () => releaseHash!(),
+    }
+  })
 }
 
 /** One step of Strength and back: an edit that leaves the intent as it was. */
@@ -712,6 +768,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   await importCube(page, cubePath)
   await expect(contractInput(page)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  const table = await observeConfirmedTable(page)
   await applyRecommendedContract(page)
   const at70 = await settledFrameHash(page, gpu)
   const strength = strengthSlider(page)
@@ -853,7 +910,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   expect(manifest.output.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(first.quality).toBe(EXPORT_JPEG_QUALITY_PERCENT)
   expect(manifest.render_params.intensity).toBeCloseTo(0.37, 6)
-  expect(manifest.lut).toBeTruthy()
+  expect(manifest.look?.look_sha256).toMatch(/^[0-9a-f]{64}$/)
   expect(manifest.source_raw).toMatchObject({
     filename: source.name,
     sha256: sha256(source.buffer),
@@ -968,17 +1025,44 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   if (!gpu) {
     expect(cpuProcessedExposures(await readTrace(page))).toEqual([exposureEv])
   }
+  // A write before admission refuses the export while no new JPEG exists.
+  await openTool(page, 'Export')
+  await table.evaluate((probe) => probe.setRed(0.25))
+  await fullExportButton(page).click()
+  await expect(
+    page.getByText(
+      'This export no longer matches the photo. Export again to deliver it.',
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await expect(downloadButton(page)).toHaveCount(0)
+  await table.evaluate((probe) => {
+    probe.setRed(0)
+    probe.holdNextSeal()
+  })
   await exportFullResolution(page)
   await expectReleasedPreview(page)
+  // After admission the live sample changes again. Deliver the real JPEG while
+  // its RAW hash is held, then finish sealing with the live table still changed.
+  await expect
+    .poll(() => table.evaluate((probe) => probe.hashHeld()))
+    .toBe(true)
+  await expect(
+    exportSurface(page).getByRole('button', { name: /manifest/i }),
+  ).toBeDisabled()
   const second = await downloadJpeg(page)
+  expect(second.sha256).toBe(first.sha256)
+  await table.evaluate((probe) => probe.resumeHash())
   const { manifest: secondManifest } = await downloadManifest(page)
+  expect(secondManifest.look).toEqual(firstManifest.manifest.look)
+  await table.evaluate((probe) => probe.setRed(0))
+  await table.dispose()
   expect(secondManifest.render_params.raw_render_exposure_ev).toBe(exposureEv)
   expect(secondManifest.render_params.raw_render_exposure_source).toBe(
     'dng-baseline',
   )
   expect(secondManifest.render_params.intensity).toBeCloseTo(0.37, 6)
   expect(secondManifest.output.sha256).toBe(second.sha256)
-  expect(second.sha256).toBe(first.sha256)
 
   // Reset ends the session and disposes the stored result with it.
   await page.getByRole('button', { name: 'More actions' }).click()
@@ -1210,6 +1294,47 @@ function lookTile(page: Page, title: string) {
     .locator('[data-mobile-lut-tile="entry"]')
     .filter({ hasText: title })
 }
+
+test('a missing catalog entry fails before its CUBE can apply or appear in the export manifest', async ({
+  context,
+  page,
+}, testInfo) => {
+  const raw = gateRawFixture(testInfo, PUBLIC_DNG)
+  testInfo.setTimeout(300_000)
+  const entryUrl = 'https://luts.example.com/mobile/entries/accepted-print.json'
+  const assetUrl = 'https://luts.example.com/mobile/accepted-print.cube'
+  const assetRequests: string[] = []
+  await serveContractCatalog(context)
+  await context.route(entryUrl, (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { 'access-control-allow-origin': '*' },
+    }),
+  )
+  page.on('request', (request) => {
+    if (request.url() === assetUrl) assetRequests.push(assetUrl)
+  })
+  await openLab(page, testInfo, {
+    surface: 'mobile',
+    path: `/raw?luts=${encodeURIComponent(CATALOG_URL)}`,
+  })
+  await loadRaw(page, raw)
+  await openTool(page, 'Look')
+  const tile = lookTile(page, ACCEPTED_TITLE)
+  const [response] = await Promise.all([
+    page.waitForResponse(entryUrl),
+    tile.click(),
+  ])
+  expect(response.status()).toBe(404)
+  await expect(tile).toHaveAttribute('data-state', 'failed')
+  await expect(
+    lookStrip(page).getByRole('button', { name: 'Original' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await exportFullResolution(page)
+  const { manifest } = await downloadManifest(page)
+  expect(manifest.look).toBeNull()
+  expect(assetRequests).toEqual([])
+})
 
 test('a look export refuses draws as no look, says why, and cannot be exported', async ({
   context,

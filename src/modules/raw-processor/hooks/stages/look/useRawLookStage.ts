@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 
 import type { Translate } from '~/lib/i18n'
 import type { LoadedLUT } from '~/lib/lut/profile-resolution'
-import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
+import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 
 import type {
   ImageSession,
@@ -158,7 +158,7 @@ export function useRawLookStage({
 
   const loadOnlineLUT = useCallback(
     (
-      entry: OnlineLUTEntry,
+      entry: ResolvedOnlineLUTEntry,
       options?: {
         signal?: AbortSignal
         onProgress?: (receivedBytes: number, totalBytes?: number) => void

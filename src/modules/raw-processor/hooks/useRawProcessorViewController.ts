@@ -1,3 +1,4 @@
+import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { useCallback, useEffect, useState } from 'react'
 
 import type {
@@ -44,7 +45,7 @@ export function useRawProcessorViewController({
     search: rawRouteLocation.search,
     pathname: rawRouteLocation.pathname,
     loadOnlineLUT,
-    appliedLutSha256: workflow.activeStyle?.lutAsset.sha256 ?? null,
+    appliedLutSha256: lookSourceSha256(workflow.activeStyle?.lutAsset.source),
   })
   const { runtimeReadinessState, triggerRawRuntimePrewarm } =
     useRawRuntimeReadiness(rawRuntimeHost)

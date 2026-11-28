@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
+import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import { fetchJsonWithLimit } from '~/lib/profiles/fetch'
 import type {
   ProfileSourceParseIssue,
@@ -37,7 +37,7 @@ export interface UseOnlineLutSourcesOptions {
   search: string
   pathname: string
   loadOnlineLUT: (
-    entry: OnlineLUTEntry,
+    entry: ResolvedOnlineLUTEntry,
     options?: {
       signal?: AbortSignal
       onProgress?: (receivedBytes: number, totalBytes?: number) => void
@@ -185,12 +185,13 @@ function issueBelongsToEntry(
 function mergeEntryResolution(
   state: OnlineLUTSourceState,
   requestedEntry: OnlineLUTSourceEntry,
-  resolvedEntry: OnlineLUTSourceEntry,
+  resolvedEntry: OnlineLUTSourceEntry | null,
   issues: OnlineLUTSourceIssue[],
 ): OnlineLUTSourceState {
   return {
     ...state,
     entries: state.entries.map((entry) =>
+      resolvedEntry &&
       entry.resourceId === requestedEntry.resourceId &&
       entry.id === requestedEntry.id
         ? {
@@ -551,6 +552,10 @@ export function useOnlineLutSources({
           )
         }
 
+        if (!entryResolution.entry) {
+          setFailedEntryId(entryId)
+          return 'failed'
+        }
         const outcome = await loadOnlineLUT(entryResolution.entry, {
           signal: controller.signal,
           onProgress,

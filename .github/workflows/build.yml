@@ -157,6 +157,9 @@ jobs:
       - name: Verify app build artifact
         run: pnpm run deploy:check
 
+      - name: Build workspace packages for browser smoke tests
+        run: pnpm cli:build:deps
+
       # Fixture-free smoke only: none of the selected tests loads a RAW file.
       # Each Playwright command builds and serves the app itself through the
       # config's webServer, so the steps run one at a time on its fixed port and

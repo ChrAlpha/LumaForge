@@ -118,6 +118,7 @@ export function previewLookReasonContractSide(
  * text has no copy of its own: the text is shown as it came.
  */
 export const FULL_RES_EXPORT_REASON_COPY = {
+  'input-changed': 'raw.export.toast.staleDelivery',
   'source-loading': 'raw.exportSourceLoading',
   'export-running': 'raw.export.reason.running',
   'quick-preview-pending': 'raw.export.reason.quickPreviewPending',
