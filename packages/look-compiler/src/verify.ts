@@ -1,35 +1,49 @@
-import type { Look } from '@lumaforge/luma-color-runtime'
+import type { CubeFormat, Look } from '@lumaforge/luma-color-runtime'
 
-import { measureArtifact } from './compile'
+import { decodeArtifact, measureArtifact } from './compile'
 import { parseLookFidelityReport } from './report'
 import type { LookFidelityReport } from './report-schema'
 import { checkFidelityReproduction } from './reproduction'
 import { panasonicLumixCube } from './targets/panasonic-lumix'
 
-/** Re-measure a tagged artifact using its bytes and the original look on this engine. */
+/** Decode and hash once, including when the same bytes have several reference reports. */
+export function prepareArtifactVerification(
+  bytes: Uint8Array,
+  format?: CubeFormat,
+) {
+  const target = panasonicLumixCube
+  const decoded = decodeArtifact(bytes, (input) => target.decode(input, format))
+  return {
+    sha256: decoded.identity.sha256,
+    verify(look: Look, recorded?: LookFidelityReport) {
+      const parsed = recorded && parseLookFidelityReport(recorded)
+      if (parsed && !parsed.ok) throw new Error(parsed.message)
+      const baseline = parsed?.report
+      const acceptance = target.accepts(look)
+      if (!acceptance.accepted) throw new Error(acceptance.message)
+      const report = measureArtifact(
+        look,
+        target,
+        decoded,
+        baseline?.reference.intensity ?? 1,
+      )
+      return {
+        report,
+        comparison: baseline
+          ? checkFidelityReproduction(baseline, report)
+          : null,
+      }
+    },
+  }
+}
+
 export function verifyArtifact(
   look: Look,
   bytes: Uint8Array,
-  options: { filename: string; report?: LookFidelityReport },
+  options: { format?: CubeFormat; report?: LookFidelityReport } = {},
 ) {
-  const parsed =
-    options.report === undefined
-      ? undefined
-      : parseLookFidelityReport(options.report)
-  if (parsed && !parsed.ok) throw new Error(parsed.message)
-  const recorded = parsed?.report
-  const target = panasonicLumixCube
-  const acceptance = target.accepts(look)
-  if (!acceptance.accepted) throw new Error(acceptance.message)
-  const report = measureArtifact(
+  return prepareArtifactVerification(bytes, options.format).verify(
     look,
-    target,
-    bytes,
-    recorded?.artifact?.filename ?? options.filename,
-    recorded?.reference.intensity ?? 1,
+    options.report,
   )
-  return {
-    report,
-    comparison: recorded ? checkFidelityReproduction(recorded, report) : null,
-  }
 }

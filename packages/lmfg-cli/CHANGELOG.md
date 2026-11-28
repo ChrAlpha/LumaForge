@@ -7,6 +7,11 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- `lmfg.look.verify.v1` returns a `results` array, with its recorded report
+  digest on each comparison. Fidelity reports are addressed by `report_sha256`
+  and omit the delivery filename. Automatic verification uses accepted
+  measurements. An explicit `--report` selects one.
+
 - The `look inspect|ingest|fetch|show|list` commands replace `lut inspect`,
   `lut fetch` and `lut contract infer|validate`. Sources are cached under
   `sources/` and looks are addressed by `look_sha256`. Replace `params.lut`

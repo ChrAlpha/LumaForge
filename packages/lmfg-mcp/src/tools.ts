@@ -295,6 +295,7 @@ export const TOOLS = [
     resultSchema: 'lmfg.look.verify.v1',
     inputShape: {
       artifact: z.string(),
+      format: z.string().optional(),
       look: z.string().optional(),
       report: z.string().optional(),
       workspace,
@@ -304,6 +305,7 @@ export const TOOLS = [
       'verify',
       '--artifact',
       args.artifact,
+      ...flag('--format', args.format),
       ...flag('--look', args.look),
       ...flag('--report', args.report),
       ...globals(args),

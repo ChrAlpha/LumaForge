@@ -306,8 +306,10 @@ export const LookShowResultSchema = z.object({
     .array(
       z.object({
         target: z.string(),
-        filename: nullableString,
-        artifact_path: nullableString,
+        filenames: z.array(z.string()),
+        look_sha256: sha256,
+        artifact_sha256: sha256,
+        artifact_path: z.string(),
         report_path: z.string(),
         report_sha256: sha256,
         verdict: fidelityFields.verdict,
@@ -392,14 +394,19 @@ export const LookCompileResultSchema = z.object({
   }),
 })
 export const LookVerifyResultSchema = z.object({
-  report: lookFidelityReportSchema,
-  comparison: z
-    .object({
-      status: z.enum(['match', 'borderline', 'mismatch']),
-      mismatches: z.array(z.string()).readonly(),
-      borderline: z.array(z.string()).readonly(),
-    })
-    .nullable(),
+  results: z.array(
+    z.object({
+      recorded_report_sha256: sha256.nullable(),
+      report: lookFidelityReportSchema,
+      comparison: z
+        .object({
+          status: z.enum(['match', 'borderline', 'mismatch']),
+          mismatches: z.array(z.string()).readonly(),
+          borderline: z.array(z.string()).readonly(),
+        })
+        .nullable(),
+    }),
+  ),
 })
 
 export const LookListResultSchema = z.object({

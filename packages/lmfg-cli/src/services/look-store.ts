@@ -81,7 +81,9 @@ export async function showLook(ref: string, root: string, cwd: string) {
   const record = await readRecord(path, id)
   return {
     ...describe(record, path),
-    compiled: await listedCompilations(root, record.look_sha256),
+    compiled: (await listedCompilations(root, record.look_sha256)).map(
+      ({ report: _report, ...entry }) => entry,
+    ),
   }
 }
 

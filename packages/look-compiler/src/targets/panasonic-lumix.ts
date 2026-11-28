@@ -17,7 +17,7 @@ import {
 
 import type { CompileTarget } from '../compile'
 import type { LumixTable } from './lumix-codec'
-import { decodeLumixCube, encodeLumixCube } from './lumix-codec'
+import { cardFilename, decodeLumixCube, encodeLumixCube } from './lumix-codec'
 
 type Interpolation = 'trilinear' | 'tetrahedral'
 
@@ -111,6 +111,8 @@ function render(
 export const panasonicLumixCube = {
   id: 'panasonic-lumix-cube',
   version: 1,
+  mediaType: 'text/plain',
+  cardFilename,
   model: { id: 'lumix-vlog-ideal', version: 1, validation: 'spec' },
   acceptedInputClasses: ['camera-log', 'scene-linear', 'display-referred'],
   interpolations: ['trilinear', 'tetrahedral'],
@@ -170,4 +172,5 @@ export const panasonicLumixCube = {
   },
 } as const satisfies CompileTarget<LumixTable, Interpolation> & {
   readonly acceptedInputClasses: readonly string[]
+  readonly cardFilename: typeof cardFilename
 }

@@ -31,4 +31,4 @@ export {
 } from './test-set'
 export type { FidelityVerdict } from './verdict'
 export { fidelityVerdict, formatFidelityVerdict } from './verdict'
-export { verifyArtifact } from './verify'
+export { prepareArtifactVerification, verifyArtifact } from './verify'

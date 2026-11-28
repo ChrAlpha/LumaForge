@@ -38,8 +38,8 @@ accept `workspace`.
 | `lmfg_session_init`, `lmfg_session_status`, `lmfg_session_list`             | `session …`                       | `session_init` takes a RAW path                    |
 | `lmfg_inspect`                                                              | `inspect [file]`                  |                                                    |
 | `lmfg_look_inspect`, `lmfg_look_ingest` | `look inspect`, `look ingest` | cube file, optional inline contract for ingest |
-| `lmfg_look_compile` | `look compile` | look, target, optional intensity, approximate opt-in and card-root directory |
-| `lmfg_look_verify` | `look verify` | artifact, optional reference look and fidelity report |
+| `lmfg_look_compile` | `look compile` | look ID, record or CUBE with contract, target, optional intensity, approximate opt-in and card-root directory |
+| `lmfg_look_verify` | `look verify` | artifact, optional format, reference look and single report. Returns one result per accepted report |
 | `lmfg_look_show`, `lmfg_look_list` | `look show`, `look list` | stored contracts, assumptions and renditions |
 | `lmfg_look_fetch` | `look fetch` | accepts mixed-case hexadecimal SHA-256, verifies source bytes and ingests with an optional inline contract |
 | `lmfg_render_preview`                                                       | `render preview`                  | `params` is an inline `lmfg.params.v2` object      |

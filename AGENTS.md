@@ -285,7 +285,13 @@ image-editor assumptions.
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
   full-strength V-Log/V-Gamut to sRGB grids when their domains match,
   bakes other supported looks through the SDR export graph at 33³ and measures
-  trilinear and tetrahedral interpolation. Real-body agreement is unverified.
+  trilinear and tetrahedral interpolation. Both layers sample the camera grid
+  at the same scene point in V-Log/V-Gamut. Structural exact eligibility comes
+  from the model validation and the recorded node-copy or resampling facts.
+  The CLI stores immutable fidelity reports by their own digest and associates
+  each artifact with its accepted reports. Verification measures against
+  every associated report unless the caller selects one. Real-body agreement
+  is unverified.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
   fixtures, benchmarks, and native verification.

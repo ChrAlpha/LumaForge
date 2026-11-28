@@ -78,7 +78,7 @@ stderr; `--quiet` silences them.
 | `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a cube or store its confirmed look and original bytes |
 | `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
 | `look compile <look> --target panasonic-lumix-cube` | Compile an SDR camera artifact and measure the decoded file |
-| `look verify --artifact <file> [--look <id>] [--report <file>]` | Re-measure an artifact and compare its fidelity with the recorded report |
+| `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Re-measure an artifact and compare its fidelity with the recorded report |
 | `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]` | Fetch verified source bytes and ingest their look |
 | `render preview --params`                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
 | `render candidate --plan`, `render sweep --plan`                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
@@ -196,8 +196,10 @@ the source cache path and the ingested look's ID and contract.
 
 ### Panasonic LUMIX cubes
 
-`look inspect`, `look ingest` and `look fetch` recognize the
-`#LUMIXPHOTOSTYLE` tag. For an untagged SDR camera LUT, pass
+`look inspect`, `look ingest` and `look fetch` recognize a listed
+`#LUMIXPHOTOSTYLE` setting on the line directly below TITLE. A misplaced,
+repeated or unlisted setting yields `lumix-photo-style-invalid` and the
+repair-or-replace action. For an untagged SDR camera LUT, pass
 `--format lumix-cube`. VLOG supplies full-range V-Log/V-Gamut input, and
 the user confirms the role and output. For example, re-ingest a compiled
 artifact with its original role and an sRGB output declaration.
@@ -211,7 +213,13 @@ lmfg look verify --artifact <artifact-path> --report <report-path>
 Other Photo Style bases require an explicit display-look contract and record
 `authored_for` as `panasonic-photo-style`. Untagged generic CUBE files keep
 their ordinary metadata and candidates. The camera format supports 2–33
-points per dimension.
+points per dimension. Reopening a stored file or replaying its manifest
+uses its recorded source format. Tag detection applies to fresh files.
+
+A record from another workspace must have its matching source beside it.
+The compiler checks the pair and ingests it into the chosen workspace.
+A CUBE path can supply its contract with `--contract` or `--contract-json`.
+Verification and listing then work directly in the chosen store.
 
 The compiler writes a VLOG-base LUT for the SDR rendition. At full strength a
 matching full-range V-Log/V-Gamut to sRGB grid with the unit domain retains
@@ -220,7 +228,10 @@ looks and the SDR rendering of PQ/HLG outputs. `--intensity` sets the baked
 strength between 0 and 1 and defaults to 1. HDR-signal inputs are refused.
 
 Every artifact is decoded and measured against the continuous sRGB reference.
-The report retains the worse of trilinear and tetrahedral interpolation.
+Both layers sample the artifact at the V-Log/V-Gamut encoding of the same
+scene point, including for display looks. Under ideal capture the two
+layers agree up to coordinate-conversion rounding. The report retains
+the worse of trilinear and tetrahedral interpolation.
 `exact` requires a matching grid and passing measurements. `close` also
 allows delivery. `approximate` needs `--accept-approximate`, and `refused`
 produces only the report. `--out <directory>` also copies an accepted file
@@ -229,12 +240,21 @@ the card root. FAT32 permits eight alphanumeric characters before the
 extension. The model assumes ideal capture. Chart agreement on a LUMIX body
 remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
 
-`look show` and `look list` include the compiled-artifact index.
-`look verify` uses an explicit report, an adjacent sidecar, or a matching
-workspace report. With `--look` it can also return a fresh measurement for
-a third-party VLOG-tagged artifact. Verification checks artifact and look
-identity and reproduces each statistic within 0.02 ΔE00. It reports
-`borderline` at a gate and `verify.mismatch` for a changed artifact.
+`look show` and `look list` include the accepted reports for each compiled
+artifact. Each measurement is stored immutably under its report SHA-256.
+Several looks or strengths can produce identical artifact bytes. Denials
+return their report path in the error details. Delivery chooses a card name
+after measuring the bytes, so a filename collision leaves the report hash
+stable.
+
+`look verify` returns a `results` entry with `recorded_report_sha256`,
+the fresh report and its comparison for each matching accepted measurement.
+`--report` selects a single report, including a denied measurement.
+A third-party artifact with an explicit reference look can receive a fresh
+measurement. Use `--format lumix-cube` for an untagged camera file. A fresh
+measurement has a null recorded digest and comparison. Verification checks
+identities and reproduces the statistics within 0.02 ΔE00. It reports
+`borderline` at a threshold and `verify.mismatch` for changed artifact bytes.
 
 ## Sweeps at scale
 
@@ -324,7 +344,8 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 .lmfg/looks/<look_sha256>/look.json
 .lmfg/looks/<look_sha256>/source.cube
 .lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.CUBE
-.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.fidelity.json
+.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/reports/<report_sha256>/fidelity.json
+.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.accepted/<report_sha256>.<card filename>
 .lmfg/sources/<sha256>.cube
 ```
 

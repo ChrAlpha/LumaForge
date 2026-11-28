@@ -4,15 +4,19 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
+import { panasonicLumixCube } from '@lumaforge/look-compiler'
 import {
+  createTableLook,
   generateIdentityLUT,
   TRANSFER_FUNCTIONS,
 } from '@lumaforge/luma-color-runtime'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createCliHarness, identityCube } from '../e2e/fixture'
 import {
@@ -118,22 +122,23 @@ it.each([17, 33])(
     )
     expect(verified.envelope.schema).toBe('lmfg.look.verify.v1')
     expect(
-      LookVerifyResultSchema.parse(verified.envelope.result).comparison?.status,
+      LookVerifyResultSchema.parse(verified.envelope.result).results[0]
+        .comparison?.status,
     ).toBe('match')
     expect(
       (await cli.run('look', 'show', id)).envelope.result!.compiled,
     ).toMatchObject([{ artifact_path: artifact.path, verdict: 'exact' }])
     expect(
       (await cli.run('look', 'verify', '--artifact', delivery.path!)).envelope
-        .result!.comparison,
-    ).toMatchObject({ status: 'match' })
+        .result!.results,
+    ).toMatchObject([{ comparison: { status: 'match' } }])
     await appendFile(artifact.path, '\n')
     expect(
       (await cli.run('look', 'verify', '--artifact', artifact.path)).envelope
         .error,
     ).toMatchObject({
       code: 'verify.mismatch',
-      details: { comparison: { mismatches: ['artifact'] } },
+      details: { results: [{ comparison: { mismatches: ['artifact'] } }] },
     })
     await writeFile(artifact.path, 'damaged')
     expect(
@@ -257,8 +262,9 @@ it('ingests a verified external record or a CUBE path before compiling in the ch
   const contractFile = join(cwd, 'contract.json')
   await writeFile(
     cube,
-    `TITLE "External"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${ 
-      '0.3 0.4 0.5\n'.repeat(8)}`,
+    `TITLE "External"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${'0.3 0.4 0.5\n'.repeat(
+      8,
+    )}`,
   )
   await writeFile(contractFile, output)
   const ingested = (
@@ -270,7 +276,7 @@ it('ingests a verified external record or a CUBE path before compiling in the ch
     [record],
     [cube, '--contract', contractFile],
   ].entries()) {
-    const store = join(cwd, `store-${  index}`)
+    const store = join(cwd, `store-${index}`)
     const args = [
       'look',
       'compile',
@@ -320,4 +326,228 @@ it('ingests a verified external record or a CUBE path before compiling in the ch
   await rm(retained)
   expect((await invalid()).envelope.error?.code).toBe('file.not_found')
   await expect(readdir(isolated)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('preserves every immutable measurement and verifies only accepted reports for identical bytes', async () => {
+  const original = createTableLook(generateIdentityLUT(33), {
+    role: 'technical-output',
+    inputProfile: 'panasonic-vgamut-vlog',
+    outputGamut: 'srgb-rec709',
+    outputTransfer: 'srgb',
+    outputRange: 'full',
+  })
+  if (!original.ok) throw new Error(original.issues[0].message)
+  const file = 'Alias.cube'
+  await writeFile(
+    join(cwd, file),
+    panasonicLumixCube.encode(
+      panasonicLumixCube.fit(original.look, 0),
+      'Alias',
+    ),
+  )
+  const id = (await cli.run('look', 'ingest', file, '--contract-json', output))
+    .envelope.result!.look_sha256 as string
+  const args = ['look', 'compile', id, '--target', target]
+  const full = LookCompileResultSchema.parse(
+    (await cli.run(...args)).envelope.result,
+  )
+  expect(full.fidelity.verdict).toBe('close')
+  const baseline = await readFile(full.fidelity.report_path)
+  const version = await stat(full.fidelity.report_path, { bigint: true })
+  const zero = [...args, '--intensity', '0']
+  const denied = await cli.run(...zero)
+  expect(denied.envelope.error?.code).toBe('compile.approximate_not_accepted')
+  const denial = denied.envelope.error!.details as {
+    report_sha256: string
+    report_path: string
+  }
+  expect(denial.report_path).not.toBe(full.fidelity.report_path)
+  expect(denial.report_path).toContain(denial.report_sha256)
+  expect(full.fidelity.report_path).toContain(full.fidelity.report_sha256)
+  expect(await readFile(full.fidelity.report_path)).toEqual(baseline)
+  expect(sha256Hex(await readFile(full.artifact.path))).toBe(
+    full.artifact.sha256,
+  )
+  const deniedReport = JSON.parse(await readFile(denial.report_path, 'utf8'))
+  expect(deniedReport.artifact).toEqual({
+    sha256: full.artifact.sha256,
+    byte_size: full.artifact.byte_size,
+  })
+  const verify = async (...flags: string[]) =>
+    LookVerifyResultSchema.parse(
+      (
+        await cli.run(
+          'look',
+          'verify',
+          '--artifact',
+          full.artifact.path,
+          ...flags,
+        )
+      ).envelope.result,
+    ).results
+  expect(await verify()).toMatchObject([
+    {
+      recorded_report_sha256: full.fidelity.report_sha256,
+      report: { reference: { intensity: 1 } },
+      comparison: { status: 'match' },
+    },
+  ])
+  expect(await verify('--report', denial.report_path)).toMatchObject([
+    {
+      recorded_report_sha256: denial.report_sha256,
+      report: { reference: { intensity: 0 } },
+    },
+  ])
+  const allowed = LookCompileResultSchema.parse(
+    (await cli.run(...zero, '--accept-approximate')).envelope.result,
+  )
+  expect(allowed.fidelity.report_path).toBe(denial.report_path)
+  expect(allowed.artifact.sha256).toBe(full.artifact.sha256)
+  const card = join(cwd, 'card')
+  await mkdir(card)
+  await writeFile(join(card, 'alias.CUBE'), 'another artifact')
+  const fits = vi.spyOn(panasonicLumixCube, 'fit')
+  const encodes = vi.spyOn(panasonicLumixCube, 'encode')
+  const decodes = vi.spyOn(panasonicLumixCube, 'decode')
+  const passes = vi.spyOn(panasonicLumixCube, 'renderPipeline')
+  try {
+    const delivered = LookCompileResultSchema.parse(
+      (await cli.run(...args, '--out', card)).envelope.result,
+    )
+    expect(delivered.fidelity.report_sha256).toBe(full.fidelity.report_sha256)
+    expect(delivered.artifact.filename).not.toBe(full.artifact.filename)
+    expect(fits).toHaveBeenCalledTimes(1)
+    expect(encodes).toHaveBeenCalledTimes(1)
+    expect(decodes).toHaveBeenCalledTimes(1)
+    expect(passes).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.restoreAllMocks()
+  }
+  const after = await stat(full.fidelity.report_path, { bigint: true })
+  expect([after.ino, after.mtimeNs]).toEqual([version.ino, version.mtimeNs])
+  const both = await verify()
+  expect(both.map((r) => r.recorded_report_sha256).sort()).toEqual(
+    [full.fidelity.report_sha256, denial.report_sha256].sort(),
+  )
+  expect(both.every((r) => r.comparison?.status !== 'mismatch')).toBe(true)
+  expect(await verify('--report', full.fidelity.report_path)).toHaveLength(1)
+  const workspace = join(cwd, 'concurrent')
+  const recordPath = (await cli.run('look', 'show', id)).envelope.result!
+    .record_path as string
+  const fresh = [
+    'look',
+    'compile',
+    recordPath,
+    '--target',
+    target,
+    '--workspace',
+    workspace,
+  ]
+  const races = await Promise.all([
+    cli.run(...fresh),
+    cli.run(...fresh, '--intensity', '0', '--accept-approximate'),
+  ])
+  const outputs = races.map((r) =>
+    LookCompileResultSchema.parse(r.envelope.result),
+  )
+  expect(outputs[0].artifact.path).toBe(outputs[1].artifact.path)
+  const reproduced = LookVerifyResultSchema.parse(
+    (
+      await cli.run(
+        'look',
+        'verify',
+        '--artifact',
+        outputs[0].artifact.path,
+        '--workspace',
+        workspace,
+      )
+    ).envelope.result,
+  )
+  expect(
+    reproduced.results.map((r) => r.recorded_report_sha256).sort(),
+  ).toEqual(both.map((r) => r.recorded_report_sha256).sort())
+})
+
+it('honors the stored generic format and explicitly verifies fresh untagged LUMIX artifacts', async () => {
+  const sony = {
+    role: 'technical-output',
+    input_profile: 'sony-sgamut3cine-slog3',
+    output_gamut: 'srgb-rec709',
+    output_transfer: 'srgb',
+    output_range: 'full',
+  }
+  await writeFile(join(cwd, 'sony.cube'), identityCube([]))
+  const saved = (
+    await cli.run(
+      'look',
+      'ingest',
+      'sony.cube',
+      '--contract-json',
+      JSON.stringify(sony),
+    )
+  ).envelope.result!
+  const path = saved.record_path as string
+  const record = JSON.parse(await readFile(path, 'utf8'))
+  const tagged = identityCube([]).replace(
+    'LUT_3D_SIZE',
+    '#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE',
+  )
+  await writeFile(join(dirname(path), 'source.cube'), tagged)
+  record.provenance.source.sha256 = sha256Hex(new TextEncoder().encode(tagged))
+  await writeFile(path, JSON.stringify(record))
+  const id = saved.look_sha256 as string
+  expect((await cli.run('look', 'show', id)).envelope.result).toMatchObject({
+    source: { format: 'cube' },
+    contract: { input: { transfer: 's-log3' } },
+  })
+  const compiled = LookCompileResultSchema.parse(
+    (await cli.run('look', 'compile', id, '--target', target)).envelope.result,
+  )
+  expect(
+    (await cli.run('look', 'verify', '--artifact', compiled.artifact.path))
+      .code,
+  ).toBe(0)
+  const text = await readFile(compiled.artifact.path, 'utf8')
+  const fresh = 'third-party.cube'
+  await writeFile(join(cwd, fresh), text.replace('#LUMIXPHOTOSTYLE VLOG\n', ''))
+  const args = ['look', 'verify', '--artifact', fresh, '--look', id]
+  expect((await cli.run(...args)).envelope.error?.code).toBe('verify.mismatch')
+  const result = LookVerifyResultSchema.parse(
+    (await cli.run(...args, '--format', 'lumix-cube')).envelope.result,
+  )
+  expect(result.results).toMatchObject([
+    {
+      recorded_report_sha256: null,
+      comparison: null,
+      report: { look_sha256: id },
+    },
+  ])
+  for (const invalid of [
+    `${text.replace('#LUMIXPHOTOSTYLE VLOG\n', '')}#LUMIXPHOTOSTYLE VLOG\n`,
+    text.replace('PHOTOSTYLE VLOG', 'PHOTOSTYLE TYPO'),
+  ]) {
+    const encode = vi.spyOn(panasonicLumixCube, 'encode')
+    try {
+      encode.mockReturnValueOnce(new TextEncoder().encode(invalid))
+      expect(
+        (await cli.run('look', 'compile', id, '--target', target)).envelope
+          .error,
+      ).toMatchObject({
+        code: 'look.parse_failed',
+        retryable: false,
+        details: { issue: 'lumix-photo-style-invalid' },
+        suggested_next_actions: ['Repair or replace the .cube file.'],
+      })
+    } finally {
+      encode.mockRestore()
+    }
+    await writeFile(join(cwd, fresh), invalid)
+    expect(
+      (await cli.run(...args, '--format', 'lumix-cube')).envelope.error,
+    ).toMatchObject({
+      retryable: false,
+      details: { issue: 'lumix-photo-style-invalid' },
+      suggested_next_actions: ['Repair or replace the .cube file.'],
+    })
+  }
 })

@@ -46,7 +46,6 @@ export const reportSchema = z
       .strictObject({
         sha256,
         byte_size: z.int().nonnegative(),
-        filename: name,
       })
       .readonly()
       .nullable(),

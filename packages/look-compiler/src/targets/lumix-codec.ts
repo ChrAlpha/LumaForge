@@ -1,7 +1,5 @@
+import type { CubeFormat } from '@lumaforge/luma-color-runtime'
 import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
-
-import type { ArtifactNaming, EncodedArtifact } from '../compile'
 
 export interface LumixTable {
   readonly size: number
@@ -13,9 +11,10 @@ const encoder = new TextEncoder()
 // DC-L10 Operating Instructions, LUT Library: alphanumeric basename, at most eight
 // characters on FAT32. The card root contains the .cube file.
 // https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html
-function cardFilename(
-  { title, occupied }: ArtifactNaming,
+export function cardFilename(
+  title: string,
   digest: string,
+  occupied?: ReadonlyMap<string, string | null>,
 ): string {
   const stem =
     title
@@ -48,9 +47,9 @@ function printSample(value: number): string {
 
 export function encodeLumixCube(
   table: LumixTable,
-  naming: ArtifactNaming,
-): EncodedArtifact {
-  const title = naming.title.replace(/["\r\n]/g, ' ').trim() || 'Look'
+  lookTitle: string,
+): Uint8Array {
+  const title = lookTitle.replace(/["\r\n]/g, ' ').trim() || 'Look'
   const lines = [
     `TITLE "${title}"`,
     '#LUMIXPHOTOSTYLE VLOG',
@@ -64,19 +63,15 @@ export function encodeLumixCube(
         printSample(table.data[i + 2]),
       ].join(' '),
     )
-  const bytes = encoder.encode(`${lines.join('\n')}\n`)
-  const sha256 = sha256Hex(bytes)
-  return {
-    bytes,
-    sha256,
-    filename: cardFilename(naming, sha256),
-    mediaType: 'text/plain',
-  }
+  return encoder.encode(`${lines.join('\n')}\n`)
 }
 
-export function decodeLumixCube(bytes: Uint8Array): LumixTable {
+export function decodeLumixCube(
+  bytes: Uint8Array,
+  format?: CubeFormat,
+): LumixTable {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  const table = parseCubeLUT(text)
+  const table = parseCubeLUT(text, { format })
   if (
     table.lumixPhotoStyle !== 'VLOG' ||
     table.domainMin.some((x) => x !== 0) ||

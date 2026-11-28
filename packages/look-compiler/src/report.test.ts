@@ -22,7 +22,7 @@ const look = tableLook()
 const reference = renderLookReference(look, 1)
 const input = {
   ...measurement(look, 1, reference.encodedSrgb),
-  artifact: { sha256: 'a'.repeat(64), byte_size: 80, filename: 'CHART.cube' },
+  artifact: { sha256: 'a'.repeat(64), byte_size: 80 },
 }
 const copy = { nodes: 'copied' } as const
 const baseline = measureLookFidelity(input)

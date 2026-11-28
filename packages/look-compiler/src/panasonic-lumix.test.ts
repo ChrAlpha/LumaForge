@@ -77,13 +77,11 @@ it.each([2, 17, 33])(
       report!.look_sha256,
     )
     const verified = verifyArtifact(look, artifact!.bytes, {
-      filename: 'renamed.CUBE',
       report: report!,
     })
     expect(verified.comparison?.status).toBe('match')
     expect(
       verifyArtifact(look, new TextEncoder().encode(`${text}\n`), {
-        filename: artifact!.filename,
         report: report!,
       }).comparison,
     ).toMatchObject({ status: 'mismatch', mismatches: ['artifact'] })
@@ -160,7 +158,7 @@ it('measures the decoded bytes even when the encoder writes a different table', 
   const look = fixture(17, vlog, displayCurve)
   const broken = {
     ...target,
-    encode(table: ReturnType<typeof target.fit>, name: { title: string }) {
+    encode(table: ReturnType<typeof target.fit>, name: string) {
       return target.encode(
         { ...table, data: new Float32Array(table.data.length) },
         name,
@@ -173,22 +171,18 @@ it('measures the decoded bytes even when the encoder writes a different table', 
   })
 })
 
-it('names card artifacts portably and resolves both case and short hash collisions', async () => {
-  const table = fixture(17).operator
-  const options = { title: 'Héllo, Film!' }
-  const first = target.encode(table, options)
-  expect(first.filename).toBe('HELLOFIL.CUBE')
-  const occupied = new Map([[first.filename.toLowerCase(), null]])
-  const second = target.encode(table, { ...options, occupied })
-  expect(second.filename).toBe(
-    `HELL${sha256Hex(second.bytes).slice(0, 4).toUpperCase()}.CUBE`,
-  )
-  occupied.set(second.filename, null)
-  const third = target.encode(table, { ...options, occupied })
-  expect(third.filename).toMatch(/^[A-Z0-9]{1,8}\.CUBE$/)
-  expect(new Set([first.filename, second.filename, third.filename]).size).toBe(
-    3,
-  )
+it('names the same bytes after hashing and resolves case-insensitive collisions', () => {
+  const title = 'Héllo, Film!'
+  const digest = sha256Hex(target.encode(fixture(17).operator, title))
+  const first = target.cardFilename(title, digest)
+  expect(first).toBe('HELLOFIL.CUBE')
+  const occupied = new Map([[first.toLowerCase(), null]])
+  const second = target.cardFilename(title, digest, occupied)
+  expect(second).toBe(`HELL${digest.slice(0, 4).toUpperCase()}.CUBE`)
+  occupied.set(second, null)
+  const third = target.cardFilename(title, digest, occupied)
+  expect(third).toMatch(/^[A-Z0-9]{1,8}\.CUBE$/)
+  expect(new Set([first, second, third]).size).toBe(3)
 })
 
 it('measures the camera input independently of the source domain at zero strength', async () => {

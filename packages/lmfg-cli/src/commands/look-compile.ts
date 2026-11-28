@@ -7,11 +7,8 @@ import {
 } from '../services/look-compile'
 import type { CommandHost } from './context'
 import { runCommand } from './context'
-import type {ContractOptions} from './look-contract-input';
-import {
-  readContract,
-  withContract
-} from './look-contract-input'
+import type { ContractOptions } from './look-contract-input'
+import { readContract, withContract } from './look-contract-input'
 
 export function registerLookCompileCommands(group: Command, host: CommandHost) {
   withContract(group.command('compile'))
@@ -85,15 +82,21 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
   group
     .command('verify')
     .requiredOption('--artifact <file>', 'compiled LUMIX CUBE')
+    .option('--format <format>', 'artifact format (cube or lumix-cube)')
     .option('--look <look>', 'reference look ID or record path')
     .option(
       '--report <file>',
-      'recorded fidelity report (defaults to an adjacent or matching stored report)',
+      'one recorded report (defaults to all matching accepted reports)',
     )
     .description('Re-measure a compiled artifact against the reference look')
     .action(async function (
       this: Command,
-      options: { artifact: string; look?: string; report?: string },
+      options: {
+        artifact: string
+        look?: string
+        report?: string
+        format?: string
+      },
     ) {
       const ctx = host.context(this)
       host.setExitCode(

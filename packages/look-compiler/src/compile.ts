@@ -9,16 +9,9 @@ import type { LookTestSet } from './test-set'
 import { copyLookTestSet } from './test-set'
 import { VERDICTS } from './verdict'
 
-export interface ArtifactNaming {
-  readonly title: string
-  /** Card basenames already used, mapped to the artifact digest when known. */
-  readonly occupied?: ReadonlyMap<string, string | null>
-}
-
 export interface EncodedArtifact {
   readonly bytes: Uint8Array
   readonly sha256: string
-  readonly filename: string
   readonly mediaType: string
 }
 
@@ -33,6 +26,7 @@ export type TargetAcceptance =
 export interface CompileTarget<Params, Interpolation extends string> {
   readonly id: CompileTargetId
   readonly version: number
+  readonly mediaType: string
   readonly model: TargetModelRef
   readonly interpolations: readonly [Interpolation, ...Interpolation[]]
   accepts: (look: Look) => TargetAcceptance
@@ -41,7 +35,7 @@ export interface CompileTarget<Params, Interpolation extends string> {
     intensity: number,
     signal?: AbortSignal,
   ) => Params | Promise<Params>
-  encode: (params: Params, naming: ArtifactNaming) => EncodedArtifact
+  encode: (params: Params, title: string) => Uint8Array
   decode: (bytes: Uint8Array) => Params
   describe: (
     params: Params,
@@ -74,20 +68,27 @@ function higherLoss(a: LookFidelityReport, b: LookFidelityReport): boolean {
   return p95(a) > p95(b)
 }
 
-/** Compilation and verification decode the bytes and measure exactly the same model passes. */
+export function decodeArtifact<Params>(
+  bytes: Uint8Array,
+  decode: (bytes: Uint8Array) => Params,
+) {
+  return {
+    params: decode(bytes),
+    identity: { sha256: sha256Hex(bytes), byte_size: bytes.byteLength },
+  }
+}
+
+/** Every model pass measures the same decoded bytes and artifact identity. */
 export function measureArtifact<Params, Mode extends string>(
   look: Look,
   target: CompileTarget<Params, Mode>,
-  bytes: Uint8Array,
-  filename: string,
+  decoded: {
+    params: Params
+    identity: NonNullable<LookFidelityReport['artifact']>
+  },
   intensity: number,
 ): LookFidelityReport {
-  const artifact = {
-    sha256: sha256Hex(bytes),
-    byte_size: bytes.byteLength,
-    filename,
-  }
-  const params = target.decode(bytes)
+  const { params, identity: artifact } = decoded
   const { options, eligibility } = target.describe(params, look, intensity)
   const samples = copyLookTestSet()
   const reports = target.interpolations.map((mode) =>
@@ -125,7 +126,8 @@ export interface CompileResult {
 export async function compileLook<Params, Mode extends string>(
   look: Look,
   target: CompileTarget<Params, Mode>,
-  options: ArtifactNaming & {
+  options: {
+    readonly title: string
     readonly intensity?: number
     readonly acceptApproximate?: boolean
   },
@@ -159,14 +161,9 @@ export async function compileLook<Params, Mode extends string>(
   const snapshot = new IdentifiedLook(look)
   const params = await target.fit(snapshot, intensity, signal)
   signal?.throwIfAborted()
-  const encoded = target.encode(params, options)
-  const report = measureArtifact(
-    snapshot,
-    target,
-    encoded.bytes,
-    encoded.filename,
-    intensity,
-  )
+  const bytes = target.encode(params, options.title)
+  const decoded = decodeArtifact(bytes, target.decode)
+  const report = measureArtifact(snapshot, target, decoded, intensity)
   if (report.verdict === 'refused')
     return {
       report,
@@ -186,5 +183,12 @@ export async function compileLook<Params, Mode extends string>(
           'Writing an approximate artifact requires --accept-approximate.',
       },
     }
-  return { report, artifact: encoded }
+  return {
+    report,
+    artifact: {
+      bytes,
+      sha256: decoded.identity.sha256,
+      mediaType: target.mediaType,
+    },
+  }
 }

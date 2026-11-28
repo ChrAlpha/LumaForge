@@ -7,6 +7,9 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- `lmfg_look_verify` returns the CLI's `results` array. Each comparison names
+  its recorded report digest. The tool accepts an optional artifact format.
+
 - The five `lmfg_look_*` tools replace `lmfg_lut_inspect`, `lmfg_lut_fetch`,
   `lmfg_lut_contract_infer` and `lmfg_lut_contract_validate`. Rendering tools
   now accept `lmfg.params.v2` with a stored look ID or a path and contract.

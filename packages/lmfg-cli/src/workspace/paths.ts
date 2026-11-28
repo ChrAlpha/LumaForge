@@ -83,7 +83,19 @@ export const workspacePaths = {
   fidelityReport: (root: string, id: string, target: string, hash: string) =>
     join(
       lookCompiled(root, id, target),
-      `${assertPortablePathSegment(hash)}.fidelity.json`,
+      'reports',
+      assertPortablePathSegment(hash),
+      'fidelity.json',
+    ),
+  acceptedCompilations: (
+    root: string,
+    id: string,
+    target: string,
+    artifactSha256: string,
+  ) =>
+    join(
+      lookCompiled(root, id, target),
+      `${assertPortablePathSegment(artifactSha256)}.accepted`,
     ),
   lookSourceForRecord,
   looks,

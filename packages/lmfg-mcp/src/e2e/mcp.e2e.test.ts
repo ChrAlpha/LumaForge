@@ -239,7 +239,28 @@ describeWithDist('lmfg-mcp over stdio', () => {
     expect((await verify()).structuredContent).toMatchObject({
       ok: true,
       schema: 'lmfg.look.verify.v1',
-      result: { comparison: { status: 'match' } },
+      result: { results: [{ comparison: { status: 'match' } }] },
+    })
+    const external = join(cwd, 'third-party.cube')
+    await writeFile(external, await readFile(join(cwd, file)))
+    expect(
+      (
+        await client.callTool({
+          name: 'lmfg_look_verify',
+          arguments: { artifact: external, look, format: 'lumix-cube' },
+        })
+      ).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      result: {
+        results: [
+          {
+            recorded_report_sha256: null,
+            comparison: null,
+            report: { verdict: 'exact' },
+          },
+        ],
+      },
     })
     await writeFile(path, 'damaged')
     expect((await verify()).structuredContent).toMatchObject({
