@@ -174,6 +174,26 @@ it('authenticates the entire report and checks its v1 measurement contract', () 
     expect(parseLookFidelityReport(value).ok).toBe(false)
 })
 
+it('pins the side and width of the antipodal blend in the authenticated metric', () => {
+  const { report_sha256: _hash, ...body } = baseline
+  const { antipode_blend, antipode_blend_deg, ...standardFields } = body.metric
+  expect(antipode_blend).toBe('linear-on-wrapped-side')
+  expect(antipode_blend_deg).toBe(0.0001)
+  for (const metric of [
+    standardFields,
+    { ...body.metric, antipode_blend: 'symmetric' },
+    { ...body.metric, antipode_blend_deg: 0.001 },
+  ]) {
+    const edited = { ...body, metric }
+    expect(
+      parseLookFidelityReport({
+        ...edited,
+        report_sha256: canonicalDigest(edited),
+      }).ok,
+    ).toBe(false)
+  }
+})
+
 it('records a refused measurement without artifact bytes and authenticates every option name', () => {
   const options = JSON.parse('{"__proto__":"test","grid":33,"full":true}')
   const refused = measureLookFidelity({

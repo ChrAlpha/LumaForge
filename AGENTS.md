@@ -324,6 +324,9 @@ from the packages.
   export color graph, the row-band executor, and the HDR rendition and its
   gain map: `packages/luma-color-runtime`.
 - CIELAB and CIEDE2000 are in `packages/luma-color-runtime/src/color-difference.ts`.
+  Fidelity reports declare its 0.0001-degree antipode convention. On the
+  wrapped side, the metric blends the complete unwrapped and wrapped
+  distances to meet the standard value at an exact tie.
 - Look test sets, reference evaluations, fidelity reports, and the compile
   targets and codecs that use them belong to `packages/look-compiler`.
 - Full-resolution export, export geometry planning and resampling, CPU preview

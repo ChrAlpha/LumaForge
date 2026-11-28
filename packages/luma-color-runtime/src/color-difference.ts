@@ -41,6 +41,8 @@ export function srgbToCielab(encoded: ColorTriplet): ColorTriplet {
   ]
 }
 
+export const CIEDE2000_ANTIPODE_BLEND_DEG = 0.0001
+
 const radians = Math.PI / 180
 
 function hueDegrees(a: number, b: number): number {
@@ -54,7 +56,11 @@ function chromaRatio(chroma: number): number {
 }
 
 /**
- * CIEDE2000, kL = kC = kH = 1. Angles in the formula are in degrees.
+ * CIEDE2000 with unit weights and angles in degrees. On the wrapped side
+ * within 0.0001 degrees of opposite hues, interpolate the two complete
+ * distances linearly from the unwrapped tie to the standard wrapped result.
+ * All other pairs use the standard formula. Near the antipode, a hue within
+ * engine rounding noise of 0 degrees can still change the tie convention.
  * Sharma, Wu & Dalal (2005), equations 2–22:
  * https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/ciede2000noteCRNA.pdf
  */
@@ -64,44 +70,51 @@ export function ciede2000(
 ): number {
   const meanChroma = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2
   const aScale = 1 + (1 - chromaRatio(meanChroma)) / 2
-  const c1 = Math.hypot(aScale * a1, b1)
-  const c2 = Math.hypot(aScale * a2, b2)
-  const h1 = hueDegrees(aScale * a1, b1)
-  const h2 = hueDegrees(aScale * a2, b2)
-
-  // The cross product has the sign of sin(h2 - h1). Both a coordinates
-  // share the same positive scale, which cancels from the sign test.
-  const hueCross = a1 * b2 - a2 * b1
-  let hueDifference = h2 - h1
-  let meanHue = (h1 + h2) / 2
-  if (c1 === 0 || c2 === 0) {
-    hueDifference = 0
-    meanHue = h1 + h2
-  } else if (hueDifference * hueCross < 0) {
-    // The shorter arc crosses 0 degrees. Exactly opposite hues keep the
-    // arithmetic mean even if subtracting rounded angles exceeds 180.
-    hueDifference += hueDifference > 0 ? -360 : 360
-    meanHue += meanHue < 180 ? 180 : -180
-  }
+  const a1Prime = aScale * a1
+  const a2Prime = aScale * a2
+  const c1 = Math.hypot(a1Prime, b1)
+  const c2 = Math.hypot(a2Prime, b2)
+  const h1 = hueDegrees(a1Prime, b1)
+  const h2 = hueDegrees(a2Prime, b2)
 
   const l = (l1 + l2) / 2
   const c = (c1 + c2) / 2
-  const t =
-    1 -
-    0.17 * Math.cos((meanHue - 30) * radians) +
-    0.24 * Math.cos(2 * meanHue * radians) +
-    0.32 * Math.cos((3 * meanHue + 6) * radians) -
-    0.2 * Math.cos((4 * meanHue - 63) * radians)
-  const rotation = 30 * Math.exp(-(((meanHue - 275) / 25) ** 2))
-  const rt = -2 * chromaRatio(c) * Math.sin(2 * rotation * radians)
   const lightnessOffset = (l - 50) ** 2
   const sl = 1 + (0.015 * lightnessOffset) / Math.sqrt(20 + lightnessOffset)
-  const sc = 1 + 0.045 * c
-  const sh = 1 + 0.015 * c * t
-
   const dl = (l2 - l1) / sl
-  const dc = (c2 - c1) / sc
-  const dh =
-    (2 * Math.sqrt(c1 * c2) * Math.sin((hueDifference / 2) * radians)) / sh
-  return Math.sqrt(dl * dl + dc * dc + dh * dh + rt * dc * dh)
+  const dc = (c2 - c1) / (1 + 0.045 * c)
+  const hueScale = 2 * Math.sqrt(c1 * c2)
+  const rotationScale = -2 * chromaRatio(c)
+
+  function distance(hueDifference: number, meanHue: number): number {
+    const t =
+      1 -
+      0.17 * Math.cos((meanHue - 30) * radians) +
+      0.24 * Math.cos(2 * meanHue * radians) +
+      0.32 * Math.cos((3 * meanHue + 6) * radians) -
+      0.2 * Math.cos((4 * meanHue - 63) * radians)
+    const rotation = 30 * Math.exp(-(((meanHue - 275) / 25) ** 2))
+    const rt = rotationScale * Math.sin(2 * rotation * radians)
+    const sh = 1 + 0.015 * c * t
+    const dh = (hueScale * Math.sin((hueDifference / 2) * radians)) / sh
+    return Math.sqrt(dl * dl + dc * dc + dh * dh + rt * dc * dh)
+  }
+
+  if (c1 === 0 || c2 === 0) return distance(0, h1 + h2)
+  const hueDifference = h2 - h1
+  const meanHue = (h1 + h2) / 2
+  // The determinant of (a1', b1), (a2', b2). Factoring out their common
+  // a-scale preserves the zero of an exactly antiparallel pair.
+  const cross = aScale * (a1 * b2 - a2 * b1)
+  if (hueDifference * cross >= 0) return distance(hueDifference, meanHue)
+
+  const wrapped = distance(
+    hueDifference + (hueDifference > 0 ? -360 : 360),
+    meanHue + (meanHue < 180 ? 180 : -180),
+  )
+  const dot = a1Prime * a2Prime + b1 * b2
+  const phi = Math.atan2(Math.abs(cross), -dot) / radians
+  if (phi >= CIEDE2000_ANTIPODE_BLEND_DEG) return wrapped
+  const weight = phi / CIEDE2000_ANTIPODE_BLEND_DEG
+  return (1 - weight) * distance(hueDifference, meanHue) + weight * wrapped
 }

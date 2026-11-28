@@ -1,4 +1,7 @@
-import { LOOK_INTENSITY_BOUNDS } from '@lumaforge/luma-color-runtime'
+import {
+  CIEDE2000_ANTIPODE_BLEND_DEG,
+  LOOK_INTENSITY_BOUNDS,
+} from '@lumaforge/luma-color-runtime'
 import { z } from 'zod'
 
 import { pipelineSchema, statsSchema } from './fidelity-layer'
@@ -12,6 +15,8 @@ export const METRIC = Object.freeze({
   kH: 1,
   space: 'cielab-d65-from-srgb',
   percentile: 'nearest-rank',
+  antipode_blend: 'linear-on-wrapped-side',
+  antipode_blend_deg: CIEDE2000_ANTIPODE_BLEND_DEG,
 } as const)
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/)
 const name = z.string().min(1)
@@ -70,6 +75,8 @@ export const reportSchema = z
         kH: z.literal(METRIC.kH),
         space: z.literal(METRIC.space),
         percentile: z.literal(METRIC.percentile),
+        antipode_blend: z.literal(METRIC.antipode_blend),
+        antipode_blend_deg: z.literal(METRIC.antipode_blend_deg),
       })
       .readonly(),
     reference: z

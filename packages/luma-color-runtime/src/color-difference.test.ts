@@ -58,12 +58,10 @@ it('takes the 180-degree branch for opposite hues with unequal chroma', () => {
   const left: ColorTriplet = [50, 1, -27]
   const right: ColorTriplet = [50, -2, 54]
   const at = ciede2000(left, right)
-  // Approaching the discontinuity from below 180 degrees gives its value
-  // at the tie. The other side uses the opposite mean hue.
+  // The tie takes the unwrapped result. Outside the blend on the wrapped
+  // side the standard formula takes the opposite mean hue.
   expect(at).toBeCloseTo(ciede2000(left, [50, -2.00000001, 54]), 7)
-  expect(Math.abs(at - ciede2000(left, [50, -1.99999999, 54]))).toBeGreaterThan(
-    1,
-  )
+  expect(Math.abs(at - ciede2000(left, [50, -1.999, 54]))).toBeGreaterThan(1)
   expect(ciede2000(right, left)).toBeCloseTo(at, 12)
 })
 

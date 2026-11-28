@@ -122,6 +122,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   output rounds the same signal to the nearest code.
 
 - `srgbToCielab` and `ciede2000` measure continuous encoded SDR output in CIELAB at D65.
+  For wrapped hues within `CIEDE2000_ANTIPODE_BLEND_DEG` (0.0001 degrees)
+  of the antipode, the metric interpolates the two branch distances.
+  An exact tie retains the unwrapped CIEDE2000 value.
   `cielabToXyz` takes the chart's reference white, and
   `createD65RgbTransform` converts between linear RGB and scene XYZ at
   `D65_WHITE_XYZ`.
