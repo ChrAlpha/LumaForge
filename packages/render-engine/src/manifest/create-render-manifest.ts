@@ -1,15 +1,15 @@
 // `createRenderManifest` — the single place that assembles and seals a
-// `RenderManifest` v1 from render-time facts. Shared by the CLI and the
+// `RenderManifest` v2 from render-time facts. Shared by the CLI and the
 // browser app so both write identical, cross-verifiable manifests.
 
-import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-runtime'
-
 import { sealRenderManifest } from './canonicalize'
-import { colorGraphIdentity } from './color-graph-descriptor'
+import { fingerprintColorGraph } from './color-graph-descriptor'
 import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
+import { lookSha256FromDescriptor } from './look-identity'
 import type {
   CalibrationIdentity,
-  LutIdentity,
+  ColorGraphDescriptor,
+  LookSource,
   PolicyChoice,
   RenderEnvironment,
   RenderManifest,
@@ -22,8 +22,9 @@ export type CreateRenderManifestInput = {
   readonly kind: RenderManifestKind
   readonly source_raw: SourceRawIdentity
   readonly calibration?: CalibrationIdentity | null
-  readonly lut: LutIdentity | null
-  readonly graph: SupportedExportColorGraphDescriptor
+  readonly lookSource: LookSource | null
+  /** The declaration captured from the executor's snapshot before rendering. */
+  readonly descriptor: ColorGraphDescriptor
   readonly render_params: RenderParams
   readonly policy: PolicyChoice
   readonly environment: RenderEnvironment
@@ -45,15 +46,25 @@ export type CreateRenderManifestInput = {
 export function createRenderManifest(
   input: CreateRenderManifestInput,
 ): RenderManifest {
+  const { descriptor, lookSource } = input
+  const lookSha256 = lookSha256FromDescriptor(descriptor)
+  if (lookSha256 ? !lookSource : lookSource !== null) {
+    throw new Error(
+      'A look source is required exactly when the graph applies a look.',
+    )
+  }
   return sealRenderManifest({
-    manifest_version: 1,
+    manifest_version: 2,
     kind: input.kind,
     produced_at: input.produced_at ?? new Date().toISOString(),
     parent_manifest_sha256: input.parent_manifest_sha256,
     source_raw: input.source_raw,
     calibration: input.calibration ?? null,
-    lut: input.lut,
-    color_graph: colorGraphIdentity(input.graph),
+    look:
+      lookSha256 && lookSource
+        ? { look_sha256: lookSha256, source: lookSource }
+        : null,
+    color_graph: { descriptor, fingerprint: fingerprintColorGraph(descriptor) },
     render_params: input.render_params,
     policy: input.policy,
     environment: input.environment,

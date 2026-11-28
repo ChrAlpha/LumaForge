@@ -1,4 +1,4 @@
-// Structural reader for a parsed `RenderManifest` v1.
+// Structural reader for a parsed `RenderManifest` v2.
 //
 // A valid `manifest_sha256` only proves the content is what its writer
 // sealed; anyone can seal malformed content. Readers that act on a manifest
@@ -29,17 +29,18 @@ import { RAW_RENDER_EXPOSURE_SOURCES } from '@lumaforge/luma-color-runtime'
 
 import { invertMatrix, isMatrix3 } from '../export/geometry/matrix'
 import { computeManifestSha256 } from './canonicalize'
-import type { FieldRules, Fields } from './color-graph-validation'
+import { checkColorGraphIdentity, HSL_BANDS } from './color-graph-validation'
+import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
+import { lookSha256FromDescriptor } from './look-identity'
+import { checkLookSource } from './look-source'
+import type { FieldRules, Fields } from './record-validation'
 import {
-  checkColorGraphIdentity,
   checkRecord,
   describeValue,
-  HSL_BANDS,
   isFields,
   SHA256_HEX,
-} from './color-graph-validation'
-import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
-import type { RenderManifest } from './render-manifest'
+} from './record-validation'
+import type { ColorGraphDescriptor, RenderManifest } from './render-manifest'
 
 export interface RenderManifestIssue {
   /** Dotted path of the offending field; `manifest` for the whole value. */
@@ -62,7 +63,6 @@ const POLICY_KINDS = [
   'export-full',
 ]
 const NATIVE_VARIANTS = ['desktop', 'low-memory']
-const LUT_RANGES = ['full', 'legal', 'unknown']
 const ENVIRONMENT_VERSIONS = [
   'render_engine',
   'luma_color_runtime',
@@ -104,10 +104,6 @@ class IssueList {
     if (typeof value !== 'string') {
       this.add(path, `must be a string, got ${describeValue(value)}.`)
     }
-  }
-
-  optionalString(parent: Fields, key: string, path: string): void {
-    if (Object.hasOwn(parent, key)) this.string(parent, key, path)
   }
 
   sha256(parent: Fields, key: string, path: string): void {
@@ -218,30 +214,30 @@ function checkCalibration(list: IssueList, manifest: Fields): void {
   list.boolean(calibration, 'converged', 'calibration.converged')
 }
 
-function checkLutContract(list: IssueList, lut: Fields, key: string): void {
-  const path = `lut.${key}`
-  const contract = list.section(lut, key, path)
-  if (!contract) return
-  list.string(contract, 'gamut', `${path}.gamut`)
-  list.string(contract, 'transfer', `${path}.transfer`)
-  list.oneOf(contract, 'range', `${path}.range`, LUT_RANGES)
-  list.optionalString(contract, 'role', `${path}.role`)
-}
-
-function checkLut(list: IssueList, manifest: Fields): void {
-  const lut = list.nullableSection(manifest, 'lut', 'lut')
-  if (!lut) return
-  if (!list.oneOf(lut, 'kind', 'lut.kind', ['catalog', 'local-file'])) return
-  if (lut.kind === 'catalog') {
-    for (const key of ['catalog_id', 'entry', 'version']) {
-      list.string(lut, key, `lut.${key}`)
+function checkLook(
+  list: IssueList,
+  manifest: Fields,
+  descriptor: ColorGraphDescriptor | null,
+): void {
+  const look = list.nullableSection(manifest, 'look', 'look')
+  if (descriptor && (manifest.look === null || look)) {
+    const digest = lookSha256FromDescriptor(descriptor)
+    if ((digest === null) !== (look === null)) {
+      list.add(
+        'look',
+        'must be present exactly when the descriptor records a LUT profile.',
+      )
+    } else if (look && look.look_sha256 !== digest) {
+      list.add(
+        'look.look_sha256',
+        'does not match the look in the recorded descriptor.',
+      )
     }
-  } else {
-    list.string(lut, 'filename', 'lut.filename')
   }
-  list.sha256(lut, 'sha256', 'lut.sha256')
-  checkLutContract(list, lut, 'input_contract')
-  checkLutContract(list, lut, 'output_contract')
+  if (!look) return
+  const { source, ...identity } = look
+  checkRecord(identity, { look_sha256: 'sha256' }, 'look', list.add)
+  checkLookSource(source, 'look.source', list.add)
 }
 
 /** The executable color sections, each recorded complete. */
@@ -378,10 +374,10 @@ function checkHdrGainMap(list: IssueList, gainMap: Fields, kind: unknown) {
 }
 
 function checkHeader(list: IssueList, manifest: Fields): void {
-  if (manifest.manifest_version !== 1) {
+  if (manifest.manifest_version !== 2) {
     list.add(
       'manifest_version',
-      `must be 1, got ${describeValue(manifest.manifest_version)}.`,
+      `must be 2, got ${describeValue(manifest.manifest_version)}.`,
     )
   }
   list.oneOf(manifest, 'kind', 'kind', MANIFEST_KINDS)
@@ -414,7 +410,7 @@ function hashMatches(manifest: Fields): boolean {
 
 /**
  * Verify `manifest_sha256` over the complete object as given, then check the
- * v1 structure. Every issue is reported, the hash mismatch first. On success
+ * v2 structure. Every issue is reported, the hash mismatch first. On success
  * the input object itself is returned, typed; nothing is copied or
  * normalized.
  */
@@ -438,10 +434,17 @@ export function parseRenderManifest(value: unknown): ParseRenderManifestResult {
     )
   }
   checkHeader(list, value)
+  if (value.manifest_version === 2 && Object.hasOwn(value, 'lut')) {
+    list.add('lut', 'is not a field of render manifest v2.')
+  }
   checkSourceRaw(list, value)
   checkCalibration(list, value)
-  checkLut(list, value)
-  checkColorGraphIdentity(value.color_graph, 'color_graph', list.add)
+  const descriptor = checkColorGraphIdentity(
+    value.color_graph,
+    'color_graph',
+    list.add,
+  )
+  checkLook(list, value, descriptor)
   checkRenderParams(list, value)
   checkPolicy(list, value)
   checkEnvironment(list, value)

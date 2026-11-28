@@ -13,6 +13,7 @@ import { expect, it } from 'vitest'
 
 import { colorGraphIdentity } from './color-graph-descriptor'
 import { tableLook } from './look.fixture'
+import { fingerprintLook, lookIdentityFromDescriptor } from './look-identity'
 
 // These paths name the numeric inputs that descriptor v3 records. Any
 // other numeric value an executor carries must have no effect on identity.
@@ -206,6 +207,8 @@ it.each(cases)(
       steps: graph.steps.map((step) => structuredClone(step)),
     }
     const baseline = colorGraphIdentity(probe)
+    const record = lookIdentityFromDescriptor(baseline.descriptor)
+    const lookHash = record && fingerprintLook(record)
     for (const step of probe.steps) {
       const declared = new Set(declaredNumbers[step.kind])
       const visited = new Set<string>()
@@ -216,6 +219,13 @@ it.each(cases)(
           field.owner[field.key] = adjacent
           expect(field.owner[field.key], where).not.toBe(field.value)
           const actual = colorGraphIdentity(probe)
+          const perturbedLook = lookIdentityFromDescriptor(actual.descriptor)
+          const perturbedHash = perturbedLook && fingerprintLook(perturbedLook)
+          if (step.kind === 'lut3d' && declared.has(field.path)) {
+            expect(perturbedHash, where).not.toBe(lookHash)
+          } else {
+            expect(perturbedHash, where).toBe(lookHash)
+          }
           if (declared.has(field.path)) {
             visited.add(field.path)
             expect(actual.descriptor, where).not.toEqual(baseline.descriptor)

@@ -1,10 +1,8 @@
-// RenderManifest v1:
-//   - RenderIdentity / RenderManifest composition
-//   - SourceRawIdentity / LutIdentity / CalibrationIdentity / ColorGraphIdentity / OutputIdentity
-//   - RenderParams / PolicyChoice / RenderEnvironment
-//   Canonicalization + self-hash live in `./canonicalize.ts`.
-
-import type { RawRenderExposureSource } from '@lumaforge/luma-color-runtime'
+import type {
+  ExportColorGraphStep,
+  LookContract,
+  RawRenderExposureSource,
+} from '@lumaforge/luma-color-runtime'
 
 // ---------------------------------------------------------------------------
 // Identity sub-types
@@ -22,34 +20,30 @@ export interface SourceRawIdentity {
   }
 }
 
-export interface LutColorContract {
-  readonly gamut: string
-  readonly transfer: string
-  /** `unknown` records a contract the user left unspecified; readers treat it as unverified. */
-  readonly range: 'full' | 'legal' | 'unknown'
-  readonly role?: string
-}
+export type LookSource =
+  | {
+      readonly kind: 'catalog'
+      /** Entry document that declared this asset. */
+      readonly entry_url: string
+      /** Catalog through which it was selected, or null for a standalone entry. */
+      readonly catalog_url: string | null
+      readonly entry_id: string
+      readonly entry_version: string
+      readonly asset_sha256: string
+      readonly license: string
+    }
+  | {
+      readonly kind: 'file'
+      readonly format: 'cube'
+      /** Basename only. */
+      readonly filename: string
+      readonly sha256: string
+    }
 
-export interface LutCatalogIdentity {
-  readonly kind: 'catalog'
-  readonly catalog_id: string
-  readonly entry: string
-  readonly version: string
-  readonly sha256: string
-  readonly input_contract: LutColorContract
-  readonly output_contract: LutColorContract
+export interface LookManifestIdentity {
+  readonly look_sha256: string
+  readonly source: LookSource
 }
-
-export interface LutLocalFileIdentity {
-  readonly kind: 'local-file'
-  /** Basename only — non-sensitive resolver hint. Path resolution is consumer-owned. */
-  readonly filename: string
-  readonly sha256: string
-  readonly input_contract: LutColorContract
-  readonly output_contract: LutColorContract
-}
-
-export type LutIdentity = LutCatalogIdentity | LutLocalFileIdentity
 
 /**
  * Camera-calibration identity (DCP).
@@ -85,6 +79,32 @@ export interface CalibrationIdentity {
   readonly converged: boolean
 }
 
+export const COLOR_GRAPH_DESCRIPTOR_VERSION = 3 as const
+
+export interface DescriptorTableStep {
+  readonly kind: 'lut3d'
+  readonly size: number
+  readonly domain_min: readonly [number, number, number]
+  readonly domain_max: readonly [number, number, number]
+  readonly data_length: number
+  readonly data_encoding: 'float32-le'
+  readonly data_sha256: string
+}
+
+export type ColorGraphDescriptor = {
+  descriptor_version: typeof COLOR_GRAPH_DESCRIPTOR_VERSION
+  output_gamut: string
+  output_transfer: string
+  lut_profile: LookContract | null
+  steps: Array<
+    | DescriptorTableStep
+    | ({ kind: Exclude<ExportColorGraphStep['kind'], 'lut3d'> } & Record<
+        string,
+        unknown
+      >)
+  >
+}
+
 export interface ColorGraphIdentity {
   /** SHA-256 of the canonical descriptor. */
   readonly fingerprint: string
@@ -92,7 +112,7 @@ export interface ColorGraphIdentity {
    * Declared inputs, operators and literal constants of the resolved graph.
    * Its `descriptor_version` identifies the shape covered by `fingerprint`.
    */
-  readonly descriptor: unknown
+  readonly descriptor: ColorGraphDescriptor
 }
 
 export interface OutputIdentity {
@@ -183,10 +203,7 @@ export interface RenderParams {
 }
 
 export type RenderPolicyKind =
-  | 'preview-quick'
-  | 'preview-bounded-hq'
-  | 'candidate'
-  | 'export-full'
+  'preview-quick' | 'preview-bounded-hq' | 'candidate' | 'export-full'
 
 export interface PolicyChoice {
   readonly kind: RenderPolicyKind
@@ -221,7 +238,7 @@ export interface RenderEnvironment {
 export interface RenderIdentity {
   readonly source_raw: SourceRawIdentity
   readonly calibration: CalibrationIdentity | null
-  readonly lut: LutIdentity | null
+  readonly look: LookManifestIdentity | null
   readonly color_graph: ColorGraphIdentity
   readonly render_params: RenderParams
   readonly policy: PolicyChoice
@@ -236,7 +253,7 @@ export type RenderManifestKind = 'preview' | 'candidate' | 'export'
  * self-hash contract.
  */
 export interface RenderManifest extends RenderIdentity {
-  readonly manifest_version: 1
+  readonly manifest_version: 2
   readonly kind: RenderManifestKind
   /** ISO 8601 UTC; render completion timestamp. */
   readonly produced_at: string

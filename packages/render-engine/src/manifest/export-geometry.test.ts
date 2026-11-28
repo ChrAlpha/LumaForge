@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { INVALID_EXPORT_GEOMETRY } from '../export/geometry/export-geometry'
+import { describeColorGraph } from './color-graph-descriptor'
 import { createRenderManifest } from './create-render-manifest'
 import { checkRecordedExportGeometry } from './export-geometry'
 import { parseRenderManifest } from './parse-render-manifest'
@@ -65,8 +66,8 @@ function manifestOf(input: {
       filename: 'x.dng',
       decoded_dimensions: input.source,
     },
-    lut: null,
-    graph,
+    lookSource: null,
+    descriptor: describeColorGraph(graph),
     render_params: projectManifestRenderParams({
       userColor: {},
       intensity: 1,
