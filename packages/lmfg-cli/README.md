@@ -358,7 +358,8 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 Workspace artifacts and reports are published by atomic rename. Card delivery
 holds an exclusive lock while it flushes a temporary file and renames it to
 the camera filename. Identical files are reused. A retry takes over a dead
-local owner's lock and clears the interrupted temporary file. A busy card
+local owner's lock or a lock brought from another host. It removes that
+writer's publication source before handing over the card. A busy card
 returns the retryable error `compile.card_busy`.
 
 The package entry exports this layout as a contract for hosts that read the

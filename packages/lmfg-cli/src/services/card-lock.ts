@@ -14,11 +14,19 @@ import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { LmfgError } from '../protocol/errors'
-import { ensureDir } from '../workspace/atomic-fs'
+import { ensureDir, fileExists, renameWithRetry } from '../workspace/atomic-fs'
 
 const host = hostname()
 const hostId = createHash('sha256').update(host).digest('hex')
-const pendingPrefix = `.lmfg-card-pending-${hostId}-`
+const tempPath = (directory: string, token: string) =>
+  join(directory, `.lmfg-card-${token}.tmp`)
+const ownerFile = (token: string) => `owner-${token}.lock`
+const busy = (directory: string) =>
+  new LmfgError('compile.card_busy', {
+    message: 'Another delivery holds the card lock.',
+    details: { directory },
+    retryable: true,
+  })
 const contention = new Set(['EEXIST', 'ENOTEMPTY', 'EBUSY', 'EACCES', 'EPERM'])
 const waitMs = 2000
 
@@ -48,51 +56,83 @@ async function releaseSlot(slot: string, ownerFile?: string) {
   }
 }
 
-async function reapDeadOwner(slot: string) {
+async function reapDeadOwner(directory: string, slot: string) {
   try {
     const entries = await readdir(slot)
-    if (!entries.length) {
-      await releaseSlot(slot)
-      return
-    }
+    if (!entries.length) return await releaseSlot(slot)
     const [file] = entries
-    if (entries.length !== 1 || !/^owner-[\da-f-]{36}\.lock$/.test(file)) return
-    const owner = JSON.parse(await readFile(join(slot, file), 'utf8')) as {
-      host: string
-      pid: number
+    const marker = /^(owner|revoked)-([\da-f-]{36})\.lock$/.exec(file)
+    if (entries.length !== 1 || !marker) return
+    const [, state, token] = marker
+    const revoked = `revoked-${token}.lock`
+    if (state === 'owner') {
+      const owner = JSON.parse(await readFile(join(slot, file), 'utf8'))
+      if (
+        typeof owner?.host !== 'string' ||
+        !owner.host ||
+        !Number.isSafeInteger(owner.pid) ||
+        owner.pid <= 0
+      )
+        return
+      if (owner.host === host && !processIsGone(owner.pid)) return
+      // Keep the slot occupied until this owner's publication source is gone.
+      // A writer which already checked its marker can then only rename before
+      // the next owner enters, or fail because its own temporary path is gone.
+      await rename(join(slot, file), join(slot, revoked))
     }
-    // ESRCH identifies a dead owner only on the host that recorded this pid.
-    if (owner?.host === host && processIsGone(owner.pid))
-      await releaseSlot(slot, file)
+    await rm(tempPath(directory, token), { force: true })
+    await releaseSlot(slot, revoked)
   } catch (error) {
-    if (errno(error) !== 'ENOENT' && !(error instanceof SyntaxError))
+    if (
+      errno(error) !== 'ENOENT' &&
+      !contention.has(errno(error) ?? '') &&
+      !(error instanceof SyntaxError)
+    )
       throw error
   }
 }
 
-async function cleanAbandonedStages(directory: string) {
+async function cleanAbandonedFiles(directory: string, slot: string) {
   for (const item of await readdir(directory, { withFileTypes: true })) {
-    if (!item.isDirectory() || !item.name.startsWith(pendingPrefix)) continue
-    const owner = /^(\d+)-([\da-f-]{36})$/.exec(
-      item.name.slice(pendingPrefix.length),
-    )
-    if (owner && processIsGone(Number(owner[1]))) {
-      await releaseSlot(join(directory, item.name), `owner-${owner[2]}.lock`)
+    const pending =
+      /^\.lmfg-card-pending-([a-f0-9]{64})-(\d+)-([\da-f-]{36})$/.exec(
+        item.name,
+      )
+    if (
+      item.isDirectory() &&
+      pending &&
+      (pending[1] !== hostId || processIsGone(Number(pending[2])))
+    ) {
+      await releaseSlot(join(directory, item.name), ownerFile(pending[3]))
+    }
+    const temp = /^\.lmfg-card-([\da-f-]{36})\.tmp$/.exec(item.name)
+    if (
+      item.isFile() &&
+      temp &&
+      !(await fileExists(join(slot, ownerFile(temp[1]))))
+    ) {
+      await rm(join(directory, item.name), { force: true })
     }
   }
 }
+
+export type PublishCardFile = (path: string, bytes: Uint8Array) => Promise<void>
 
 /** Publish the O_EXCL lock file with its pid and host already written. The nonempty
  * directory makes that acquisition atomic on card filesystems without hard links. */
 export async function withCardLock<T>(
   directory: string,
   signal: AbortSignal,
-  deliver: () => Promise<T>,
+  deliver: (publish: PublishCardFile) => Promise<T>,
 ): Promise<T> {
   await ensureDir(directory)
   const token = randomUUID()
-  const file = `owner-${token}.lock`
-  const stage = join(directory, `${pendingPrefix}${process.pid}-${token}`)
+  const file = ownerFile(token)
+  const temp = tempPath(directory, token)
+  const stage = join(
+    directory,
+    `.lmfg-card-pending-${hostId}-${process.pid}-${token}`,
+  )
   const slot = join(directory, '.lmfg-card-lock')
   await mkdir(stage)
   let acquired = false
@@ -112,18 +152,32 @@ export async function withCardLock<T>(
       } catch (error) {
         if (!contention.has(errno(error) ?? '')) throw error
       }
-      await reapDeadOwner(slot)
-      if (Date.now() >= deadline)
-        throw new LmfgError('compile.card_busy', {
-          message: 'Another delivery holds the card lock.',
-          details: { directory },
-          retryable: true,
-        })
+      await reapDeadOwner(directory, slot)
+      if (Date.now() >= deadline) throw busy(directory)
       await delay(25, undefined, { signal })
     }
-    await cleanAbandonedStages(directory)
-    return await deliver()
+    if (!(await fileExists(join(slot, file)))) throw busy(directory)
+    await cleanAbandonedFiles(directory, slot)
+    const result = await deliver(async (path, bytes) => {
+      await writeFile(temp, bytes, { flag: 'wx', flush: true, signal })
+      signal.throwIfAborted()
+      if (!(await fileExists(join(slot, file)))) throw busy(directory)
+      await renameWithRetry(temp, path)
+    })
+    if (!(await fileExists(join(slot, file)))) throw busy(directory)
+    return result
+  } catch (error) {
+    if (
+      errno(error) === 'ENOENT' &&
+      !(await fileExists(join(acquired ? slot : stage, file)))
+    )
+      throw busy(directory)
+    throw error
   } finally {
-    await releaseSlot(acquired ? slot : stage, file)
+    try {
+      if (acquired) await rm(temp, { force: true })
+    } finally {
+      await releaseSlot(acquired ? slot : stage, file)
+    }
   }
 }

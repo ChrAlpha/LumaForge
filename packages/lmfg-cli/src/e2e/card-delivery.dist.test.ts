@@ -78,7 +78,7 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
         await waitForFile('partial')
         const card = join(cwd, 'card')
         expect(
-          await readFile(join(card, '.lmfg-card-delivery.tmp')),
+          await readFile(await readFile(join(cwd, 'partial'), 'utf8')),
         ).toHaveLength(16)
         expect(
           (await readdir(card)).filter((name) => /\.cube$/i.test(name)),
@@ -102,6 +102,53 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
         await exited
       }
     }, 30000)
+
+    it.each(['LMFG_TEST_CARD_PAUSE', 'LMFG_TEST_CARD_PROMOTE'])(
+      'takes over another host’s lock while its old writer is parked at %s',
+      async (stage) => {
+        const first = cardRun({
+          [stage]: cwd,
+          LMFG_TEST_CARD_HOST: 'other-card-host.invalid',
+        })
+        const stopped = first.then(
+          () => null,
+          (error: { stdout: string }) => JSON.parse(error.stdout).error,
+        )
+        try {
+          await waitForFile('partial')
+          const card = join(cwd, 'card')
+          const slot = join(card, '.lmfg-card-lock')
+          const [file] = await readdir(slot)
+          expect(
+            JSON.parse(await readFile(join(slot, file), 'utf8')),
+          ).toMatchObject({
+            pid: first.child.pid,
+            host: 'other-card-host.invalid',
+          })
+          const winner = await exec(
+            process.execPath,
+            [...args, '--intensity', '0.5', '--out', card],
+            { cwd },
+          )
+          const accepted = LookCompileResultSchema.parse(
+            JSON.parse(winner.stdout).result,
+          )
+          await writeFile(join(cwd, 'resume'), '')
+          expect(await stopped).toMatchObject({
+            code: 'compile.card_busy',
+            retryable: true,
+          })
+          expect(await readdir(card)).toEqual([accepted.artifact.filename])
+          expect(sha256Hex(await readFile(accepted.delivery.path!))).toBe(
+            accepted.artifact.sha256,
+          )
+        } finally {
+          first.child.kill()
+          await stopped
+        }
+      },
+      30000,
+    )
 
     it('waits for the live owner, publishes once and reuses the complete identical file', async () => {
       const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })

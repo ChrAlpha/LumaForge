@@ -1,9 +1,22 @@
 // Preload only in the child CLI processes participating in this filesystem race.
 import { existsSync, promises as fs } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
+import os from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
+
+if (process.env.LMFG_TEST_CARD_HOST)
+  os.hostname = () => process.env.LMFG_TEST_CARD_HOST
+async function park(directory, path) {
+  await fs.writeFile(join(directory, 'partial'), path)
+  const deadline = Date.now() + 12000
+  while (!existsSync(join(directory, 'resume'))) {
+    if (Date.now() >= deadline)
+      throw new Error('Card test did not resume the writer.')
+    await delay(10)
+  }
+}
 
 const barrier = process.env.LMFG_TEST_CARD_BARRIER
 let reached = false
@@ -18,6 +31,12 @@ fs.rename = async (from, to) => {
         throw new Error('The second compiler did not reach the barrier.')
       await delay(10)
     }
+  }
+  if (
+    process.env.LMFG_TEST_CARD_PROMOTE &&
+    /^\.lmfg-card-[\da-f-]{36}\.tmp$/.test(basename(from))
+  ) {
+    await park(process.env.LMFG_TEST_CARD_PROMOTE, from)
   }
   try {
     return await rename(from, to)
@@ -35,18 +54,12 @@ const pause = process.env.LMFG_TEST_CARD_PAUSE
 if (pause) {
   const writeFile = fs.writeFile
   fs.writeFile = async (path, data, options) => {
-    if (basename(path) !== '.lmfg-card-delivery.tmp')
+    if (!/^\.lmfg-card-[\da-f-]{36}\.tmp$/.test(basename(path)))
       return writeFile(path, data, options)
     const handle = await fs.open(path, options.flag)
     try {
       await handle.writeFile(data.subarray(0, 16))
-      await writeFile(join(pause, 'partial'), '')
-      const deadline = Date.now() + 12000
-      while (!existsSync(join(pause, 'resume'))) {
-        if (Date.now() >= deadline)
-          throw new Error('Card test did not resume the writer.')
-        await delay(10)
-      }
+      await park(pause, path)
       await handle.writeFile(data.subarray(16))
       if (options.flush) await handle.sync()
     } finally {

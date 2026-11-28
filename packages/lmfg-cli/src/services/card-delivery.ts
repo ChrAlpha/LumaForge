@@ -1,10 +1,10 @@
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { CompileResult } from '@lumaforge/look-compiler'
 import { panasonicLumixCube as target } from '@lumaforge/look-compiler'
 
-import { renameWithRetry } from '../workspace/atomic-fs'
+import type { PublishCardFile } from './card-lock'
 import { withCardLock } from './card-lock'
 import { claimCardName } from './compiled-names'
 
@@ -15,7 +15,10 @@ export async function deliverCompiledCube(
   directory: string | null,
   signal: AbortSignal,
 ) {
-  async function assign(card?: { directory: string; temp: string }) {
+  async function assign(card?: {
+    directory: string
+    publish: PublishCardFile
+  }) {
     const entries = card
       ? await readdir(card.directory, { withFileTypes: true })
       : []
@@ -35,26 +38,12 @@ export async function deliverCompiledCube(
         continue
       const claim = await claimCardName(root, name, artifact.sha256)
       if (!claim) continue
-      if (card && path && !existing) {
-        await writeFile(card.temp, artifact.bytes, {
-          flag: 'wx',
-          flush: true,
-          signal,
-        })
-        signal.throwIfAborted()
-        await renameWithRetry(card.temp, path)
-      }
+      if (card && path && !existing) await card.publish(path, artifact.bytes)
       return { claim, path }
     }
   }
   if (!directory) return assign()
-  return withCardLock(directory, signal, async () => {
-    const temp = join(directory, '.lmfg-card-delivery.tmp')
-    await rm(temp, { force: true })
-    try {
-      return await assign({ directory, temp })
-    } finally {
-      await rm(temp, { force: true })
-    }
-  })
+  return withCardLock(directory, signal, (publish) =>
+    assign({ directory, publish }),
+  )
 }
