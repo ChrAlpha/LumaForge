@@ -1,3 +1,4 @@
+import { lookFidelityReportSchema } from '@lumaforge/look-compiler'
 import { z } from 'zod'
 
 import { CLEANUP_STEPS, MAX_CLEANUP_FAILURES } from '../protocol/errors'
@@ -31,7 +32,21 @@ export const VersionResultSchema = z.object({
   runtime_versions: RuntimeVersionsSchema,
 })
 
+const fidelityFields = lookFidelityReportSchema.unwrap().shape
+const targetModel = z.object({
+  id: z.string(),
+  version: z.int().positive(),
+  validation: z.enum(['spec', 'measured', 'unverified']),
+})
 export const CapabilitiesResultSchema = z.object({
+  compile_targets: z.array(
+    z.object({
+      id: z.string(),
+      version: z.int().positive(),
+      model: targetModel,
+      accepted_input_classes: z.array(z.string()).readonly(),
+    }),
+  ),
   render_tiers: z.object({
     cpu_wasm: z.object({
       available: z.boolean(),
@@ -287,6 +302,18 @@ export const LookShowResultSchema = z.object({
   look_sha256: sha256,
   title: z.string(),
   record_path: z.string(),
+  compiled: z
+    .array(
+      z.object({
+        target: z.string(),
+        filename: nullableString,
+        artifact_path: nullableString,
+        report_path: z.string(),
+        report_sha256: sha256,
+        verdict: fidelityFields.verdict,
+      }),
+    )
+    .optional(),
   operator: z.object({
     kind: z.literal('table3d'),
     size: z.int().positive(),
@@ -339,6 +366,42 @@ export const LookFetchResultSchema = LookIngestResultSchema.extend({
   byte_size: z.int(),
   cached: z.boolean(),
 })
+export const LookCompileResultSchema = z.object({
+  look_sha256: sha256,
+  target: fidelityFields.target,
+  artifact: z.object({
+    path: z.string(),
+    uri: z.string(),
+    filename: z.string(),
+    sha256,
+    byte_size: z.int(),
+    media_type: z.literal('text/plain'),
+  }),
+  fidelity: z.object({
+    verdict: fidelityFields.verdict,
+    encoding: fidelityFields.encoding,
+    pipeline: fidelityFields.pipeline,
+    report_path: z.string(),
+    report_sha256: sha256,
+  }),
+  labels: z.array(z.string()).readonly(),
+  delivery: z.object({
+    kind: z.literal('card-root'),
+    constraints: z.array(z.string()),
+    path: nullableString,
+  }),
+})
+export const LookVerifyResultSchema = z.object({
+  report: lookFidelityReportSchema,
+  comparison: z
+    .object({
+      status: z.enum(['match', 'borderline', 'mismatch']),
+      mismatches: z.array(z.string()).readonly(),
+      borderline: z.array(z.string()).readonly(),
+    })
+    .nullable(),
+})
+
 export const LookListResultSchema = z.object({
   looks: z.array(LookShowResultSchema),
 })

@@ -48,6 +48,8 @@ follows Keep a Changelog; versions follow semver.
 
 ### Added
 
+- `look compile` emits a measured SDR LUMIX artifact. `look verify` reproduces its fidelity report. Capabilities identifies the target, its model and accepted inputs.
+
 - Ingest tagged LUMIX cubes, or pass `--format lumix-cube` for the untagged SDR VLOG default. Inspect reports the input rule before the user confirms the output.
 
 - LUT contracts may declare an HDR output (`output_transfer` `pq` or

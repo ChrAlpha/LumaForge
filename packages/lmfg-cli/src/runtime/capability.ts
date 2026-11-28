@@ -1,3 +1,4 @@
+import { panasonicLumixCube } from '@lumaforge/look-compiler'
 import {
   BOUNDED_HQ_PREVIEW_MAX_PIXELS,
   QUICK_PREVIEW_MAX_PIXELS,
@@ -40,6 +41,14 @@ export function detectCapabilities(input: {
   const artifacts = resolveNativeArtifacts(input.memoryProfile)
   const available = artifacts.raw_present && artifacts.jpeg_present
   return {
+    compile_targets: [
+      {
+        id: panasonicLumixCube.id,
+        version: panasonicLumixCube.version,
+        model: panasonicLumixCube.model,
+        accepted_input_classes: panasonicLumixCube.acceptedInputClasses,
+      },
+    ],
     render_tiers: {
       cpu_wasm: {
         available,

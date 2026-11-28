@@ -20,7 +20,12 @@ export default defineConfig({
       formats: ['es'],
     },
     rollupOptions: {
-      external: [/^node:/, /^@lumaforge\//, 'commander', 'zod'],
+      external: [
+        /^node:/,
+        /^@lumaforge\/(?!look-compiler$)/,
+        'commander',
+        'zod',
+      ],
       output: {
         chunkFileNames: '[name].js',
         entryFileNames: '[name].js',

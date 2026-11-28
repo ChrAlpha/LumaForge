@@ -19,6 +19,7 @@ import { listLooks, showLook, storeLook } from '../services/look-store'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { CommandContext, CommandHost } from './context'
 import { runCommand } from './context'
+import { registerLookCompileCommands } from './look-compile'
 import { readJsonInput } from './render-shared'
 
 type ContractOptions = { contract?: string; contractJson?: string }
@@ -45,7 +46,8 @@ export function registerLookCommands(
 ): void {
   const group = program
     .command('look')
-    .description('Inspect, ingest and browse photographic looks')
+    .description('Inspect, ingest, compile and verify photographic looks')
+  registerLookCompileCommands(group, host)
   group
     .command('inspect')
     .argument('<file>', 'look source file')

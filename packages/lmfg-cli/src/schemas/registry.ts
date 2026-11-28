@@ -57,6 +57,14 @@ export const SCHEMA_REGISTRY: Record<string, SchemaEntry> = {
     schema: results.LookShowResultSchema,
     description: 'Result of `lmfg look show`.',
   },
+  'lmfg.look.compile.v1': {
+    schema: results.LookCompileResultSchema,
+    description: 'Result of `lmfg look compile`.',
+  },
+  'lmfg.look.verify.v1': {
+    schema: results.LookVerifyResultSchema,
+    description: 'Result of `lmfg look verify`.',
+  },
   'lmfg.look.list.v1': {
     schema: results.LookListResultSchema,
     description: 'Result of `lmfg look list`.',

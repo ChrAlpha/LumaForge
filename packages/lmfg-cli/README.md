@@ -77,6 +77,8 @@ stderr; `--quiet` silences them.
 | `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
 | `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a cube or store its confirmed look and original bytes |
 | `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
+| `look compile <look> --target panasonic-lumix-cube` | Compile an SDR camera artifact and measure the decoded file |
+| `look verify --artifact <file> [--look <id>] [--report <file>]` | Re-measure an artifact and compare its fidelity with the recorded report |
 | `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]` | Fetch verified source bytes and ingest their look |
 | `render preview --params`                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
 | `render candidate --plan`, `render sweep --plan`                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
@@ -192,6 +194,48 @@ basename ending in `.cube` supplies the filename for provenance and contract
 hints. Other endpoints use `<source SHA-256>.cube`. The fetch result includes
 the source cache path and the ingested look's ID and contract.
 
+### Panasonic LUMIX cubes
+
+`look inspect`, `look ingest` and `look fetch` recognize the
+`#LUMIXPHOTOSTYLE` tag. For an untagged SDR camera LUT, pass
+`--format lumix-cube`. VLOG supplies full-range V-Log/V-Gamut input, and
+the user confirms the role and output. For example, re-ingest a compiled
+artifact with its original role and an sRGB output declaration.
+
+```sh
+lmfg look ingest CARDLOOK.CUBE --contract-json '{"role":"technical-output","output_gamut":"srgb-rec709","output_transfer":"srgb","output_range":"full"}'
+lmfg look compile <look_sha256> --target panasonic-lumix-cube --out <card-root>
+lmfg look verify --artifact <artifact-path> --report <report-path>
+```
+
+Other Photo Style bases require an explicit display-look contract and record
+`authored_for` as `panasonic-photo-style`. Untagged generic CUBE files keep
+their ordinary metadata and candidates. The camera format supports 2–33
+points per dimension.
+
+The compiler writes a VLOG-base LUT for the SDR rendition. At full strength a
+matching full-range V-Log/V-Gamut to sRGB grid with the unit domain retains
+its original nodes. It bakes other supported looks at 33³, including display
+looks and the SDR rendering of PQ/HLG outputs. `--intensity` sets the baked
+strength between 0 and 1 and defaults to 1. HDR-signal inputs are refused.
+
+Every artifact is decoded and measured against the continuous sRGB reference.
+The report retains the worse of trilinear and tetrahedral interpolation.
+`exact` requires a matching grid and passing measurements. `close` also
+allows delivery. `approximate` needs `--accept-approximate`, and `refused`
+produces only the report. `--out <directory>` also copies an accepted file
+under its camera name, using a hash suffix for collisions. Place the file in
+the card root. FAT32 permits eight alphanumeric characters before the
+extension. The model assumes ideal capture. Chart agreement on a LUMIX body
+remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
+
+`look show` and `look list` include the compiled-artifact index.
+`look verify` uses an explicit report, an adjacent sidecar, or a matching
+workspace report. With `--look` it can also return a fresh measurement for
+a third-party VLOG-tagged artifact. Verification checks artifact and look
+identity and reproduces each statistic within 0.02 ΔE00. It reports
+`borderline` at a gate and `verify.mismatch` for a changed artifact.
+
 ## Sweeps at scale
 
 `render candidate` and `render sweep` decode the RAW once and render every
@@ -279,10 +323,12 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 .lmfg/replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}   (replay without --session)
 .lmfg/looks/<look_sha256>/look.json
 .lmfg/looks/<look_sha256>/source.cube
+.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.CUBE
+.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.fidelity.json
 .lmfg/sources/<sha256>.cube
 ```
 
-All writes are atomic (temp file + rename).
+Workspace artifacts and reports are published by atomic rename. Card delivery uses exclusive file creation.
 
 The package entry exports this layout as a contract for hosts that read the
 workspace (the MCP server does): `resolveWorkspaceRoot`,
@@ -401,12 +447,12 @@ that records a geometry is refused (exit 2).
 | 0    | success                                                                              |
 | 1    | generic failure (including `manifest.invalid`)                                       |
 | 2    | invalid arguments / schema validation / missing files                                |
-| 3    | unsupported RAW, capability, or tier                                                 |
+| 3    | unsupported RAW, compile target, capability, or tier                                                 |
 | 4    | incomplete or invalid LUT contract                                                   |
 | 5    | permission denied / network not allowed                                              |
 | 6    | fetch or hash verification failed                                                    |
 | 7    | render failed                                                                        |
-| 8    | export refused (cannot prove reproducibility) or replay mismatch (`replay.mismatch`) |
+| 8    | export or compile refused, approximate compile without opt-in, replay or verification mismatch |
 | 9    | cancelled / timed out                                                                |
 | 10   | internal bug                                                                         |
 

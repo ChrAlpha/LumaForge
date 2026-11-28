@@ -26,6 +26,8 @@ follows Keep a Changelog; versions follow semver.
 
 ### Added
 
+- `lmfg_look_compile` and `lmfg_look_verify` expose LUMIX compilation and artifact verification through the CLI envelopes. The look ingestion tools accept the LUMIX source format.
+
 - `lmfg_render_export` takes `hdr` (`render export --hdr`): also write an
   ISO 21496-1 gain map to the HDR rendition.
 

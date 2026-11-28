@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { LmfgError } from '../protocol/errors'
@@ -70,13 +70,28 @@ const looks = (root: string) => join(root, 'looks')
 const look = (root: string, id: string) =>
   join(looks(root), assertPortablePathSegment(id))
 
+const lookCompiled = (root: string, id: string, target: string) =>
+  join(look(root, id), 'compiled', assertPortablePathSegment(target))
+const lookSourceForRecord = (path: string) => join(dirname(path), 'source.cube')
 export const workspacePaths = {
+  lookCompiled,
+  compiledCube: (root: string, id: string, target: string, hash: string) =>
+    join(
+      lookCompiled(root, id, target),
+      `${assertPortablePathSegment(hash)}.CUBE`,
+    ),
+  fidelityReport: (root: string, id: string, target: string, hash: string) =>
+    join(
+      lookCompiled(root, id, target),
+      `${assertPortablePathSegment(hash)}.fidelity.json`,
+    ),
+  lookSourceForRecord,
   looks,
   look,
   lookRecordFile: (root: string, id: string) =>
     join(look(root, id), 'look.json'),
   lookSourceFile: (root: string, id: string) =>
-    join(look(root, id), 'source.cube'),
+    lookSourceForRecord(join(look(root, id), 'look.json')),
   sourceCacheFile: (root: string, sha256: string) =>
     join(root, 'sources', `${assertPortablePathSegment(sha256)}.cube`),
   sessions: (root: string) => join(root, 'sessions'),

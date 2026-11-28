@@ -261,6 +261,53 @@ export const TOOLS = [
     argv: (args) => ['look', 'list', ...globals(args)],
   }),
   tool({
+    name: 'lmfg_look_compile',
+    title: 'lmfg look compile',
+    description: 'Compile a stored look for a camera and measure its fidelity.',
+    resultSchema: 'lmfg.look.compile.v1',
+    inputShape: {
+      look: z.string(),
+      target: z.string(),
+      intensity: z.number().min(0).max(1).optional(),
+      accept_approximate: z.boolean().optional(),
+      out: z.string().optional(),
+      workspace,
+    },
+    argv: (args) => [
+      'look',
+      'compile',
+      args.look,
+      '--target',
+      args.target,
+      ...flag('--intensity', args.intensity),
+      ...(args.accept_approximate ? ['--accept-approximate'] : []),
+      ...flag('--out', args.out),
+      ...globals(args),
+    ],
+  }),
+  tool({
+    name: 'lmfg_look_verify',
+    title: 'lmfg look verify',
+    description:
+      'Re-measure a compiled artifact against a look and its recorded fidelity.',
+    resultSchema: 'lmfg.look.verify.v1',
+    inputShape: {
+      artifact: z.string(),
+      look: z.string().optional(),
+      report: z.string().optional(),
+      workspace,
+    },
+    argv: (args) => [
+      'look',
+      'verify',
+      '--artifact',
+      args.artifact,
+      ...flag('--look', args.look),
+      ...flag('--report', args.report),
+      ...globals(args),
+    ],
+  }),
+  tool({
     name: 'lmfg_render_preview',
     title: 'lmfg render preview',
     description:

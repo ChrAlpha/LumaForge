@@ -21,6 +21,7 @@ import {
 } from '../workspace/atomic-fs'
 import { workspacePaths } from '../workspace/paths'
 import { storedRecordError } from '../workspace/record-validation'
+import { listedCompilations } from './compiled-reports'
 import type { LoadedLookFile, ResolvedLook } from './look'
 import {
   contractInputFromLook,
@@ -66,10 +67,19 @@ function describe(record: LookRecord, path: string): LookShowResult {
   }
 }
 
-export async function showLook(ref: string, root: string, cwd: string) {
+function locateLook(ref: string, root: string, cwd: string) {
   const id = LOOK_ID.test(ref) ? ref : undefined
   const path = id ? workspacePaths.lookRecordFile(root, id) : resolve(cwd, ref)
-  return describe(await readRecord(path, id), path)
+  return { path, id }
+}
+
+export async function showLook(ref: string, root: string, cwd: string) {
+  const { path, id } = locateLook(ref, root, cwd)
+  const record = await readRecord(path, id)
+  return {
+    ...describe(record, path),
+    compiled: await listedCompilations(root, record.look_sha256),
+  }
 }
 
 export async function listLooks(root: string) {
@@ -143,11 +153,13 @@ export async function storeLook(
 
 export async function loadStoredLook(
   root: string,
-  id: string,
+  ref: string,
+  cwd = root,
 ): Promise<ResolvedLook> {
-  const record = await readRecord(workspacePaths.lookRecordFile(root, id), id)
+  const { path, id } = locateLook(ref, root, cwd)
+  const record = await readRecord(path, id)
   const loaded = await loadLookFile(
-    workspacePaths.lookSourceFile(root, id),
+    workspacePaths.lookSourceForRecord(path),
     root,
     {
       expectedSha256: lookSourceSha256(record.provenance.source),
@@ -161,9 +173,9 @@ export async function loadStoredLook(
     loaded,
     contractInputFromLook(record.identity.contract),
   )
-  if (rebuilt.record.look_sha256 !== id)
+  if (rebuilt.record.look_sha256 !== record.look_sha256)
     throw new LmfgError('look.identity_mismatch', {
-      message: `The stored source does not match look ${id}.`,
+      message: `The stored source does not match look ${record.look_sha256}.`,
     })
   return { look: rebuilt.look, record }
 }

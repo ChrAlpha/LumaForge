@@ -1,0 +1,105 @@
+import type { Command } from 'commander'
+
+import {
+  compileStoredLook,
+  planLookCompilation,
+  verifyCompiledLook,
+} from '../services/look-compile'
+import type { CommandHost } from './context'
+import { runCommand } from './context'
+
+export function registerLookCompileCommands(group: Command, host: CommandHost) {
+  group
+    .command('compile')
+    .argument('<look>', 'look SHA-256 or path to a look record')
+    .requiredOption('--target <id>', 'compile target')
+    .option('--intensity <value>', 'look strength to bake, from 0 to 1')
+    .option(
+      '--accept-approximate',
+      'allow writing a measured approximate artifact',
+    )
+    .option(
+      '--out <directory>',
+      'also deliver the camera-named artifact to this directory',
+    )
+    .description('Compile a stored look and measure the decoded artifact')
+    .action(async function (
+      this: Command,
+      look: string,
+      options: {
+        target: string
+        intensity?: string
+        acceptApproximate?: boolean
+        out?: string
+      },
+    ) {
+      const ctx = host.context(this)
+      const input = {
+        ...options,
+        look,
+        root: ctx.workspaceRoot,
+        cwd: ctx.cwd,
+        signal: ctx.signal,
+        intensity:
+          options.intensity === undefined
+            ? undefined
+            : options.intensity.trim()
+              ? Number(options.intensity)
+              : Number.NaN,
+      }
+      host.setExitCode(
+        await runCommand(
+          ctx,
+          { schema: 'lmfg.look.compile.v1', command: 'look.compile' },
+          async () => {
+            ctx.output.event({ event: 'progress', stage: 'compile' })
+            const result = await compileStoredLook(input)
+            ctx.output.event({
+              event: 'artifact.ready',
+              role: 'compiled-look',
+              uri: result.artifact.uri,
+            })
+            return result
+          },
+          async () => {
+            const { record } = await planLookCompilation(input)
+            return {
+              look_sha256: record.look_sha256,
+              target: input.target,
+              intensity: input.intensity ?? 1,
+              out: input.out ?? null,
+            }
+          },
+        ),
+      )
+    })
+  group
+    .command('verify')
+    .requiredOption('--artifact <file>', 'compiled LUMIX CUBE')
+    .option('--look <look>', 'reference look ID or record path')
+    .option(
+      '--report <file>',
+      'recorded fidelity report (defaults to an adjacent or matching stored report)',
+    )
+    .description('Re-measure a compiled artifact against the reference look')
+    .action(async function (
+      this: Command,
+      options: { artifact: string; look?: string; report?: string },
+    ) {
+      const ctx = host.context(this)
+      host.setExitCode(
+        await runCommand(
+          ctx,
+          { schema: 'lmfg.look.verify.v1', command: 'look.verify' },
+          async () => {
+            ctx.output.event({ event: 'progress', stage: 'verify' })
+            return verifyCompiledLook({
+              ...options,
+              root: ctx.workspaceRoot,
+              cwd: ctx.cwd,
+            })
+          },
+        ),
+      )
+    })
+}

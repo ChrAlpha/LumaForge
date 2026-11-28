@@ -189,6 +189,65 @@ describeWithDist('lmfg-mcp over stdio', () => {
     })
   })
 
+  it('compiles an explicitly declared LUMIX file and verifies the physical artifact over stdio', async () => {
+    const file = 'card.cube'
+    await writeFile(
+      join(cwd, file),
+      `TITLE "Card"\nLUT_3D_SIZE 2\n${'0.2 0.4 0.6\n'.repeat(8)}`,
+    )
+    const ingested = await client.callTool({
+      name: 'lmfg_look_ingest',
+      arguments: {
+        file,
+        format: 'lumix-cube',
+        contract: {
+          role: 'technical-output',
+          output_gamut: 'srgb-rec709',
+          output_transfer: 'srgb',
+          output_range: 'full',
+        },
+      },
+    })
+    const {
+      result: { look_sha256: look },
+    } = z
+      .object({ result: z.object({ look_sha256: z.string() }) })
+      .parse(ingested.structuredContent)
+    const compiled = await client.callTool({
+      name: 'lmfg_look_compile',
+      arguments: { look, target: 'panasonic-lumix-cube' },
+    })
+    expect(compiled.structuredContent).toMatchObject({
+      ok: true,
+      schema: 'lmfg.look.compile.v1',
+      result: { fidelity: { verdict: 'exact' } },
+    })
+    const {
+      result: {
+        artifact: { path },
+      },
+    } = z
+      .object({
+        result: z.object({ artifact: z.object({ path: z.string() }) }),
+      })
+      .parse(compiled.structuredContent)
+    const verify = () =>
+      client.callTool({
+        name: 'lmfg_look_verify',
+        arguments: { artifact: path },
+      })
+    expect((await verify()).structuredContent).toMatchObject({
+      ok: true,
+      schema: 'lmfg.look.verify.v1',
+      result: { comparison: { status: 'match' } },
+    })
+    await writeFile(path, 'damaged')
+    expect((await verify()).structuredContent).toMatchObject({
+      ok: false,
+      error: { code: 'verify.mismatch' },
+    })
+  })
+
   it('forwards mixed-case SHA-256 and invalid digests to the CLI fetch protocol', async () => {
     const bytes = [
       '# LUMAFORGE_ROLE=display-look',

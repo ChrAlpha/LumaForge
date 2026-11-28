@@ -49,11 +49,11 @@ image-editor assumptions.
   with an optional catalog or local LUT, and exports a JPEG. Preview may use
   embedded, quick, or bounded HQ frames, with WebGPU or CPU rendering. An HQ
   preview JPEG is a fallback. The full-resolution export is authoritative.
-- The CLI and MCP inspect, ingest, fetch, show, and list photographic looks,
+- The CLI and MCP inspect, ingest, fetch, show, list, compile and verify photographic looks,
   render previews and exports, replay recorded renders, and show or verify
   manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
   and whether the recorded geometry and output dimensions can be exported.
-  The look compiler measures SDR fidelity headlessly on its versioned test set.
+  The look compiler emits SDR LUMIX cubes and verifies their fidelity headlessly on its versioned test set.
 - A full-resolution JPEG may also carry an ISO 21496-1 HDR gain map
   (BT.2020 primaries, 203-nit reference white, 1000-nit nominal peak). Its
   primary is the plain SDR export byte for byte once its APP2 segments go.
@@ -280,7 +280,12 @@ image-editor assumptions.
   graph. Targets get copies from `copyLookTestSet` and supply unrounded
   candidate layers. A measured pipeline with its model and validation is
   required for an accepted verdict. Reports also record encoding fidelity
-  when available.
+  when available. `packages/look-compiler/src/compile.ts` measures the decoded
+  artifact and gates delivery. The Panasonic target in
+  `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
+  full-strength V-Log/V-Gamut to sRGB grids when their domains match,
+  bakes other supported looks through the SDR export graph at 33³ and measures
+  trilinear and tetrahedral interpolation. Real-body agreement is unverified.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
   fixtures, benchmarks, and native verification.
@@ -302,7 +307,7 @@ image-editor assumptions.
   `packages/render-engine/src/manifest/look-record.ts`. Render params v2
   take a stored look ID or a cube path and an explicit contract. Replay
   verifies both the look hash and the original source bytes.
-- `packages/lmfg-mcp` is the `lmfg-mcp` stdio MCP server. Its look tools expose the same five verbs as `lmfg look`. The tools declared in
+- `packages/lmfg-mcp` is the `lmfg-mcp` stdio MCP server. Its look tools expose the same seven commands as `lmfg look`. The tools declared in
   `packages/lmfg-mcp/src/tools.ts` map one-to-one to `lmfg` commands: each runs
   the CLI in-process and returns its envelope unchanged. Two tools are
   MCP-native, with their own result schemas and error codes and no CLI
@@ -352,7 +357,7 @@ variant:
   signals, records an unknown input range as effective full with the
   `input-range-assumed-full` assumption, and calls `validateLook`. The
   public preview and export graph entries run this same check on each look
-  they receive. The cube parser requires a 17³, 33³ or 65³ table, exact RGB
+  they receive. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
   rows with finite float32 samples, and finite values for every supplied
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look
