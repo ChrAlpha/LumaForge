@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ciede2000, cielabToXyz, srgb8ToCielab } from './color-difference'
+import { ciede2000, cielabToXyz, srgbToCielab } from './color-difference'
 import type { ColorTriplet } from './matrix'
 import { D65_WHITE_XYZ } from './matrix'
 
@@ -67,20 +67,20 @@ it('takes the 180-degree branch for opposite hues with unequal chroma', () => {
   expect(ciede2000(right, left)).toBeCloseTo(at, 12)
 })
 
-it('converts sRGB codes through their EOTF to D65 CIELAB', () => {
-  expect(srgb8ToCielab([0, 0, 0])).toEqual([0, 0, 0])
+it('converts continuous sRGB and stored codes through their EOTF to D65 CIELAB', () => {
+  expect(srgbToCielab([0, 0, 0])).toEqual([0, 0, 0])
   for (const [code, lightness] of [
     [10, 2.74175],
     [11, 3.02291],
     [128, 53.58501],
     [255, 100],
   ]) {
-    const [l, a, b] = srgb8ToCielab([code, code, code])
+    const [l, a, b] = srgbToCielab([code / 255, code / 255, code / 255])
     expect(l).toBeCloseTo(lightness, 4)
     expect(a).toBeCloseTo(0, 4)
     expect(b).toBeCloseTo(0, 4)
   }
-  const [l, a, b] = srgb8ToCielab([255, 0, 0])
+  const [l, a, b] = srgbToCielab([1, 0, 0])
   expect(l).toBeCloseTo(53.237, 2)
   expect(a).toBeCloseTo(80.09, 2)
   expect(b).toBeCloseTo(67.203, 2)

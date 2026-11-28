@@ -275,9 +275,12 @@ image-editor assumptions.
     manifests through.
 - `packages/look-compiler` measures SDR fidelity in the browser and Node.
   `packages/look-compiler/src/test-set-definition.ts` declares the versioned
-  scene samples and their overlapping classes. The reference runs the export
-  color graph in one row band. Reports record encoding and pipeline fidelity,
-  the pipeline model and its validation, and the reproducible verdict.
+  scene samples and their overlapping classes. `measureLookFidelity` owns
+  them and renders one continuous encoded sRGB reference through the export
+  graph. Targets get copies from `copyLookTestSet` and supply unrounded
+  candidate layers. A measured pipeline with its model and validation is
+  required for an accepted verdict. Reports also record encoding fidelity
+  when available.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
   fixtures, benchmarks, and native verification.

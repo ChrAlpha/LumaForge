@@ -10,14 +10,10 @@ import {
   lookSha256FromDescriptor,
 } from '@lumaforge/render-engine/manifest'
 
-import type { LookTestSet } from './test-set'
+import { referenceRows, testSetIdentity } from './test-set'
 
-/** Full-resolution export's SDR RGB codes, before JPEG encoding. */
-export function renderLookReference(
-  look: Look,
-  intensity: number,
-  testSet: LookTestSet,
-) {
+/** The export graph's continuous encoded SDR signal on the fixed set. Each render owns its band. */
+export function renderLookReference(look: Look, intensity: number) {
   if (
     !Number.isFinite(intensity) ||
     intensity < LOOK_INTENSITY_BOUNDS.min ||
@@ -35,21 +31,19 @@ export function renderLookReference(
   if (!lookSha256) throw new Error('A fidelity reference requires a look.')
   const processor = createRowBandProcessor({
     graph,
-    width: testSet.identity.sample_count,
+    width: testSetIdentity.sample_count,
     rowBandRows: 1,
+    output: 'srgb-f64',
   })
-  const rgb8 = processor.processFloatRows(
-    new Float32Array(testSet.prophotoLinear),
-    1,
-  )
+  const encodedSrgb = processor.processFloatRows(referenceRows(), 1)
   return {
     look_sha256: lookSha256,
-    test_set: testSet.identity,
+    test_set: testSetIdentity,
     reference: {
       color_graph_fingerprint: fingerprint,
       intensity,
       rendition: 'sdr' as const,
     },
-    rgb8,
+    encodedSrgb,
   }
 }

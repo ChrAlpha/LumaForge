@@ -27,13 +27,12 @@ export function cielabToXyz(
   ]
 }
 
-/** IEC 61966-2-1 sRGB code values (0..255) to CIELAB relative to D65. */
-export function srgb8ToCielab([r, g, b]: ColorTriplet): ColorTriplet {
-  const [x, y, z] = srgb.toXyz([
-    srgbDecode(r / 255),
-    srgbDecode(g / 255),
-    srgbDecode(b / 255),
-  ])
+/** IEC 61966-2-1 encoded sRGB in [0, 1] to CIELAB relative to D65. A stored 8-bit code enters as k/255. */
+export function srgbToCielab(encoded: ColorTriplet): ColorTriplet {
+  if (!encoded.every((value) => value >= 0 && value <= 1))
+    throw new RangeError('Encoded sRGB must be in [0, 1].')
+  const [r, g, b] = encoded
+  const [x, y, z] = srgb.toXyz([srgbDecode(r), srgbDecode(g), srgbDecode(b)])
   const fy = labF(y)
   return [
     116 * fy - 16,

@@ -1,8 +1,8 @@
-import { ciede2000, srgb8ToCielab } from '@lumaforge/luma-color-runtime'
+import { ciede2000, srgbToCielab } from '@lumaforge/luma-color-runtime'
 
-import type { FidelityStat, FidelityStats } from './report-schema'
-import type { LookTestSet, TestSetClass } from './test-set'
-import { TEST_SET_CLASSES } from './test-set'
+import type { FidelityStat, FidelityStats } from './fidelity-layer'
+import type { TestSetClass } from './test-set'
+import { classDifferences, TEST_SET_CLASSES, testSetIdentity } from './test-set'
 
 /** Nearest rank is the ceil(p * n)-th value in ascending order, counting from one. */
 function summarize(values: readonly number[]): FidelityStat {
@@ -19,25 +19,24 @@ function summarize(values: readonly number[]): FidelityStat {
   }
 }
 
-export function measureFidelity(
-  testSet: LookTestSet,
-  reference: Uint8Array,
-  actual: Uint8Array,
+export function measureBand(
+  reference: Float64Array,
+  actual: Float64Array,
 ): FidelityStats {
-  const n = testSet.identity.sample_count
-  if (reference.length !== n * 3 || actual.length !== n * 3)
+  const n = testSetIdentity.sample_count
+  if (actual.length !== n * 3)
     throw new RangeError(
       'Each RGB band must contain one triplet per test-set sample.',
     )
-  const lab = (band: Uint8Array, i: number) =>
-    srgb8ToCielab([band[i], band[i + 1], band[i + 2]])
+  const lab = (band: Float64Array, i: number) =>
+    srgbToCielab([band[i], band[i + 1], band[i + 2]])
   const differences = Array.from({ length: n }, (_, i) =>
     ciede2000(lab(reference, 3 * i), lab(actual, 3 * i)),
   )
   const classes = Object.fromEntries(
     TEST_SET_CLASSES.map((group) => [
       group,
-      summarize(testSet.classes[group].map((i) => differences[i])),
+      summarize(classDifferences(group, differences)),
     ]),
   ) as Record<TestSetClass, FidelityStat>
   return { overall: summarize(differences), classes }

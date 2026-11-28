@@ -121,7 +121,7 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   continuous encoded sRGB in a reusable Float64Array. The default RGB8
   output rounds the same signal to the nearest code.
 
-- `srgb8ToCielab` and `ciede2000` measure SDR output in CIELAB at D65.
+- `srgbToCielab` and `ciede2000` measure continuous encoded SDR output in CIELAB at D65.
   `cielabToXyz` takes the chart's reference white, and
   `createD65RgbTransform` converts between linear RGB and scene XYZ at
   `D65_WHITE_XYZ`.

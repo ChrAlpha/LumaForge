@@ -1,9 +1,7 @@
-import type {
-  FidelityStats,
-  FidelityVerdict,
-  LookFidelityReport,
-} from './report-schema'
-import { VERDICTS } from './report-schema'
+import type { FidelityStats, PipelineFidelity } from './fidelity-layer'
+
+export const VERDICTS = ['exact', 'close', 'approximate', 'refused'] as const
+export type FidelityVerdict = (typeof VERDICTS)[number]
 
 // Each column is a verdict in strictness order. A null limit leaves that statistic ungated.
 export const FIDELITY_GATES = [
@@ -28,19 +26,21 @@ function layerVerdict(stats: FidelityStats): FidelityVerdict {
 }
 
 export function fidelityVerdict(
-  encoding: LookFidelityReport['encoding'],
-  pipeline: LookFidelityReport['pipeline'],
+  encoding: FidelityStats | null,
+  pipeline: PipelineFidelity | null,
 ): FidelityVerdict {
-  if (!encoding && !pipeline) return 'refused'
-  const ranks = [pipeline?.model.validation === 'unverified' ? 1 : 0]
-  if (encoding) ranks.push(VERDICTS.indexOf(layerVerdict(encoding)))
-  if (pipeline) ranks.push(VERDICTS.indexOf(layerVerdict(pipeline)))
-  return VERDICTS[Math.max(...ranks)]
+  if (!pipeline) return 'refused'
+  const pipelineRank = VERDICTS.indexOf(layerVerdict(pipeline))
+  const encodingRank = encoding ? VERDICTS.indexOf(layerVerdict(encoding)) : 0
+  const modelRank =
+    pipeline.model.validation === 'unverified' ? VERDICTS.indexOf('close') : 0
+  return VERDICTS[Math.max(pipelineRank, encodingRank, modelRank)]
 }
 
-export function formatFidelityVerdict(
-  report: Pick<LookFidelityReport, 'pipeline' | 'verdict'>,
-): string {
+export function formatFidelityVerdict(report: {
+  readonly pipeline: PipelineFidelity | null
+  readonly verdict: FidelityVerdict
+}): string {
   return report.pipeline?.model.validation === 'unverified'
     ? `${report.verdict} (model unverified)`
     : report.verdict

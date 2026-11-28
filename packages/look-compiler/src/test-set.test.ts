@@ -3,12 +3,13 @@ import {
   D65_WHITE_XYZ,
 } from '@lumaforge/luma-color-runtime'
 import { canonicalizeJson } from '@lumaforge/render-engine/manifest'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 
-import { generateLookTestSet, TEST_SET_CLASSES } from './test-set'
+import { copyLookTestSet, TEST_SET_CLASSES } from './test-set'
 import { TEST_SET_DEFINITION } from './test-set-definition'
+import { withMathRounding } from './testing/rounding'
 
-const set = generateLookTestSet()
+const set = copyLookTestSet()
 
 function xyz(index: number) {
   const start = index * 3
@@ -147,61 +148,13 @@ it('uses the adapted zero-EV patch indices for overlapping classes', () => {
   }
 })
 
-const approximatedMath = [
-  'acos',
-  'acosh',
-  'asin',
-  'asinh',
-  'atan',
-  'atanh',
-  'atan2',
-  'cbrt',
-  'cos',
-  'cosh',
-  'exp',
-  'expm1',
-  'hypot',
-  'log',
-  'log1p',
-  'log2',
-  'log10',
-  'pow',
-  'sin',
-  'sinh',
-  'sqrt',
-  'tan',
-  'tanh',
-] as const
-
-function adjacent(value: number, direction: number): number {
-  if (!Number.isFinite(value)) return value
-  if (value === 0) return direction * Number.MIN_VALUE
-  const bits = new DataView(new ArrayBuffer(8))
-  bits.setFloat64(0, value)
-  bits.setBigUint64(
-    0,
-    bits.getBigUint64(0) + BigInt(value > 0 ? direction : -direction),
-  )
-  return bits.getFloat64(0)
-}
-
-it.each([-1, 1])(
+it.each([-1, 1] as const)(
   'keeps every test-set bit across JS engine Math rounding (%i ULP)',
   async (direction) => {
-    vi.resetModules()
-    let regenerated
-    try {
-      for (const name of approximatedMath) {
-        const original: (...args: number[]) => number = Math[name]
-        vi.spyOn(Math, name).mockImplementation((...args: number[]) =>
-          adjacent(original(...args), direction),
-        )
-      }
-      const { generateLookTestSet: generate } = await import('./test-set')
-      regenerated = generate()
-    } finally {
-      vi.restoreAllMocks()
-    }
+    const regenerated = await withMathRounding(direction, async () => {
+      const { copyLookTestSet } = await import('./test-set')
+      return copyLookTestSet()
+    })
     expect(new Uint8Array(regenerated.xyzD65.buffer)).toEqual(
       new Uint8Array(set.xyzD65.buffer),
     )

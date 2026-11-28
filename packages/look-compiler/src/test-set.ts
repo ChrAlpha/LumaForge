@@ -28,7 +28,7 @@ export interface LookTestSet {
   /** Both arrays use the same sample indices as classes, with three channels per sample. */
   readonly xyzD65: Float64Array
   readonly prophotoLinear: Float64Array
-  readonly classes: Readonly<Record<TestSetClass, readonly number[]>>
+  readonly classes: Readonly<Record<TestSetClass, number[]>>
 }
 
 const definitionHash = canonicalDigest(definition)
@@ -52,7 +52,7 @@ function adaptChartPatch(lab: ColorTriplet): ColorTriplet {
   ]
 }
 
-export function generateLookTestSet(): LookTestSet {
+function generateLookTestSet(): LookTestSet {
   const { gray, lattice, colorchecker, highlights } = definition
   const rec2020 = createD65RgbTransform(definition.linear_gamut)
   const prophoto = createD65RgbTransform('prophoto-rgb')
@@ -148,4 +148,27 @@ export function generateLookTestSet(): LookTestSet {
     prophotoLinear: new Float64Array(prophotoLinear),
     classes,
   }
+}
+
+const samples = generateLookTestSet()
+export const testSetIdentity = Object.freeze(samples.identity)
+
+/** Disposable scene samples and class membership for a target model. */
+export function copyLookTestSet(): LookTestSet {
+  return structuredClone(samples)
+}
+
+export function referenceRows(): Float32Array {
+  return new Float32Array(samples.prophotoLinear)
+}
+
+export function classSampleCount(group: TestSetClass): number {
+  return samples.classes[group].length
+}
+
+export function classDifferences(
+  group: TestSetClass,
+  differences: readonly number[],
+): number[] {
+  return samples.classes[group].map((index) => differences[index])
 }

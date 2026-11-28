@@ -1,7 +1,3 @@
-import {
-  createTableLook,
-  generateIdentityLUT,
-} from '@lumaforge/luma-color-runtime'
 import { expect, it } from 'vitest'
 
 import { canonicalDigest } from './canonical-digest'
@@ -13,36 +9,40 @@ import type {
 } from './index'
 import {
   checkFidelityReproduction,
-  createLookFidelityReport,
   fidelityVerdict,
   formatFidelityVerdict,
-  generateLookTestSet,
-  measureFidelity,
+  measureLookFidelity,
   parseLookFidelityReport,
   renderLookReference,
+  TEST_SET_CLASSES,
 } from './index'
+import { measurement, spec, tableLook } from './testing/measurement'
 
-const set = generateLookTestSet()
-const table = createTableLook(generateIdentityLUT(17), {
-  role: 'display-look',
-  inputProfile: 'display-srgb',
-})
-if (!table.ok) throw new Error(table.issues[0].message)
-const reference = renderLookReference(table.look, 1, set)
-const exact = measureFidelity(set, reference.rgb8, reference.rgb8)
-const spec: TargetModelRef = { id: 'ideal-log', version: 1, validation: 'spec' }
+const look = tableLook()
+const reference = renderLookReference(look, 1)
+const input = {
+  ...measurement(look, 1, reference.encodedSrgb),
+  artifact: { sha256: 'a'.repeat(64), byte_size: 80, filename: 'CHART.cube' },
+}
+const baseline = measureLookFidelity(input)
+const exact = baseline.encoding!
 const unverified: TargetModelRef = { ...spec, validation: 'unverified' }
+
+// Model an independently sealed report for parser and reproduction tests.
 function report(
   encoding: FidelityStats | null,
-  pipeline: LookFidelityReport['pipeline'] = null,
+  pipeline: LookFidelityReport['pipeline'] = baseline.pipeline,
 ) {
-  return createLookFidelityReport({
-    reference,
-    artifact: { sha256: 'a'.repeat(64), byte_size: 80, filename: 'CHART.cube' },
-    target: { id: 'panasonic-lumix-cube', version: 1, options: { size: 33 } },
+  const { report_sha256: _hash, ...body } = baseline
+  const wire = reseal({
+    ...body,
     encoding,
     pipeline,
+    verdict: fidelityVerdict(encoding, pipeline),
   })
+  const parsed = parseLookFidelityReport(wire)
+  if (!parsed.ok) throw new Error(parsed.message)
+  return parsed.report
 }
 
 function changed(
@@ -78,9 +78,17 @@ it.each([
 ] as const)(
   '%s %s at %d qualifies as %s and just above is %s',
   (group, field, limit, at, above) => {
-    expect(fidelityVerdict(changed(group, { [field]: limit }), null)).toBe(at)
     expect(
-      fidelityVerdict(changed(group, { [field]: limit + 0.001 }), null),
+      fidelityVerdict(null, {
+        ...changed(group, { [field]: limit }),
+        model: spec,
+      }),
+    ).toBe(at)
+    expect(
+      fidelityVerdict(null, {
+        ...changed(group, { [field]: limit + 0.001 }),
+        model: spec,
+      }),
     ).toBe(above)
   },
 )
@@ -90,8 +98,23 @@ it('takes the worse layer and caps and labels an unverified pipeline', () => {
   expect(fidelityVerdict(far, { ...exact, model: spec })).toBe('refused')
   expect(fidelityVerdict(exact, { ...far, model: unverified })).toBe('refused')
   expect(fidelityVerdict(null, null)).toBe('refused')
-  expect(fidelityVerdict(changed('sky', { p95: 12 }), null)).toBe('exact')
-  const capped = report(exact, { ...exact, model: unverified })
+  expect(fidelityVerdict(changed('sky', { p95: 12 }), baseline.pipeline)).toBe(
+    'exact',
+  )
+  const encodingOnly = measureLookFidelity({ ...input, pipeline: null })
+  expect(encodingOnly.encoding).toEqual(exact)
+  expect(encodingOnly.verdict).toBe('refused')
+  expect(parseLookFidelityReport(encodingOnly).ok).toBe(true)
+  const { report_sha256: _digest, ...withoutPipeline } = encodingOnly
+  for (const verdict of ['exact', 'close', 'approximate'] as const) {
+    expect(
+      parseLookFidelityReport(reseal({ ...withoutPipeline, verdict })).ok,
+    ).toBe(false)
+  }
+  const capped = measureLookFidelity({
+    ...input,
+    pipeline: { encodedSrgb: reference.encodedSrgb, model: unverified },
+  })
   expect(capped.verdict).toBe('close')
   expect(capped.labels).toEqual(['ideal-capture', 'model-unverified'])
   expect(formatFidelityVerdict(capped)).toBe('close (model unverified)')
@@ -99,7 +122,11 @@ it('takes the worse layer and caps and labels an unverified pipeline', () => {
     spec,
     { ...spec, validation: 'measured' as const, evidence: 'chart campaign' },
   ]) {
-    const verified = report(null, { ...exact, model })
+    const verified = measureLookFidelity({
+      ...input,
+      encoding: null,
+      pipeline: { encodedSrgb: reference.encodedSrgb, model },
+    })
     expect(verified.verdict).toBe('exact')
     expect(formatFidelityVerdict(verified)).toBe('exact')
     expect(verified.labels).toEqual(['ideal-capture'])
@@ -131,6 +158,11 @@ it('authenticates the entire report and checks its v1 measurement contract', () 
     { ...body, report_sha256: '' },
     reseal({ ...body, verdict: 'refused' }),
     reseal({ ...body, labels: [] }),
+    reseal({ ...body, encoding: changed('overall', { mean: 1, max: 0 }) }),
+    reseal({
+      ...body,
+      pipeline: { ...changed('sky', { mean: 1, max: 0 }), model: spec },
+    }),
     reseal({ ...body, test_set: { ...body.test_set, sample_count: 5 } }),
     reseal({ ...body, encoding: changed('gray', { n: 41 }) }),
     reseal({ ...body, pipeline: { ...exact, model: unverified } }),
@@ -144,8 +176,8 @@ it('authenticates the entire report and checks its v1 measurement contract', () 
 
 it('records a refused measurement without artifact bytes and authenticates every option name', () => {
   const options = JSON.parse('{"__proto__":"test","grid":33,"full":true}')
-  const refused = createLookFidelityReport({
-    reference,
+  const refused = measureLookFidelity({
+    ...input,
     artifact: null,
     encoding: null,
     pipeline: null,
@@ -161,10 +193,63 @@ it('records a refused measurement without artifact bytes and authenticates every
   })
 })
 
+it('allows mean accumulation error up to 1e-9 and rejects infeasible means', () => {
+  const { report_sha256: _hash, ...body } = baseline
+  const borderline = reseal({
+    ...body,
+    encoding: changed('overall', { mean: 1e-9 }),
+  })
+  expect(parseLookFidelityReport(borderline).ok).toBe(true)
+  for (const mean of [-1e-12, 1.000001e-9, 1]) {
+    const impossible = reseal({
+      ...body,
+      encoding: changed('overall', { mean }),
+    })
+    expect(parseLookFidelityReport(impossible).ok).toBe(false)
+  }
+})
+
+function grayTail(value: number): FidelityStats {
+  // Exactly three of the 37 non-chart neutral steps differ. For gray n=43
+  // these occupy p95..max. For overall n=847 only the maximum changes rank.
+  const gray = exact.classes.gray
+  return {
+    overall: {
+      ...exact.overall,
+      max: value,
+      mean: (3 * value) / exact.overall.n,
+    },
+    classes: {
+      ...exact.classes,
+      gray: {
+        ...gray,
+        p95: value,
+        p99: value,
+        max: value,
+        mean: (3 * value) / gray.n,
+      },
+    },
+  }
+}
+
+function uniform(value: number): FidelityStats {
+  const stat = ({ n }: FidelityStat) => ({
+    n,
+    p50: value,
+    p95: value,
+    p99: value,
+    max: value,
+    mean: value,
+  })
+  const classes = { ...exact.classes }
+  for (const group of TEST_SET_CLASSES)
+    classes[group] = stat(exact.classes[group])
+  return { overall: stat(exact.overall), classes }
+}
+
 it('accepts numerical reproduction across versions, describes borderline gates, and prioritizes mismatches', () => {
-  const statsAt = (p: number) => changed('gray', { p95: p, p99: p, max: p })
-  const a = report(statsAt(0.49))
-  const b = report(statsAt(0.51))
+  const a = report(grayTail(0.49))
+  const b = report(grayTail(0.51))
   expect(a.verdict).toBe('exact')
   expect(b.verdict).toBe('close')
   expect(checkFidelityReproduction(a, b)).toEqual({
@@ -172,13 +257,12 @@ it('accepts numerical reproduction across versions, describes borderline gates, 
     mismatches: [],
     borderline: ['encoding.classes.gray.p95', 'verdict'],
   })
-  expect(checkFidelityReproduction(a, report(statsAt(0.48))).status).toBe(
+  expect(checkFidelityReproduction(a, report(grayTail(0.48))).status).toBe(
     'borderline',
   )
-  expect(checkFidelityReproduction(a, report(statsAt(0.52))).status).toBe(
+  expect(checkFidelityReproduction(a, report(grayTail(0.52))).status).toBe(
     'mismatch',
   )
-  const baseline = report(exact)
   const { report_sha256: _hash, ...body } = baseline
   const compatible = reseal({
     ...body,
@@ -186,17 +270,13 @@ it('accepts numerical reproduction across versions, describes borderline gates, 
   })
   expect(checkFidelityReproduction(baseline, compatible).status).toBe('match')
   expect(
-    checkFidelityReproduction(baseline, report(changed('sky', { mean: 0.02 })))
-      .status,
+    checkFidelityReproduction(baseline, report(uniform(0.02))).status,
   ).toBe('match')
   expect(
-    checkFidelityReproduction(
-      baseline,
-      report(changed('sky', { mean: 0.021 })),
-    ),
+    checkFidelityReproduction(baseline, report(uniform(0.021))),
   ).toMatchObject({
     status: 'mismatch',
-    mismatches: ['encoding.classes.sky.mean'],
+    mismatches: expect.arrayContaining(['encoding.classes.sky.mean']),
   })
   expect(
     checkFidelityReproduction(
@@ -205,7 +285,7 @@ it('accepts numerical reproduction across versions, describes borderline gates, 
     ),
   ).toMatchObject({
     status: 'mismatch',
-    mismatches: ['encoding', 'pipeline'],
+    mismatches: ['encoding'],
   })
   expect(
     checkFidelityReproduction(a, { ...b, artifact: null }).mismatches,

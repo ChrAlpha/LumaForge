@@ -1,20 +1,29 @@
+import type { Look } from '@lumaforge/luma-color-runtime'
+
 import { version as colorRuntimeVersion } from '../../luma-color-runtime/package.json'
 import { version as engineVersion } from '../../render-engine/package.json'
 import { version as compilerVersion } from '../package.json'
 import { canonicalDigest } from './canonical-digest'
+import type { TargetModelRef } from './fidelity-layer'
+import { renderLookReference } from './reference'
 import type { LookFidelityReport } from './report-schema'
 import { METRIC, reportSchema } from './report-schema'
-import { generateLookTestSet, TEST_SET_CLASSES } from './test-set'
+import { measureBand } from './statistics'
+import { classSampleCount, TEST_SET_CLASSES, testSetIdentity } from './test-set'
 import { fidelityVerdict } from './verdict'
 
-type ReportInput = Pick<
+export type LookFidelityInput = Pick<
   LookFidelityReport,
-  'artifact' | 'target' | 'encoding' | 'pipeline'
+  'target' | 'artifact'
 > & {
-  readonly reference: Pick<
-    LookFidelityReport,
-    'reference' | 'look_sha256' | 'test_set'
-  >
+  readonly look: Look
+  readonly intensity: number
+  /** Each candidate is normalized encoded sRGB in canonical sample order. */
+  readonly encoding: Float64Array | null
+  readonly pipeline: {
+    readonly encodedSrgb: Float64Array
+    readonly model: TargetModelRef
+  } | null
   readonly labels?: readonly string[]
 }
 
@@ -24,10 +33,19 @@ function requiredLabels(pipeline: LookFidelityReport['pipeline']): string[] {
     : ['ideal-capture']
 }
 
-export function createLookFidelityReport(
-  input: ReportInput,
+/** Measure both candidate layers against one authoritative, privately rendered reference. */
+export function measureLookFidelity(
+  input: LookFidelityInput,
 ): LookFidelityReport {
-  const { reference, look_sha256, test_set } = input.reference
+  const { reference, look_sha256, test_set, encodedSrgb } = renderLookReference(
+    input.look,
+    input.intensity,
+  )
+  const encoding = input.encoding && measureBand(encodedSrgb, input.encoding)
+  const pipeline = input.pipeline && {
+    ...measureBand(encodedSrgb, input.pipeline.encodedSrgb),
+    model: input.pipeline.model,
+  }
   const report = {
     schema: 'lumaforge.look-fidelity.v1' as const,
     look_sha256,
@@ -36,12 +54,12 @@ export function createLookFidelityReport(
     test_set,
     metric: METRIC,
     reference,
-    encoding: input.encoding,
-    pipeline: input.pipeline,
-    verdict: fidelityVerdict(input.encoding, input.pipeline),
+    encoding,
+    pipeline,
+    verdict: fidelityVerdict(encoding, pipeline),
     thresholds_version: 1 as const,
     labels: [
-      ...new Set([...(input.labels ?? []), ...requiredLabels(input.pipeline)]),
+      ...new Set([...(input.labels ?? []), ...requiredLabels(pipeline)]),
     ],
     environment: {
       look_compiler: compilerVersion,
@@ -54,24 +72,21 @@ export function createLookFidelityReport(
 
 function readReport(value: unknown): LookFidelityReport {
   const report = reportSchema.parse(value)
-  const set = generateLookTestSet()
   if (
-    report.test_set.definition_sha256 !== set.identity.definition_sha256 ||
-    report.test_set.sample_count !== set.identity.sample_count
+    report.test_set.definition_sha256 !== testSetIdentity.definition_sha256 ||
+    report.test_set.sample_count !== testSetIdentity.sample_count
   )
     throw new Error('The test set does not match its v1 declaration.')
   for (const layer of [report.encoding, report.pipeline]) {
     if (
       layer &&
-      (layer.overall.n !== set.identity.sample_count ||
+      (layer.overall.n !== testSetIdentity.sample_count ||
         TEST_SET_CLASSES.some(
-          (group) => layer.classes[group].n !== set.classes[group].length,
+          (group) => layer.classes[group].n !== classSampleCount(group),
         ))
     )
       throw new Error('Layer counts must match the test-set membership.')
   }
-  if (report.verdict !== fidelityVerdict(report.encoding, report.pipeline))
-    throw new Error('The verdict does not match the layer measurements.')
   if (
     !requiredLabels(report.pipeline).every((label) =>
       report.labels.includes(label),

@@ -1,22 +1,24 @@
-export { renderLookReference } from './reference'
-export { createLookFidelityReport, parseLookFidelityReport } from './report'
 export type {
-  CompileTargetId,
   FidelityStat,
   FidelityStats,
-  FidelityVerdict,
-  LookFidelityReport,
   TargetModelRef,
-} from './report-schema'
+} from './fidelity-layer'
+export { renderLookReference } from './reference'
+export {
+  type LookFidelityInput,
+  measureLookFidelity,
+  parseLookFidelityReport,
+} from './report'
+export type { CompileTargetId, LookFidelityReport } from './report-schema'
 export {
   checkFidelityReproduction,
   type FidelityReproduction,
 } from './reproduction'
-export { measureFidelity } from './statistics'
 export {
-  generateLookTestSet,
+  copyLookTestSet,
   type LookTestSet,
   TEST_SET_CLASSES,
   type TestSetClass,
 } from './test-set'
+export type { FidelityVerdict } from './verdict'
 export { fidelityVerdict, formatFidelityVerdict } from './verdict'
