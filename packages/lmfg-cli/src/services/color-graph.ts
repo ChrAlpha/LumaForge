@@ -25,7 +25,7 @@ import {
 import { LmfgError } from '../protocol/errors'
 import type { RenderParams, UserColorParamKey } from '../schemas/params'
 import { parseRenderParams, USER_COLOR_PARAM_KEYS } from '../schemas/params'
-import type { ResolvedLut } from './lut'
+import type { ResolvedLook } from './look'
 
 export type ExposureSourceFrame = {
   data: Uint16Array
@@ -76,15 +76,15 @@ export function buildColorGraph(
     ...normalizeUserColorIntent(toUserColorIntent(params)),
   })
   if (!graph.supported)
-    throw new LmfgError('lut.contract.incomplete', { message: graph.message })
+    throw new LmfgError('look.contract.incomplete', { message: graph.message })
   return graph
 }
 
 export function requireRenderLook(
   descriptor: ColorGraphDescriptor,
-  lut: ResolvedLut | null,
+  lut: ResolvedLook | null,
 ) {
-  const expected = lut?.identity.look_sha256 ?? null
+  const expected = lut?.record.look_sha256 ?? null
   const actual = lookSha256FromDescriptor(descriptor)
   if (actual !== expected) {
     throw new LmfgError('hash.mismatch', {
@@ -101,7 +101,7 @@ export function requireRenderLook(
 
 export function captureCliRenderGraph(
   params: RenderParams,
-  lut: ResolvedLut | null,
+  lut: ResolvedLook | null,
   exposure: RawRenderExposure,
 ) {
   const snapshot = captureRenderGraph(
@@ -169,6 +169,6 @@ export function manifestToRenderParams(
     intensity: params.intensity,
     raw_render_exposure: params.raw_render_exposure_ev,
     selective_color: recordedSelectiveColor(params.selective_color),
-    lut: null,
+    look: null,
   })
 }

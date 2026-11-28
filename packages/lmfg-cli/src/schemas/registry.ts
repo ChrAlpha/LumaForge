@@ -41,23 +41,27 @@ export const SCHEMA_REGISTRY: Record<string, SchemaEntry> = {
     schema: results.InspectResultSchema,
     description: 'Result of `lmfg inspect`.',
   },
-  'lmfg.lut.inspect.v1': {
-    schema: results.LutInspectResultSchema,
-    description: 'Result of `lmfg lut inspect`.',
+  'lmfg.look.inspect.v1': {
+    schema: results.LookInspectResultSchema,
+    description: 'Result of `lmfg look inspect`.',
   },
-  'lmfg.lut.contract.infer.v1': {
-    schema: results.LutContractInferResultSchema,
-    description: 'Result of `lmfg lut contract infer`.',
+  'lmfg.look.ingest.v1': {
+    schema: results.LookIngestResultSchema,
+    description: 'Result of `lmfg look ingest`.',
   },
-  'lmfg.lut.contract.validate.v1': {
-    schema: results.LutContractValidateResultSchema,
-    description: 'Result of `lmfg lut contract validate`.',
+  'lmfg.look.fetch.v1': {
+    schema: results.LookFetchResultSchema,
+    description: 'Result of `lmfg look fetch`.',
   },
-  'lmfg.lut.fetch.v1': {
-    schema: results.LutFetchResultSchema,
-    description: 'Result of `lmfg lut fetch`.',
+  'lmfg.look.show.v1': {
+    schema: results.LookShowResultSchema,
+    description: 'Result of `lmfg look show`.',
   },
-  'lmfg.params.v1': {
+  'lmfg.look.list.v1': {
+    schema: results.LookListResultSchema,
+    description: 'Result of `lmfg look list`.',
+  },
+  'lmfg.params.v2': {
     schema: RenderParamsSchema,
     description: 'Render parameters file accepted by `--params`.',
   },
@@ -72,7 +76,7 @@ export const SCHEMA_REGISTRY: Record<string, SchemaEntry> = {
   'lmfg.contract.v1': {
     schema: LutContractInputSchema,
     description:
-      'LUT contract selection accepted by `--contract` and `params.lut.contract`.',
+      'LUT contract selection accepted by `--contract` and `params.look.contract`.',
   },
   'lmfg.render.preview.v1': {
     schema: results.PreviewResultSchema,

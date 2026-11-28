@@ -109,8 +109,8 @@ describe('lmfgError', () => {
       EXIT_CODES.unsupported,
     )
     expect(
-      new LmfgError('lut.contract.incomplete', { message: 'x' }).exitCode,
-    ).toBe(EXIT_CODES.lutContract)
+      new LmfgError('look.contract.incomplete', { message: 'x' }).exitCode,
+    ).toBe(EXIT_CODES.lookContract)
     expect(new LmfgError('export.refused', { message: 'x' }).exitCode).toBe(
       EXIT_CODES.exportRefused,
     )
@@ -124,20 +124,20 @@ describe('lmfgError', () => {
   })
 
   it('serializes to the error envelope', () => {
-    const error = new LmfgError('lut.contract.incomplete', {
+    const error = new LmfgError('look.contract.incomplete', {
       message: 'LUT contract is incomplete.',
       retryable: true,
-      suggestedNextActions: ['lmfg lut contract infer --lut look.cube'],
+      suggestedNextActions: ['lmfg look inspect look.cube'],
       details: { resolution: 'recommended' },
     })
     expect(error.toEnvelope()).toEqual({
       schema: 'lmfg.error.v1',
       ok: false,
       error: {
-        code: 'lut.contract.incomplete',
+        code: 'look.contract.incomplete',
         message: 'LUT contract is incomplete.',
         retryable: true,
-        suggested_next_actions: ['lmfg lut contract infer --lut look.cube'],
+        suggested_next_actions: ['lmfg look inspect look.cube'],
         details: { resolution: 'recommended' },
       },
     })
@@ -278,7 +278,7 @@ describe('toLmfgError', () => {
     ).toBe('source.export_unsupported')
     expect(
       toLmfgError(new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')).code,
-    ).toBe('lut.contract.incomplete')
+    ).toBe('look.contract.incomplete')
     expect(toLmfgError(new Error('FULL_RES_EXPORT_CANCELLED')).code).toBe(
       'cancelled',
     )

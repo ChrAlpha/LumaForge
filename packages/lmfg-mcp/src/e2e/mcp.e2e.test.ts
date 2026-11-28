@@ -20,6 +20,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 
 import {
   renderManifest,
@@ -116,8 +117,8 @@ describeWithDist('lmfg-mcp over stdio', () => {
       ].join('\n'),
     )
     const inspected = await client.callTool({
-      name: 'lmfg_lut_inspect',
-      arguments: { lut },
+      name: 'lmfg_look_inspect',
+      arguments: { file: lut },
     })
     expect(inspected.structuredContent).toMatchObject({
       ok: true,
@@ -130,15 +131,61 @@ describeWithDist('lmfg-mcp over stdio', () => {
       },
     })
     const validated = await client.callTool({
-      name: 'lmfg_lut_contract_validate',
-      arguments: { lut, contract },
+      name: 'lmfg_look_ingest',
+      arguments: { file: lut, contract },
     })
     expect(validated.structuredContent).toMatchObject({
-      result: {
-        valid: false,
-        export_supported: false,
-        issues: expect.arrayContaining([expect.stringMatching(/profile/i)]),
+      ok: false,
+      error: {
+        code: 'look.contract.invalid',
+        details: {
+          issues: expect.arrayContaining([expect.stringMatching(/profile/i)]),
+        },
       },
+    })
+  })
+
+  it('exposes the effective range and assumption through inspect, ingest and show over stdio', async () => {
+    const file = 'assumed.cube'
+    await writeFile(
+      join(cwd, file),
+      [
+        '# LUMAFORGE_ROLE=display-look',
+        '# LUMAFORGE_INPUT_PROFILE=display-srgb',
+        '# LUMAFORGE_INPUT_RANGE=unknown',
+        'LUT_3D_SIZE 17',
+        ...Array.from({ length: 17 ** 3 }).fill('0 0 0'),
+      ].join('\n'),
+    )
+    const view = {
+      contract: { input: { range: 'full' } },
+      assumptions: ['input-range-assumed-full'],
+    }
+    const inspected = await client.callTool({
+      name: 'lmfg_look_inspect',
+      arguments: { file },
+    })
+    expect(inspected.structuredContent).toMatchObject({
+      ok: true,
+      result: view,
+    })
+    const ingested = await client.callTool({
+      name: 'lmfg_look_ingest',
+      arguments: { file },
+    })
+    expect(ingested.structuredContent).toMatchObject({ ok: true, result: view })
+    const {
+      result: { look_sha256 },
+    } = z
+      .object({ result: z.object({ look_sha256: z.string() }) })
+      .parse(ingested.structuredContent)
+    const shown = await client.callTool({
+      name: 'lmfg_look_show',
+      arguments: { look: look_sha256 },
+    })
+    expect(shown.structuredContent).toMatchObject({
+      ok: true,
+      result: { ...view, look_sha256 },
     })
   })
 

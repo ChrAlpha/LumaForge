@@ -44,9 +44,9 @@ describe('runCli', () => {
       20,
     )
     const show = io()
-    expect(await runCli(['schema', 'show', 'lmfg.params.v1'], show.io)).toBe(0)
+    expect(await runCli(['schema', 'show', 'lmfg.params.v2'], show.io)).toBe(0)
     expect(JSON.parse(show.out.join('')).result.json_schema.$id).toBe(
-      'lmfg.params.v1',
+      'lmfg.params.v2',
     )
     const missing = io()
     expect(await runCli(['schema', 'show', 'lmfg.nope.v1'], missing.io)).toBe(2)

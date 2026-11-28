@@ -22,8 +22,8 @@ import { renderCandidates, resolveConcurrency } from './candidate-pool'
 import { buildColorGraph, requireRenderLook } from './color-graph'
 import type { SheetTile } from './contact-sheet'
 import { fitTileSize, writeIterationContactSheet } from './contact-sheet'
-import type { ResolvedLut } from './lut'
-import { resolveLutForParams } from './lut'
+import type { ResolvedLook } from './look'
+import { resolveLookReference } from './look-store'
 import {
   buildRenderManifest,
   percentToQuality,
@@ -68,16 +68,20 @@ export async function runIteration(
   const { plan, record, output } = input
 
   // Fail closed before touching the RAW: every candidate LUT contract must resolve.
-  const lutCache = new Map<string, ResolvedLut | null>()
-  const luts: Array<ResolvedLut | null> = []
+  const lutCache = new Map<string, ResolvedLook | null>()
+  const luts: Array<ResolvedLook | null> = []
   for (const candidate of plan.candidates) {
-    const key = candidate.params.lut
-      ? JSON.stringify(candidate.params.lut)
+    const key = candidate.params.look
+      ? JSON.stringify(candidate.params.look)
       : 'none'
     if (!lutCache.has(key)) {
       lutCache.set(
         key,
-        await resolveLutForParams(candidate.params.lut, input.cwd),
+        await resolveLookReference(
+          candidate.params.look,
+          input.cwd,
+          input.store.root,
+        ),
       )
     }
     luts.push(lutCache.get(key) ?? null)
@@ -207,7 +211,7 @@ export async function runIteration(
       const manifest = buildRenderManifest({
         kind: 'candidate',
         source: sourceIdentity,
-        lookSource: luts[result.index]?.identity.source ?? null,
+        lookSource: luts[result.index]?.record.provenance.source ?? null,
         descriptor: renderParams[result.index].descriptor,
         params: candidate.params,
         exposure: exposures[result.index],

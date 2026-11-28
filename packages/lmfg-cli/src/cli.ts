@@ -5,7 +5,7 @@ import type { CliIo, CommandHost, GlobalOptions } from './commands/context'
 import { createCommandContext, defaultIo } from './commands/context'
 import { registerInspectCommand } from './commands/inspect'
 import { registerIntrospectionCommands } from './commands/introspection'
-import { registerLutCommands } from './commands/lut'
+import { registerLookCommands } from './commands/look'
 import { registerManifestCommands } from './commands/manifest'
 import { registerMetricsCommands } from './commands/metrics'
 import { registerRenderCommands } from './commands/render'
@@ -20,7 +20,7 @@ const COMMAND_MODULES: RegisterCommands[] = [
   registerIntrospectionCommands,
   registerSessionCommands,
   registerInspectCommand,
-  registerLutCommands,
+  registerLookCommands,
   registerRenderCommands,
   registerCompareCommands,
   registerMetricsCommands,

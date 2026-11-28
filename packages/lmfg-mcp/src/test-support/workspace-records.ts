@@ -50,7 +50,7 @@ const params010 = {
   vibrance: 0,
   intensity: 1,
   raw_render_exposure: 'auto',
-  lut: null,
+  look: null,
 }
 
 export function iterationRecord(

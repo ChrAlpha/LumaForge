@@ -37,9 +37,10 @@ accept `workspace`.
 | `lmfg_schema_list`, `lmfg_schema_show`                                      | `schema list`, `schema show <id>` | JSON Schema for params, plans, objectives, results |
 | `lmfg_session_init`, `lmfg_session_status`, `lmfg_session_list`             | `session …`                       | `session_init` takes a RAW path                    |
 | `lmfg_inspect`                                                              | `inspect [file]`                  |                                                    |
-| `lmfg_lut_inspect`, `lmfg_lut_contract_infer`, `lmfg_lut_contract_validate` | `lut …`                           | `contract` is passed inline as an object           |
-| `lmfg_lut_fetch`                                                            | `lut fetch`                       | network stays off unless `allow_network: true`     |
-| `lmfg_render_preview`                                                       | `render preview`                  | `params` is an inline `lmfg.params.v1` object      |
+| `lmfg_look_inspect`, `lmfg_look_ingest` | `look inspect`, `look ingest` | cube file, optional inline contract for ingest |
+| `lmfg_look_show`, `lmfg_look_list` | `look show`, `look list` | stored contracts, assumptions and renditions |
+| `lmfg_look_fetch` | `look fetch` | verifies the byte hash and ingests the look, with optional inline contract |
+| `lmfg_render_preview`                                                       | `render preview`                  | `params` is an inline `lmfg.params.v2` object      |
 | `lmfg_render_candidate`, `lmfg_render_sweep`                                | `render candidate\|sweep`         | `plan` inline; `concurrency` `auto` or 1-64        |
 | `lmfg_render_export`                                                        | `render export`                   | fails closed like the CLI; `yes` overwrites        |
 | `lmfg_render_replay`                                                        | `render replay`                   | reports `reproduced`                               |
@@ -49,7 +50,7 @@ accept `workspace`.
 
 Every result of these tools is `{ schema, ok, result | error, exit_code }`.
 Failures set `isError: true` and keep the CLI error code (for example
-`export.refused`, `lut.contract.incomplete`, `replay.mismatch`,
+`export.refused`, `look.contract.incomplete`, `replay.mismatch`,
 `manifest.invalid`) and its `details`, including `cleanup_failures`, so an
 agent can branch on it. Progress events (`--emit ndjson`) are not streamed
 through MCP; long renders simply return when done, and `timeout_ms` maps to
@@ -102,7 +103,7 @@ accepts and nothing looser:
   `image.refused` or `export_detail.refused`.
 - `session.json`, an iteration `plan.json`, and a contact-sheet map must pass
   the CLI's `SessionRecordSchema`, `IterationRecordSchema`, and
-  `ContactSheetMapSchema` in full, plan params included (`lmfg.params.v1`).
+  `ContactSheetMapSchema` in full, plan params included (`lmfg.params.v2`).
   The plan and map schemas hold the identifiers they name to the portable
   path-segment rule, and the session record's `id` must equal the requested
   session.

@@ -7,6 +7,10 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- The five `lmfg_look_*` tools replace `lmfg_lut_inspect`, `lmfg_lut_fetch`,
+  `lmfg_lut_contract_infer` and `lmfg_lut_contract_validate`. Rendering tools
+  now accept `lmfg.params.v2` with a stored look ID or a path and contract.
+
 - Manifest tools require render manifest v2 and verify its look against
   the color-graph descriptor. Verification, show, replay, candidate export,
   image reads and export detail refuse v1 manifests. Render again to

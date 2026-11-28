@@ -9,12 +9,10 @@ import { parseRenderParams } from '../schemas/params'
 import { captureCliRenderGraph } from './color-graph'
 import {
   contractInputFromLook,
-  inferContract,
-  inspectLut,
-  loadLutFile,
-  resolveLutContract,
-  validateContract,
-} from './lut'
+  inspectLook,
+  loadLookFile,
+  resolveFileLook,
+} from './look'
 
 function cube(lines: string[]): string {
   const size = 17
@@ -36,7 +34,7 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-describe('lut service', () => {
+describe('look source contracts', () => {
   it('refuses a render when its CUBE samples differ from the confirmed look', async () => {
     await writeFile(
       join(dir, 'display.cube'),
@@ -45,7 +43,7 @@ describe('lut service', () => {
         '# LUMAFORGE_ROLE=display-look',
       ]),
     )
-    const lut = resolveLutContract(await loadLutFile('display.cube', dir))
+    const lut = resolveFileLook(await loadLookFile('display.cube', dir))
     const params = parseRenderParams({})
     const exposure = { ev: 0, multiplier: 1, source: 'user' as const }
     const snapshot = captureCliRenderGraph(params, lut, exposure)
@@ -76,21 +74,18 @@ describe('lut service', () => {
           `# ${invalid}`,
         ]),
       )
-      const loaded = await loadLutFile('bad.cube', dir)
-      expect(inspectLut(loaded)).toMatchObject({
+      const loaded = await loadLookFile('bad.cube', dir)
+      expect(inspectLook(loaded)).toMatchObject({
         resolution: { kind: 'unknown' },
         valid: false,
         validation_errors: expect.arrayContaining([
           expect.stringContaining(field),
         ]),
       })
-      expect(inferContract(loaded)).toMatchObject({
-        complete: false,
-        message: expect.stringContaining(field),
-      })
-      expect(() => resolveLutContract(loaded)).toThrow(
+      expect(inspectLook(loaded).look_sha256).toBeNull()
+      expect(() => resolveFileLook(loaded)).toThrow(
         expect.objectContaining({
-          code: 'lut.contract.incomplete',
+          code: 'look.contract.incomplete',
           message: expect.stringContaining(field),
         }),
       )
@@ -101,20 +96,15 @@ describe('lut service', () => {
         input_transfer: 'srgb',
         input_range: 'full',
       } as const
-      expect(validateContract(loaded, supplied)).toMatchObject({
-        valid: false,
-        export_supported: false,
-        issues: expect.arrayContaining([expect.stringMatching(/profile/i)]),
-      })
-      expect(() => resolveLutContract(loaded, supplied)).toThrow(
-        expect.objectContaining({ code: 'lut.contract.invalid' }),
+      expect(() => resolveFileLook(loaded, supplied)).toThrow(
+        expect.objectContaining({ code: 'look.contract.invalid' }),
       )
       expect(
-        resolveLutContract(loaded, {
+        resolveFileLook(loaded, {
           role: 'display-look',
           input_profile: 'display-srgb',
-        }).source,
-      ).toBe('params')
+        }).record.provenance.contract_source,
+      ).toBe('user')
     },
   )
 
@@ -130,20 +120,22 @@ describe('lut service', () => {
         '# LUMAFORGE_OUTPUT_RANGE=full',
       ]),
     )
-    const loaded = await loadLutFile('vlog.cube', dir)
+    const loaded = await loadLookFile('vlog.cube', dir)
     expect(loaded.sha256).toMatch(/^[0-9a-f]{64}$/)
-    const resolved = resolveLutContract(loaded)
-    expect(resolved.source).toBe('metadata')
-    expect(resolved.identity).toEqual({
+    const resolved = resolveFileLook(loaded)
+    expect(resolved.record.provenance.contract_source).toBe('file-metadata')
+    expect(resolved.record).toMatchObject({
       look_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
-      source: {
-        kind: 'file',
-        format: 'cube',
-        filename: 'vlog.cube',
-        sha256: loaded.sha256,
+      provenance: {
+        source: {
+          kind: 'file',
+          format: 'cube',
+          filename: 'vlog.cube',
+          sha256: loaded.sha256,
+        },
       },
     })
-    expect(inferContract(loaded).complete).toBe(true)
+    expect(inspectLook(loaded).look_sha256).toBe(resolved.record.look_sha256)
   })
 
   it('reports recommendations and fails closed without a contract', async () => {
@@ -151,60 +143,55 @@ describe('lut service', () => {
       join(dir, 'slog3.cube'),
       cube(['TITLE "Sony S-Gamut3.Cine S-Log3 to Rec709"']),
     )
-    const loaded = await loadLutFile('slog3.cube', dir)
-    const inferred = inferContract(loaded)
-    expect(inferred.complete).toBe(false)
+    const loaded = await loadLookFile('slog3.cube', dir)
+    const inferred = inspectLook(loaded)
+    expect(inferred.look_sha256).toBeNull()
     expect(inferred.resolution.kind).toBe('recommended')
-    expect(inferred.suggested_contracts[0]).toMatchObject({
+    expect(inferred.candidates[0]).toMatchObject({
       role: 'combined-look-output',
       input_profile: 'sony-sgamut3cine-slog3',
     })
-    expect(() => resolveLutContract(loaded)).toThrow(
-      expect.objectContaining({ code: 'lut.contract.incomplete', exitCode: 4 }),
+    expect(() => resolveFileLook(loaded)).toThrow(
+      expect.objectContaining({
+        code: 'look.contract.incomplete',
+        exitCode: 4,
+      }),
     )
-    const resolved = resolveLutContract(loaded, inferred.suggested_contracts[0])
-    expect(resolved.source).toBe('params')
-    expect(resolved.contract.inputTransfer).toBe('s-log3')
+    const resolved = resolveFileLook(loaded, inferred.candidates[0])
+    expect(resolved.record.provenance.contract_source).toBe('user')
+    expect(resolved.look.contract.input.transfer).toBe('s-log3')
   })
 
   it('validates explicit contracts and explains issues', async () => {
     await writeFile(join(dir, 'x.cube'), cube(['TITLE "x"']))
-    const loaded = await loadLutFile('x.cube', dir)
-    const ok = validateContract(loaded, {
+    const loaded = await loadLookFile('x.cube', dir)
+    const ok = resolveFileLook(loaded, {
       role: 'display-look',
       input_gamut: 'srgb-rec709',
       input_transfer: 'srgb',
       input_range: 'full',
     })
-    expect(ok.valid).toBe(true)
-    expect(ok.export_supported).toBe(true)
-    const bad = validateContract(loaded, {
-      role: 'scene-creative',
-      input_gamut: 'v-gamut',
-      input_transfer: 'v-log',
-    })
-    expect(bad.valid).toBe(false)
-    expect(bad.issues.join(' ')).toMatch(/output/i)
+    expect(ok.look.contract.role).toBe('display-look')
     expect(() =>
-      resolveLutContract(loaded, {
+      resolveFileLook(loaded, {
         role: 'scene-creative',
         input_gamut: 'v-gamut',
         input_transfer: 'v-log',
       }),
-    ).toThrow(expect.objectContaining({ code: 'lut.contract.invalid' }))
+    ).toThrow(expect.objectContaining({ code: 'look.contract.invalid' }))
   })
 
   it('rejects non-cube files and parse failures with argument errors', async () => {
     await writeFile(join(dir, 'a.txt'), 'nope')
     await writeFile(join(dir, 'broken.cube'), 'TITLE "b"\nLUT_3D_SIZE 2\n0 0 0')
-    await expect(loadLutFile('a.txt', dir)).rejects.toMatchObject({
-      code: 'args.invalid',
+    await expect(loadLookFile('a.txt', dir)).rejects.toMatchObject({
+      code: 'look.format_unsupported',
     })
-    await expect(loadLutFile('broken.cube', dir)).rejects.toMatchObject({
-      code: 'lut.parse_failed',
+    await expect(loadLookFile('broken.cube', dir)).rejects.toMatchObject({
+      code: 'look.parse_failed',
       exitCode: 2,
     })
-    await expect(loadLutFile('missing.cube', dir)).rejects.toMatchObject({
+    await expect(loadLookFile('missing.cube', dir)).rejects.toMatchObject({
       code: 'file.not_found',
     })
   })
@@ -220,13 +207,8 @@ describe('lut service', () => {
         '# LUMAFORGE_OUTPUT_RANGE=full',
       ]),
     )
-    const loaded = await loadLutFile('vlog.cube', dir)
-    const resolved = resolveLutContract(loaded)
-    expect(resolved.contract).toMatchObject({
-      inputProfile: 'panasonic-vgamut-vlog',
-      inputGamut: 'v-gamut',
-      inputTransfer: 'v-log',
-    })
+    const loaded = await loadLookFile('vlog.cube', dir)
+    const resolved = resolveFileLook(loaded)
     expect(resolved.look.contract.input.transfer).toBe('v-log')
   })
 
@@ -239,26 +221,17 @@ describe('lut service', () => {
         '# LUMAFORGE_ROLE=display-look',
       ]),
     )
-    const loaded = await loadLutFile('display.cube', dir)
-    expect(resolveLutContract(loaded).look.contract.role).toBe('display-look')
+    const loaded = await loadLookFile('display.cube', dir)
+    expect(resolveFileLook(loaded).look.contract.role).toBe('display-look')
 
-    const resolved = resolveLutContract(loaded, {
+    const resolved = resolveFileLook(loaded, {
       role: 'combined-look-output',
       input_profile: 'panasonic-vgamut-vlog',
       output_gamut: 'srgb-rec709',
       output_transfer: 'bt709',
       output_range: 'full',
     })
-    expect(resolved.source).toBe('params')
-    expect(resolved.contract).toMatchObject({
-      inputProfile: 'panasonic-vgamut-vlog',
-      role: 'combined-look-output',
-      inputGamut: 'v-gamut',
-      inputTransfer: 'v-log',
-      outputGamut: 'srgb-rec709',
-      outputTransfer: 'bt709',
-      outputRange: 'full',
-    })
+    expect(resolved.record.provenance.contract_source).toBe('user')
     expect(resolved.look.contract.output).toEqual({
       gamut: 'srgb-rec709',
       transfer: 'bt709',
@@ -271,35 +244,30 @@ describe('lut service', () => {
     })
   })
 
-  it('names explicit contracts by canonical registry profile IDs', async () => {
+  it('preserves registered and custom input signals in explicit contracts', async () => {
     await writeFile(join(dir, 'x.cube'), cube(['TITLE "x"']))
-    const loaded = await loadLutFile('x.cube', dir)
+    const loaded = await loadLookFile('x.cube', dir)
     const output = {
       output_gamut: 'srgb-rec709',
       output_transfer: 'bt709',
       output_range: 'full',
     } as const
-    const registered = resolveLutContract(loaded, {
+    const registered = resolveFileLook(loaded, {
       role: 'combined-look-output',
       input_gamut: 's-gamut3-cine',
       input_transfer: 's-log3',
       input_range: 'full',
       ...output,
     })
-    expect(registered.contract.inputProfile).toBe('sony-sgamut3cine-slog3')
+    expect(registered.look.contract.input.gamut).toBe('s-gamut3-cine')
     expect(registered.look.contract.input.transfer).toBe('s-log3')
 
-    const unregistered = resolveLutContract(loaded, {
+    const unregistered = resolveFileLook(loaded, {
       role: 'combined-look-output',
       input_gamut: 'v-gamut',
       input_transfer: 's-log3',
       input_range: 'full',
       ...output,
-    })
-    expect(unregistered.contract).not.toHaveProperty('inputProfile')
-    expect(unregistered.contract).toMatchObject({
-      inputGamut: 'v-gamut',
-      inputTransfer: 's-log3',
     })
     expect(unregistered.look.contract.input.gamut).toBe('v-gamut')
   })
@@ -309,47 +277,47 @@ describe('lut service', () => {
       join(dir, 'cineon.cube'),
       cube(['TITLE "Sony S-Log3 to Cineon"']),
     )
-    const loaded = await loadLutFile('cineon.cube', dir)
+    const loaded = await loadLookFile('cineon.cube', dir)
     expect(loaded.parsed.profileResolution.kind).toBe('unsupported-output')
-    expect(() => resolveLutContract(loaded)).toThrow(
-      expect.objectContaining({ code: 'lut.contract.unsupported_output' }),
+    expect(() => resolveFileLook(loaded)).toThrow(
+      expect.objectContaining({ code: 'look.contract.unsupported_output' }),
     )
-    expect(inferContract(loaded)).toMatchObject({
-      complete: false,
+    expect(inspectLook(loaded)).toMatchObject({
+      look_sha256: null,
       contract: null,
     })
   })
 
   it('refuses an unencodable output transfer apart from an unstated output range', async () => {
     await writeFile(join(dir, 'x.cube'), cube(['TITLE "x"']))
-    const loaded = await loadLutFile('x.cube', dir)
+    const loaded = await loadLookFile('x.cube', dir)
     const contract = {
       role: 'combined-look-output',
       input_profile: 'sony-sgamut3cine-slog3',
       output_gamut: 'srgb-rec709',
     } as const
     expect(() =>
-      resolveLutContract(loaded, {
+      resolveFileLook(loaded, {
         ...contract,
         output_transfer: 'linear',
         output_range: 'full',
       }),
     ).toThrow(
-      expect.objectContaining({ code: 'lut.contract.unsupported_output' }),
+      expect.objectContaining({ code: 'look.contract.unsupported_output' }),
     )
     expect(() =>
-      resolveLutContract(loaded, {
+      resolveFileLook(loaded, {
         ...contract,
         output_transfer: 'bt709',
         output_range: 'unknown',
       }),
-    ).toThrow(expect.objectContaining({ code: 'lut.contract.incomplete' }))
+    ).toThrow(expect.objectContaining({ code: 'look.contract.incomplete' }))
   })
 
   it('replays the effective input range from the descriptor', async () => {
     await writeFile(join(dir, 'vlog.cube'), cube(['TITLE "V-Log to Rec709"']))
-    const loaded = await loadLutFile('vlog.cube', dir)
-    const resolved = resolveLutContract(loaded, {
+    const loaded = await loadLookFile('vlog.cube', dir)
+    const resolved = resolveFileLook(loaded, {
       role: 'combined-look-output',
       input_profile: 'panasonic-vgamut-vlog',
       output_gamut: 'srgb-rec709',
@@ -358,7 +326,7 @@ describe('lut service', () => {
     })
     expect(resolved.look.contract.input.range).toBe('full')
 
-    const assumed = resolveLutContract(loaded, {
+    const assumed = resolveFileLook(loaded, {
       role: 'combined-look-output',
       input_profile: 'panasonic-vgamut-vlog',
       input_range: 'unknown',
@@ -366,13 +334,31 @@ describe('lut service', () => {
       output_transfer: 'bt709',
       output_range: 'full',
     })
-    expect(assumed.assumptions).toEqual(['input-range-assumed-full'])
+    expect(assumed.record.provenance.assumptions).toEqual([
+      'input-range-assumed-full',
+    ])
     expect(assumed.look.contract.input.range).toBe('full')
-    expect(assumed.identity).toEqual(resolved.identity)
-    const replayed = resolveLutContract(
+    expect(assumed.record.identity).toEqual(resolved.record.identity)
+    const replayed = resolveFileLook(
       loaded,
       contractInputFromLook(assumed.look.contract),
     )
-    expect(replayed.identity).toEqual(assumed.identity)
+    expect(replayed.record.identity).toEqual(assumed.record.identity)
+  })
+  it('directs invalid tables to file repair without retrying contract selection', async () => {
+    await writeFile(join(dir, 'invalid.cube'), cube(['DOMAIN_MAX 0 0 0']))
+    const loaded = await loadLookFile('invalid.cube', dir)
+    expect(() =>
+      resolveFileLook(loaded, {
+        role: 'display-look',
+        input_profile: 'display-srgb',
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'look.parse_failed',
+        retryable: false,
+        suggestedNextActions: [expect.stringMatching(/repair or replace/i)],
+      }),
+    )
   })
 })

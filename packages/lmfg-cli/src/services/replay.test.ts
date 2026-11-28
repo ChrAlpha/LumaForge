@@ -406,7 +406,7 @@ describe('prepareReplay', () => {
         workspaceRoot: dir,
         cwd: dir,
       }),
-    ).rejects.toMatchObject({ code: 'file.not_found' })
+    ).rejects.toMatchObject({ code: 'look.not_found' })
   })
 })
 

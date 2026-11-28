@@ -95,7 +95,7 @@ const params010 = {
   vibrance: 0,
   intensity: 1,
   raw_render_exposure: 'auto',
-  lut: {
+  look: {
     path: 'looks/film.cube',
     contract: { role: 'display-look', input_profile: 'slog3-sgamut3cine' },
   },

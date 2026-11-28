@@ -27,7 +27,7 @@ import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
 import { captureCliRenderGraph, resolveExposure } from './color-graph'
 import { decodedDimensions } from './inspect'
-import type { ResolvedLut } from './lut'
+import type { ResolvedLook } from './look'
 import {
   buildRenderManifest,
   percentToQuality,
@@ -171,7 +171,7 @@ export type PreviewRenderInput = {
   runtime: LmfgRuntime
   source: LoadedSource
   params: RenderParams
-  lut: ResolvedLut | null
+  lut: ResolvedLook | null
   maxPixels: number
   quality: number
   /**
@@ -275,7 +275,7 @@ export async function publishPreview(
   const manifest = buildRenderManifest({
     kind: 'preview',
     source: toSourceIdentity(source, result.frame.sourceDimensions),
-    lookSource: lut?.identity.source ?? null,
+    lookSource: lut?.record.provenance.source ?? null,
     descriptor: result.descriptor,
     params,
     exposure: result.exposure,

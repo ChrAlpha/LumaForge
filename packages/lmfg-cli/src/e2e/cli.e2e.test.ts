@@ -78,12 +78,23 @@ beforeAll(async () => {
   )
   await writeFile(
     join(cwd, 'params.json'),
-    JSON.stringify({ contrast: 20, lut: { path: 'display.cube' } }),
+    JSON.stringify({
+      contrast: 20,
+      look: {
+        path: 'display.cube',
+        contract: { role: 'display-look', input_profile: 'display-srgb' },
+      },
+    }),
   )
   await writeFile(
     join(cwd, 'sweep.json'),
     JSON.stringify({
-      base: { lut: { path: 'display.cube' } },
+      base: {
+        look: {
+          path: 'display.cube',
+          contract: { role: 'display-look', input_profile: 'display-srgb' },
+        },
+      },
       axes: { exposure_ev: [-0.5, 0.5], temperature: [-20, 20] },
     }),
   )
@@ -147,52 +158,41 @@ describeWithFixture('lmfg agent loop', () => {
     expect((list.envelope.result!.sessions as unknown[]).length).toBe(1)
   }, 60_000)
 
-  it('lut inspect / contract infer / validate', async () => {
-    const confirmed = await cli.run(
-      'lut',
-      'contract',
-      'infer',
-      '--lut',
-      'display.cube',
-    )
-    expect(confirmed.code).toBe(0)
-    expect(confirmed.envelope.result).toMatchObject({ complete: true })
-
-    const mystery = await cli.run(
-      'lut',
-      'contract',
-      'infer',
-      '--lut',
-      'mystery.cube',
-    )
-    expect(mystery.code).toBe(0)
-    expect(mystery.envelope.result).toMatchObject({ complete: false })
-    const suggested = (
-      mystery.envelope.result!.suggested_contracts as unknown[]
-    )[0]
-    await writeFile(join(cwd, 'contract.json'), JSON.stringify(suggested))
-    const validate = await cli.run(
-      'lut',
-      'contract',
-      'validate',
-      '--lut',
+  it('inspects candidates, ingests a confirmed contract, and shows its renditions', async () => {
+    const inspected = await cli.run('look', 'inspect', 'display.cube')
+    expect(inspected.envelope.result).toMatchObject({
+      look_sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      valid: true,
+      size: 17,
+    })
+    const mystery = await cli.run('look', 'inspect', 'mystery.cube')
+    expect(mystery.envelope.result).toMatchObject({ look_sha256: null })
+    const candidates = mystery.envelope.result!.candidates as unknown[]
+    expect(candidates.length).toBeGreaterThan(0)
+    await writeFile(join(cwd, 'contract.json'), JSON.stringify(candidates[0]))
+    const ingest = await cli.run(
+      'look',
+      'ingest',
       'mystery.cube',
       '--contract',
       'contract.json',
     )
-    expect(validate.code).toBe(0)
-    expect(validate.envelope.result).toMatchObject({
-      valid: true,
-      export_supported: true,
+    expect(ingest.code, ingest.stdout).toBe(0)
+    const id = ingest.envelope.result!.look_sha256 as string
+    const shown = await cli.run('look', 'show', id)
+    expect(shown.envelope.result).toMatchObject({
+      look_sha256: id,
+      contract_source: 'user',
+      renditions: { hdr: 'none' },
     })
-    const inspect = await cli.run('lut', 'inspect', 'display.cube')
-    expect(inspect.envelope.result).toMatchObject({ valid: true, size: 17 })
+    const list = await cli.run('look', 'list')
+    expect(list.envelope.result!.looks).toContainEqual(shown.envelope.result)
   })
 
-  it('lut fetch verifies and caches a LUT that renders from the cache', async () => {
+  it('fetches verified bytes, reuses the cache, and renders the stored look by ID', async () => {
     const url = `${serverBase}/display.cube`
     const fetched = await cli.run(
-      'lut',
+      'look',
       'fetch',
       '--url',
       url,
@@ -201,18 +201,18 @@ describeWithFixture('lmfg agent loop', () => {
       '--allow-network',
     )
     expect(fetched.code, fetched.stdout).toBe(0)
-    const cachedPath = join(cwd, '.lmfg', 'luts', `${DISPLAY_CUBE_SHA}.cube`)
+    const cachedPath = join(cwd, '.lmfg', 'sources', `${DISPLAY_CUBE_SHA}.cube`)
     expect(fetched.envelope.result).toMatchObject({
       path: cachedPath,
       cached: false,
       sha256: DISPLAY_CUBE_SHA,
     })
-    expect(
-      (fetched.envelope.result!.contract as { complete: boolean }).complete,
-    ).toBe(true)
+    expect(fetched.envelope.result!.contract).toMatchObject({
+      role: 'display-look',
+    })
 
     const again = await cli.run(
-      'lut',
+      'look',
       'fetch',
       '--url',
       url,
@@ -226,7 +226,7 @@ describeWithFixture('lmfg agent loop', () => {
       join(cwd, 'cached-params.json'),
       JSON.stringify({
         selective_color: { red: { hue: 15 } },
-        lut: { path: cachedPath },
+        look: { id: fetched.envelope.result!.look_sha256 },
       }),
     )
     const preview = await cli.run(
@@ -253,9 +253,73 @@ describeWithFixture('lmfg agent loop', () => {
     })
     expect(manifest.policy.max_pixels).toBe(300000)
     expect(manifest.look.source.sha256).toBe(DISPLAY_CUBE_SHA)
+    const manifestPath = fileURLToPath(
+      preview.envelope.result!.manifest_uri as string,
+    )
+    const replay = (...flags: string[]) =>
+      cli.run(
+        'render',
+        'replay',
+        '--manifest',
+        manifestPath,
+        '--source',
+        FIXTURE_PATH,
+        ...flags,
+      )
+    await rm(cachedPath)
+    const fromStore = await replay('--name', 'store-replay')
+    expect(fromStore.envelope.result).toMatchObject({
+      reproduced: true,
+      look_source_reproduced: true,
+    })
+    const alternateWorkspace = 'alternate-workspace'
+    await writeFile(
+      join(cwd, 'alternate.cube'),
+      `${DISPLAY_CUBE}\n# same table, different bytes`,
+    )
+    const alternate = await cli.run(
+      'look',
+      'ingest',
+      'alternate.cube',
+      '--workspace',
+      alternateWorkspace,
+    )
+    expect(alternate.envelope.result!.look_sha256).toBe(
+      manifest.look.look_sha256,
+    )
+    const refused = await replay('--workspace', alternateWorkspace)
+    expect(refused.envelope.error).toMatchObject({
+      code: 'hash.mismatch',
+      details: {
+        reason: 'same-look-different-source',
+        expected_sha256: DISPLAY_CUBE_SHA,
+      },
+    })
+    const cached = await cli.run(
+      'look',
+      'fetch',
+      '--url',
+      url,
+      '--sha256',
+      DISPLAY_CUBE_SHA,
+      '--allow-network',
+      '--workspace',
+      alternateWorkspace,
+      '--emit',
+      'ndjson',
+    )
+    expect(cached.envelope.result).toMatchObject({
+      source_status: 'different-source',
+    })
+    expect(cached.stdout).toContain('"event":"artifact.ready"')
+    const exact = await replay('--workspace', alternateWorkspace)
+    expect(exact.envelope.result).toMatchObject({
+      reproduced: true,
+      look_source_reproduced: true,
+    })
   }, 60_000)
 
-  it('refuses a malformed declared profile at the render preview command', async () => {
+  it('refuses to ingest a malformed declared profile', async () => {
     const lut = 'malformed-profile.cube'
     await writeFile(
       join(cwd, lut),
@@ -267,17 +331,10 @@ describeWithFixture('lmfg agent loop', () => {
         'LUMAFORGE_INPUT_RANGE=full',
       ]),
     )
-    const preview = await cli.run(
-      'render',
-      'preview',
-      '--session',
-      sessionId,
-      '--params-json',
-      JSON.stringify({ lut: { path: lut } }),
-    )
+    const preview = await cli.run('look', 'ingest', lut)
     expect(preview.code).toBe(4)
     expect(preview.envelope.error).toMatchObject({
-      code: 'lut.contract.incomplete',
+      code: 'look.contract.incomplete',
       message: expect.stringContaining('LUMAFORGE_INPUT_PROFILE'),
     })
   })
@@ -375,7 +432,12 @@ describeWithFixture('lmfg agent loop', () => {
     await writeFile(
       join(cwd, 'parallel-sweep.json'),
       JSON.stringify({
-        base: { lut: { path: 'display.cube' } },
+        base: {
+          look: {
+            path: 'display.cube',
+            contract: { role: 'display-look', input_profile: 'display-srgb' },
+          },
+        },
         axes: { exposure_ev: [-0.4, 0, 0.4], contrast: [-15, 20] },
       }),
     )
@@ -465,7 +527,12 @@ describeWithFixture('lmfg agent loop', () => {
       sessionId,
       '--plan-json',
       JSON.stringify({
-        base: { lut: { path: 'display.cube' } },
+        base: {
+          look: {
+            path: 'display.cube',
+            contract: { role: 'display-look', input_profile: 'display-srgb' },
+          },
+        },
         axes: { exposure_ev: [-0.5, 0, 0.5] },
       }),
       '--concurrency',
@@ -551,7 +618,13 @@ describeWithFixture('lmfg agent loop', () => {
       '--session',
       sessionId,
       '--params-json',
-      JSON.stringify({ exposure_ev: 0.1, lut: { path: 'display.cube' } }),
+      JSON.stringify({
+        exposure_ev: 0.1,
+        look: {
+          path: 'display.cube',
+          contract: { role: 'display-look', input_profile: 'display-srgb' },
+        },
+      }),
     )
     expect(inlinePreview.code, inlinePreview.stdout).toBe(0)
     const both = await cli.run(
@@ -567,10 +640,8 @@ describeWithFixture('lmfg agent loop', () => {
     expect(both.code).toBe(2)
 
     const validated = await cli.run(
-      'lut',
-      'contract',
-      'validate',
-      '--lut',
+      'look',
+      'ingest',
       'display.cube',
       '--contract-json',
       JSON.stringify({
@@ -943,7 +1014,7 @@ describeWithFixture('lmfg agent loop', () => {
     const sceneParams = JSON.stringify({
       exposure_ev: 1,
       intensity: 0.8,
-      lut: {
+      look: {
         path: 'scene.cube',
         contract: {
           role: 'scene-creative',
@@ -1002,7 +1073,7 @@ describeWithFixture('lmfg agent loop', () => {
     const pqParams = JSON.stringify({
       exposure_ev: 1,
       intensity: 0.8,
-      lut: {
+      look: {
         path: 'scene.cube',
         contract: {
           role: 'combined-look-output',
@@ -1069,25 +1140,14 @@ describeWithFixture('lmfg agent loop', () => {
     expect(browser.code).toBe(3)
     expect(browser.envelope.error).toMatchObject({ code: 'tier.unavailable' })
 
-    await writeFile(
-      join(cwd, 'needs-contract.json'),
-      JSON.stringify({ lut: { path: 'mystery.cube' } }),
-    )
-    const incomplete = await cli.run(
-      'render',
-      'preview',
-      '--session',
-      sessionId,
-      '--params',
-      'needs-contract.json',
-    )
+    const incomplete = await cli.run('look', 'ingest', 'mystery.cube')
     expect(incomplete.code).toBe(4)
     expect(incomplete.envelope.error).toMatchObject({
-      code: 'lut.contract.incomplete',
+      code: 'look.contract.incomplete',
     })
     expect(
       (incomplete.envelope.error!.suggested_next_actions as string[])[0],
-    ).toMatch(/lut contract infer/)
+    ).toMatch(/look inspect/)
 
     const missing = await cli.run('session', 'init', '--source', 'nope.dng')
     expect(missing.code).toBe(2)

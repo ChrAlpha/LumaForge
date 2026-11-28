@@ -23,8 +23,8 @@ import {
 } from '../services/candidate-pool'
 import { publishExport, requireHdrRendition } from '../services/export'
 import { runIteration } from '../services/iteration'
-import type { ResolvedLut } from '../services/lut'
-import { resolveLutForParams } from '../services/lut'
+import type { ResolvedLook } from '../services/look'
+import { resolveLookReference } from '../services/look-store'
 import { requireVerifiedManifest } from '../services/manifest'
 import { clampMaxPixels, publishPreview } from '../services/preview'
 import { prepareReplay, replayKey, runReplay } from '../services/replay'
@@ -40,7 +40,7 @@ import {
   parsePositiveInteger,
   parseQualityPercent,
   readJsonInput,
-  resolveParamsAndLut,
+  resolveParamsAndLook,
   withRuntime,
 } from './render-shared'
 
@@ -59,9 +59,9 @@ function registerPreview(render: Command, host: CommandHost): void {
     )
     .option(
       '--params <file>',
-      'params JSON (lmfg.params.v1); defaults apply when omitted',
+      'params JSON (lmfg.params.v2); defaults apply when omitted',
     )
-    .option('--params-json <json>', 'inline params JSON (lmfg.params.v1)')
+    .option('--params-json <json>', 'inline params JSON (lmfg.params.v2)')
     .option(
       '--max-pixels <n>',
       'decode budget in pixels (quick ≤ 2.5 MP, bounded HQ up to 12 MP)',
@@ -77,7 +77,7 @@ function registerPreview(render: Command, host: CommandHost): void {
           async (): Promise<PreviewResult> => {
             const { store, record, source, environment } =
               await openRenderSession(ctx)
-            const { params, lut } = await resolveParamsAndLut(
+            const { params, lut } = await resolveParamsAndLook(
               ctx,
               await loadParams(ctx, options),
             )
@@ -104,14 +104,19 @@ function registerPreview(render: Command, host: CommandHost): void {
           },
           async () => {
             const { record } = await openRenderSession(ctx)
-            const { params, lut } = await resolveParamsAndLut(
+            const { params, lut } = await resolveParamsAndLook(
               ctx,
               await loadParams(ctx, options),
             )
             return {
               session_id: record.id,
               params,
-              look: lut?.identity ?? null,
+              look: lut
+                ? {
+                    look_sha256: lut.record.look_sha256,
+                    source: lut.record.provenance.source,
+                  }
+                : null,
               max_pixels: clampMaxPixels(options.maxPixels),
               quality: options.quality,
             }
@@ -225,7 +230,11 @@ function registerIteration(
             const { record } = await openRenderSession(ctx)
             const plan = await loadPlan()
             for (const candidate of plan.candidates) {
-              await resolveLutForParams(candidate.params.lut, ctx.cwd)
+              await resolveLookReference(
+                candidate.params.look,
+                ctx.cwd,
+                ctx.workspaceRoot,
+              )
             }
             return {
               session_id: record.id,
@@ -264,7 +273,7 @@ type ExportOptions = {
 
 type ExportInputs = Awaited<ReturnType<typeof openRenderSession>> & {
   params: RenderParams
-  lut: ResolvedLut | null
+  lut: ResolvedLook | null
   parent: string | null
   exposure: RawRenderExposure | null
   outputPath: string
@@ -282,7 +291,7 @@ function registerExport(render: Command, host: CommandHost): void {
       'candidate whose params, LUT, and exposure are exported (chains manifests)',
     )
     .option('--params <file>', 'params JSON when not exporting a candidate')
-    .option('--params-json <json>', 'inline params JSON (lmfg.params.v1)')
+    .option('--params-json <json>', 'inline params JSON (lmfg.params.v2)')
     .option('--quality <n>', 'JPEG quality 1-100', parseQualityPercent, 92)
     .option('--output <name>', 'artifact base name under exports/', 'final')
     .option(
@@ -317,7 +326,7 @@ function registerExport(render: Command, host: CommandHost): void {
         }
         const { record, environment } = session
         let params: RenderParams
-        let lut: ResolvedLut | null
+        let lut: ResolvedLook | null
         let parent: string | null = null
         let exposure: RawRenderExposure | null = null
         if (options.candidate && options.iteration) {
@@ -344,7 +353,7 @@ function registerExport(render: Command, host: CommandHost): void {
           parent = manifest.manifest_sha256
         } else {
           params = await loadParams(ctx, options)
-          ;({ lut } = await resolveParamsAndLut(ctx, params))
+          ;({ lut } = await resolveParamsAndLook(ctx, params))
         }
         const outputPath = workspacePaths.exportFile(
           ctx.workspaceRoot,
@@ -420,7 +429,12 @@ function registerExport(render: Command, host: CommandHost): void {
             return {
               session_id: record.id,
               params,
-              look: lut?.identity ?? null,
+              look: lut
+                ? {
+                    look_sha256: lut.record.look_sha256,
+                    source: lut.record.provenance.source,
+                  }
+                : null,
               parent_manifest_sha256: parent,
               output_path: outputPath,
               quality: options.quality,
@@ -464,7 +478,7 @@ function registerReplay(render: Command, host: CommandHost): void {
     )
     .option(
       '--lut <file>',
-      'LUT file matching the manifest (defaults to the workspace LUT cache)',
+      'exact recorded look source (defaults to the workspace source cache or look store)',
     )
     .option(
       '--name <name>',

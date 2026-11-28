@@ -30,7 +30,7 @@ describe('parseRenderParams', () => {
       intensity: 1,
       raw_render_exposure: 'auto',
       selective_color: null,
-      lut: null,
+      look: null,
     })
   })
 
@@ -43,7 +43,9 @@ describe('parseRenderParams', () => {
   it('rejects camelCase and nested unknown keys', () => {
     expect(() => parseRenderParams({ userContrast: 1 })).toThrow()
     expect(() => parseRenderParams({ selectiveColor: {} })).toThrow()
-    expect(() => parseRenderParams({ lut: { path: 'a.cube', x: 1 } })).toThrow()
+    expect(() =>
+      parseRenderParams({ look: { path: 'a.cube', x: 1 } }),
+    ).toThrow()
     expect(() =>
       RenderParamsOverrideSchema.parse({ rawRenderExposure: 0 }),
     ).toThrow()
@@ -70,9 +72,22 @@ describe('parseRenderParams', () => {
     expect(parseRenderParams(undefined).intensity).toBe(1)
   })
 
+  it.each([
+    { schema: 'lmfg.params.v1' },
+    { lut: null },
+    { look: { path: 'unconfirmed.cube' } },
+    { look: { id: 'bad' } },
+    { look: { id: 'a'.repeat(64), path: 'extra.cube' } },
+  ])(
+    'refuses retired params and incomplete or ambiguous references',
+    (input) => {
+      expect(() => parseRenderParams(input)).toThrow()
+    },
+  )
+
   it('accepts a LUT reference with a contract', () => {
     const params = parseRenderParams({
-      lut: {
+      look: {
         path: 'look.cube',
         contract: {
           role: 'combined-look-output',
@@ -83,8 +98,10 @@ describe('parseRenderParams', () => {
         },
       },
     })
-    expect(params.lut?.path).toBe('look.cube')
-    expect(params.lut?.contract?.role).toBe('combined-look-output')
+    expect(params.look).toMatchObject({
+      path: 'look.cube',
+      contract: { role: 'combined-look-output' },
+    })
   })
 
   it('merges overrides without touching untouched keys', () => {
@@ -221,17 +238,17 @@ describe('selective color params', () => {
 
   it('keeps LUT overrides as whole reference replacements', () => {
     const base = parseRenderParams({
-      lut: { path: 'base.cube', contract: { role: 'display-look' } },
+      look: { path: 'base.cube', contract: { role: 'display-look' } },
       selective_color: { blue: { saturation: -20 } },
     })
     expect(
       mergeRenderParams(base, {
-        lut: { path: 'replacement.cube' },
+        look: { id: 'e'.repeat(64) },
         selective_color: { red: { hue: 10 } },
-      }).lut,
-    ).toEqual({ path: 'replacement.cube' })
-    expect(mergeRenderParams(base, { lut: undefined }).lut).toEqual(base.lut)
-    expect(mergeRenderParams(base, { lut: null }).lut).toBeNull()
+      }).look,
+    ).toEqual({ id: 'e'.repeat(64) })
+    expect(mergeRenderParams(base, { look: undefined }).look).toEqual(base.look)
+    expect(mergeRenderParams(base, { look: null }).look).toBeNull()
   })
 })
 

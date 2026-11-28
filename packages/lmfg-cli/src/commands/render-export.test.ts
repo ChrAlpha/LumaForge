@@ -30,7 +30,7 @@ import {
   manifestToRenderParams,
 } from '../services/color-graph'
 import { exposureFromManifest } from '../services/export'
-import { resolveLutForParams } from '../services/lut'
+import { resolveLookReference } from '../services/look-store'
 import { buildRenderManifest, toSourceIdentity } from '../services/manifest'
 import { createTempDir } from '../test-support/files'
 import { fileExists, readJson, writeJsonAtomic } from '../workspace/atomic-fs'
@@ -103,9 +103,12 @@ beforeEach(async () => {
     contrast: 12,
     temperature: -15,
     selective_color: { red: { hue: 7 } },
-    lut: { path: 'look.cube' },
+    look: {
+      path: 'look.cube',
+      contract: { role: 'display-look', input_profile: 'display-srgb' },
+    },
   })
-  const lut = await resolveLutForParams(params.lut, cwd)
+  const lut = await resolveLookReference(params.look, cwd, join(cwd, '.lmfg'))
   const exposure = {
     ev: -0.2,
     multiplier: 2 ** -0.2,
@@ -114,7 +117,7 @@ beforeEach(async () => {
   manifest = buildRenderManifest({
     kind: 'candidate',
     source: toSourceIdentity(source, { width: 4, height: 2 }),
-    lookSource: lut!.identity.source,
+    lookSource: lut!.record.provenance.source,
     descriptor: describeColorGraph(
       buildColorGraph(params, lut!.look, exposure),
     ),
@@ -282,7 +285,15 @@ describe('hDR export contract preflight', () => {
         sessionId,
         '--hdr',
         '--params-json',
-        JSON.stringify({ lut: { path: 'look.cube', contract } }),
+        JSON.stringify({
+          look: {
+            path: 'look.cube',
+            contract: contract ?? {
+              role: 'display-look',
+              input_profile: 'display-srgb',
+            },
+          },
+        }),
       ]
       for (const flags of [[], ['--dry-run']]) {
         const result = await cli.run(...args, ...flags)
@@ -307,7 +318,7 @@ describe('candidate export input integrity', () => {
         contrast: -50,
         temperature: 90,
         raw_render_exposure: 2.5,
-        lut: {
+        look: {
           path: 'look.cube',
           contract: {
             role: 'display-look',
@@ -334,8 +345,8 @@ describe('candidate export input integrity', () => {
   })
 
   it('refuses when the sidecar drops a required LUT and no matching cache exists', async () => {
-    await writeJsonAtomic(paths.params, parseRenderParams({ lut: null }))
-    await expectRefused(/LUT .* was not found/)
+    await writeJsonAtomic(paths.params, parseRenderParams({ look: null }))
+    await expectRefused(/Recorded look .* is unavailable/)
   })
 
   it('ignores an injected sidecar LUT when the selected candidate has no LUT', async () => {
@@ -406,16 +417,16 @@ describe('candidate export input integrity', () => {
       },
     }
     const root = join(cwd, '.lmfg')
-    await mkdir(join(root, 'luts'), { recursive: true })
+    await mkdir(join(root, 'sources'), { recursive: true })
     await writeFile(
-      workspacePaths.lutCacheFile(root, file.sha256),
+      workspacePaths.sourceCacheFile(root, file.sha256),
       await readFile(join(cwd, file.filename)),
     )
     await writeJsonAtomic(
       paths.manifest,
       sealRenderManifest({ ...manifest, look }),
     )
-    await writeJsonAtomic(paths.params, parseRenderParams({ lut: null }))
+    await writeJsonAtomic(paths.params, parseRenderParams({ look: null }))
     const run = await exportCandidate()
     expect(run.code, run.stdout).toBe(0)
     expect(run.envelope.result!.plan).toMatchObject({ look })
@@ -423,7 +434,7 @@ describe('candidate export input integrity', () => {
 
   it('refuses when a LUT location now contains different bytes', async () => {
     await writeFile(join(cwd, 'look.cube'), `${identityCube([])}\n# changed`)
-    await expectRefused(/LUT .* does not match the manifest/)
+    await expectRefused(/same look, different source/)
   })
 
   // A correctly sealed candidate of a retired shape is refused by the
@@ -632,7 +643,13 @@ describeWithFixture('candidate export rendering integrity', () => {
             params: {
               exposure_ev: 0.3,
               contrast: 12,
-              lut: { path: 'look.cube' },
+              look: {
+                path: 'look.cube',
+                contract: {
+                  role: 'display-look',
+                  input_profile: 'display-srgb',
+                },
+              },
             },
           },
         ],
@@ -650,7 +667,7 @@ describeWithFixture('candidate export rendering integrity', () => {
         exposure_ev: 3,
         contrast: -50,
         raw_render_exposure: 2.5,
-        lut: {
+        look: {
           path: 'look.cube',
           contract: {
             role: 'display-look',

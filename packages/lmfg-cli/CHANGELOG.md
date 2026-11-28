@@ -7,6 +7,14 @@ follows Keep a Changelog; versions follow semver.
 
 ### Breaking
 
+- The `look inspect|ingest|fetch|show|list` commands replace `lut inspect`,
+  `lut fetch` and `lut contract infer|validate`. Sources are cached under
+  `sources/` and looks are addressed by `look_sha256`. Replace `params.lut`
+  and `lmfg.params.v1` with `lmfg.params.v2` and `look: { id }` or
+  `look: { path, contract }`. The former `lmfg.lut.*.v1` schemas and
+  `workspacePaths.lutCacheFile` are removed. Use `look.parse_failed` and
+  `look.contract.*` for the renamed error codes.
+
 - Renders write manifest v2 with a descriptor-derived `look_sha256` and
   source provenance. Preview and export dry runs report the resolved identity
   in `look`. Verify, show, replay, and candidate export refuse v1 manifests.
