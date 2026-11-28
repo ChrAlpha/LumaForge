@@ -17,8 +17,9 @@ import { LmfgError } from '../protocol/errors'
 import type { LutContractInput } from '../schemas/params'
 import { ensureDir, fileExists, writeFileAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
-import { claimCardName } from './compiled-names'
+import { claimCardName, readCardNameClaim } from './compiled-names'
 import {
+  listedCompilations,
   readFidelityReport,
   recordAcceptedCompilation,
   storeFidelityReport,
@@ -209,8 +210,20 @@ export async function verifyCompiledLook(input: {
     input.format === undefined
       ? undefined
       : requireCubeFormat(basename(path), input.format)
+  const assigned = await readCardNameClaim(input.root, basename(path))
   try {
     const artifact = prepareArtifactVerification(bytes, format)
+    if (assigned && artifact.sha256 !== assigned.sha256) {
+      throw new LmfgError('verify.mismatch', {
+        message:
+          'The file differs from the artifact assigned to this card name.',
+        details: {
+          filename: assigned.filename,
+          expected_sha256: assigned.sha256,
+          actual_sha256: artifact.sha256,
+        },
+      })
+    }
     const reference = input.look
       ? await loadStoredLook(input.root, input.look, input.cwd)
       : undefined
@@ -218,26 +231,18 @@ export async function verifyCompiledLook(input: {
     if (input.report !== undefined)
       recorded = [await readFidelityReport(resolve(input.cwd, input.report))]
     else {
-      const entries = await workspaceCompilations(input.root)
-      const byPath = entries.filter((item) => item.artifact_path === path)
-      const byHash = entries.filter(
-        (item) => item.artifact_sha256 === artifact.sha256,
+      const entries = reference
+        ? await listedCompilations(input.root, reference.record.look_sha256)
+        : await workspaceCompilations(input.root)
+      const canonical = entries.filter(
+        (item) =>
+          item.artifact_path === path &&
+          item.artifact_sha256 !== artifact.sha256,
       )
-      const matches = byPath.some(
-        (item) => item.artifact_sha256 !== artifact.sha256,
-      )
-        ? byPath
-        : byHash.length
-          ? byHash
-          : entries.filter((item) =>
-              item.filenames.includes(basename(path).toUpperCase()),
-            )
-      const byLook =
-        reference &&
-        matches.filter(
-          (item) => item.look_sha256 === reference.record.look_sha256,
-        )
-      recorded = (byLook?.length ? byLook : matches).map((item) => item.report)
+      const matches = canonical.length
+        ? canonical
+        : entries.filter((item) => item.artifact_sha256 === artifact.sha256)
+      recorded = matches.map((item) => item.report)
     }
     const results = []
     if (!recorded.length) {
@@ -271,8 +276,15 @@ export async function verifyCompiledLook(input: {
       message:
         error instanceof Error ? error.message : 'Invalid target artifact.',
       cause: error,
+      details: {
+        ...(assigned && {
+          filename: assigned.filename,
+          expected_sha256: assigned.sha256,
+          actual_sha256: sha256Hex(bytes),
+        }),
+        ...(error instanceof LumixPhotoStyleError && { issue: error.code }),
+      },
       ...(error instanceof LumixPhotoStyleError && {
-        details: { issue: error.code },
         suggestedNextActions: [repairAction],
       }),
     })

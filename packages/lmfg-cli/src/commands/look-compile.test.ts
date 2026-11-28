@@ -583,3 +583,131 @@ it('compiles and measures a filename-derived title containing a reserved directi
   expect(panasonicLumixCube.decode(bytes).size).toBe(17)
   expect(compiled.fidelity.pipeline?.overall.n).toBe(847)
 })
+
+it('binds a delivered basename before looking up even another accepted artifact by its bytes', async () => {
+  const contract = JSON.stringify({
+    ...JSON.parse(output),
+    input_profile: 'panasonic-vgamut-vlog',
+  })
+  await writeFile(join(cwd, 'look.cube'), identityCube([]))
+  const source = await cli.run(
+    'look',
+    'ingest',
+    'look.cube',
+    '--contract-json',
+    contract,
+  )
+  const args = [
+    'look',
+    'compile',
+    source.envelope.result!.look_sha256 as string,
+    '--target',
+    target,
+    '--out',
+    'card',
+    '--accept-approximate',
+  ]
+  const full = LookCompileResultSchema.parse(
+    (await cli.run(...args)).envelope.result,
+  )
+  const half = LookCompileResultSchema.parse(
+    (await cli.run(...args, '--intensity', '0.5')).envelope.result,
+  )
+  await writeFile(full.delivery.path!, await readFile(half.artifact.path))
+  for (const extra of [[], ['--report', half.fidelity.report_path]]) {
+    const rejected = await cli.run(
+      'look',
+      'verify',
+      '--artifact',
+      full.delivery.path!,
+      ...extra,
+    )
+    expect(rejected.envelope.error).toMatchObject({
+      code: 'verify.mismatch',
+      details: {
+        filename: full.artifact.filename,
+        expected_sha256: full.artifact.sha256,
+        actual_sha256: half.artifact.sha256,
+      },
+    })
+  }
+  const renamed = join(cwd, 'outside-the-assigned-names.cube')
+  await writeFile(renamed, await readFile(half.artifact.path))
+  const verified = LookVerifyResultSchema.parse(
+    (await cli.run('look', 'verify', '--artifact', renamed)).envelope.result,
+  )
+  expect(verified.results[0].recorded_report_sha256).toBe(
+    half.fidelity.report_sha256,
+  )
+})
+
+it('measures the native 33³ artifact afresh against an explicit 25³ reference in either workspace', async () => {
+  const records = []
+  for (const size of [25, 33]) {
+    const table = generateIdentityLUT(size)
+    table.data = table.data.map((x) =>
+      Math.min(
+        1,
+        Math.max(
+          0,
+          TRANSFER_FUNCTIONS.srgb.encode(TRANSFER_FUNCTIONS['v-log'].decode(x)),
+        ),
+      ),
+    )
+    const source = join(cwd, `native-${size}.cube`)
+    await writeFile(source, panasonicLumixCube.encode(table, `Native ${size}`))
+    const saved = (
+      await cli.run('look', 'ingest', source, '--contract-json', output)
+    ).envelope.result!
+    records.push({
+      id: saved.look_sha256 as string,
+      path: saved.record_path as string,
+      compile: LookCompileResultSchema.parse(
+        (
+          await cli.run(
+            'look',
+            'compile',
+            saved.look_sha256 as string,
+            '--target',
+            target,
+          )
+        ).envelope.result,
+      ),
+    })
+  }
+  const [reference, native] = records
+  const args = [
+    'look',
+    'verify',
+    '--artifact',
+    native.compile.artifact.path,
+    '--look',
+    reference.path,
+  ]
+  const verify = async (...extra: string[]) =>
+    LookVerifyResultSchema.parse(
+      (await cli.run(...args, ...extra)).envelope.result,
+    )
+  const fresh = await verify('--workspace', join(cwd, 'empty'))
+  expect(await verify()).toEqual(fresh)
+  expect(fresh.results).toMatchObject([
+    {
+      recorded_report_sha256: null,
+      comparison: null,
+      report: { verdict: 'close', look_sha256: reference.id },
+    },
+  ])
+  const wrong = await cli.run(
+    ...args,
+    '--report',
+    native.compile.fidelity.report_path,
+  )
+  expect(wrong.envelope.error).toMatchObject({
+    code: 'verify.mismatch',
+    details: {
+      results: [
+        { comparison: { mismatches: expect.arrayContaining(['look_sha256']) } },
+      ],
+    },
+  })
+})
