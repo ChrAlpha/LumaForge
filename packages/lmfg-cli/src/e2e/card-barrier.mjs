@@ -22,6 +22,8 @@ const barrier = process.env.LMFG_TEST_CARD_BARRIER
 let reached = false
 const rename = fs.rename
 fs.rename = async (from, to) => {
+  if (process.env.LMFG_TEST_CARD_PENDING && basename(to) === '.lmfg-card-lock')
+    await park(process.env.LMFG_TEST_CARD_PENDING, from)
   if (barrier && !reached && basename(dirname(to)) === 'names') {
     reached = true
     await fs.writeFile(join(barrier, String(process.pid)), '')

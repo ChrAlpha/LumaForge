@@ -103,52 +103,120 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
       }
     }, 30000)
 
+    const foreignHost = 'other-card-host.invalid'
+    async function expectForeignBusy(slot: string, pid: number) {
+      const denied = await cardRun().then(
+        () => null,
+        (error: { stdout: string }) => JSON.parse(error.stdout).error,
+      )
+      expect(denied).toMatchObject({
+        code: 'compile.card_busy',
+        retryable: true,
+        details: { lock_path: slot, host: foreignHost, pid },
+        suggested_next_actions: [
+          `After confirming no delivery is running on ${foreignHost}, remove the lock directory ${slot} and retry.`,
+        ],
+      })
+    }
+
     it.each(['LMFG_TEST_CARD_PAUSE', 'LMFG_TEST_CARD_PROMOTE'])(
-      'takes over another host’s lock while its old writer is parked at %s',
+      'preserves a live foreign writer parked at %s and reports its owner',
       async (stage) => {
         const first = cardRun({
           [stage]: cwd,
-          LMFG_TEST_CARD_HOST: 'other-card-host.invalid',
+          LMFG_TEST_CARD_HOST: foreignHost,
         })
-        const stopped = first.then(
-          () => null,
-          (error: { stdout: string }) => JSON.parse(error.stdout).error,
-        )
+        const finished = first.catch(() => null)
         try {
           await waitForFile('partial')
           const card = join(cwd, 'card')
           const slot = join(card, '.lmfg-card-lock')
           const [file] = await readdir(slot)
+          const before = await readFile(join(slot, file))
+          const owner = JSON.parse(before.toString())
+          expect(owner).toEqual({ pid: first.child.pid, host: foreignHost })
+          await expectForeignBusy(slot, owner.pid)
+          expect(await readFile(join(slot, file))).toEqual(before)
           expect(
-            JSON.parse(await readFile(join(slot, file), 'utf8')),
-          ).toMatchObject({
-            pid: first.child.pid,
-            host: 'other-card-host.invalid',
-          })
-          const winner = await exec(
-            process.execPath,
-            [...args, '--intensity', '0.5', '--out', card],
-            { cwd },
-          )
-          const accepted = LookCompileResultSchema.parse(
-            JSON.parse(winner.stdout).result,
-          )
+            (await readdir(card)).filter((name) => name.endsWith('.CUBE')),
+          ).toEqual([])
           await writeFile(join(cwd, 'resume'), '')
-          expect(await stopped).toMatchObject({
-            code: 'compile.card_busy',
-            retryable: true,
-          })
-          expect(await readdir(card)).toEqual([accepted.artifact.filename])
-          expect(sha256Hex(await readFile(accepted.delivery.path!))).toBe(
-            accepted.artifact.sha256,
+          const result = LookCompileResultSchema.parse(
+            JSON.parse((await first).stdout).result,
+          )
+          expect(await readdir(card)).toEqual([result.artifact.filename])
+          expect(sha256Hex(await readFile(result.delivery.path!))).toBe(
+            result.artifact.sha256,
           )
         } finally {
           first.child.kill()
-          await stopped
+          await finished
         }
       },
       30000,
     )
+
+    it('keeps a dead foreign owner until the operator removes the named lock directory', async () => {
+      const first = cardRun({
+        LMFG_TEST_CARD_PAUSE: cwd,
+        LMFG_TEST_CARD_HOST: foreignHost,
+      })
+      const finished = first.catch(() => null)
+      try {
+        await waitForFile('partial')
+        const card = join(cwd, 'card')
+        const slot = join(card, '.lmfg-card-lock')
+        const [file] = await readdir(slot)
+        const owner = JSON.parse(await readFile(join(slot, file), 'utf8'))
+        expect(first.child.kill('SIGKILL')).toBe(true)
+        expect(await finished).toBeNull()
+        await expectForeignBusy(slot, owner.pid)
+        expect(await readdir(slot)).toEqual([file])
+        expect(
+          await readFile(await readFile(join(cwd, 'partial'), 'utf8')),
+        ).toHaveLength(16)
+        await rm(slot, { recursive: true })
+        const result = LookCompileResultSchema.parse(
+          JSON.parse((await cardRun()).stdout).result,
+        )
+        expect(await readdir(card)).toEqual([result.artifact.filename])
+        expect(sha256Hex(await readFile(result.delivery.path!))).toBe(
+          result.artifact.sha256,
+        )
+      } finally {
+        first.child.kill()
+        await finished
+      }
+    }, 30000)
+
+    it('leaves another contender’s initialized pending directory in place until it publishes', async () => {
+      const first = cardRun({
+        LMFG_TEST_CARD_PENDING: cwd,
+        LMFG_TEST_CARD_HOST: foreignHost,
+      })
+      const finished = first.catch(() => null)
+      try {
+        await waitForFile('partial')
+        const pending = await readFile(join(cwd, 'partial'), 'utf8')
+        const [marker] = await readdir(pending)
+        const before = await readFile(join(pending, marker))
+        const second = LookCompileResultSchema.parse(
+          JSON.parse((await cardRun()).stdout).result,
+        )
+        expect(await readFile(join(pending, marker))).toEqual(before)
+        await writeFile(join(cwd, 'resume'), '')
+        const held = LookCompileResultSchema.parse(
+          JSON.parse((await first).stdout).result,
+        )
+        expect(held.delivery.path).toBe(second.delivery.path)
+        expect(await readdir(join(cwd, 'card'))).toEqual([
+          held.artifact.filename,
+        ])
+      } finally {
+        first.child.kill()
+        await finished
+      }
+    }, 30000)
 
     it('waits for the live owner, publishes once and reuses the complete identical file', async () => {
       const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
