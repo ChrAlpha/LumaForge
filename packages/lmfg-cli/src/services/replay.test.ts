@@ -115,7 +115,7 @@ function manifestFor(
       filename: 'a.dng',
       decoded_dimensions: { width: 4, height: 2 },
     },
-    lut: null,
+    lookSource: null,
     graph: buildColorGraph(params, null, exposure),
     params,
     exposure,
@@ -193,7 +193,7 @@ function geometryManifestFor(options: GeometryManifestOptions = {}) {
       filename: 'a.dng',
       decoded_dimensions: source,
     },
-    lut: null,
+    lookSource: null,
     graph: buildColorGraph(params, null, exposure),
     render_params: {
       ...toManifestRenderParams(params, exposure),
@@ -360,7 +360,10 @@ describe('prepareReplay', () => {
     async (_label, descriptor) => {
       const manifest = sealRenderManifest({
         ...manifestFor(),
-        color_graph: { fingerprint: 'f'.repeat(64), descriptor },
+        color_graph: {
+          fingerprint: 'f'.repeat(64),
+          descriptor: descriptor as ColorGraphDescriptor,
+        },
       })
       expect(verifyManifestSha256(manifest)).toBe(true)
       const path = join(dir, 'old.json')
@@ -384,20 +387,13 @@ describe('prepareReplay', () => {
     const manifest = manifestFor()
     const withLut = {
       ...manifest,
-      lut: {
-        kind: 'local-file' as const,
-        filename: 'look.cube',
-        sha256: 'd'.repeat(64),
-        input_contract: {
-          gamut: 'srgb-rec709',
-          transfer: 'srgb',
-          range: 'full' as const,
-        },
-        output_contract: {
-          gamut: 'srgb-rec709',
-          transfer: 'srgb',
-          range: 'full' as const,
-          role: 'display-look',
+      look: {
+        look_sha256: '1'.repeat(64),
+        source: {
+          kind: 'file' as const,
+          format: 'cube' as const,
+          filename: 'look.cube',
+          sha256: 'd'.repeat(64),
         },
       },
     }
@@ -499,7 +495,7 @@ describe('prepareReplay with a recorded geometry', () => {
     const doctored = createRenderManifest({
       kind: 'export',
       source_raw: { ...manifest.source_raw, decoded_dimensions: SENSOR },
-      lut: null,
+      lookSource: null,
       graph: buildColorGraph(
         parseRenderParams({ contrast: 5 }),
         null,
@@ -567,7 +563,7 @@ describe('replaying a sealed manifest that records out-of-schema params', () => 
     return createRenderManifest({
       kind: unsealed.kind,
       source_raw: unsealed.source_raw,
-      lut: null,
+      lookSource: null,
       graph: buildColorGraph(parseRenderParams(graphParams), null, exposure),
       render_params: {
         ...unsealed.render_params,
@@ -719,7 +715,7 @@ describe('replaying an explicit zero raw-render exposure', () => {
     const manifest = createRenderManifest({
       kind: 'preview',
       source_raw: manifestFor().source_raw,
-      lut: null,
+      lookSource: null,
       graph: buildColorGraph(params, null, zero),
       render_params: toManifestRenderParams(params, zero),
       policy: manifestFor().policy,
@@ -907,7 +903,7 @@ describe('runReplay with a geometry', () => {
     const plain = createRenderManifest({
       kind: 'export',
       source_raw: manifest.source_raw,
-      lut: null,
+      lookSource: null,
       graph: buildColorGraph(
         parseRenderParams({ contrast: 5 }),
         null,
@@ -1463,7 +1459,7 @@ describeWithFixture('runReplay', () => {
           filename: source.filename,
           decoded_dimensions: { width: 4032, height: 3024 },
         },
-        lut: null,
+        lookSource: null,
         graph: rendered.graph,
         params,
         exposure: rendered.exposure,

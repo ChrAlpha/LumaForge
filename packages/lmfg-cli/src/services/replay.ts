@@ -3,7 +3,6 @@ import type {
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 import type {
-  ColorGraphDescriptor,
   GeometryParams,
   RecordedExportFrame,
   RenderEnvironment,
@@ -14,6 +13,7 @@ import {
   createRenderManifest,
   describeColorGraph,
   fingerprintColorGraph,
+  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
 import type { CleanupFailure } from '../protocol/errors'
@@ -40,12 +40,8 @@ import {
 } from './color-graph'
 import type { ExportFrame } from './export'
 import { exposureFromManifest, runFullResolutionExport } from './export'
-import type { EffectiveLutRanges, ResolvedLut } from './lut'
-import {
-  contractInputFromIdentity,
-  loadLutFile,
-  resolveLutContract,
-} from './lut'
+import type { ResolvedLut } from './lut'
+import { contractInputFromLook, loadLutFile, resolveLutContract } from './lut'
 import { describeGeometryRefusal, percentToQuality } from './manifest'
 import { renderPreview } from './preview'
 
@@ -61,22 +57,6 @@ export type ReplayPlan = {
 
 export function replayKey(manifest: RenderManifest): string {
   return manifest.manifest_sha256.slice(0, 12)
-}
-
-/**
- * The verified descriptor records the ranges the graph actually applied;
- * browser manifests may record `'unknown'` in the identity when the user
- * left a range unspecified, and replay must not guess a different one.
- */
-function effectiveLutRangesFromManifest(
-  manifest: RenderManifest,
-): EffectiveLutRanges {
-  const profile = (manifest.color_graph.descriptor as ColorGraphDescriptor)
-    .lut_profile
-  return {
-    input_range: profile?.input.range,
-    output_range: profile?.output.range,
-  }
 }
 
 type Dimensions = { width: number; height: number }
@@ -207,40 +187,44 @@ export async function prepareReplay(input: {
   }
 
   let lut: ResolvedLut | null = null
-  if (manifest.lut) {
-    if (manifest.lut.kind !== 'local-file') {
-      throw new LmfgError('args.invalid', {
-        message: `Replaying ${manifest.lut.kind} LUT identities is not supported; only local-file LUTs can be replayed.`,
-      })
-    }
+  if (manifest.look) {
+    const recorded = manifest.look
+    const provenance = recorded.source
+    const fileHash = lookSourceSha256(provenance)
+    const name =
+      provenance.kind === 'file' ? provenance.filename : provenance.entry_id
     const lutPath =
       input.lutPath ??
-      workspacePaths.lutCacheFile(input.workspaceRoot, manifest.lut.sha256)
+      workspacePaths.lutCacheFile(input.workspaceRoot, fileHash)
     if (!(await fileExists(lutPath))) {
       throw new LmfgError('file.not_found', {
-        message: `LUT ${manifest.lut.filename} (sha256 ${manifest.lut.sha256.slice(0, 12)}…) was not found at ${lutPath}; pass --lut <file> or fetch it into the workspace cache.`,
+        message: `LUT ${name} (sha256 ${fileHash.slice(0, 12)}…) was not found at ${lutPath}; pass --lut <file> or fetch it into the workspace cache.`,
         suggestedNextActions: [
-          `lmfg lut fetch --url <url> --sha256 ${manifest.lut.sha256} --allow-network`,
+          `lmfg lut fetch --url <url> --sha256 ${fileHash} --allow-network`,
         ],
       })
     }
     const loaded = await loadLutFile(lutPath, input.cwd)
-    if (loaded.sha256 !== manifest.lut.sha256) {
-      throw new LmfgError('hash.mismatch', {
-        message: `LUT ${loaded.filename} does not match the manifest (expected sha256 ${manifest.lut.sha256.slice(0, 12)}…, got ${loaded.sha256.slice(0, 12)}…).`,
+    const contract = manifest.color_graph.descriptor.lut_profile!
+    lut = resolveLutContract(loaded, contractInputFromLook(contract))
+    if (lut.identity.look_sha256 !== recorded.look_sha256) {
+      throw new LmfgError('replay.mismatch', {
+        message: 'The rebuilt look does not match the manifest look_sha256.',
         details: {
-          expected_sha256: manifest.lut.sha256,
-          actual_sha256: loaded.sha256,
+          stage: 'look',
+          expected_sha256: recorded.look_sha256,
+          actual_sha256: lut.identity.look_sha256,
         },
       })
     }
-    lut = resolveLutContract(
-      loaded,
-      contractInputFromIdentity(
-        manifest.lut,
-        effectiveLutRangesFromManifest(manifest),
-      ),
-    )
+    if (loaded.sha256 !== fileHash) {
+      throw new LmfgError('hash.mismatch', {
+        message: `LUT ${loaded.filename} does not match the manifest (expected sha256 ${fileHash.slice(0, 12)}…, got ${loaded.sha256.slice(0, 12)}…).`,
+        details: { expected_sha256: fileHash, actual_sha256: loaded.sha256 },
+      })
+    }
+    // A cache filename is just a locator. Replay keeps the verified origin.
+    lut.identity = recorded
   }
 
   const params = manifestToRenderParams(manifest.render_params)
@@ -493,7 +477,7 @@ export async function runReplay(input: ReplayRunInput): Promise<ReplayResult> {
     replayManifest = createRenderManifest({
       kind: manifest.kind,
       source_raw: manifest.source_raw,
-      lut: plan.lut?.identity ?? null,
+      lookSource: plan.lut?.identity.source ?? null,
       graph,
       render_params: geometry ? { ...renderParams, geometry } : renderParams,
       policy: manifest.policy,

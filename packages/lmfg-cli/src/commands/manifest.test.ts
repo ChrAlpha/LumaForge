@@ -52,7 +52,7 @@ function sealed(kind: Kind, edit: (manifest: Json) => void = () => {}): Json {
           filename: 'x.dng',
           decoded_dimensions: SOURCE,
         },
-        lut: null,
+        lookSource: null,
         graph: buildColorGraph(params, null, exposure),
         params,
         exposure,

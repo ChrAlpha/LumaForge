@@ -252,7 +252,7 @@ describeWithFixture('lmfg agent loop', () => {
       lightness: 0,
     })
     expect(manifest.policy.max_pixels).toBe(300000)
-    expect(manifest.lut.sha256).toBe(DISPLAY_CUBE_SHA)
+    expect(manifest.look.source.sha256).toBe(DISPLAY_CUBE_SHA)
   }, 60_000)
 
   it('refuses a malformed declared profile at the render preview command', async () => {
