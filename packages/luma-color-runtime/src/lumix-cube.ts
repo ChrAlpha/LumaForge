@@ -64,9 +64,7 @@ export function lumixPhotoStyle(
   let style: string | undefined
   for (const [i, raw] of lines.entries()) {
     const line = raw.trim()
-    if (/^TITLE[ \t]+(?:"[^"]*"|[^\s"#][^"#]*)$/.test(line)) {
-      if (!dataStarted) titleLine = i
-    } else if (/#\s*LUMIXPHOTOSTYLE\b/i.test(line)) {
+    if (/#\s*LUMIXPHOTOSTYLE\b/i.test(line)) {
       const value = /^#LUMIXPHOTOSTYLE ([A-Z0-9]+)$/.exec(line)?.[1]
       if (
         style ||
@@ -77,6 +75,8 @@ export function lumixPhotoStyle(
       )
         throw new LumixPhotoStyleError(i + 1)
       style = value
+    } else if (/^TITLE[ \t]+(?:"[^"]*"|[^\s"#][^"#]*)$/.test(line)) {
+      if (!dataStarted) titleLine = i
     } else if (/^[+.0-9-]/.test(line)) dataStarted = true
   }
   return style ?? (format === 'lumix-cube' ? 'VLOG' : undefined)

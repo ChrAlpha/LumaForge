@@ -600,19 +600,20 @@ describe('parseCubeLUT profile metadata', () => {
 it('reads only a listed Photo Style directly below TITLE and keeps a recorded generic interpretation', () => {
   const title = 'TITLE "Camera"'
   const tag = '#LUMIXPHOTOSTYLE VLOG'
-  const rows = ['LUT_3D_SIZE 2', ...Array.from({length: 8}).fill('0 0 0')]
+  const rows = ['LUT_3D_SIZE 2', ...Array.from({ length: 8 }).fill('0 0 0')]
   const cube = (...header: string[]) => [...header, ...rows].join('\n')
   for (const style of ['VLOG', 'STD', 'LCLASG', 'HLG', '2100HLG', '2100HLGF'])
     expect(
-      parseCubeLUT(cube(title, `#LUMIXPHOTOSTYLE ${  style}`)).lumixPhotoStyle,
+      parseCubeLUT(cube(title, `#LUMIXPHOTOSTYLE ${style}`)).lumixPhotoStyle,
     ).toBe(style)
   for (const malformed of [
     cube(tag, title),
     cube(title, '', tag),
     cube(title, '#LUMIXPHOTOSTYLE TYPO'),
+    cube('TITLE "#LUMIXPHOTOSTYLE VLOG"'),
     cube(title, tag, tag),
-    `${cube(title)  }\n${  tag}`,
-    `${cube(title)  } ${  tag}`,
+    `${cube(title)}\n${tag}`,
+    `${cube(title)} ${tag}`,
     cube(title, '#LUMIXPHOTOSTYLE\tSTD'),
   ])
     expect(() => parseCubeLUT(malformed, { format: 'lumix-cube' })).toThrow(
