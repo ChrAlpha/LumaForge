@@ -15,6 +15,7 @@ export default defineConfig({
     projects: [
       './vitest.app.config.ts',
       './vitest.tooling.config.ts',
+      packageProject('look-compiler'),
       packageProject('luma-color-runtime'),
       packageProject('luma-raw-runtime'),
       packageProject('luma-jpeg-runtime'),

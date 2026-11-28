@@ -56,10 +56,10 @@ jobs:
 
           force_all='^(\.github/workflows/build\.yml|\.node-version|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/actions/'
           app_paths='^(src/|tests/browser/|scripts/(build|deploy|native-runtime|quality|webgpu)/|plugins/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|packages/render-engine/|public/|index\.html|deploy\.config\.mjs|playwright\.config\.ts|vite\.config\.ts|vitest.*\.config\.ts|tsconfig.*|eslint.*)'
-          runtime_paths='^(packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
+          runtime_paths='^(packages/look-compiler/|packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
           webgpu_paths='^(src/lib/webgpu/|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
-          cli_paths='^(packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/)'
+          cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/)'
 
           app=false
           runtime=false
@@ -251,6 +251,9 @@ jobs:
       - name: Test render engine
         run: pnpm --filter @lumaforge/render-engine test
 
+      - name: Typecheck and build look compiler
+        run: pnpm --filter @lumaforge/look-compiler typecheck && pnpm --filter @lumaforge/look-compiler build
+
   native:
     needs: changes
     if: ${{ needs.changes.outputs.native == 'true' }}
@@ -378,6 +381,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.test-node-version }}
+
+      - name: Test look fidelity on the matrix runtime
+        run: pnpm --filter @lumaforge/look-compiler test
 
       - name: Test lmfg CLI and MCP server
         env:

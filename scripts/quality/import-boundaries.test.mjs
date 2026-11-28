@@ -105,6 +105,18 @@ const FIXTURES = [
     '../src',
   ],
   [
+    'look-compiler',
+    'packages/look-compiler/src/probe.ts',
+    '@lumaforge/luma-jpeg-runtime',
+    '@lumaforge/luma-color-runtime',
+  ],
+  [
+    'look-compiler',
+    'packages/look-compiler/src/probe.ts',
+    '@lumaforge/render-engine/export',
+    '@lumaforge/render-engine/manifest',
+  ],
+  [
     'geometry-kernel',
     'packages/render-engine/src/geometry/index.ts',
     '../export/geometry/export-geometry',

@@ -190,6 +190,7 @@ it('selects the jobs that check each kind of change', () => {
     ['playwright.config.ts', ['app']],
     // Its version names the prebuilt artifacts the app build and lmfg run.
     ['packages/luma-native-artifacts/package.json', ['app', 'cli']],
+    ['packages/look-compiler/src/report.ts', ['cli', 'runtime']],
     ['docs/README.md', []],
   ]) {
     expect(jobsFor(file), file).toEqual(expected)

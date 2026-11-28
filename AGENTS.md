@@ -53,8 +53,7 @@ image-editor assumptions.
   render previews and exports, replay recorded renders, and show or verify
   manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
   and whether the recorded geometry and output dimensions can be exported.
-  Measuring fidelity against a reference render belongs to the product
-  direction above.
+  The look compiler measures SDR fidelity headlessly on its versioned test set.
 - A full-resolution JPEG may also carry an ISO 21496-1 HDR gain map
   (BT.2020 primaries, 203-nit reference white, 1000-nit nominal peak). Its
   primary is the plain SDR export byte for byte once its APP2 segments go.
@@ -274,6 +273,11 @@ image-editor assumptions.
     `parseRenderManifest` (the hash over the whole
     file, then the v2 structure and descriptor-derived look hash), which `lmfg` and `lmfg-mcp` read
     manifests through.
+- `packages/look-compiler` measures SDR fidelity in the browser and Node.
+  `packages/look-compiler/src/test-set-definition.ts` declares the versioned
+  scene samples and their overlapping classes. The reference runs the export
+  color graph in one row band. Reports record encoding and pipeline fidelity,
+  the pipeline model and its validation, and the reproducible verdict.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
   fixtures, benchmarks, and native verification.
@@ -316,6 +320,9 @@ from the packages.
 - Color intent, tone/color/HSL math, LUT parsing and contract resolution, the
   export color graph, the row-band executor, and the HDR rendition and its
   gain map: `packages/luma-color-runtime`.
+- CIELAB and CIEDE2000 are in `packages/luma-color-runtime/src/color-difference.ts`.
+- Look test sets, reference evaluations, fidelity reports, and the compile
+  targets and codecs that use them belong to `packages/look-compiler`.
 - Full-resolution export, export geometry planning and resampling, CPU preview
   rendering and the preview plan, policy and resource budgets, and render
   manifests: `packages/render-engine`.
@@ -705,6 +712,9 @@ These are owner decisions. They override cleanup advice that says otherwise.
     affect both the CLI and the browser export manifest: run the render-engine
     tests, `pnpm test:cli`, and `src/modules/raw-processor/services/export`
     app tests together.
+  - Look compiler changes under `packages/look-compiler`: build dependencies
+    with `pnpm cli:build:deps`, then run the package's typecheck, test and
+    build scripts. The CI CLI matrix also tests it on the Node floor.
   - Repository tooling and browser specs: `pnpm typecheck:tooling` checks
     the root TypeScript configs and the TypeScript under `scripts/` and
     `plugins/` (`tsconfig.tooling.json`), and `pnpm typecheck:browser` checks

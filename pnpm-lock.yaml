@@ -423,6 +423,18 @@ importers:
         specifier: ^22
         version: 22.20.7
 
+  packages/look-compiler:
+    dependencies:
+      '@lumaforge/luma-color-runtime':
+        specifier: workspace:*
+        version: link:../luma-color-runtime
+      '@lumaforge/render-engine':
+        specifier: workspace:*
+        version: link:../render-engine
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/luma-color-runtime: {}
 
   packages/luma-jpeg-runtime:

@@ -19,6 +19,7 @@ const SOURCE_DIRS = [
   'src',
   'packages/lmfg-cli/src',
   'packages/lmfg-mcp/src',
+  'packages/look-compiler/src',
   'packages/luma-color-runtime/src',
   'packages/luma-jpeg-runtime/src',
   'packages/luma-jpeg-runtime/worker',

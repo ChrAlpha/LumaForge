@@ -13,6 +13,9 @@
       ],
       "ignoreDependencies": ["@iconify-json/mingcute", "vercel", "wrangler"]
     },
+    "packages/look-compiler": {
+      "project": ["src/**/*.ts"]
+    },
     "packages/luma-raw-runtime": {
       "entry": ["benchmarks/bench-runtime.ts"]
     }

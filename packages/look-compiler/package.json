@@ -1,0 +1,24 @@
+{
+  "name": "@lumaforge/look-compiler",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SDR reference evaluation and fidelity measurement for compiled LumaForge looks.",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src"
+  },
+  "dependencies": {
+    "@lumaforge/luma-color-runtime": "workspace:*",
+    "@lumaforge/render-engine": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

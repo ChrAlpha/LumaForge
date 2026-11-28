@@ -115,6 +115,30 @@ export const IMPORT_BOUNDARIES = Object.freeze([
     ],
   },
   {
+    name: 'look-compiler',
+    reason:
+      'look fidelity runs on synthetic colors in browsers and Node. Use the color runtime and the render-engine manifest entry for identity',
+    from: [under('packages/look-compiler/src')],
+    runtimeOnly: true,
+    forbidPaths: [
+      under('packages/luma-raw-runtime'),
+      under('packages/luma-jpeg-runtime'),
+      under('packages/luma-native-artifacts'),
+      under('packages/render-engine/src/export'),
+      under('packages/render-engine/src/preview'),
+      under('packages/lmfg-cli'),
+      under('packages/lmfg-mcp'),
+    ],
+    forbidPackages: [
+      '@lumaforge/luma-raw-runtime',
+      '@lumaforge/luma-jpeg-runtime',
+      '@lumaforge/luma-native-artifacts',
+      '@lumaforge/lmfg-cli',
+      '@lumaforge/lmfg-mcp',
+      'node:*',
+    ],
+  },
+  {
     name: 'geometry-kernel',
     reason:
       '@lumaforge/render-engine/geometry loads only its matrix kernel, so any consumer can import it without a runtime package',
