@@ -28,13 +28,22 @@ function layerVerdict(stats: FidelityStats): FidelityVerdict {
 export function fidelityVerdict(
   encoding: FidelityStats | null,
   pipeline: PipelineFidelity | null,
+  labels: readonly string[] = [],
 ): FidelityVerdict {
   if (!pipeline) return 'refused'
   const pipelineRank = VERDICTS.indexOf(layerVerdict(pipeline))
   const encodingRank = encoding ? VERDICTS.indexOf(layerVerdict(encoding)) : 0
   const modelRank =
     pipeline.model.validation === 'unverified' ? VERDICTS.indexOf('close') : 0
-  return VERDICTS[Math.max(pipelineRank, encodingRank, modelRank)]
+  // An exact artifact preserves the source grid. A newly sampled grid is at best close.
+  const structuralRank =
+    labels.includes('non-spec-pipeline') ||
+    labels.some((label) => /^resampled-\d+-to-\d+$/.test(label))
+      ? VERDICTS.indexOf('close')
+      : 0
+  return VERDICTS[
+    Math.max(pipelineRank, encodingRank, modelRank, structuralRank)
+  ]
 }
 
 export function formatFidelityVerdict(report: {

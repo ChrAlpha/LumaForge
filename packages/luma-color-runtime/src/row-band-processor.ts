@@ -57,12 +57,12 @@ const LEGAL_RANGE_OFFSET = 64 / 1023
 const LEGAL_RANGE_INV_SCALE = 1023 / (940 - 64)
 const SRGB_TO_PROPHOTO_MATRIX = getGamutMatrix('srgb-rec709', 'prophoto-rgb')
 
-function applySignalRangeForLutInput(value: number, isLegalRange: boolean) {
+export function encodeLutSignalRange(value: number, isLegalRange: boolean) {
   if (!isLegalRange) return value
   return value * LEGAL_RANGE_SCALE + LEGAL_RANGE_OFFSET
 }
 
-function removeSignalRangeFromLutOutput(value: number, isLegalRange: boolean) {
+export function decodeLutSignalRange(value: number, isLegalRange: boolean) {
   if (!isLegalRange) return value
   return (value - LEGAL_RANGE_OFFSET) * LEGAL_RANGE_INV_SCALE
 }
@@ -414,15 +414,15 @@ function compileLutSampler(
         inputMatrix[8] * sceneB
     }
 
-    lutInputEncoded[0] = applySignalRangeForLutInput(
+    lutInputEncoded[0] = encodeLutSignalRange(
       encodeTransfer.encode(lutInputLinearR),
       inputIsLegalRange,
     )
-    lutInputEncoded[1] = applySignalRangeForLutInput(
+    lutInputEncoded[1] = encodeLutSignalRange(
       encodeTransfer.encode(lutInputLinearG),
       inputIsLegalRange,
     )
-    lutInputEncoded[2] = applySignalRangeForLutInput(
+    lutInputEncoded[2] = encodeLutSignalRange(
       encodeTransfer.encode(lutInputLinearB),
       inputIsLegalRange,
     )
@@ -441,9 +441,9 @@ function compileLutSampler(
       normalizeLutSample(lutInputDomain[2], domainMin[2], inverseDomainSpanB),
       out,
     )
-    out[0] = removeSignalRangeFromLutOutput(out[0], outputIsLegalRange)
-    out[1] = removeSignalRangeFromLutOutput(out[1], outputIsLegalRange)
-    out[2] = removeSignalRangeFromLutOutput(out[2], outputIsLegalRange)
+    out[0] = decodeLutSignalRange(out[0], outputIsLegalRange)
+    out[1] = decodeLutSignalRange(out[1], outputIsLegalRange)
+    out[2] = decodeLutSignalRange(out[2], outputIsLegalRange)
   }
 }
 

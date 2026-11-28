@@ -105,7 +105,8 @@ export const reportSchema = z
   })
   .refine(
     (report) =>
-      report.verdict === fidelityVerdict(report.encoding, report.pipeline),
+      report.verdict ===
+      fidelityVerdict(report.encoding, report.pipeline, report.labels),
     {
       path: ['verdict'],
       message: 'The verdict does not match the layer measurements.',

@@ -67,3 +67,36 @@ export function sampleLutTrilinear(
 
   return output
 }
+
+/** Interpolate the four vertices on the cell diagonal selected by descending RGB fractions. */
+export function sampleLutTetrahedral(
+  data: Float32Array,
+  size: number,
+  r: number,
+  g: number,
+  b: number,
+  output: [number, number, number] = [0, 0, 0],
+): [number, number, number] {
+  const last = size - 1
+  const axis = (value: number, stride: number) => {
+    const position = clamp01(value) * last
+    const cell = Math.min(Math.floor(position), last - 1)
+    return { base: cell * stride, fraction: position - cell, stride }
+  }
+  const axes = [axis(r, 3), axis(g, 3 * size), axis(b, 3 * size * size)]
+  const [first, second, third] = axes.sort(
+    (left, right) => right.fraction - left.fraction,
+  )
+  const v0 = first.base + second.base + third.base
+  const v1 = v0 + first.stride
+  const v2 = v1 + second.stride
+  const v3 = v2 + third.stride
+  for (let i = 0; i < 3; i++) {
+    output[i] =
+      (1 - first.fraction) * data[v0 + i] +
+      (first.fraction - second.fraction) * data[v1 + i] +
+      (second.fraction - third.fraction) * data[v2 + i] +
+      third.fraction * data[v3 + i]
+  }
+  return output
+}

@@ -56,7 +56,7 @@ export function measureLookFidelity(
     reference,
     encoding,
     pipeline,
-    verdict: fidelityVerdict(encoding, pipeline),
+    verdict: fidelityVerdict(encoding, pipeline, input.labels),
     thresholds_version: 1 as const,
     labels: [
       ...new Set([...(input.labels ?? []), ...requiredLabels(pipeline)]),

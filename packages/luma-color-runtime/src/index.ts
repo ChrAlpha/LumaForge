@@ -63,8 +63,10 @@ export {
   LUMIX_MAX_GRID,
 } from './lumix-cube'
 export * from './lut-contract'
+export { compressLutInputToDomain } from './lut-domain'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'
 export { resolveLUTProfile } from './lut-profile-resolution'
+export { sampleLutTetrahedral, sampleLutTrilinear } from './lut3d'
 export type { ColorTriplet, Mat3 } from './matrix'
 export {
   createD65RgbTransform,
@@ -73,6 +75,7 @@ export {
   getRgbToXyzTransform,
   mat3Identity,
   mat3ToColumnMajor,
+  matVec3,
 } from './matrix'
 export type { OklabVec3 } from './oklab'
 export {

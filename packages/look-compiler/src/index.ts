@@ -1,3 +1,9 @@
+export {
+  compileLook,
+  type CompileResult,
+  type CompileTarget,
+  type TargetAcceptance,
+} from './compile'
 export type {
   FidelityStat,
   FidelityStats,
@@ -10,10 +16,12 @@ export {
   parseLookFidelityReport,
 } from './report'
 export type { CompileTargetId, LookFidelityReport } from './report-schema'
+export { reportSchema as lookFidelityReportSchema } from './report-schema'
 export {
   checkFidelityReproduction,
   type FidelityReproduction,
 } from './reproduction'
+export { panasonicLumixCube } from './targets/panasonic-lumix'
 export {
   copyLookTestSet,
   type LookTestSet,
@@ -22,3 +30,4 @@ export {
 } from './test-set'
 export type { FidelityVerdict } from './verdict'
 export { fidelityVerdict, formatFidelityVerdict } from './verdict'
+export { verifyArtifact } from './verify'
