@@ -9,9 +9,8 @@ import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
 import { useLutContractBrowserState } from '../../../hooks/useLutContractBrowserState'
-import { composeLUTContractProfile } from '../../../services/look/lut-contract'
 import type { LUTOutputOption } from '../../../services/look/lut-output-options'
-import { toOutputCarrierProfile } from '../../../services/look/lut-output-options'
+import { composeLUTOutputOption } from '../../../services/look/lut-output-options'
 import { LUTOutputOptionButton } from '../../shared/lut/LUTOutputOptionButton'
 import { LUTProfileButton } from '../../shared/lut/LUTProfileButton'
 import {
@@ -70,6 +69,7 @@ export function LUTContractBrowser({
     query,
     suggestions,
     currentProfile,
+    draftInputProfile,
   })
 
   useEffect(() => {
@@ -123,11 +123,7 @@ export function LUTContractBrowser({
   }
 
   const handleOutputSelect = (option: LUTOutputOption) => {
-    const inputProfile = draftInputProfile ?? option.sourceProfile
-
-    onSelect(
-      composeLUTContractProfile(inputProfile, toOutputCarrierProfile(option)),
-    )
+    onSelect(composeLUTOutputOption(option, draftInputProfile))
     onClose({ restoreFocus: true })
   }
 

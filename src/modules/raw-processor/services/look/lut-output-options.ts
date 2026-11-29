@@ -1,7 +1,7 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { resolveUnsupportedLUTOutputReason } from '@lumaforge/luma-color-runtime'
 
-import { toSelectableContract } from './lut-contract'
+import { composeLUTContractProfile, toSelectableContract } from './lut-contract'
 import { getProfileOutputLabel, groupByProfile } from './lut-contract-labels'
 
 export type LUTOutputOption = {
@@ -22,10 +22,15 @@ export function dedupeProfiles(profiles: LUTColorProfile[]) {
   })
 }
 
-export function dedupeOutputOptions(options: LUTOutputOption[]) {
-  const seen = new Set<string>()
+export function dedupeOutputOptions(
+  options: LUTOutputOption[],
+  alreadyShown: LUTOutputOption[] = [],
+) {
+  const signalKey = (option: LUTOutputOption) =>
+    [option.gamut, option.transfer, option.range].join(':')
+  const seen = new Set(alreadyShown.map(signalKey))
   return options.filter((option) => {
-    const key = [option.gamut, option.transfer, option.range].join(':')
+    const key = signalKey(option)
     if (seen.has(key)) return false
     seen.add(key)
     return true
@@ -72,15 +77,22 @@ export function toSearchOutputOption(
  * these; a LUT's declared output stays shown as declared even when export
  * refuses it, so the refusal can say why.
  */
-export function isExportableOutputOption(option: LUTOutputOption): boolean {
-  return (
-    resolveUnsupportedLUTOutputReason({
-      ...option.sourceProfile,
-      role: 'technical-output',
-      outputGamut: option.gamut,
-      outputTransfer: option.transfer,
-      outputRange: option.range,
-    }) === undefined
+export function isExportableOutputOption(
+  option: LUTOutputOption,
+  input?: LUTColorProfile | null,
+): boolean {
+  return !resolveUnsupportedLUTOutputReason(
+    composeLUTOutputOption(option, input),
+  )
+}
+
+export function composeLUTOutputOption(
+  option: LUTOutputOption,
+  input?: LUTColorProfile | null,
+) {
+  return composeLUTContractProfile(
+    input ?? option.sourceProfile,
+    toOutputCarrierProfile(option),
   )
 }
 

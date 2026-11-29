@@ -95,8 +95,7 @@ function getComposedContractRole(
 
   if (
     inputProfile.role === 'display-look' &&
-    hasDisplayLikeInput(inputProfile) &&
-    outputIsDisplayLike
+    hasDisplayLikeInput(inputProfile)
   ) {
     return 'display-look'
   }

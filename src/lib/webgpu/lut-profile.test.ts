@@ -1,4 +1,7 @@
-import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
+import type {
+  ColorGamutId,
+  LUTColorProfile,
+} from '@lumaforge/luma-color-runtime'
 import {
   getGamutMatrix,
   getLUTColorProfile,
@@ -30,21 +33,41 @@ function drawn(profile: LUTColorProfile) {
   return look.uniforms
 }
 
-const IDENTITY_MATRIX = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+function expectGamutMatrix(
+  matrix: Float32Array,
+  from: ColorGamutId,
+  to: ColorGamutId,
+) {
+  const expected =
+    from === to
+      ? [1, 0, 0, 0, 1, 0, 0, 0, 1]
+      : Array.from(mat3ToColumnMajor(getGamutMatrix(from, to)))
+  expect(Array.from(matrix)).toEqual(expected)
+}
 
 describe('webGPU LUT uniforms', () => {
   it.each(
     TIER1_LUT_COLOR_PROFILES.filter(
       (profile) => profile.role === 'display-look',
     ),
-  )('draws Tier 1 display profile $id in its own transfer', (profile) => {
+  )('draws Tier 1 display profile $id in its table space', (profile) => {
     const uniforms = drawn(profile)
     expect(uniforms.lutRole).toBe(LUT_ROLE_UNIFORMS['display-look'])
     expect(uniforms.lutInputTransfer).toBe(
       LUT_TRANSFER_UNIFORMS[profile.inputTransfer],
     )
-    expect(Array.from(uniforms.lutOutputToDisplayGamut)).toEqual(
-      IDENTITY_MATRIX,
+    expect(uniforms.lutOutputTransfer).toBe(
+      LUT_TRANSFER_UNIFORMS[profile.outputTransfer ?? profile.inputTransfer],
+    )
+    expectGamutMatrix(
+      uniforms.inputToLutGamut,
+      'srgb-rec709',
+      profile.inputGamut,
+    )
+    expectGamutMatrix(
+      uniforms.lutOutputToDisplayGamut,
+      profile.outputGamut ?? profile.inputGamut,
+      'srgb-rec709',
     )
   })
 
@@ -64,10 +87,10 @@ describe('webGPU LUT uniforms', () => {
       outputTransfer: 'srgb',
       outputRange: 'full',
     })
-    expect(Array.from(uniforms.lutOutputToDisplayGamut)).toEqual(
-      Array.from(
-        mat3ToColumnMajor(getGamutMatrix('display-p3', 'srgb-rec709')),
-      ),
+    expectGamutMatrix(
+      uniforms.lutOutputToDisplayGamut,
+      'display-p3',
+      'srgb-rec709',
     )
   })
 
@@ -88,13 +111,15 @@ describe('webGPU LUT uniforms', () => {
       lutInputRange: LUT_RANGE_UNIFORMS.legal,
       lutOutputRange: LUT_RANGE_UNIFORMS.full,
     })
-    expect(Array.from(uniforms.inputToLutGamut)).toEqual(
-      Array.from(
-        mat3ToColumnMajor(getGamutMatrix('prophoto-rgb', profile.inputGamut)),
-      ),
+    expectGamutMatrix(
+      uniforms.inputToLutGamut,
+      'prophoto-rgb',
+      profile.inputGamut,
     )
-    expect(Array.from(uniforms.lutOutputToDisplayGamut)).toEqual(
-      IDENTITY_MATRIX,
+    expectGamutMatrix(
+      uniforms.lutOutputToDisplayGamut,
+      'srgb-rec709',
+      'srgb-rec709',
     )
   })
 })

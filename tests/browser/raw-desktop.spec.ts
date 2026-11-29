@@ -6,7 +6,11 @@ import { expect, test } from '@playwright/test'
 import { AUDIT_CATALOG_URL, serveAuditCatalog } from './support/catalog'
 import { createCube } from './support/files'
 import { gateRawFixture, PUBLIC_DNG, RAW_FIXTURE } from './support/fixtures'
-import { nextCpuFrame, settledCpuFrame } from './support/frames'
+import {
+  nextCpuFrame,
+  settledCpuFrame,
+  settledGpuFrame,
+} from './support/frames'
 import {
   chooseRaw,
   expectWebGPUPreview,
@@ -208,6 +212,56 @@ test('closes the LUT contract browser on a second click and keeps its options in
   await trigger.click()
   await expect(browser).toHaveCount(0)
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('applies an untagged local cube in Display P3 and names its output on the desktop rail', async ({
+  page,
+}, testInfo) => {
+  const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
+  testInfo.setTimeout(240_000)
+  await openLab(page, testInfo, { surface: 'desktop' })
+  await loadRaw(page, rawPath)
+  await expectWebGPUPreview(page, testInfo)
+  const path = testInfo.outputPath('Print.cube')
+  await writeFile(
+    path,
+    createCube('Print', (value) => value * 0.45),
+  )
+  await page
+    .locator('input[type="file"][accept=".cube"]')
+    .first()
+    .setInputFiles(path)
+
+  const change = page.getByRole('button', { name: 'Change LUT contract' })
+  await expect(change).toBeVisible()
+  const before = await settledGpuFrame(page)
+  await change.click()
+  const picker = page.getByRole('dialog', { name: 'LUT contract browser' })
+  await picker.getByLabel('Search LUT contract').fill('Display P3')
+  const input = picker.getByRole('button', {
+    name: 'Use Display P3 / sRGB as LUT input',
+  })
+  await expect(input).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath('display-p3-picker.png'),
+    animations: 'disabled',
+  })
+  await input.click()
+  await picker
+    .getByRole('button', { name: 'Use Display P3 / sRGB as LUT output' })
+    .click()
+  await expect(picker).toHaveCount(0)
+  const output = page
+    .locator('p')
+    .filter({ has: page.getByText('LUT output:', { exact: true }) })
+  await expect(output).toHaveText('LUT output:Display P3 / sRGB')
+  await expect
+    .poll(() => settledGpuFrame(page), { timeout: 60_000 })
+    .not.toBe(before)
+  await page.screenshot({
+    path: testInfo.outputPath('display-p3-contract.png'),
+    animations: 'disabled',
+  })
 })
 
 test('keeps sparse online LUT resource entries compact on desktop', async ({

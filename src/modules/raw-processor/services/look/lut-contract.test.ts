@@ -60,6 +60,19 @@ describe('composeLUTContractProfile', () => {
     expect(composed.outputRange).toBe('full')
   })
 
+  it('keeps the selected display role with linear, HDR or log output', () => {
+    const p3 = requireProfile('display-p3-srgb')
+    for (const outputId of [
+      'srgb-linear',
+      'rec2100-pq',
+      'panasonic-vgamut-vlog',
+    ]) {
+      expect(composeLUTContractProfile(p3, requireProfile(outputId)).role).toBe(
+        'display-look',
+      )
+    }
+  })
+
   it('makes a scene input into display output a combined look/output', () => {
     const composed = composeLUTContractProfile(slog3, outputCarrier(rec709))
     expect(composed.role).toBe('combined-look-output')

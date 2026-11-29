@@ -16,6 +16,7 @@ import {
 type UseLutContractBrowserStateInput = {
   query: string
   suggestions: LUTColorProfile[]
+  draftInputProfile?: LUTColorProfile | null
   currentProfile?: LUTColorProfile | null
 }
 
@@ -23,6 +24,7 @@ export function useLutContractBrowserState({
   query,
   suggestions,
   currentProfile,
+  draftInputProfile,
 }: UseLutContractBrowserStateInput) {
   const searchResults = useMemo(() => searchLUTColorProfiles(query), [query])
   const hasQuery = query.trim().length > 0
@@ -59,16 +61,16 @@ export function useLutContractBrowserState({
       dedupeOutputOptions(
         [
           currentOutputOption,
-          ...visibleSuggestions
-            .map(
-              (profile) =>
-                toDeclaredOutputOption(profile) ??
-                toSearchOutputOption(profile),
-            )
-            .filter(isExportableOutputOption),
-        ].filter(Boolean) as LUTOutputOption[],
+          ...visibleSuggestions.map(
+            (profile) =>
+              toDeclaredOutputOption(profile) ?? toSearchOutputOption(profile),
+          ),
+        ].filter(
+          (option): option is LUTOutputOption =>
+            !!option && isExportableOutputOption(option, draftInputProfile),
+        ),
       ),
-    [currentOutputOption, visibleSuggestions],
+    [currentOutputOption, visibleSuggestions, draftInputProfile],
   )
   const groupedOutputOptions = useMemo(
     () =>
@@ -77,10 +79,13 @@ export function useLutContractBrowserState({
           searchResults
             .filter((profile) => !suggestionIds.has(profile.id))
             .map(toSearchOutputOption)
-            .filter(isExportableOutputOption),
+            .filter((option) =>
+              isExportableOutputOption(option, draftInputProfile),
+            ),
+          suggestedOutputOptions,
         ),
       ),
-    [searchResults, suggestionIds],
+    [searchResults, suggestionIds, draftInputProfile, suggestedOutputOptions],
   )
   const activeOutputOptionId = useMemo(() => {
     if (

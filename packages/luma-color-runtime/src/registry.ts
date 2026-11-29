@@ -132,7 +132,9 @@ function profile(
   }
 }
 
-export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
+// These profiles supplied implicit IDs in deployed contract selections. Keep
+// that projection stable when new explicitly selectable profiles are added.
+export const STORED_IMPLICIT_INPUT_PROFILES: LUTColorProfile[] = [
   profile(
     'arri-awg4-logc4',
     'ARRI Wide Gamut 4 / LogC4',
@@ -270,6 +272,55 @@ export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
     'srgb-rec709',
     'gamma24',
     ['Rec709 Gamma 2.4', 'BT.709 Gamma 2.4', 'Rec.709 BT.1886'],
+    undefined,
+    'display-look',
+  ),
+]
+
+export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
+  ...STORED_IMPLICIT_INPUT_PROFILES,
+  profile(
+    'display-p3-srgb',
+    'Display P3 / sRGB',
+    'display-p3',
+    'srgb',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'adobe-rgb-gamma22',
+    'Adobe RGB / Gamma 2.2',
+    'adobe-rgb',
+    'gamma22',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'prophoto-gamma18',
+    'ProPhoto RGB / Gamma 1.8',
+    'prophoto-rgb',
+    'gamma18',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'rec2020-sdk-rec709',
+    'Rec.2020 / SDK Rec.709',
+    'rec2020',
+    'rec2020',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'srgb-linear',
+    'sRGB / Linear',
+    'srgb-rec709',
+    'linear',
+    [],
     undefined,
     'display-look',
   ),

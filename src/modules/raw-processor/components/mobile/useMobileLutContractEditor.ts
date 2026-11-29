@@ -8,12 +8,9 @@ import { useLutContractBrowserState } from '../../hooks/useLutContractBrowserSta
 import { useLutContractSummary } from '../../hooks/useLutContractSummary'
 import type { LUTContractSelectionState } from '../../model/session'
 import type { LUTContractView } from '../../services/look/lut-contract'
-import {
-  composeLUTContractProfile,
-  toSelectableContract,
-} from '../../services/look/lut-contract'
+import { toSelectableContract } from '../../services/look/lut-contract'
 import type { LUTOutputOption } from '../../services/look/lut-output-options'
-import { toOutputCarrierProfile } from '../../services/look/lut-output-options'
+import { composeLUTOutputOption } from '../../services/look/lut-output-options'
 import type { LookContractStep } from './MobileLookFooter'
 
 /**
@@ -48,10 +45,13 @@ export function useMobileLutContractEditor({
     lutProfileSelection,
     lutProfileResolution,
   })
+  const [draftInputProfile, setDraftInputProfile] =
+    useState<LUTColorProfile | null>(summary.resolvedProfile ?? null)
   const browserState = useLutContractBrowserState({
     query: contractQuery,
     suggestions: summary.profileSuggestions,
     currentProfile: summary.resolvedProfile,
+    draftInputProfile,
   })
   const contractState = {
     ...summary,
@@ -68,8 +68,6 @@ export function useMobileLutContractEditor({
   const [contractStep, setContractStep] = useState<LookContractStep>(() =>
     initialContractStep(contractState.contractView.status),
   )
-  const [draftInputProfile, setDraftInputProfile] =
-    useState<LUTColorProfile | null>(contractState.resolvedProfile ?? null)
 
   const start = (
     step: LookContractStep = initialContractStep(
@@ -93,10 +91,7 @@ export function useMobileLutContractEditor({
   }
 
   const selectOutput = (option: LUTOutputOption) => {
-    const inputProfile = draftInputProfile ?? option.sourceProfile
-    onLutProfileSelect(
-      composeLUTContractProfile(inputProfile, toOutputCarrierProfile(option)),
-    )
+    onLutProfileSelect(composeLUTOutputOption(option, draftInputProfile))
     setContractQuery('')
     onComplete()
   }
