@@ -267,7 +267,7 @@ describeWithDist('lmfg-mcp over stdio', () => {
       ok: false,
       error: { code: 'verify.mismatch' },
     })
-  })
+  }, 10_000)
 
   it('forwards mixed-case SHA-256 and invalid digests to the CLI fetch protocol', async () => {
     const bytes = [

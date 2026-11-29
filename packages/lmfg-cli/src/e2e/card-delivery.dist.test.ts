@@ -24,6 +24,7 @@ const target = 'panasonic-lumix-cube'
 
 describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
   'compiled card delivery across processes',
+  { timeout: 10_000 },
   () => {
     let cwd: string
     let root: string

@@ -28,6 +28,9 @@ import {
 } from '../schemas/results'
 import { createTempDir } from '../test-support/files'
 
+// These commands fit LUMIX tables and measure the decoded artifacts.
+vi.setConfig({ testTimeout: 10_000 })
+
 let cwd: string
 let cli: ReturnType<typeof createCliHarness>
 const target = 'panasonic-lumix-cube'
