@@ -237,13 +237,14 @@ allows delivery. `approximate` needs `--accept-approximate`, and `refused`
 produces only the report. For FAT32 card delivery, LUMIX filenames use one to
 eight ASCII letters or digits followed by `.CUBE`. Reserved device names are
 excluded. Each name is claimed for one artifact digest in the workspace,
-ignoring ASCII letter case. A name already occupied on the card, including
-a filesystem alias for a non-ASCII name, gets a hash suffix. Reuse requires
-exactly one matching ASCII spelling on the card, with identical bytes.
-`--out <directory>` delivers the accepted bytes to the card root. If a
-matching name holds identical bytes, the returned path preserves the
-spelling already on the card. The model assumes
-ideal capture. Chart agreement on a LUMIX body remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
+ignoring ASCII letter case. `--out <directory>` delivers the accepted bytes
+to the card root. It reuses a file when exactly one ASCII spelling matches,
+the size matches, and reading the file confirms identical bytes. The returned
+path preserves the spelling on the card. Other occupants, including files
+that deny read access and filesystem aliases for non-ASCII names, keep their
+names and delivery tries a hash suffix. Directory access failures and device
+I/O errors stop delivery. The model assumes ideal capture. Chart agreement
+on a LUMIX body remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
 
 `look show` and `look list` include the accepted reports for each compiled
 artifact. Each measurement is stored immutably under its report SHA-256.
@@ -367,8 +368,8 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 
 Workspace artifacts and reports are published by atomic rename. Card delivery
 holds an exclusive lock while it flushes a temporary file and renames it to
-the camera filename. Identical files are reused. A retry takes over a lock
-when the recorded hostname matches and its PID is confirmed dead. On Linux
+the camera filename. A retry takes over a lock when the recorded hostname
+matches and its PID is confirmed dead. On Linux
 the boot ID and PID namespace inode must also be known and match. The same
 rule governs cleanup of unpublished lock directories. A published lock with
 an unverifiable owner keeps the card. After the bounded wait, `compile.card_busy`

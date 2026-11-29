@@ -39,12 +39,19 @@ async function resolveCardFile(
   // requested path already resolves, reuse only the entry it resolves to.
   if (
     !stat?.isFile() ||
+    stat.size !== BigInt(bytes.byteLength) ||
     (candidate && (candidate.dev !== stat.dev || candidate.ino !== stat.ino))
   )
     return null
-  return (await readFile(entryPath)).equals(bytes)
-    ? { path: entryPath, exists: true }
-    : null
+  try {
+    return (await readFile(entryPath)).equals(bytes)
+      ? { path: entryPath, exists: true }
+      : null
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EACCES' || code === 'EPERM') return null
+    throw error
+  }
 }
 
 export async function deliverCompiledCube(

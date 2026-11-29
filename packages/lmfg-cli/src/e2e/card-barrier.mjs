@@ -1,4 +1,4 @@
-// Preload only in the child CLI processes participating in this filesystem race.
+// Preload only in the child CLI processes exercising card delivery.
 import { existsSync, promises as fs } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
@@ -13,6 +13,26 @@ if (process.env.LMFG_TEST_CARD_HIDE_BOOT_ID) {
   fs.readFile = async (path, ...args) => {
     if (path === '/proc/sys/kernel/random/boot_id')
       throw new Error('Boot ID is unavailable in this process.')
+    return readFile(path, ...args)
+  }
+}
+const occupantError = process.env.LMFG_TEST_CARD_READ_ERROR
+if (occupantError) {
+  const occupant = join(process.cwd(), 'card', 'IDENTITY.CUBE')
+  const readFile = fs.readFile
+  fs.readFile = async (path, ...args) => {
+    if (path === occupant) {
+      await fs.appendFile(
+        join(process.cwd(), 'occupant-reads'),
+        `${occupantError}\n`,
+      )
+      throw Object.assign(
+        new Error(`Card file read failed: ${occupantError}`),
+        {
+          code: occupantError,
+        },
+      )
+    }
     return readFile(path, ...args)
   }
 }

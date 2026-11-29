@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
 
+import { panasonicLumixCube } from '@lumaforge/look-compiler'
+import { generateIdentityLUT } from '@lumaforge/luma-color-runtime'
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -71,6 +73,60 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
         timeout: 10000,
         interval: 10,
       })
+
+    const identityBytes = panasonicLumixCube.encode(
+      generateIdentityLUT(17),
+      'Identity',
+    )
+
+    it.each([
+      [5000, 'EACCES'],
+      ['same size', 'EACCES'],
+      ['same size', 'EPERM'],
+    ] as const)(
+      'keeps an unreadable occupant (%s, %s) and claims only the suffix',
+      async (size, code) => {
+        const digest = sha256Hex(identityBytes)
+        const filename = `IDEN${digest.slice(0, 4).toUpperCase()}.CUBE`
+        const original =
+          size === 'same size' ? identityBytes : new Uint8Array(size)
+        const card = join(cwd, 'card')
+        await mkdir(card)
+        const occupant = join(card, 'IDENTITY.CUBE')
+        await writeFile(occupant, original)
+        const { stdout } = await cardRun({ LMFG_TEST_CARD_READ_ERROR: code })
+        const result = LookCompileResultSchema.parse(JSON.parse(stdout).result)
+        expect(result.artifact).toMatchObject({ filename, sha256: digest })
+        expect(result.delivery.path).toBe(join(card, filename))
+        expect(sha256Hex(await readFile(result.delivery.path!))).toBe(digest)
+        expect((await readdir(card)).sort()).toEqual(
+          [filename, 'IDENTITY.CUBE'].sort(),
+        )
+        expect((await readFile(occupant)).equals(original)).toBe(true)
+        const claims = join(root, 'compiled', target, 'names')
+        expect(await readdir(claims)).toEqual([filename])
+        expect(await readFile(join(claims, filename, 'sha256'), 'utf8')).toBe(
+          `${digest}\n`,
+        )
+        const reads = join(cwd, 'occupant-reads')
+        if (size === 'same size')
+          expect(await readFile(reads, 'utf8')).toBe(`${code}\n`)
+        else expect(existsSync(reads)).toBe(false)
+      },
+    )
+
+    it('propagates a device I/O error while comparing a same-size card file', async () => {
+      const card = join(cwd, 'card')
+      await mkdir(card)
+      await writeFile(join(card, 'IDENTITY.CUBE'), identityBytes)
+      await expect(
+        cardRun({ LMFG_TEST_CARD_READ_ERROR: 'EIO' }),
+      ).rejects.toMatchObject({
+        stdout: expect.stringContaining('Card file read failed: EIO'),
+      })
+      expect(await readdir(card)).toEqual(['IDENTITY.CUBE'])
+      expect(existsSync(join(root, 'compiled', target, 'names'))).toBe(false)
+    })
 
     it('recovers the claimed name after interruption during a partial card write', async () => {
       const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
