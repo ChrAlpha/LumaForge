@@ -173,8 +173,10 @@ in the error details until a contract is confirmed. An explicitly unknown input
 range resolves to full. Inspect, ingest and show report `input-range-assumed-full`
 in `assumptions` alongside the effective contract.
 
-`look inspect` and `look ingest` read Camera Raw Look XMP from its packet
-or with `--format adobe-xmp`. The RGBTable declares the input and output of a
+`look inspect` and `look ingest` recognize Camera Raw Look XMP by its
+`.xmp` extension or by packet markup in the first 4 KiB. Use
+`--format adobe-xmp` for another filename with a longer XML preamble.
+The RGBTable declares the input and output of a
 full-range display look. A 1D table expands into three independent channel
 curves on the 3D grid. The look runs at amount 1. Its provenance records
 `authored_for: adobe-camera-raw` and `base_rendering: linear-clip-srgb`,

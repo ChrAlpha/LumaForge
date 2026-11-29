@@ -1,4 +1,6 @@
-import { readFile, stat } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import type { FileHandle } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 
 import { AdobeRgbTableError, readAdobeXmpLut } from '@lumaforge/look-compiler'
@@ -73,35 +75,34 @@ export function requireCubeFormat(
   return format === 'lumix-cube' ? format : 'cube'
 }
 
-/** XML starts with markup after its optional UTF-8/16/32 BOM and XML space. */
-function startsXml(bytes: Uint8Array): boolean {
-  let i = 0
-  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) i = 3
-  else if (
-    (bytes[0] === 0xFE && bytes[1] === 0xFF) ||
-    (bytes[0] === 0xFF && bytes[1] === 0xFE)
+// The packet markers and XML punctuation are ASCII in UTF-8, UTF-16 and
+// UTF-32. Inspect only the bounded header; the XMP reader decodes and checks
+// namespaces and all profile properties on the admitted bytes.
+async function hasXmpPrefix(file: FileHandle): Promise<boolean> {
+  const prefix = Buffer.alloc(4096)
+  const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
+  const markup = prefix
+    .toString('latin1', 0, bytesRead)
+    .replaceAll('\0', '')
+    .replace(/^(?:\xEF\xBB\xBF|\xFF\xFE|\xFE\xFF)/, '')
+    .trimStart()
+  if (/^<\?xpacket(?:\s|\?)/.test(markup)) return true
+  // The document element can follow an XML declaration or comments.
+  const root = markup.replace(
+    /^(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->)[ \t\r\n]*)+/,
+    '',
   )
-    i = 2
-  else if (
-    bytes[0] === 0 &&
-    bytes[1] === 0 &&
-    bytes[2] === 0xFE &&
-    bytes[3] === 0xFF
-  )
-    i = 4
-  while ([0, 9, 10, 13, 32].includes(bytes[i])) i++
-  return bytes[i] === 0x3C
+  return /^<(?:[^\s:<>/]+:)?(?:xmpmeta|xapmeta|RDF)(?=[\s/>])/.test(root)
 }
 
 function lookFormat(
   filename: string,
   declared?: string,
-  bytes?: Uint8Array,
+  xmp = false,
 ): FileFormat {
   if (
     declared === 'adobe-xmp' ||
-    (declared === undefined &&
-      (filename.toLowerCase().endsWith('.xmp') || (bytes && startsXml(bytes))))
+    (declared === undefined && (filename.toLowerCase().endsWith('.xmp') || xmp))
   )
     return 'adobe-xmp'
   if (declared === 'cube' || declared === 'lumix-cube') return declared
@@ -111,19 +112,33 @@ function lookFormat(
   })
 }
 
-/** Read and hash one snapshot. An absent source has no bytes to verify. */
-export async function readLookSourceBytes(path: string) {
+async function openLookSource(path: string) {
   try {
     if (!(await stat(path)).isFile()) {
       throw new LmfgError('args.invalid', {
         message: `Look source is not a file: ${path}`,
       })
     }
-    const bytes = await readFile(path)
-    return { bytes, sha256: sha256Hex(bytes) }
+    return await open(path, 'r')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw error
+  }
+}
+
+async function readAndHash(file: FileHandle) {
+  const bytes = await file.readFile()
+  return { bytes, sha256: sha256Hex(bytes) }
+}
+
+/** Read and hash one snapshot. An absent source has no bytes to verify. */
+export async function readLookSourceBytes(path: string) {
+  const file = await openLookSource(path)
+  if (!file) return null
+  try {
+    return await readAndHash(file)
+  } finally {
+    await file.close()
   }
 }
 
@@ -139,12 +154,23 @@ export async function loadLookFile(
   const absolutePath = resolve(cwd, path)
   const filename = basename(absolutePath)
   const declared = options.recordedFormat ?? options.format
-  const source = await readLookSourceBytes(absolutePath)
-  const format = lookFormat(filename, declared, source?.bytes)
-  if (!source)
-    throw new LmfgError('file.not_found', {
-      message: `Look source not found: ${absolutePath}`,
-    })
+  const explicit =
+    declared === undefined ? undefined : lookFormat(filename, declared)
+  const file = await openLookSource(absolutePath)
+  let format: FileFormat
+  let source: Awaited<ReturnType<typeof readAndHash>>
+  try {
+    format =
+      explicit ??
+      lookFormat(filename, undefined, file ? await hasXmpPrefix(file) : false)
+    if (!file)
+      throw new LmfgError('file.not_found', {
+        message: `Look source not found: ${absolutePath}`,
+      })
+    source = await readAndHash(file)
+  } finally {
+    await file?.close()
+  }
   if (options.expectedSha256 && options.expectedSha256 !== source.sha256)
     throw new LmfgError('look.identity_mismatch', {
       message: 'The stored source bytes do not match the look record.',

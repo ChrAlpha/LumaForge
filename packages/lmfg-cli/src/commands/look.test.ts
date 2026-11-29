@@ -1,4 +1,11 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import { writeAdobeXmp } from '@lumaforge/look-compiler'
@@ -107,6 +114,60 @@ describe('workspace looks', () => {
         ),
       })
     }
+  })
+
+  it('rejects a sparse 2 GiB non-look before reading or hashing the payload', async () => {
+    const name = 'non-look.dng'
+    await writeFile(join(cwd, name), '')
+    await truncate(join(cwd, name), 2 ** 31)
+    for (const args of [
+      ['inspect'],
+      ['ingest'],
+      ['inspect', '--format', 'np3'],
+    ]) {
+      const result = await cli.run('look', ...args, name)
+      expect(result.code).toBe(3)
+      expect(result.envelope.error?.code).toBe('look.format_unsupported')
+    }
+    // Unrelated XML is not a Camera Raw packet, even with an XML declaration.
+    const svg = join(cwd, 'drawing.svg')
+    await writeFile(
+      svg,
+      '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg">',
+    )
+    await truncate(svg, 2 ** 31)
+    expect((await cli.run('look', 'inspect', svg)).envelope.error?.code).toBe(
+      'look.format_unsupported',
+    )
+  })
+
+  it('requires the opening markup within the bounded prefix for extensionless detection', async () => {
+    const xml = new TextDecoder().decode(
+      writeAdobeXmp(
+        {
+          dimensions: 1,
+          divisions: 2,
+          primaries: 'p3',
+          gamma: 'srgb',
+          gamut: 'clip',
+          samples: Uint16Array.of(0, 0, 0, 65535, 65535, 65535),
+        },
+        'Daylight',
+        '',
+      ),
+    )
+    const file = join(cwd, 'payload')
+    await writeFile(file, `\uFEFF  \t\r\n${xml}`)
+    expect(
+      (await cli.run('look', 'inspect', file)).envelope.result?.format,
+    ).toBe('adobe-xmp')
+    await writeFile(file, ' '.repeat(64 * 1024) + xml)
+    expect((await cli.run('look', 'inspect', file)).envelope.error?.code).toBe(
+      'look.format_unsupported',
+    )
+    expect(
+      (await cli.run('look', 'inspect', file, '--format', 'adobe-xmp')).code,
+    ).toBe(0)
   })
 
   it('reports unknown input as full at every boundary and keeps the first source on re-ingest', async () => {
