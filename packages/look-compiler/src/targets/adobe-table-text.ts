@@ -5,8 +5,18 @@ import { AdobeRgbTableError, maxAdobeTableBytes } from './adobe-rgbtable'
 const alphabet =
   "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`'|()[]{}@%$#"
 
+function base85Length(bytes: number): number {
+  return bytes + Math.ceil(bytes / 4)
+}
+
+// dng_big_table.cpp, EncodeAsBinary: the four-byte size precedes a zlib
+// stream with a destination capacity of n + floor(n / 256) + 64 bytes.
+const maxFrameBytes =
+  4 + maxAdobeTableBytes + Math.floor(maxAdobeTableBytes / 256) + 64
+const maxTableTextLength = base85Length(maxFrameBytes)
+
 export function encodeAdobeBase85(bytes: Uint8Array): string {
-  const ascii = new Uint8Array(bytes.length + Math.ceil(bytes.length / 4))
+  const ascii = new Uint8Array(base85Length(bytes.length))
   let written = 0
   for (let start = 0; start < bytes.length; start += 4) {
     const count = Math.min(4, bytes.length - start)
@@ -76,6 +86,8 @@ export function encodeAdobeTableText(bytes: Uint8Array): string {
 export async function decodeAdobeTableText(
   text: string,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  if (text.length > maxTableTextLength)
+    throw new AdobeRgbTableError('table-text-too-long')
   const frame = decodeAdobeBase85(text)
   if (frame.length < 4) throw new AdobeRgbTableError('truncated-zlib-frame')
   const size = new DataView(frame.buffer).getUint32(0, true)

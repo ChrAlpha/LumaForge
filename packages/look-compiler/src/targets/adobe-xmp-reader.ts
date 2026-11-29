@@ -52,6 +52,9 @@ function parseXml(bytes: Uint8Array): Element {
   const stack: Element[] = []
   let root: Element | undefined
   const parser = new SaxesParser({ xmlns: true })
+  parser.on('doctype', () => {
+    throw new AdobeRgbTableError('unsupported-xmp-doctype')
+  })
   parser.on('opentag', (tag) => {
     for (const attr of Object.values(tag.attributes)) {
       if (attr.uri !== RDF_NS) continue
@@ -149,7 +152,10 @@ function propertyKey(local: string): string | undefined {
 }
 
 function readProperties(root: Element): Map<string, string | undefined> {
-  const roots = isElement(root, XMP_NS, 'xmpmeta') ? root.children : [root]
+  // The Adobe toolkit's PickBestRoot also recognizes the original xapmeta name.
+  const wrapped =
+    isElement(root, XMP_NS, 'xmpmeta') || isElement(root, XMP_NS, 'xapmeta')
+  const roots = wrapped ? root.children : [root]
   const rdf = roots.filter((node) => isElement(node, RDF_NS, 'RDF'))
   if (rdf.length !== 1) throw new AdobeRgbTableError('invalid-xmp-rdf')
   const properties = new Map<string, string | undefined>()

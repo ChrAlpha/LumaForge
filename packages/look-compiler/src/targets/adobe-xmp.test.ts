@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { deflateSync } from 'node:zlib'
 
 import { describe, expect, it } from 'vitest'
 
@@ -12,7 +13,7 @@ import {
 import { adobeTableFingerprint } from './adobe-md5'
 import type { AdobeRgbTable } from './adobe-rgbtable'
 import { encodeAdobeRgbTable } from './adobe-rgbtable'
-import { encodeAdobeTableText } from './adobe-table-text'
+import { encodeAdobeBase85, encodeAdobeTableText } from './adobe-table-text'
 import { CRS_NS, RDF_NS, writeAdobeXmp, XMP_NS } from './adobe-xmp'
 
 const table: AdobeRgbTable = {
@@ -222,6 +223,83 @@ describe('adobe Look XMP', () => {
       await expect(
         readAdobeXmp(new TextEncoder().encode(document)),
       ).rejects.toThrow('invalid-xmp-rdf')
+  })
+
+  it('reads the legacy xapmeta wrapper by namespace', async () => {
+    const xml = new TextDecoder()
+      .decode(packet(profileAttributes))
+      .replaceAll('meta:xmpmeta', 'meta:xapmeta')
+    expect(
+      (await readAdobeXmp(new TextEncoder().encode(xml))).fingerprint,
+    ).toBe(fingerprint)
+    await expect(
+      readAdobeXmp(new TextEncoder().encode(xml.replace(XMP_NS, 'urn:other'))),
+    ).rejects.toMatchObject({ code: 'invalid-xmp-rdf' })
+  })
+
+  it('refuses a DOCTYPE declaration before reading its document', async () => {
+    const xml = new TextDecoder().decode(packet(profileAttributes))
+    for (const body of [xml, '<undeclared:element/>']) {
+      const bytes = new TextEncoder().encode(`<!DOCTYPE profile>${body}`)
+      await expect(readAdobeXmp(bytes)).rejects.toMatchObject({
+        code: 'unsupported-xmp-doctype',
+      })
+    }
+    expect(
+      (
+        await readAdobeXmp(
+          propertyPacket('Name', '', '<![CDATA[<!DOCTYPE profile>]]>'),
+        )
+      ).name,
+    ).toBe('<!DOCTYPE profile>')
+  })
+
+  it('bounds the table text before base85 decoding in attribute and element form', async () => {
+    // The SDK's maximum flagged 64³ frame occupies at most 1,973,905 base85 characters.
+    const oversized = '~'.repeat(1_973_906)
+    for (const bytes of [
+      packet(`${referenceAttribute} c:${tableKey}="${oversized}"`),
+      propertyPacket(tableKey, '', oversized),
+    ])
+      await expect(readAdobeXmp(bytes)).rejects.toMatchObject({
+        code: 'table-text-too-long',
+      })
+    const limit = encoded.padEnd(1_973_905, ' ')
+    expect(
+      (await readAdobeXmp(propertyPacket(tableKey, '', limit))).fingerprint,
+    ).toBe(fingerprint)
+  })
+
+  it('reads the largest flagged table with stored and platform-compressed zlib blocks', async () => {
+    const divisions = 64
+    const data = createHash('shake256', { outputLength: 6 * divisions ** 3 })
+      .update('RGBTable')
+      .digest()
+    const samples = new Uint16Array(
+      data.buffer,
+      data.byteOffset,
+      data.length / 2,
+    )
+    const stream = encodeAdobeRgbTable({
+      ...table,
+      dimensions: 3,
+      divisions,
+      samples,
+    })
+    const digest = adobeTableFingerprint(stream)
+    const frame = Buffer.concat([Buffer.alloc(4), deflateSync(stream)])
+    frame.writeUInt32LE(stream.length)
+    for (const text of [
+      encodeAdobeTableText(stream),
+      encodeAdobeBase85(frame),
+    ]) {
+      const profile = await readAdobeXmp(
+        packet(`c:RGBTable="${digest}" c:Table_${digest}="${text}"`),
+      )
+      expect(profile.fingerprint).toBe(digest)
+      expect(profile.table.flags).toBe(1)
+      expect(Buffer.from(profile.table.samples.buffer).equals(data)).toBe(true)
+    }
   })
 
   it.each([
