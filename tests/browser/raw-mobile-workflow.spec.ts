@@ -1516,16 +1516,19 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     })
     .toBeGreaterThanOrEqual(-1)
 
-  await page.getByLabel('Search LUT contract').fill('display srgb')
+  await page.getByLabel('Search LUT contract').fill('Display P3')
   await page
-    .getByRole('button', { name: 'Use Display sRGB as LUT input', exact: true })
+    .getByRole('button', {
+      name: 'Use Display P3 / sRGB as LUT input',
+      exact: true,
+    })
     .click()
   const output = page.getByRole('region', { name: /: output$/ })
   await expect(output).toContainText('2 / 2')
-  await page.getByLabel('Search LUT contract').fill('display srgb')
+  await page.getByLabel('Search LUT contract').fill('sRGB Linear')
   await page
     .getByRole('button', {
-      name: 'Use Display sRGB as LUT output',
+      name: 'Use sRGB / Linear as LUT output',
       exact: true,
     })
     .click()
@@ -1535,7 +1538,14 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
   await expect(
     lookStrip(page).locator('[data-mobile-lut-tile="custom"]'),
   ).toHaveAttribute('data-state', 'applied')
-  await expect(
-    page.getByRole('button', { name: /^Edit color contract for/ }),
-  ).toBeVisible()
+  const contractLabel = 'Display P3 / sRGB → sRGB / Rec.709 primaries / Linear'
+  const footer = page.getByRole('button', {
+    name: `Edit color contract for ${contractLabel}`,
+    exact: true,
+  })
+  await expect(footer).toHaveText(contractLabel)
+  await page.screenshot({
+    path: testInfo.outputPath('mobile-look-contract.png'),
+    animations: 'disabled',
+  })
 })

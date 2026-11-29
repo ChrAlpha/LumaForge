@@ -328,16 +328,20 @@ describe('mobileLookDeck', () => {
   it.each(displayOutputCases)(
     'shows the $kind $gamut/$transfer in the Look footer',
     ({ contract, label }) => {
-      const { container } = renderDeck(
+      renderDeck(
         applied('Print.cube', SHA_KODAK, {
           kind: 'confirmed',
           confidence: 'metadata',
           contract,
         }),
       )
-      expect(
-        container.querySelector('[data-look-footer="confirmed"]'),
-      ).toHaveTextContent(`→ ${label}`)
+      const button = screen.getByRole('button', {
+        name: /^Edit color contract for/,
+      })
+      expect(button).toHaveTextContent(`→ ${label}`)
+      expect(button).toHaveAccessibleName(
+        `Edit color contract for ${button.textContent}`,
+      )
     },
   )
 
