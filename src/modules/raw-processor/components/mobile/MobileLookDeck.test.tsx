@@ -609,6 +609,12 @@ describe('mobileLookDeck', () => {
 
     it('applies a complete recommendation in one tap and returns to the strip', async () => {
       const controls = applied('SLog3 Look', 'd'.repeat(64), null, {
+        lutProfileSelection: {
+          status: 'recommended',
+          fingerprint: 'slog3-look',
+          title: 'SLog3 Look',
+          recommendations: [confirmedDisplayLook],
+        },
         lutProfileResolution: recommended(confirmedDisplayLook),
       })
       const onViewChange = vi.fn()

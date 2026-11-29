@@ -619,7 +619,7 @@ describe('desktop LUT contract status', () => {
 
     expect(
       within(browser).getByRole('button', {
-        name: 'Use sRGB / Rec.709 primaries / sRGB as LUT output',
+        name: 'Use Display sRGB as LUT output',
       }),
     ).toHaveAttribute('aria-pressed', 'true')
   })

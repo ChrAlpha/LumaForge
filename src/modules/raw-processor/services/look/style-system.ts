@@ -26,25 +26,20 @@ export function buildLUTContractSelectionState(
       status: 'confirmed',
       fingerprint: lut.fingerprint,
       profileId: describeContractInput(resolution.contract).id,
+      recommendations: lut.fileRecommendations,
       confidence: resolution.confidence,
     }
   }
-  if (resolution.kind === 'recommended') {
+  if (
+    resolution.kind === 'recommended' ||
+    resolution.kind === 'unsupported-output'
+  ) {
     return {
-      status: 'recommended',
+      status: resolution.kind,
       fingerprint: lut.fingerprint,
       title: lut.title,
       sourceName: lut.sourceName,
-      recommendations: resolution.recommendations,
-    }
-  }
-  if (resolution.kind === 'unsupported-output') {
-    return {
-      status: 'unsupported-output',
-      fingerprint: lut.fingerprint,
-      title: lut.title,
-      sourceName: lut.sourceName,
-      recommendations: resolution.recommendations,
+      recommendations: lut.fileRecommendations ?? [],
     }
   }
   return {

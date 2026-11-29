@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 import { AUDIT_CATALOG_URL, serveAuditCatalog } from './support/catalog'
-import { createCube } from './support/files'
+import { createCube, expectStoredP3Contract } from './support/files'
 import { gateRawFixture, PUBLIC_DNG, RAW_FIXTURE } from './support/fixtures'
 import {
   nextCpuFrame,
@@ -272,21 +272,7 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
     .locator('p')
     .filter({ has: page.getByText('LUT output:', { exact: true }) })
   await expect(output).toHaveText('LUT output:Display P3 / sRGB')
-  const selections = await page.evaluate(() =>
-    Object.values(
-      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
-    ),
-  )
-  expect(selections).toContainEqual({
-    inputProfile: 'display-p3-srgb',
-    role: 'display-look',
-    inputGamut: 'display-p3',
-    inputTransfer: 'srgb',
-    inputRange: 'full',
-    outputGamut: 'display-p3',
-    outputTransfer: 'srgb',
-    outputRange: 'full',
-  })
+  await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
   await expect
     .poll(() => settledGpuFrame(page), { timeout: 60_000 })
     .not.toBe(before)
@@ -294,6 +280,51 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
     path: testInfo.outputPath('display-p3-contract.png'),
     animations: 'disabled',
   })
+
+  const pressed = picker.getByRole('button', { pressed: true })
+  const inputTab = picker.getByRole('tab', { name: 'Input', exact: true })
+  const outputTab = picker.getByRole('tab', { name: 'Output', exact: true })
+  const rec709Output = picker.getByRole('button', {
+    name: 'Use sRGB / Rec.709 primaries / Gamma 2.4 as LUT output',
+  })
+  for (const from of ['registry', 'suggestion'] as const) {
+    await change.click()
+    await expect(pressed).toHaveCount(1)
+    await search.fill('Display P3')
+    const fromRegistry = from === 'registry'
+    await expect(registry).toHaveAttribute('aria-pressed', String(fromRegistry))
+    await expect(suggested).toHaveAttribute(
+      'aria-pressed',
+      String(!fromRegistry),
+    )
+    await registry.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath(`desktop-${from}-reopened.png`),
+      animations: 'disabled',
+    })
+    await search.clear()
+    await outputTab.click()
+    await expect(pressed).toHaveCount(1)
+    await expect(fromRegistry ? p3Output : rec709Output).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await inputTab.click()
+    await (fromRegistry ? suggested : registry).click()
+    await (fromRegistry ? rec709Output : p3Output).click()
+    await expect(picker).toHaveCount(0)
+    if (fromRegistry) {
+      await expectStoredP3Contract(
+        page,
+        'combined-look-output',
+        'srgb-rec709',
+        'gamma24',
+      )
+    } else {
+      await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
+    }
+  }
 })
 
 test('keeps sparse online LUT resource entries compact on desktop', async ({

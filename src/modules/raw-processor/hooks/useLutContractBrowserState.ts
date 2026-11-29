@@ -1,5 +1,5 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { searchLUTColorProfiles } from '@lumaforge/luma-color-runtime'
+import { TIER1_LUT_COLOR_PROFILES } from '@lumaforge/luma-color-runtime'
 import { useMemo } from 'react'
 
 import type { LUTOutputOption } from '../services/look/lut-output-options'
@@ -23,33 +23,33 @@ export function useLutContractBrowserState({
   currentProfile,
   draftInputProfile,
 }: UseLutContractBrowserStateInput) {
-  const registry = useMemo(() => searchLUTColorProfiles(query), [query])
-  const recommendations = useMemo(
-    () => searchLUTColorProfiles(query, suggestions),
-    [query, suggestions],
-  )
-
   return useMemo(() => {
     const currentOutput =
       currentProfile && toProfileOutputOption(currentProfile)
-    const suggestedOutputs = recommendations.map(
+    const input = draftInputProfile ?? currentProfile
+    const suggestedOutputs = suggestions.map(
       (profile) =>
         toProfileOutputOption(profile) ?? toSearchOutputOption(profile),
     )
-    if (currentOutput) suggestedOutputs.unshift(currentOutput)
     const canApply = (option: LUTOutputOption) =>
-      isExportableOutputOption(option, draftInputProfile)
+      isExportableOutputOption(option, input)
     return {
-      inputs: buildLUTPickerOptions(
-        recommendations,
-        registry,
-        draftInputProfile,
-      ),
+      inputs: buildLUTPickerOptions(suggestions, TIER1_LUT_COLOR_PROFILES, {
+        applied: currentProfile,
+        selected: input,
+        query,
+      }),
       outputs: buildLUTPickerOptions(
         suggestedOutputs.filter(canApply),
-        registry.map(toSearchOutputOption).filter(canApply),
-        currentOutput,
+        TIER1_LUT_COLOR_PROFILES.map(toSearchOutputOption).filter(canApply),
+        {
+          applied:
+            currentOutput && canApply(currentOutput)
+              ? currentOutput
+              : undefined,
+          query,
+        },
       ),
     }
-  }, [currentProfile, draftInputProfile, recommendations, registry])
+  }, [currentProfile, draftInputProfile, query, suggestions])
 }

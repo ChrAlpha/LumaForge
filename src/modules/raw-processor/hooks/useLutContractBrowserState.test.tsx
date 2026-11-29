@@ -27,9 +27,14 @@ describe('useLutContractBrowserState', () => {
     expect(result.current.inputs.suggested.map((row) => row.value)).toContain(
       profile,
     )
-    expect(
-      result.current.outputs.suggested.filter((row) => row.selected),
-    ).toMatchObject([
+    const inputs = result.current.inputs.groups.flatMap((group) => group.items)
+    const outputs = result.current.outputs.groups.flatMap(
+      (group) => group.items,
+    )
+    expect(inputs.filter((row) => row.selected)).toMatchObject([
+      { value: currentProfile },
+    ])
+    expect(outputs.filter((row) => row.selected)).toMatchObject([
       { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
     ])
     expect(result.current.inputs.hasMatches).toBe(true)
@@ -57,9 +62,45 @@ describe('useLutContractBrowserState', () => {
       { selected: true, value: first },
     ])
     expect(result.current.outputs.suggested).toMatchObject([
-      { selected: true, value: { range: 'legal' } },
       { selected: false, value: { range: 'full' } },
+      { selected: true, value: { range: 'legal' } },
     ])
+  })
+  it('keeps the applied choice in its own group when the search excludes its profile', () => {
+    const registry = getLUTColorProfile('display-p3-srgb')!
+    const suggested: typeof registry = {
+      ...registry,
+      role: 'combined-look-output',
+      outputGamut: 'srgb-rec709',
+      outputTransfer: 'gamma24',
+      outputRange: 'full',
+    }
+    const { result, rerender } = renderHook(
+      (currentProfile: typeof registry) =>
+        useLutContractBrowserState({
+          query: 'unrelated-search',
+          suggestions: [suggested],
+          currentProfile,
+        }),
+      { initialProps: suggested },
+    )
+    expect(result.current.inputs.suggested).toMatchObject([
+      { selected: true, value: suggested },
+    ])
+    expect(result.current.outputs.suggested).toMatchObject([
+      { selected: true, value: { transfer: 'gamma24' } },
+    ])
+    expect(result.current.inputs.groups).toHaveLength(0)
+    expect(result.current.outputs.groups).toHaveLength(0)
+    rerender(registry)
+    expect(result.current.inputs.suggested).toHaveLength(0)
+    expect(result.current.outputs.suggested).toHaveLength(0)
+    expect(
+      result.current.inputs.groups.flatMap((group) => group.items),
+    ).toMatchObject([{ selected: true, value: registry }])
+    expect(
+      result.current.outputs.groups.flatMap((group) => group.items),
+    ).toMatchObject([{ selected: true, value: { label: registry.label } }])
   })
   it('offers the five display spaces and shows a selected output only once', () => {
     const p3 = getLUTColorProfile('display-p3-srgb')!

@@ -10,6 +10,7 @@ import {
   createCube,
   downloadJpeg,
   downloadManifest,
+  expectStoredP3Contract,
   EXPORT_JPEG_QUALITY_PERCENT,
   sha256,
 } from './support/files'
@@ -1556,23 +1557,52 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     exact: true,
   })
   await expect(footer).toHaveText(contractLabel)
-  const selections = await page.evaluate(() =>
-    Object.values(
-      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
-    ),
-  )
-  expect(selections).toContainEqual({
-    inputProfile: 'display-p3-srgb',
-    role: 'display-look',
-    inputGamut: 'display-p3',
-    inputTransfer: 'srgb',
-    inputRange: 'full',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'linear',
-    outputRange: 'full',
-  })
+  await expectStoredP3Contract(page, 'display-look', 'srgb-rec709', 'linear')
   await page.screenshot({
     path: testInfo.outputPath('mobile-look-contract.png'),
     animations: 'disabled',
   })
+
+  for (const from of ['registry', 'suggestion'] as const) {
+    await page.getByRole('button', { name: /^Edit color contract for/ }).click()
+    await expect(input.getByRole('button', { pressed: true })).toHaveCount(1)
+    await input.getByLabel('Search LUT contract').fill('Display P3')
+    const fromRegistry = from === 'registry'
+    await expect(registry).toHaveAttribute('aria-pressed', String(fromRegistry))
+    await expect(suggested).toHaveAttribute(
+      'aria-pressed',
+      String(!fromRegistry),
+    )
+    await registry.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath(`mobile-${from}-reopened.png`),
+      animations: 'disabled',
+    })
+    await registry.click()
+    const pressed = output.getByRole('button', { pressed: true })
+    await expect(pressed).toHaveCount(1)
+    if (fromRegistry) {
+      await expect(pressed).toHaveAccessibleName(
+        'Use sRGB / Linear as LUT output',
+      )
+      await output.getByRole('button', { name: 'Back to input' }).click()
+      await suggested.click()
+      await expect(lookStrip(page)).toBeVisible()
+      await expectStoredP3Contract(
+        page,
+        'combined-look-output',
+        'srgb-rec709',
+        'gamma24',
+      )
+    } else {
+      await expect(pressed).toHaveAccessibleName(
+        'Use sRGB / Rec.709 primaries / Gamma 2.4 as LUT output',
+      )
+      await output
+        .getByRole('button', { name: 'Use Display P3 / sRGB as LUT output' })
+        .click()
+      await expect(lookStrip(page)).toBeVisible()
+      await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
+    }
+  }
 })

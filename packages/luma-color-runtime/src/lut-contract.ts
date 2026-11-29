@@ -241,8 +241,9 @@ export function buildStoredContractSelection(
 export function toLUTContractSelection(
   profile: LUTColorProfile,
 ): StoredLUTContractSelection {
+  // A declared signal can have a display label without a registry profile.
   return {
-    inputProfile: profile.id,
+    ...(getLUTColorProfile(profile.id) && { inputProfile: profile.id }),
     role: profile.role,
     inputGamut: profile.inputGamut,
     inputTransfer: profile.inputTransfer,

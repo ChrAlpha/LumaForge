@@ -22,10 +22,12 @@ describe('useMobileLutContractEditor', () => {
           fingerprint: 'lut-test',
           profileId: resolved.id,
           confidence: 'user',
+          recommendations: [recommendation],
         },
         lutProfileResolution: {
-          kind: 'recommended',
-          recommendations: [recommendation],
+          kind: 'confirmed',
+          contract: toLUTContractSelection(resolved),
+          confidence: 'user',
         },
       }),
     )
@@ -46,7 +48,9 @@ describe('useMobileLutContractEditor', () => {
       },
     })
     expect(
-      result.current.outputs.suggested.filter((row) => row.selected),
+      result.current.outputs.groups
+        .flatMap((group) => group.items)
+        .filter((row) => row.selected),
     ).toMatchObject([
       { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
     ])
@@ -90,7 +94,9 @@ describe('useMobileLutContractEditor', () => {
       },
     })
     expect(
-      result.current.outputs.suggested.filter((row) => row.selected),
+      result.current.outputs.groups
+        .flatMap((group) => group.items)
+        .filter((row) => row.selected),
     ).toMatchObject([
       { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
     ])

@@ -1,5 +1,8 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { resolveUnsupportedLUTOutputReason } from '@lumaforge/luma-color-runtime'
+import {
+  resolveUnsupportedLUTOutputReason,
+  searchLUTColorProfiles,
+} from '@lumaforge/luma-color-runtime'
 
 import {
   composeLUTContractProfile,
@@ -27,6 +30,18 @@ function isInput(value: LUTPickerValue): value is LUTColorProfile {
   return 'inputGamut' in value
 }
 
+function profileOf(value: LUTPickerValue) {
+  return isInput(value) ? value : value.sourceProfile
+}
+
+function outputKey({
+  gamut,
+  transfer,
+  range,
+}: Pick<LUTOutputOption, 'gamut' | 'transfer' | 'range'>) {
+  return [gamut, transfer, range].join(':')
+}
+
 function contractKey(value: LUTPickerValue) {
   return isInput(value)
     ? [
@@ -35,20 +50,48 @@ function contractKey(value: LUTPickerValue) {
         value.inputTransfer,
         value.inputRange,
       ].join(':')
-    : [value.gamut, value.transfer, value.range].join(':')
+    : outputKey(value)
 }
 
-/** A picker row keeps the contract that gave it its key and pressed state. */
+/** Equal file, registry and applied choices share the first row with that contract. */
 export function buildLUTPickerOptions<T extends LUTPickerValue>(
   suggestions: readonly T[],
   registry: readonly T[],
-  selected?: T | null,
+  {
+    applied,
+    selected = applied,
+    query = '',
+  }: {
+    applied?: T | null
+    selected?: T | null
+    query?: string
+  } = {},
 ) {
+  const appliedKey = applied && contractKey(applied)
   const selectedKey = selected && contractKey(selected)
   const seen = new Set<string>()
+
   function rows(values: readonly T[]) {
+    // Keep the registry's search ranking. A pinned contract keeps its own
+    // suggestion or registry row even when its label misses the search.
+    let visible = values
+    if (query.trim()) {
+      const matches = searchLUTColorProfiles(query, values.map(profileOf))
+      const rank = new Map(matches.map((profile, index) => [profile, index]))
+      const rankOf = (value: T) => rank.get(profileOf(value)) ?? matches.length
+      visible = values
+        .filter((value) => {
+          const key = contractKey(value)
+          return (
+            rank.has(profileOf(value)) ||
+            key === appliedKey ||
+            key === selectedKey
+          )
+        })
+        .sort((left, right) => rankOf(left) - rankOf(right))
+    }
     const result: LUTPickerOption<T>[] = []
-    for (const value of values) {
+    for (const value of visible) {
       const key = contractKey(value)
       if (seen.has(key)) continue
       seen.add(key)
@@ -57,8 +100,10 @@ export function buildLUTPickerOptions<T extends LUTPickerValue>(
     return result
   }
   const suggested = rows(suggestions)
-  const groups = groupByProfile(rows(registry), ({ value }) =>
-    isInput(value) ? value : value.sourceProfile,
+  const retained = [applied, selected].filter((value) => value != null)
+  const groups = groupByProfile(
+    [...rows(registry), ...rows(retained)],
+    ({ value }) => profileOf(value),
   )
   return { suggested, groups, hasMatches: seen.size > 0 }
 }
@@ -111,6 +156,11 @@ export function composeLUTOutputOption(
   option: LUTOutputOption,
   input?: LUTColorProfile | null,
 ) {
+  if (input) {
+    const output = describeLUTContractOutput(input)
+    if (output.kind === 'declared' && outputKey(output) === outputKey(option))
+      return input
+  }
   return composeLUTContractProfile(
     input ?? option.sourceProfile,
     toOutputCarrierProfile(option),

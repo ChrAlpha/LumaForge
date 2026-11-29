@@ -38,7 +38,7 @@ describe('lutOutputOptions', () => {
     const { suggested: rows, groups } = buildLUTPickerOptions(
       [suggested],
       [sameSignal],
-      sameSignal,
+      { applied: sameSignal },
     )
 
     expect(rows).toHaveLength(1)
@@ -56,7 +56,7 @@ describe('lutOutputOptions', () => {
     const { suggested } = buildLUTPickerOptions(
       [base, gamut, transfer, range, { ...base, label: 'Alias' }],
       [],
-      range,
+      { applied: range },
     )
 
     expect(suggested.map((row) => row.value)).toEqual([
@@ -151,7 +151,7 @@ describe('lutOutputOptions', () => {
     const { suggested, groups } = buildLUTPickerOptions(
       [annotated, { ...annotated, outputRange: 'full' }],
       [sony, alias, gamut, transfer, range],
-      alias,
+      { applied: alias },
     )
     expect(suggested).toHaveLength(1)
     expect(suggested[0]).toMatchObject({ selected: false, value: annotated })

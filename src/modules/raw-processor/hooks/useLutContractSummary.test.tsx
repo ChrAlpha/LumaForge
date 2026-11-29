@@ -20,6 +20,7 @@ describe('useLutContractSummary', () => {
           fingerprint: 'lut-test',
           profileId: resolved.id,
           confidence: 'user',
+          recommendations: [recommendation],
         },
         lutProfileResolution: {
           kind: 'recommended',
@@ -81,7 +82,12 @@ describe('useLutContractSummary', () => {
 
     const { result } = renderHook(() =>
       useLutContractSummary({
-        lutProfileSelection: null,
+        lutProfileSelection: {
+          status: 'recommended',
+          fingerprint: 'lut-test',
+          title: 'Sony Look',
+          recommendations: [recommendation],
+        },
         lutProfileResolution: {
           kind: 'recommended',
           recommendations: [recommendation],
@@ -106,7 +112,12 @@ describe('useLutContractSummary', () => {
 
     const { result } = renderHook(() =>
       useLutContractSummary({
-        lutProfileSelection: null,
+        lutProfileSelection: {
+          status: 'unsupported-output',
+          fingerprint: 'lut-test',
+          title: 'Sony Look',
+          recommendations: [recommendation],
+        },
         lutProfileResolution: {
           kind: 'unsupported-output',
           recommendations: [recommendation],
