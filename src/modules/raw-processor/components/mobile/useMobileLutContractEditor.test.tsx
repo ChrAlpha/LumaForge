@@ -38,7 +38,12 @@ describe('useMobileLutContractEditor', () => {
     expect(result.current.contractView).toEqual({
       status: 'confirmed',
       profile: resolved,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
     expect(result.current.activeOutputOptionId).toBeUndefined()
     expect(result.current.hasInputMatches).toBe(true)
@@ -78,7 +83,6 @@ describe('useMobileLutContractEditor', () => {
         gamut: 'srgb-rec709',
         transfer: 'srgb',
         range: 'full',
-        displayLike: true,
       },
     })
     expect(result.current.activeOutputOptionId).toBe(

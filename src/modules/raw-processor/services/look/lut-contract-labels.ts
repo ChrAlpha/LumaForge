@@ -7,14 +7,8 @@ import {
 import type { KnownLUTContractOutput, LUTContractOutput } from './lut-contract'
 import { describeLUTContractOutput } from './lut-contract'
 
-const DISPLAY_OUTPUT_LABEL = 'Rec.709 display'
-
 /** Names a known contract output for the LUT surfaces. */
 export function formatLUTContractOutput(output: KnownLUTContractOutput) {
-  if (output.kind === 'display-implied' || output.displayLike) {
-    return DISPLAY_OUTPUT_LABEL
-  }
-
   const gamut = getColorGamut(output.gamut)?.label ?? output.gamut
   const transfer =
     getTransferFunction(output.transfer)?.label ?? output.transfer

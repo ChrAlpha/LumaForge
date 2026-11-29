@@ -20,14 +20,11 @@ import type { LUTContractSelectionState } from '../../model/session'
  */
 export type LUTContractOutput =
   | { kind: 'missing' }
-  | { kind: 'display-implied' }
   | {
-      kind: 'declared'
+      kind: 'declared' | 'display-implied'
       gamut: ColorGamutId
       transfer: TransferFunctionId
       range: SignalRange
-      /** The declared output is display-referred Rec.709. */
-      displayLike: boolean
     }
 
 export type KnownLUTContractOutput = Exclude<
@@ -56,22 +53,29 @@ export function describeLUTContractOutput(
   profile: LUTColorProfile,
 ): LUTContractOutput {
   const { outputGamut, outputTransfer, outputRange } = profile
-  if (!outputGamut || !outputTransfer || !outputRange) {
-    return profile.role === 'display-look' && hasDisplayLikeInput(profile)
-      ? { kind: 'display-implied' }
-      : { kind: 'missing' }
+  if (outputGamut && outputTransfer && outputRange) {
+    return {
+      kind: 'declared',
+      gamut: outputGamut,
+      transfer: outputTransfer,
+      range: outputRange,
+    }
   }
-
-  return {
-    kind: 'declared',
-    gamut: outputGamut,
-    transfer: outputTransfer,
-    range: outputRange,
-    displayLike: hasDisplayLikeInput({
-      inputGamut: outputGamut,
-      inputTransfer: outputTransfer,
-    }),
+  if (
+    !outputGamut &&
+    !outputTransfer &&
+    !outputRange &&
+    profile.role === 'display-look' &&
+    hasDisplayLikeInput(profile)
+  ) {
+    return {
+      kind: 'display-implied',
+      gamut: profile.inputGamut,
+      transfer: profile.inputTransfer,
+      range: 'full',
+    }
   }
+  return { kind: 'missing' }
 }
 
 /** The profile, when its output side is known well enough to apply it. */

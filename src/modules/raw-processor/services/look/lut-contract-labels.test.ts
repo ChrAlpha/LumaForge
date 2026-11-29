@@ -1,7 +1,10 @@
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { displayOutputCases } from './display-output.fixture'
+import { deriveLUTContractView } from './lut-contract'
 import {
+  formatLUTContractOutput,
   getProfileContractLabel,
   getProfileGroupLabel,
   getProfileOutputLabel,
@@ -12,18 +15,21 @@ const vlog709 = getLUTColorProfile('panasonic-vgamut-vlog')! // input-only unles
 const displaySrgb = getLUTColorProfile('display-srgb')!
 
 describe('getProfileOutputLabel', () => {
-  it('names an implied or declared display output as Rec.709 display', () => {
-    expect(getProfileOutputLabel(displaySrgb)).toBe('Rec.709 display')
-    expect(
-      getProfileOutputLabel({
-        ...vlog709,
-        role: 'combined-look-output',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'legal',
-      }),
-    ).toBe('Rec.709 display')
-  })
+  it.each(displayOutputCases)(
+    'names the $kind $gamut/$transfer output',
+    ({ kind, gamut, transfer, label, contract }) => {
+      const view = deriveLUTContractView(null, {
+        kind: 'confirmed',
+        confidence: 'metadata',
+        contract,
+      })
+      expect(view.status).toBe('confirmed')
+      if (view.status !== 'confirmed') throw new Error('Missing output')
+      expect(view.output).toEqual({ kind, gamut, transfer, range: 'full' })
+      expect(formatLUTContractOutput(view.output)).toBe(label)
+      expect(getProfileOutputLabel(view.profile)).toBe(label)
+    },
+  )
 
   it('names a declared scene output by gamut and transfer', () => {
     expect(

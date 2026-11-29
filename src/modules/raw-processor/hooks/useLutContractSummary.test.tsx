@@ -32,7 +32,12 @@ describe('useLutContractSummary', () => {
     expect(result.current.contractView).toEqual({
       status: 'confirmed',
       profile: resolved,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
     expect(result.current.needsUserSelection).toBe(true)
     expect(
@@ -59,7 +64,12 @@ describe('useLutContractSummary', () => {
     expect(result.current.contractView).toEqual({
       status: 'confirmed',
       profile,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
     expect(result.current.needsUserSelection).toBe(false)
     expect(result.current.profileSuggestions).toEqual([])

@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
+import { displayOutputCases } from '../../services/look/display-output.fixture'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
 import type { MobileLookControls } from './MobileLookDeck'
@@ -323,6 +324,22 @@ describe('mobileLookDeck', () => {
     expect(sources.cancelEntryLoad).toHaveBeenCalledTimes(2)
     expect(sources.loadEntry).toHaveBeenCalledOnce()
   })
+
+  it.each(displayOutputCases)(
+    'shows the $kind $gamut/$transfer in the Look footer',
+    ({ contract, label }) => {
+      const { container } = renderDeck(
+        applied('Print.cube', SHA_KODAK, {
+          kind: 'confirmed',
+          confidence: 'metadata',
+          contract,
+        }),
+      )
+      expect(
+        container.querySelector('[data-look-footer="confirmed"]'),
+      ).toHaveTextContent(`→ ${label}`)
+    },
+  )
 
   it('names a failed load in the footer and retries from it or the tile', async () => {
     const sources = sourcesFixture({ failedEntryId: 'portra' })

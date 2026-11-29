@@ -36,14 +36,14 @@ describe('lutOutputOptions', () => {
     }
 
     const options = dedupeOutputOptions(
-      [sonyCombined, panasonicCombined].map(
-        (profile) => toDeclaredOutputOption(profile)!,
+      [sonyCombined, panasonicCombined].map((profile) =>
+        toDeclaredOutputOption(profile)!,
       ),
     )
 
     expect(options).toHaveLength(1)
     expect(options[0]?.id).toBe('sony-sgamut3cine-slog3:declared-output')
-    expect(options[0]?.label).toBe('Rec.709 display')
+    expect(options[0]?.label).toBe('sRGB / Rec.709 primaries / sRGB')
   })
 
   it('keeps output options that differ in gamut, transfer or range', () => {

@@ -101,6 +101,9 @@ describe('describeLUTContractOutput', () => {
   it('implies display output for a display look on display input', () => {
     expect(describeLUTContractOutput(displaySrgb)).toEqual({
       kind: 'display-implied',
+      gamut: 'srgb-rec709',
+      transfer: 'srgb',
+      range: 'full',
     })
   })
 
@@ -123,7 +126,6 @@ describe('describeLUTContractOutput', () => {
       gamut: 'srgb-rec709',
       transfer: 'gamma24',
       range: 'full',
-      displayLike: true,
     })
   })
 
@@ -141,7 +143,6 @@ describe('describeLUTContractOutput', () => {
       gamut: 'v-gamut',
       transfer: 'v-log',
       range: 'legal',
-      displayLike: false,
     })
   })
 })
@@ -218,7 +219,12 @@ describe('deriveLUTContractView', () => {
     expect(view).toEqual({
       status: 'confirmed',
       profile: displaySrgb,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
   })
 
@@ -235,7 +241,6 @@ describe('deriveLUTContractView', () => {
         gamut: 'srgb-rec709',
         transfer: 'gamma24',
         range: 'full',
-        displayLike: true,
       })
     }
   })
