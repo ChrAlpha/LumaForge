@@ -136,12 +136,22 @@ describe('lutOutputOptions', () => {
     ).toEqual(composeLUTContractProfile(sony, displaySrgb))
   })
 
-  it('dedupes profiles by id in first-seen order', () => {
+  it('dedupes the same input contract across suggestions and registry choices', () => {
+    const annotated = { ...sony, role: 'combined-look-output' as const }
+    const withOutput = { ...annotated, outputRange: 'full' as const }
     expect(
-      dedupeProfiles([sony, nikon, sony, panasonic, nikon]).map(
-        (profile) => profile.id,
+      dedupeProfiles(
+        [
+          sony,
+          nikon,
+          { ...sony, label: 'Alias' },
+          annotated,
+          withOutput,
+          nikon,
+        ],
+        [annotated],
       ),
-    ).toEqual([sony.id, nikon.id, panasonic.id])
+    ).toEqual([sony, nikon, withOutput])
   })
 
   it('groups output options by vendor in first-seen order', () => {

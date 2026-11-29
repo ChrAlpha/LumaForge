@@ -182,11 +182,14 @@ describe('desktop LUT contract status', () => {
     expect(
       within(browser).getByLabelText('Search LUT contract'),
     ).toBeInTheDocument()
-    expect(
-      within(browser).getByRole('button', {
-        name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
-      }),
-    ).toBeInTheDocument()
+    for (const name of ['Recommended input', 'Sony input']) {
+      const group = within(browser).getByRole('group', { name })
+      expect(
+        within(group).getByRole('button', {
+          name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
+        }),
+      ).toBeInTheDocument()
+    }
   })
 
   it('closes the LUT contract browser from the outside layer and restores focus', async () => {
@@ -536,8 +539,11 @@ describe('desktop LUT contract status', () => {
     )
 
     const browser = screen.getByRole('dialog', { name: 'LUT contract browser' })
+    const recommended = within(browser).getByRole('group', {
+      name: 'Recommended input',
+    })
     await user.click(
-      within(browser).getByRole('button', {
+      within(recommended).getByRole('button', {
         name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
       }),
     )

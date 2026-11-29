@@ -1,5 +1,8 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { resolveUnsupportedLUTOutputReason } from '@lumaforge/luma-color-runtime'
+import {
+  resolveUnsupportedLUTOutputReason,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 
 import { composeLUTContractProfile, toSelectableContract } from './lut-contract'
 import { getProfileOutputLabel, groupByProfile } from './lut-contract-labels'
@@ -13,11 +16,17 @@ export type LUTOutputOption = {
   sourceProfile: LUTColorProfile
 }
 
-export function dedupeProfiles(profiles: LUTColorProfile[]) {
-  const seen = new Set<string>()
+export function dedupeProfiles(
+  profiles: LUTColorProfile[],
+  alreadyShown: LUTColorProfile[] = [],
+) {
+  const contractKey = (profile: LUTColorProfile) =>
+    JSON.stringify(toLUTContractSelection(profile))
+  const seen = new Set(alreadyShown.map(contractKey))
   return profiles.filter((profile) => {
-    if (seen.has(profile.id)) return false
-    seen.add(profile.id)
+    const key = contractKey(profile)
+    if (seen.has(key)) return false
+    seen.add(key)
     return true
   })
 }

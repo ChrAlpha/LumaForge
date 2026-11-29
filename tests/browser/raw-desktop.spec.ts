@@ -214,7 +214,7 @@ test('closes the LUT contract browser on a second click and keeps its options in
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('applies an untagged local cube in Display P3 and names its output on the desktop rail', async ({
+test('applies the registry Display P3 contract despite a filename suggesting Rec.709 output', async ({
   page,
 }, testInfo) => {
   const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
@@ -222,7 +222,7 @@ test('applies an untagged local cube in Display P3 and names its output on the d
   await openLab(page, testInfo, { surface: 'desktop' })
   await loadRaw(page, rawPath)
   await expectWebGPUPreview(page, testInfo)
-  const path = testInfo.outputPath('Print.cube')
+  const path = testInfo.outputPath('Display P3 to Rec709.cube')
   await writeFile(
     path,
     createCube('Print', (value) => value * 0.45),
@@ -237,24 +237,50 @@ test('applies an untagged local cube in Display P3 and names its output on the d
   const before = await settledGpuFrame(page)
   await change.click()
   const picker = page.getByRole('dialog', { name: 'LUT contract browser' })
-  await picker.getByLabel('Search LUT contract').fill('Display P3')
-  const input = picker.getByRole('button', {
+  const search = picker.getByLabel('Search LUT contract')
+  await search.fill('Display P3')
+  const input = {
     name: 'Use Display P3 / sRGB as LUT input',
-  })
-  await expect(input).toBeVisible()
+  }
+  await expect(
+    picker
+      .getByRole('group', { name: 'Recommended input' })
+      .getByRole('button', input),
+  ).toBeVisible()
   await page.screenshot({
     path: testInfo.outputPath('display-p3-picker.png'),
     animations: 'disabled',
   })
-  await input.click()
   await picker
-    .getByRole('button', { name: 'Use Display P3 / sRGB as LUT output' })
+    .getByRole('group', { name: 'Output input' })
+    .getByRole('button', input)
     .click()
+  const p3Output = picker.getByRole('button', {
+    name: 'Use Display P3 / sRGB as LUT output',
+  })
+  await expect(p3Output).toHaveCount(1)
+  await search.clear()
+  await p3Output.click()
   await expect(picker).toHaveCount(0)
   const output = page
     .locator('p')
     .filter({ has: page.getByText('LUT output:', { exact: true }) })
   await expect(output).toHaveText('LUT output:Display P3 / sRGB')
+  const selections = await page.evaluate(() =>
+    Object.values(
+      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
+    ),
+  )
+  expect(selections).toContainEqual({
+    inputProfile: 'display-p3-srgb',
+    role: 'display-look',
+    inputGamut: 'display-p3',
+    inputTransfer: 'srgb',
+    inputRange: 'full',
+    outputGamut: 'display-p3',
+    outputTransfer: 'srgb',
+    outputRange: 'full',
+  })
   await expect
     .poll(() => settledGpuFrame(page), { timeout: 60_000 })
     .not.toBe(before)

@@ -39,18 +39,9 @@ export function useLutContractBrowserState({
       ),
     [hasQuery, resultIds, suggestions],
   )
-  const suggestionIds = useMemo(
-    () => new Set(visibleSuggestions.map((profile) => profile.id)),
-    [visibleSuggestions],
-  )
   const groupedInputProfiles = useMemo(
-    () =>
-      groupProfiles(
-        dedupeProfiles(searchResults).filter(
-          (profile) => !suggestionIds.has(profile.id),
-        ),
-      ),
-    [searchResults, suggestionIds],
+    () => groupProfiles(dedupeProfiles(searchResults, visibleSuggestions)),
+    [searchResults, visibleSuggestions],
   )
   const currentOutputOption = useMemo(
     () => (currentProfile ? toDeclaredOutputOption(currentProfile) : undefined),
@@ -77,7 +68,6 @@ export function useLutContractBrowserState({
       groupOutputOptions(
         dedupeOutputOptions(
           searchResults
-            .filter((profile) => !suggestionIds.has(profile.id))
             .map(toSearchOutputOption)
             .filter((option) =>
               isExportableOutputOption(option, draftInputProfile),
@@ -85,7 +75,7 @@ export function useLutContractBrowserState({
           suggestedOutputOptions,
         ),
       ),
-    [searchResults, suggestionIds, draftInputProfile, suggestedOutputOptions],
+    [searchResults, draftInputProfile, suggestedOutputOptions],
   )
   const activeOutputOptionId = useMemo(() => {
     if (

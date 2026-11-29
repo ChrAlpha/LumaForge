@@ -222,7 +222,11 @@ export function LUTContractBrowser({
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.suggestedInput')}
                     </p>
-                    <div className="grid gap-0.5 sm:grid-cols-2">
+                    <div
+                      role="group"
+                      aria-label={t('raw.lutContract.suggestedInput')}
+                      className="grid gap-0.5 sm:grid-cols-2"
+                    >
                       {visibleSuggestions.map((profile) => (
                         <LUTProfileButton
                           key={profile.id}
@@ -245,7 +249,13 @@ export function LUTContractBrowser({
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.groupInput', { group: group.label })}
                     </p>
-                    <div className="grid gap-0.5 sm:grid-cols-2">
+                    <div
+                      role="group"
+                      aria-label={t('raw.lutContract.groupInput', {
+                        group: group.label,
+                      })}
+                      className="grid gap-0.5 sm:grid-cols-2"
+                    >
                       {group.items.map((profile) => (
                         <LUTProfileButton
                           key={profile.id}
