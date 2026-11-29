@@ -203,7 +203,7 @@ export function validateLUT(lut: unknown): {
 
   if (!isSupportedLUTSize(size)) {
     errors.push(
-      `Unsupported LUT size: ${size}. Supported table sizes are 2–33 and 65.`,
+      `Unsupported LUT size: ${size}. Supported table sizes are 2–65.`,
     )
   }
 

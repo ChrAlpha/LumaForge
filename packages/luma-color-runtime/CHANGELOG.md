@@ -10,6 +10,7 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 - `ParsedLUT.size` narrows from `number` to `LUTGridSize`. TypeScript callers
   constructing a `ParsedLUT` can narrow a numeric size with `isSupportedLUTSize`.
+  Look grids accept 2–65 divisions. Generic cubes accept 17, 33 or 65 and LUMIX cubes accept 2–33.
 
 - Removed `ParsedLUT.fingerprint`. The browser computes its deployed contract-choice
   keys on import. `ParsedLUT.declaredTitle` carries the literal CUBE title when present.
