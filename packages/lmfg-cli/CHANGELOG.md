@@ -8,10 +8,12 @@ follows Keep a Changelog; versions follow semver.
 ### Fixed
 
 - Concurrent LUMIX compiles claim distinct card names for distinct bytes.
-  Card delivery publishes a complete file under a per-card lock. It reclaims
-  confirmed-dead owners with the same hostname and, on Linux, the same boot
-  ID and PID namespace. A busy card reports the recorded owner and lock
-  path with manual recovery instructions in `compile.card_busy`.
+  Card delivery matches valid ASCII filenames case-insensitively and returns
+  the on-card spelling when it reuses a file. It publishes a complete file
+  under a per-card lock. It reclaims confirmed-dead owners with the same
+  hostname and, on Linux, the same boot ID and PID namespace. A busy card
+  reports the recorded owner and lock path with manual recovery instructions
+  in `compile.card_busy`.
 - `look verify` checks a delivered name’s claimed digest and uses only the
   requested look’s reports when `--look` is explicit. LUMIX file titles are
   sanitized to round-trip through the header reader.

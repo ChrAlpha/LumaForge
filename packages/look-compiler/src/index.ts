@@ -22,6 +22,7 @@ export {
   checkFidelityReproduction,
   type FidelityReproduction,
 } from './reproduction'
+export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'
 export {
   copyLookTestSet,

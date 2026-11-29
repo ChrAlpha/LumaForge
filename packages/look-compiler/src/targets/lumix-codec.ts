@@ -14,34 +14,35 @@ const encoder = new TextEncoder()
 // DC-L10 Operating Instructions, LUT Library: alphanumeric basename, at most eight
 // characters on FAT32. The card root contains the .cube file.
 // https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html
+export function canonicalLumixCardFilename(name: string): string | null {
+  if (!/^[a-z0-9]{1,8}\.cube$/i.test(name)) return null
+  const filename = name.toUpperCase()
+  return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\./.test(filename)
+    ? null
+    : filename
+}
+
 export function cardFilename(
   title: string,
   digest: string,
   occupied?: ReadonlyMap<string, string | null>,
 ): string {
-  const stem =
-    title
-      .normalize('NFKD')
-      .replace(/[^a-z0-9]/gi, '')
-      .toUpperCase() || 'LOOK'
-  const existing = new Map(
-    Array.from(occupied ?? [], ([name, hash]) => [name.toUpperCase(), hash]),
-  )
-  let name = stem.slice(0, 8)
-  let attempt = 0
-  while (
-    /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(name) ||
-    (existing.has(`${name}.CUBE`) && existing.get(`${name}.CUBE`) !== digest)
-  ) {
-    const hashPrefix = digest.slice(0, 4).toUpperCase()
-    const suffix =
-      attempt === 0
-        ? hashPrefix
-        : hashPrefix.slice(0, 3) + attempt.toString(36).toUpperCase()
-    name = stem.slice(0, Math.max(0, 8 - suffix.length)) + suffix.slice(-8)
-    attempt++
+  const stem = title.normalize('NFKD').replace(/[^a-z0-9]/gi, '') || 'LOOK'
+  const unavailable = new Set<string>()
+  for (const [name, hash] of occupied ?? []) {
+    const filename = canonicalLumixCardFilename(name)
+    if (filename && hash !== digest) unavailable.add(filename)
   }
-  return `${name}.CUBE`
+  let suffix = ''
+  for (let attempt = 0; ; attempt++) {
+    const name = `${stem.slice(0, 8 - suffix.length)}${suffix}.CUBE`
+    const filename = canonicalLumixCardFilename(name)
+    if (filename && !unavailable.has(filename)) return filename
+    suffix =
+      attempt === 0
+        ? digest.slice(0, 4)
+        : (digest.slice(0, 3) + attempt.toString(36)).slice(-8)
+  }
 }
 
 function printSample(value: number): string {

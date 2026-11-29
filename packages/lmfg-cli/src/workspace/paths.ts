@@ -1,6 +1,8 @@
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { canonicalLumixCardFilename } from '@lumaforge/look-compiler'
+
 import { LmfgError } from '../protocol/errors'
 
 export const DEFAULT_WORKSPACE_DIRNAME = '.lmfg'
@@ -75,15 +77,21 @@ const lookCompiled = (root: string, id: string, target: string) =>
 const lookSourceForRecord = (path: string) => join(dirname(path), 'source.cube')
 export const workspacePaths = {
   lookCompiled,
-  compiledName: (root: string, target: string, filename: string) =>
-    join(
+  compiledName: (root: string, target: string, name: string) => {
+    const filename = canonicalLumixCardFilename(name)
+    if (!filename)
+      throw new LmfgError('args.invalid', {
+        message: 'Expected a valid LUMIX card filename.',
+      })
+    return join(
       root,
       'compiled',
       assertPortablePathSegment(target),
       'names',
-      assertPortablePathSegment(filename.toUpperCase()),
+      filename,
       'sha256',
-    ),
+    )
+  },
   compiledCube: (root: string, id: string, target: string, hash: string) =>
     join(
       lookCompiled(root, id, target),

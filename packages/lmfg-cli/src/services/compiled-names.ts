@@ -1,10 +1,13 @@
 import { readFile } from 'node:fs/promises'
 
-import { panasonicLumixCube as target } from '@lumaforge/look-compiler'
+import {
+  canonicalLumixCardFilename,
+  panasonicLumixCube as target,
+} from '@lumaforge/look-compiler'
 
 import { LmfgError } from '../protocol/errors'
 import { publishImmutableFile } from '../workspace/atomic-fs'
-import { isPortablePathSegment, workspacePaths } from '../workspace/paths'
+import { workspacePaths } from '../workspace/paths'
 
 export interface CardNameClaim {
   readonly filename: string
@@ -15,9 +18,8 @@ export async function readCardNameClaim(
   root: string,
   name: string,
 ): Promise<CardNameClaim | null> {
-  if (!/^[a-z0-9]{1,8}\.cube$/i.test(name) || !isPortablePathSegment(name))
-    return null
-  const filename = name.toUpperCase()
+  const filename = canonicalLumixCardFilename(name)
+  if (!filename) return null
   const path = workspacePaths.compiledName(root, target.id, filename)
   let sha256: string
   try {

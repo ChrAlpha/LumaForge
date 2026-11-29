@@ -234,12 +234,14 @@ layers agree up to coordinate-conversion rounding. The report retains
 the worse of trilinear and tetrahedral interpolation.
 `exact` requires a matching grid and passing measurements. `close` also
 allows delivery. `approximate` needs `--accept-approximate`, and `refused`
-produces only the report. Each case-insensitive camera filename is claimed
-for one artifact digest in the workspace. A collision gets a hash-suffixed
-name. `--out <directory>` delivers the accepted bytes under that name in the
-card root. FAT32 permits eight alphanumeric characters before the
-extension. The model assumes ideal capture. Chart agreement on a LUMIX body
-remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
+produces only the report. For FAT32 card delivery, LUMIX filenames use one to
+eight ASCII letters or digits followed by `.CUBE`. Reserved device names are
+excluded. Each name is claimed for one artifact digest in the workspace,
+ignoring ASCII letter case. A collision gets a hash-suffixed name.
+`--out <directory>` delivers the accepted bytes to the card root. If a
+matching name holds identical bytes, the returned path preserves the
+spelling already on the card. The model assumes
+ideal capture. Chart agreement on a LUMIX body remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
 
 `look show` and `look list` include the accepted reports for each compiled
 artifact. Each measurement is stored immutably under its report SHA-256.

@@ -258,6 +258,50 @@ it('delivers concurrent same-title looks without replacing the other card file',
     )
 })
 
+it.each([
+  ['ß.CUBE', 'SS.CUBE', ['SS.CUBE', 'ß.CUBE']],
+  ['ss.cube', 'ss.cube', ['ss.cube']],
+] as const)(
+  'delivers the claimed SS.CUBE when the card contains identical bytes at %s',
+  async (entry, delivered, filenames) => {
+    const bytes = panasonicLumixCube.encode(generateIdentityLUT(2), 'SS')
+    await writeFile(join(cwd, 'source.cube'), bytes)
+    const card = join(cwd, 'card')
+    await mkdir(card)
+    const existing = join(card, entry)
+    await writeFile(existing, bytes)
+    const before = await stat(existing, { bigint: true })
+    const result = await cli.run(
+      'look',
+      'compile',
+      'source.cube',
+      '--contract-json',
+      output,
+      '--target',
+      target,
+      '--out',
+      card,
+    )
+    expect(result.code).toBe(0)
+    const { artifact, delivery } = LookCompileResultSchema.parse(
+      result.envelope.result,
+    )
+    expect(artifact.filename).toBe('SS.CUBE')
+    expect(delivery.path).toBe(join(card, delivered))
+    expect((await readdir(card)).sort()).toEqual(filenames)
+    expect(sha256Hex(await readFile(delivery.path!))).toBe(artifact.sha256)
+    expect(await stat(existing, { bigint: true })).toMatchObject({
+      ino: before.ino,
+      mtimeNs: before.mtimeNs,
+    })
+    const claims = join(cwd, '.lmfg', 'compiled', target, 'names')
+    expect(await readdir(claims)).toEqual([artifact.filename])
+    expect(
+      await readFile(join(claims, artifact.filename, 'sha256'), 'utf8'),
+    ).toBe(`${artifact.sha256}\n`)
+  },
+)
+
 it('ingests a verified external record or a CUBE path before compiling in the chosen store', async () => {
   const cube = join(cwd, 'external.cube')
   const contractFile = join(cwd, 'contract.json')

@@ -121,6 +121,16 @@ describe('portable path segment rule', () => {
 })
 
 describe('workspace root and layout', () => {
+  it('addresses LUMIX name claims by their canonical ASCII spelling', () => {
+    const target = 'panasonic-lumix-cube'
+    expect(paths.compiledName(root, target, 'sS.cUbE')).toBe(
+      join(root, 'compiled', target, 'names', 'SS.CUBE', 'sha256'),
+    )
+    expect(() => paths.compiledName(root, target, 'ß.CUBE')).toThrow(
+      expect.objectContaining({ code: 'args.invalid' }),
+    )
+  })
+
   it('resolves the default .lmfg root and explicit roots against cwd', () => {
     expect(DEFAULT_WORKSPACE_DIRNAME).toBe('.lmfg')
     expect(resolveWorkspaceRoot('/work')).toBe(resolve('/work', '.lmfg'))

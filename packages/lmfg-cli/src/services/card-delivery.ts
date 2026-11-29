@@ -2,7 +2,10 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { CompileResult } from '@lumaforge/look-compiler'
-import { panasonicLumixCube as target } from '@lumaforge/look-compiler'
+import {
+  canonicalLumixCardFilename,
+  panasonicLumixCube as target,
+} from '@lumaforge/look-compiler'
 
 import type { PublishCardFile } from './card-lock'
 import { withCardLock } from './card-lock'
@@ -27,7 +30,7 @@ export async function deliverCompiledCube(
       const name = target.cardFilename(title, artifact.sha256, unavailable)
       unavailable.set(name, null)
       const existing = entries.find(
-        (entry) => entry.name.toUpperCase() === name,
+        (entry) => canonicalLumixCardFilename(entry.name) === name,
       )
       const path = card ? join(card.directory, existing?.name ?? name) : null
       if (

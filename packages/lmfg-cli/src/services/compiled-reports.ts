@@ -3,6 +3,7 @@ import { basename, join } from 'node:path'
 
 import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import {
+  canonicalLumixCardFilename,
   panasonicLumixCube,
   parseLookFidelityReport,
 } from '@lumaforge/look-compiler'
@@ -107,9 +108,10 @@ async function readAcceptedCompilations(
   )
   const filesByReport = new Map<string, string[]>()
   for (const entry of await listFiles(dir)) {
-    const match = /^([a-f0-9]{64})\.([A-Z0-9]{1,8}\.CUBE)$/.exec(entry)
+    const match = /^([a-f0-9]{64})\.(.+)$/.exec(entry)
     if (!match) continue
     const [, hash, filename] = match
+    if (canonicalLumixCardFilename(filename) !== filename) continue
     const names = filesByReport.get(hash) ?? []
     names.push(filename)
     filesByReport.set(hash, names)
