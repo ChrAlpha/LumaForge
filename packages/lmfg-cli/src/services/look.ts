@@ -2,8 +2,14 @@ import { Buffer } from 'node:buffer'
 import type { FileHandle } from 'node:fs/promises'
 import { open, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 
-import { AdobeRgbTableError, readAdobeXmpLut } from '@lumaforge/look-compiler'
+import {
+  AdobeRgbTableError,
+  hasAdobeXmpPrefix,
+  maxAdobeXmpBytes,
+  readAdobeXmpLut,
+} from '@lumaforge/look-compiler'
 import type {
   CubeFormat,
   Look,
@@ -75,24 +81,10 @@ export function requireCubeFormat(
   return format === 'lumix-cube' ? format : 'cube'
 }
 
-// The packet markers and XML punctuation are ASCII in UTF-8, UTF-16 and
-// UTF-32. Inspect only the bounded header; the XMP reader decodes and checks
-// namespaces and all profile properties on the admitted bytes.
 async function hasXmpPrefix(file: FileHandle): Promise<boolean> {
   const prefix = Buffer.alloc(4096)
   const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
-  const markup = prefix
-    .toString('latin1', 0, bytesRead)
-    .replaceAll('\0', '')
-    .replace(/^(?:\xEF\xBB\xBF|\xFF\xFE|\xFE\xFF)/, '')
-    .trimStart()
-  if (/^<\?xpacket(?:\s|\?)/.test(markup)) return true
-  // The document element can follow an XML declaration or comments.
-  const root = markup.replace(
-    /^(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->)[ \t\r\n]*)+/,
-    '',
-  )
-  return /^<(?:[^\s:<>/]+:)?(?:xmpmeta|xapmeta|RDF)(?=[\s/>])/.test(root)
+  return hasAdobeXmpPrefix(prefix.subarray(0, bytesRead))
 }
 
 function lookFormat(
@@ -100,10 +92,7 @@ function lookFormat(
   declared?: string,
   xmp = false,
 ): FileFormat {
-  if (
-    declared === 'adobe-xmp' ||
-    (declared === undefined && (filename.toLowerCase().endsWith('.xmp') || xmp))
-  )
+  if (declared === 'adobe-xmp' || (declared === undefined && xmp))
     return 'adobe-xmp'
   if (declared === 'cube' || declared === 'lumix-cube') return declared
   if (declared === undefined && isSupportedLUT(filename)) return 'cube'
@@ -126,8 +115,32 @@ async function openLookSource(path: string) {
   }
 }
 
-async function readAndHash(file: FileHandle) {
-  const bytes = await file.readFile()
+function checkXmpSize(size: number) {
+  if (size > maxAdobeXmpBytes)
+    throw new LmfgError('look.format_unsupported', {
+      message: `Adobe XMP packet exceeds the ${maxAdobeXmpBytes} byte size limit.`,
+      details: { max_bytes: maxAdobeXmpBytes },
+    })
+}
+
+async function readXmpBytes(file: FileHandle) {
+  checkXmpSize((await file.stat()).size)
+  // The end offset is inclusive. Reading one extra byte detects a file
+  // that grows past the limit after stat without admitting a truncated packet.
+  const bytes = await buffer(
+    file.createReadStream({
+      autoClose: false,
+      start: 0,
+      end: maxAdobeXmpBytes,
+    }),
+  )
+  checkXmpSize(bytes.length)
+  return bytes
+}
+
+async function readAndHash(file: FileHandle, format?: FileFormat) {
+  const bytes =
+    format === 'adobe-xmp' ? await readXmpBytes(file) : await file.readFile()
   return { bytes, sha256: sha256Hex(bytes) }
 }
 
@@ -162,12 +175,18 @@ export async function loadLookFile(
   try {
     format =
       explicit ??
-      lookFormat(filename, undefined, file ? await hasXmpPrefix(file) : false)
+      lookFormat(
+        filename,
+        undefined,
+        file
+          ? await hasXmpPrefix(file)
+          : filename.toLowerCase().endsWith('.xmp'),
+      )
     if (!file)
       throw new LmfgError('file.not_found', {
         message: `Look source not found: ${absolutePath}`,
       })
-    source = await readAndHash(file)
+    source = await readAndHash(file, format)
   } finally {
     await file?.close()
   }
