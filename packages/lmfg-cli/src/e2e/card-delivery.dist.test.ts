@@ -218,6 +218,52 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
       }
     }, 30000)
 
+    it.each(['LMFG_TEST_CARD_PENDING_EMPTY', 'LMFG_TEST_CARD_PENDING'])(
+      'recovers a dead pending writer only on its recorded host at %s',
+      async (stage) => {
+        const first = cardRun({
+          [stage]: cwd,
+          LMFG_TEST_CARD_HOST: foreignHost,
+        })
+        const finished = first.catch(() => null)
+        try {
+          await waitForFile('partial')
+          const pending = await readFile(join(cwd, 'partial'), 'utf8')
+          const readMarkers = async () =>
+            Promise.all(
+              (await readdir(pending)).map(async (name) => [
+                name,
+                await readFile(join(pending, name), 'utf8'),
+              ]),
+            )
+          const before = await readMarkers()
+          expect(before).toHaveLength(
+            stage === 'LMFG_TEST_CARD_PENDING_EMPTY' ? 0 : 1,
+          )
+
+          await cardRun({ LMFG_TEST_CARD_HOST: foreignHost })
+          expect(await readMarkers()).toEqual(before)
+          expect(first.child.kill('SIGKILL')).toBe(true)
+          expect(await finished).toBeNull()
+
+          await cardRun()
+          expect(await readMarkers()).toEqual(before)
+
+          const { stdout } = await cardRun({ LMFG_TEST_CARD_HOST: foreignHost })
+          const result = LookCompileResultSchema.parse(
+            JSON.parse(stdout).result,
+          )
+          expect(await readdir(join(cwd, 'card'))).toEqual([
+            result.artifact.filename,
+          ])
+        } finally {
+          first.child.kill()
+          await finished
+        }
+      },
+      30000,
+    )
+
     it('waits for the live owner, publishes once and reuses the complete identical file', async () => {
       const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
       const done = first.catch(() => null)

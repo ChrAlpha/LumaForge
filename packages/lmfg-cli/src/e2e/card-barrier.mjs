@@ -19,6 +19,16 @@ async function park(directory, path) {
 }
 
 const barrier = process.env.LMFG_TEST_CARD_BARRIER
+const emptyPending = process.env.LMFG_TEST_CARD_PENDING_EMPTY
+if (emptyPending) {
+  const mkdir = fs.mkdir
+  fs.mkdir = async (path, ...args) => {
+    const result = await mkdir(path, ...args)
+    if (basename(path).startsWith('.lmfg-card-pending-'))
+      await park(emptyPending, path)
+    return result
+  }
+}
 let reached = false
 const rename = fs.rename
 fs.rename = async (from, to) => {

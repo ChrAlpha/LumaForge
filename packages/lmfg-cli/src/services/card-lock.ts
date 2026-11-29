@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   mkdir,
   readdir,
@@ -22,6 +22,10 @@ interface LockOwner {
 }
 
 const host = hostname()
+const hostId = createHash('sha256').update(host).digest('hex')
+const pendingDirectory =
+  /^\.lmfg-card-pending-([\da-f]{64})-([1-9]\d*)-([\da-f-]{36})$/
+const ownerFile = (token: string) => `owner-${token}.lock`
 const contention = new Set(['EEXIST', 'ENOTEMPTY', 'EBUSY', 'EACCES', 'EPERM'])
 const waitMs = 2000
 
@@ -29,7 +33,8 @@ function errno(error: unknown) {
   return (error as NodeJS.ErrnoException).code
 }
 
-function processIsGone(pid: number) {
+function canTakeOver(sameHost: boolean, pid: number) {
+  if (!sameHost) return false
   try {
     process.kill(pid, 0)
     return false
@@ -68,7 +73,7 @@ async function reapDeadOwner(
       owner.pid <= 0
     )
       return
-    if (owner.host !== host || !processIsGone(owner.pid))
+    if (!canTakeOver(owner.host === host, owner.pid))
       return { host: owner.host, pid: owner.pid }
     await releaseSlot(slot, file)
     return 'released'
@@ -79,6 +84,21 @@ async function reapDeadOwner(
       !(error instanceof SyntaxError)
     )
       throw error
+  }
+}
+
+async function cleanAbandonedFiles(directory: string) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name)
+    if (entry.isFile() && /^\.lmfg-card-[\da-f-]{36}\.tmp$/.test(entry.name))
+      await rm(path, { force: true })
+    if (!entry.isDirectory()) continue
+    const pending = pendingDirectory.exec(entry.name)
+    if (!pending) continue
+    const [, recordedHostId, pid, token] = pending
+    if (canTakeOver(recordedHostId === hostId, Number(pid))) {
+      await releaseSlot(path, ownerFile(token))
+    }
   }
 }
 
@@ -106,9 +126,13 @@ export async function withCardLock<T>(
 ): Promise<T> {
   await ensureDir(directory)
   const token = randomUUID()
-  const file = `owner-${token}.lock`
+  const file = ownerFile(token)
   const temp = join(directory, `.lmfg-card-${token}.tmp`)
-  const stage = join(directory, `.lmfg-card-pending-${token}`)
+  // Record ownership at mkdir, so recovery can identify even an empty stage.
+  const stage = join(
+    directory,
+    `.lmfg-card-pending-${hostId}-${process.pid}-${token}`,
+  )
   const slot = join(directory, '.lmfg-card-lock')
   await mkdir(stage)
   let acquired = false
@@ -133,10 +157,7 @@ export async function withCardLock<T>(
       if (Date.now() >= deadline) throw cardBusy(directory, slot, owner)
       await delay(25, undefined, { signal })
     }
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      if (entry.isFile() && /^\.lmfg-card-[\da-f-]{36}\.tmp$/.test(entry.name))
-        await rm(join(directory, entry.name), { force: true })
-    }
+    await cleanAbandonedFiles(directory)
     return await deliver(async (path, bytes) => {
       await writeFile(temp, bytes, { flag: 'wx', flush: true, signal })
       signal.throwIfAborted()
