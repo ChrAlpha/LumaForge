@@ -36,6 +36,7 @@ function requiredLabels(
     labels.push('non-spec-pipeline')
   if (pipeline?.model.validation === 'unverified')
     labels.push('model-unverified')
+  if (eligibility?.nodes === 'different') labels.push('nodes-differ-from-look')
   if (eligibility?.nodes === 'resampled')
     labels.push(
       `resampled-${eligibility.source_grid}-to-${eligibility.artifact_grid}`,

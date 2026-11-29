@@ -40,7 +40,7 @@ export interface CompileTarget<Params, Interpolation extends string> {
   describe: (
     params: Params,
     look: Look,
-    intensity: number,
+    compiledIntensity?: number,
   ) => {
     options: LookFidelityReport['target']['options']
     eligibility: ExactEligibility
@@ -86,10 +86,14 @@ export function measureArtifact<Params, Mode extends string>(
     params: Params
     identity: NonNullable<LookFidelityReport['artifact']>
   },
-  intensity: number,
+  { intensity, knownFit }: { intensity: number; knownFit: boolean },
 ): LookFidelityReport {
   const { params, identity: artifact } = decoded
-  const { options, eligibility } = target.describe(params, look, intensity)
+  const { options, eligibility } = target.describe(
+    params,
+    look,
+    knownFit ? intensity : undefined,
+  )
   const samples = copyLookTestSet()
   const reports = target.interpolations.map((mode) =>
     measureLookFidelity({
@@ -163,7 +167,10 @@ export async function compileLook<Params, Mode extends string>(
   signal?.throwIfAborted()
   const bytes = target.encode(params, options.title)
   const decoded = decodeArtifact(bytes, target.decode)
-  const report = measureArtifact(snapshot, target, decoded, intensity)
+  const report = measureArtifact(snapshot, target, decoded, {
+    intensity,
+    knownFit: true,
+  })
   if (report.verdict === 'refused')
     return {
       report,

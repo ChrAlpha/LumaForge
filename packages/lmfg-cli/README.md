@@ -264,7 +264,10 @@ digest first. A basename the writer cannot claim uses the file’s byte digest.
 A swap of assigned files returns `verify.mismatch` with the expected and actual
 SHA-256. An explicit `--look` selects its own accepted reports for the
 artifact. If it has none, the command measures it afresh. Use `--format lumix-cube` for an untagged camera file. A fresh
-measurement has a null recorded digest and comparison. Verification checks
+measurement has a null recorded digest and comparison. It compares the decoded
+grid and each float32 node with the look. A difference withholds `exact`
+and adds `nodes-differ-from-look`. A recorded compile can also identify a
+resampling step. Verification checks
 identities and reproduces the statistics within 0.02 ΔE00. It reports
 `borderline` at a threshold and `verify.mismatch` for changed artifact bytes.
 

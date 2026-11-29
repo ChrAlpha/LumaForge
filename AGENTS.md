@@ -287,7 +287,9 @@ image-editor assumptions.
   bakes other supported looks through the SDR export graph at 33³ and measures
   trilinear and tetrahedral interpolation. Both layers sample the camera grid
   at the same scene point in V-Log/V-Gamut. Structural exact eligibility comes
-  from the model validation and the recorded node-copy or resampling facts.
+  from the model validation and the node comparison. Compile also records
+  resampling. Fresh verification marks differing grids or values with
+  `nodes-differ-from-look`.
   The CLI stores immutable fidelity reports by their own digest and associates
   each artifact with its accepted reports. Each camera name has one workspace
   digest claim. Card delivery flushes a temporary file and renames it under

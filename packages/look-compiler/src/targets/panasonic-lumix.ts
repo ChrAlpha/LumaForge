@@ -135,20 +135,28 @@ export const panasonicLumixCube = {
   fit,
   encode: encodeLumixCube,
   decode: decodeLumixCube,
-  describe(table, look, intensity) {
-    const copied =
-      canCopy(look, intensity) &&
+  describe(table, look, compiledIntensity?: number) {
+    const options = { grid: table.size }
+    if (
+      compiledIntensity !== undefined &&
+      !canCopy(look, compiledIntensity) &&
+      table.size === LUMIX_MAX_GRID
+    )
+      return {
+        options,
+        eligibility: {
+          nodes: 'resampled',
+          source_grid: look.operator.size,
+          artifact_grid: table.size,
+        },
+      }
+    const sameNodes =
       table.size === look.operator.size &&
+      table.data.length === look.operator.data.length &&
       table.data.every((value, i) => Object.is(value, look.operator.data[i]))
     return {
-      options: { grid: table.size },
-      eligibility: copied
-        ? { nodes: 'copied' }
-        : {
-            nodes: 'resampled',
-            source_grid: look.operator.size,
-            artifact_grid: table.size,
-          },
+      options,
+      eligibility: { nodes: sameNodes ? 'copied' : 'different' },
     }
   },
   renderPipeline(table, set, mode) {

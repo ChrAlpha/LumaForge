@@ -173,6 +173,49 @@ it('measures the decoded bytes even when the encoder writes a different table', 
   })
 })
 
+it.each([
+  ['one edited scalar', 2, 1e-5],
+  ['a signed zero', 2, -0],
+  ['a different grid', 3, 0],
+] as const)('verifies %s without attributing resampling', (_, size, value) => {
+  const look = fixture(2, vlog, () => 0)
+  const data = new Float32Array(size ** 3 * 3)
+  data[0] = value
+  const bytes = target.encode({ size, data }, 'Black')
+  const { report } = verifyArtifact(look, bytes)
+  expect(report.exact_eligibility).toEqual({ nodes: 'different' })
+  expect(report.verdict).toBe('close')
+  expect(report.labels).toContain('nodes-differ-from-look')
+  expect(report.labels.some((label) => label.startsWith('resampled-'))).toBe(
+    false,
+  )
+  expect(verifyArtifact(look, bytes, { report }).comparison?.status).toBe(
+    'match',
+  )
+})
+
+it('reproduces a recorded fit even when resampling yields bit-identical nodes', async () => {
+  const look = fixture(
+    33,
+    { role: 'display-look', inputProfile: 'display-srgb' },
+    () => 0,
+  )
+  const compiled = await compileLook(look, target, { title: 'Black' })
+  const bytes = compiled.artifact!.bytes
+  const fresh = verifyArtifact(look, bytes).report
+  expect(fresh.exact_eligibility).toEqual({ nodes: 'copied' })
+  expect(fresh.verdict).toBe('exact')
+  const reproduced = verifyArtifact(look, bytes, { report: compiled.report! })
+  expect(reproduced.comparison?.status).toBe('match')
+  expect(reproduced.report.exact_eligibility).toEqual({
+    nodes: 'resampled',
+    source_grid: 33,
+    artifact_grid: 33,
+  })
+  expect(reproduced.report.labels).toContain('resampled-33-to-33')
+  expect(reproduced.report.verdict).toBe('close')
+})
+
 it('names the same bytes after hashing and resolves case-insensitive collisions', () => {
   const title = 'Héllo, Film!'
   const digest = sha256Hex(target.encode(fixture(17).operator, title))
