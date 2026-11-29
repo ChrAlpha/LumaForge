@@ -19,11 +19,10 @@ import { toFileUri, workspacePaths } from '../workspace/paths'
 import { deliverCompiledCube } from './card-delivery'
 import { readCardNameClaim } from './compiled-names'
 import {
-  listedCompilations,
   readFidelityReport,
   recordAcceptedCompilation,
   storeFidelityReport,
-  workspaceCompilations,
+  verificationReports,
 } from './compiled-reports'
 import { repairAction, requireCubeFormat } from './look'
 import { loadStoredLook, prepareCompileLook, storeLook } from './look-store'
@@ -187,23 +186,15 @@ export async function verifyCompiledLook(input: {
     const reference = input.look
       ? await loadStoredLook(input.root, input.look, input.cwd)
       : undefined
-    let recorded
-    if (input.report !== undefined)
-      recorded = [await readFidelityReport(resolve(input.cwd, input.report))]
-    else {
-      const entries = reference
-        ? await listedCompilations(input.root, reference.record.look_sha256)
-        : await workspaceCompilations(input.root)
-      const canonical = entries.filter(
-        (item) =>
-          item.artifact_path === path &&
-          item.artifact_sha256 !== artifact.sha256,
-      )
-      const matches = canonical.length
-        ? canonical
-        : entries.filter((item) => item.artifact_sha256 === artifact.sha256)
-      recorded = matches.map((item) => item.report)
-    }
+    const recorded =
+      input.report !== undefined
+        ? [await readFidelityReport(resolve(input.cwd, input.report))]
+        : await verificationReports(
+            input.root,
+            path,
+            artifact.sha256,
+            reference?.record.look_sha256,
+          )
     const results = []
     if (!recorded.length) {
       if (!reference)

@@ -584,6 +584,70 @@ it('compiles and measures a filename-derived title containing a reserved directi
   expect(compiled.fidelity.pipeline?.overall.n).toBe(847)
 })
 
+it('opens only reports selected by the verified artifact and the requested look', async () => {
+  for (const [name, row] of [
+    ['warm', '0.7 0.4 0.2'],
+    ['cool', '0.2 0.4 0.7'],
+  ]) {
+    await writeFile(
+      join(cwd, `${name}.cube`),
+      `TITLE "Shared"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${(`${row  }\n`).repeat(8)}`,
+    )
+  }
+  const compile = async (name: string, intensity: string) =>
+    LookCompileResultSchema.parse(
+      (
+        await cli.run(
+          'look',
+          'compile',
+          `${name}.cube`,
+          '--contract-json',
+          output,
+          '--target',
+          target,
+          '--intensity',
+          intensity,
+          '--accept-approximate',
+          '--out',
+          'card',
+        )
+      ).envelope.result,
+    )
+  const full = await compile('warm', '1')
+  const warm = await compile('warm', '0')
+  const cool = await compile('cool', '0')
+  expect(warm.artifact.sha256).toBe(cool.artifact.sha256)
+  expect(warm.look_sha256).not.toBe(cool.look_sha256)
+  expect(full.artifact.sha256).not.toBe(warm.artifact.sha256)
+  const verify = async (file: typeof full, ...flags: string[]) =>
+    (
+      await cli.run(
+        'look',
+        'verify',
+        '--artifact',
+        file.delivery.path!,
+        ...flags,
+      )
+    ).envelope
+
+  await writeFile(cool.fidelity.report_path, '{')
+  expect((await verify(full)).result?.results).toMatchObject([
+    { recorded_report_sha256: full.fidelity.report_sha256 },
+  ])
+  expect(
+    (await verify(warm, '--look', warm.look_sha256)).result?.results,
+  ).toMatchObject([{ recorded_report_sha256: warm.fidelity.report_sha256 }])
+  expect((await verify(warm)).error?.code).toBe('verify.mismatch')
+  await writeFile(warm.fidelity.report_path, '{')
+  expect(
+    (await verify(full, '--look', full.look_sha256)).result?.results,
+  ).toMatchObject([{ recorded_report_sha256: full.fidelity.report_sha256 }])
+  await writeFile(full.fidelity.report_path, '{}')
+  expect((await verify(full, '--look', full.look_sha256)).error?.code).toBe(
+    'verify.mismatch',
+  )
+})
+
 it('binds a delivered basename before looking up even another accepted artifact by its bytes', async () => {
   const contract = JSON.stringify({
     ...JSON.parse(output),

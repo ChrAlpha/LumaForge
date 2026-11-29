@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import {
@@ -18,6 +18,8 @@ import {
 } from '../workspace/atomic-fs'
 import { assertPortablePathSegment, workspacePaths } from '../workspace/paths'
 import type { CardNameClaim } from './compiled-names'
+
+const target = panasonicLumixCube.id
 
 export async function readFidelityReport(path: string) {
   let value: unknown
@@ -92,66 +94,103 @@ export async function recordAcceptedCompilation(
   }
 }
 
-export async function listedCompilations(root: string, lookId: string) {
-  const target = panasonicLumixCube.id
+async function readAcceptedCompilations(
+  root: string,
+  lookId: string,
+  artifactSha: string,
+) {
+  const dir = workspacePaths.acceptedCompilations(
+    root,
+    lookId,
+    target,
+    artifactSha,
+  )
+  const filesByReport = new Map<string, string[]>()
+  for (const entry of await listFiles(dir)) {
+    const match = /^([a-f0-9]{64})\.([A-Z0-9]{1,8}\.CUBE)$/.exec(entry)
+    if (!match) continue
+    const [, hash, filename] = match
+    const names = filesByReport.get(hash) ?? []
+    names.push(filename)
+    filesByReport.set(hash, names)
+  }
   const items = []
-  for (const name of (
-    await listDirs(workspacePaths.lookCompiled(root, lookId, target))
-  ).sort()) {
-    const artifactSha = /^([a-f0-9]{64})\.accepted$/.exec(name)?.[1]
-    if (!artifactSha) continue
-    const dir = workspacePaths.acceptedCompilations(
-      root,
-      lookId,
-      target,
-      artifactSha,
+  for (const [hash, filenames] of filesByReport) {
+    const path = workspacePaths.fidelityReport(root, lookId, target, hash)
+    const report = await readFidelityReport(path)
+    if (
+      report.report_sha256 !== hash ||
+      report.look_sha256 !== lookId ||
+      report.target.id !== target ||
+      report.artifact?.sha256 !== artifactSha ||
+      report.verdict === 'refused'
     )
-    const filesByReport = new Map<string, string[]>()
-    for (const entry of (await listFiles(dir)).sort()) {
-      const match = /^([a-f0-9]{64})\.([A-Z0-9]{1,8}\.CUBE)$/.exec(entry)
-      if (!match) continue
-      const [, hash, filename] = match
-      const names = filesByReport.get(hash) ?? []
-      names.push(filename)
-      filesByReport.set(hash, names)
-    }
-    for (const [hash, filenames] of filesByReport) {
-      const path = workspacePaths.fidelityReport(root, lookId, target, hash)
-      const report = await readFidelityReport(path)
-      if (
-        report.report_sha256 !== hash ||
-        report.look_sha256 !== lookId ||
-        report.target.id !== target ||
-        report.artifact?.sha256 !== artifactSha ||
-        report.verdict === 'refused'
-      )
-        throw misplaced(path)
-      items.push({
-        report,
+      throw misplaced(path)
+    items.push({
+      report,
+      target,
+      look_sha256: lookId,
+      artifact_sha256: artifactSha,
+      artifact_path: workspacePaths.compiledCube(
+        root,
+        lookId,
         target,
-        look_sha256: lookId,
-        artifact_sha256: artifactSha,
-        artifact_path: workspacePaths.compiledCube(
-          root,
-          lookId,
-          target,
-          artifactSha,
-        ),
-        filenames,
-        report_path: path,
-        report_sha256: hash,
-        verdict: report.verdict,
-      })
-    }
+        artifactSha,
+      ),
+      filenames,
+      report_path: path,
+      report_sha256: hash,
+      verdict: report.verdict,
+    })
   }
   return items
 }
 
-export async function workspaceCompilations(root: string) {
+export async function listedCompilations(root: string, lookId: string) {
   const items = []
-  for (const id of (await listDirs(workspacePaths.looks(root))).sort()) {
-    if (/^[a-f0-9]{64}$/.test(id))
-      items.push(...(await listedCompilations(root, id)))
+  const dir = workspacePaths.lookCompiled(root, lookId, target)
+  for (const name of await listDirs(dir)) {
+    const artifactSha = /^([a-f0-9]{64})\.accepted$/.exec(name)?.[1]
+    if (artifactSha)
+      items.push(...(await readAcceptedCompilations(root, lookId, artifactSha)))
   }
   return items
+}
+
+export async function verificationReports(
+  root: string,
+  path: string,
+  artifactSha: string,
+  lookId?: string,
+) {
+  const looks = lookId
+    ? [lookId]
+    : (await listDirs(workspacePaths.looks(root))).filter((id) =>
+        /^[a-f0-9]{64}$/.test(id),
+      )
+  // A canonical store path still identifies the accepted artifact if its file was replaced.
+  const storedSha = /^([a-f0-9]{64})\.CUBE$/.exec(basename(path))?.[1]
+  if (storedSha && storedSha !== artifactSha) {
+    const storedLook = looks.find(
+      (id) => workspacePaths.compiledCube(root, id, target, storedSha) === path,
+    )
+    if (storedLook) {
+      const entries = await readAcceptedCompilations(
+        root,
+        storedLook,
+        storedSha,
+      )
+      if (entries.length) return entries.map((entry) => entry.report)
+    }
+  }
+  const reports: LookFidelityReport[] = []
+  for (const id of looks) {
+    for (const { report } of await readAcceptedCompilations(
+      root,
+      id,
+      artifactSha,
+    ))
+      reports.push(report)
+  }
+  return reports
 }

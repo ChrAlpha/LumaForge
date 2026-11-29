@@ -252,7 +252,9 @@ removes title delimiters and directive markers, and fits the quoted
 
 `look verify` returns a `results` entry with `recorded_report_sha256`,
 the fresh report and its comparison for each matching accepted measurement.
-`--report` selects a single report, including a denied measurement.
+Automatic verification opens only the artifact’s associated reports, restricted
+to the requested look when one is supplied. `--report` selects a single report,
+including a denied measurement.
 Verification checks a workspace-assigned card name against its claimed
 digest first. A swap returns `verify.mismatch` with the expected and actual
 SHA-256. An explicit `--look` selects its own accepted reports for the
