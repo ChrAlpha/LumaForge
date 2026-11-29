@@ -70,8 +70,7 @@ describe('webGPU validation scenarios', () => {
     )
     expect(refused.map((scenario) => scenario.name)).toEqual(
       expect.arrayContaining([
-        'transfer-output-linear',
-        'lut-refused-display-linear-output',
+        'lut-refused-technical-linear-output',
         'lut-refused-input-unconfirmed',
       ]),
     )
@@ -93,4 +92,63 @@ describe('webGPU validation scenarios', () => {
     for (const scenario of scenarios(Object.keys(TRANSFER_FUNCTIONS)))
       if (scenario.exportRefused) expect(refusedNames).toContain(scenario.name)
   })
+})
+
+it('reproduces the recorded combined P3 look after display input admission changes', async () => {
+  const { makeLut } = await import('./fixtures.mjs')
+  const { createHash } = await import('node:crypto')
+  const { resolveExportColorGraph, createRowBandProcessor } =
+    await import('@lumaforge/luma-color-runtime')
+  const {
+    describeColorGraph,
+    fingerprintColorGraph,
+    fingerprintLook,
+    lookIdentity,
+    parseLookRecord,
+  } = await import('@lumaforge/render-engine/manifest')
+  const table = makeLut('combined-look-output', 'srgb')
+  table.selection.inputGamut = 'display-p3'
+  const { look } = resolveFixtureLook(table)
+  const identity = lookIdentity(look)
+  const look_sha256 =
+    '1ca8e500b23a057f5fc355bc3d4ccecd86648becd79d576280858ae0d8a48e7f'
+  expect(fingerprintLook(identity)).toBe(look_sha256)
+  const recorded = parseLookRecord({
+    schema: 'lumaforge.look.v1',
+    title: 'Stored P3',
+    identity,
+    look_sha256,
+    provenance: {
+      contract_source: 'user',
+      assumptions: [],
+      source: {
+        kind: 'file',
+        format: 'cube',
+        filename: 'p3.cube',
+        sha256: '0'.repeat(64),
+      },
+    },
+  })
+  expect(recorded.ok).toBe(true)
+  const image = makeImage()
+  const graph = resolveExportColorGraph({
+    look: { ...look, contract: recorded.record.identity.contract },
+    intensity: 0.71,
+    rawRenderExposure: {
+      ev: image.renderExposureEv,
+      multiplier: image.renderExposureMultiplier,
+      source: 'user',
+    },
+  })
+  expect(fingerprintColorGraph(describeColorGraph(graph))).toBe(
+    '64735027ee1579eb0b5787b7c424b7e6a851dbd99e543cf404deab786b75167c',
+  )
+  const pixels = createRowBandProcessor({
+    graph,
+    width: image.width,
+    rowBandRows: image.height,
+  }).processUint16Rows(image.data, image.height)
+  expect(createHash('sha256').update(pixels).digest('hex')).toBe(
+    'd51124b181aca615573c65563e3d41cb41e4ee9928bddf9b7402cf5df508d992',
+  )
 })

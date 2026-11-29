@@ -1,5 +1,6 @@
 import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { isSelectiveColorNeutral } from '@lumaforge/luma-color-runtime'
+import { LUT_TRANSFER_UNIFORMS } from '@lumaforge/luma-color-runtime/wgsl'
 
 import { resolveGpuPreviewLook } from './lut-profile'
 
@@ -22,6 +23,8 @@ export const MAX_QUEUED_SHADER_SPECIALIZATIONS = 32
 export const MAX_PARALLEL_SHADER_COMPILATIONS = 2
 export const WEBGPU_SPECIALIZATION_BUSY = 'WEBGPU_SPECIALIZATION_BUSY'
 
+const MAX_TRANSFER_ID = Math.max(...Object.values(LUT_TRANSFER_UNIFORMS))
+
 const boundedId = (value: number | undefined, maximum: number) =>
   value !== undefined &&
   Number.isInteger(value) &&
@@ -42,8 +45,11 @@ export function normalizeShaderSpecialization(
     ...(useLut
       ? {
           lutRole: boundedId(value.lutRole, 3),
-          lutInputTransfer: boundedId(value.lutInputTransfer, 21),
-          lutOutputTransfer: boundedId(value.lutOutputTransfer, 21),
+          lutInputTransfer: boundedId(value.lutInputTransfer, MAX_TRANSFER_ID),
+          lutOutputTransfer: boundedId(
+            value.lutOutputTransfer,
+            MAX_TRANSFER_ID,
+          ),
           lutInputRange: boundedId(value.lutInputRange, 2),
           lutOutputRange: boundedId(value.lutOutputRange, 2),
         }

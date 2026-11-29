@@ -5,6 +5,7 @@
 export type ColorGamutId =
   | 'prophoto-rgb'
   | 'srgb-rec709'
+  | 'adobe-rgb'
   | 'display-p3'
   | 'rec2020'
   | 'dji-d-gamut'
@@ -23,6 +24,7 @@ export type ColorGamutId =
 export const COLOR_GAMUT_SOURCE_URLS: Record<ColorGamutId, string> = {
   'prophoto-rgb': 'https://www.color.org/chardata/rgb/rommrgb.xalter',
   'srgb-rec709': 'https://www.w3.org/Graphics/Color/srgb.pdf',
+  'adobe-rgb': 'https://www.adobe.com/digitalimag/pdfs/AdobeRGB1998.pdf',
   'display-p3':
     'https://developer.apple.com/documentation/coregraphics/cgcolorspace/displayp3',
   rec2020: 'https://www.itu.int/rec/R-REC-BT.2020/en',
@@ -94,6 +96,12 @@ export const COLOR_SPACES: Record<ColorGamutId, ColorSpaceDef> = {
     },
     whitePoint: D65_WHITE,
     aliases: ['Rec.709', 'BT.709', 'ITU-R BT.709'],
+  },
+  'adobe-rgb': {
+    name: 'Adobe RGB (1998)',
+    primaries: { red: [0.64, 0.33], green: [0.21, 0.71], blue: [0.15, 0.06] },
+    whitePoint: D65_WHITE,
+    aliases: ['Adobe RGB', 'AdobeRGB'],
   },
   'display-p3': {
     name: 'Display P3',

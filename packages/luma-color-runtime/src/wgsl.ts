@@ -104,8 +104,8 @@ fn applyLut(color: vec3f) -> vec3f {
 }
 
 fn applyDisplayLut(sceneLinearProPhoto: vec3f) -> vec3f {
-  let displayLinear = max(linearProPhotoToLinearSrgb(sceneLinearProPhoto), vec3f(0.0));
-  let lutInputEncoded = encodeTransfer(displayLinear, params.lutInputTransfer);
+  let lutInputLinear = params.inputToLutGamut * baseDisplayLinear(sceneLinearProPhoto);
+  let lutInputEncoded = encodeTransfer(lutInputLinear, params.lutInputTransfer);
   let lutInput = applySignalRangeForLutInput(lutInputEncoded, params.lutInputRange);
   let lutOutputEncoded = removeSignalRangeFromLutOutput(applyLut(lutInput), params.lutOutputRange);
   let displayLinearOutput = max(params.lutOutputToDisplayGamut * decodeTransfer(lutOutputEncoded, params.lutOutputTransfer), vec3f(0.0));
@@ -128,7 +128,7 @@ fn sceneLutOutputDisplayLinear(sceneLinearProPhoto: vec3f) -> vec3f {
 fn hdrLutOutputDisplayLinear(sceneLinearProPhoto: vec3f, baseDisplayLinear: vec3f) -> vec3f {
   var lutInputLinear = params.inputToLutGamut * sceneLinearProPhoto;
   if (params.lutRole == LUT_ROLE_DISPLAY_LOOK) {
-    lutInputLinear = baseDisplayLinear;
+    lutInputLinear = params.inputToLutGamut * baseDisplayLinear;
   }
   let lutInputEncoded = applySignalRangeForLutInput(encodeTransfer(lutInputLinear, params.lutInputTransfer), params.lutInputRange);
   let lutOutputEncoded = removeSignalRangeFromLutOutput(applyLut(lutInputEncoded), params.lutOutputRange);
