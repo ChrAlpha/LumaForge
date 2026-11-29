@@ -1,5 +1,6 @@
 import type { LookAssumption } from '@lumaforge/luma-color-runtime'
 import {
+  adobeRgbTableSpace,
   DISPLAY_BASE_RENDERING,
   hasValidLUTDomain,
   isSupportedLUTSize,
@@ -164,16 +165,44 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
       provenance.authored_for !== 'adobe-camera-raw' ||
       provenance.base_rendering !== DISPLAY_BASE_RENDERING ||
       provenance.contract_source !== 'format-rule' ||
-      provenance.assumptions.length ||
-      contract.role !== 'display-look' ||
-      contract.input.range !== 'full' ||
-      contract.output.range !== 'full' ||
+      provenance.assumptions.length
+    )
+      report(
+        'look.provenance',
+        'an Adobe XMP source requires the Camera Raw format rule, LumaForge base rendering and no assumptions.',
+      )
+    if (contract.role !== 'display-look')
+      report(
+        'look.identity.contract.role',
+        'an Adobe RGBTable requires the display-look role.',
+      )
+    if (contract.input.range !== 'full' || contract.output.range !== 'full')
+      report(
+        'look.identity.contract',
+        'an Adobe RGBTable requires full input and output ranges.',
+      )
+    if (
       contract.input.gamut !== contract.output.gamut ||
       contract.input.transfer !== contract.output.transfer
     )
       report(
-        'look.provenance',
-        'an Adobe XMP source requires its full-range display table contract and LumaForge base rendering.',
+        'look.identity.contract.output',
+        'an Adobe RGBTable has the same input and output signal.',
+      )
+    if (!adobeRgbTableSpace(contract.input))
+      report(
+        'look.identity.contract.input',
+        `Adobe RGBTable cannot represent ${contract.input.gamut} / ${contract.input.transfer}.`,
+      )
+    if (operator.domain_min.some((value) => value !== 0))
+      report(
+        'look.identity.operator.domain_min',
+        'an Adobe RGBTable domain starts at 0 on each channel.',
+      )
+    if (operator.domain_max.some((value) => value !== 1))
+      report(
+        'look.identity.operator.domain_max',
+        'an Adobe RGBTable domain ends at 1 on each channel.',
       )
   } else if (
     provenance.authored_for === 'adobe-camera-raw' ||

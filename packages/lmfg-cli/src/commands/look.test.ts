@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 
 import { writeAdobeXmp } from '@lumaforge/look-compiler'
 import {
+  fingerprintLook,
   lookSourceSha256,
   parseLookRecord,
 } from '@lumaforge/render-engine/manifest'
@@ -112,6 +113,71 @@ describe('workspace looks', () => {
         message: expect.stringContaining(
           'crs:ConvertToGrayscale, crs:Exposure2012',
         ),
+      })
+    }
+  })
+
+  it('refuses resealed XMP records whose transfer or domain an Adobe RGBTable cannot encode', async () => {
+    const file = 'print.xmp'
+    await writeFile(
+      join(cwd, file),
+      writeAdobeXmp(
+        {
+          dimensions: 1,
+          divisions: 2,
+          primaries: 'p3',
+          gamma: 'srgb',
+          gamut: 'clip',
+          samples: Uint16Array.of(0, 0, 0, 65535, 65535, 65535),
+        },
+        'Print',
+        '',
+      ),
+    )
+    const added = await cli.run('look', 'ingest', file)
+    expect(added.code).toBe(0)
+    const { record } = await loadStoredLook(
+      join(cwd, '.lmfg'),
+      added.envelope.result!.look_sha256 as string,
+    )
+    const { contract, operator } = record.identity
+    const changed: {
+      identity: typeof record.identity
+      path: string
+      message: string
+    }[] = (['gamma24', 'bt709'] as const).map((transfer) => {
+      const signal = { ...contract.input, transfer }
+      return {
+        identity: {
+          ...record.identity,
+          contract: { ...contract, input: signal, output: signal },
+        },
+        path: 'look.identity.contract.input',
+        message: `Adobe RGBTable cannot represent display-p3 / ${transfer}.`,
+      }
+    })
+    changed.push({
+      identity: {
+        ...record.identity,
+        operator: { ...operator, domain_max: [2, 2, 2] },
+      },
+      path: 'look.identity.operator.domain_max',
+      message: 'an Adobe RGBTable domain ends at 1 on each channel.',
+    })
+    for (const { identity, path, message } of changed) {
+      const resealed = {
+        ...record,
+        identity,
+        look_sha256: fingerprintLook(identity),
+      }
+      const issues = [{ path, message }]
+      expect(parseLookRecord(resealed)).toEqual({ ok: false, issues })
+      const recordFile = `${resealed.look_sha256}.json`
+      await writeFile(join(cwd, recordFile), JSON.stringify(resealed))
+      const shown = await cli.run('look', 'show', recordFile)
+      expect(shown.envelope.error).toMatchObject({
+        code: 'look.identity_mismatch',
+        details: { issues },
       })
     }
   })

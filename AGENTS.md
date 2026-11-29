@@ -285,9 +285,10 @@ image-editor assumptions.
   XMP through `readAdobeXmp` and `writeAdobeXmp`. CLI and MCP look inspect/ingest
   use `readAdobeXmpLut` to resolve a table-only profile into a full-range
   display look on LumaForge's base. It names unsupported Camera Raw settings
-  and refuses gamut extension. Its RGBTable codec decodes the Adobe
-  primaries and gamma codes into compiler-local identifiers, preserves the
-  amount bounds and supported flags, and verifies the embedded table's MD5. The Panasonic target in
+  and refuses gamut extension. The color runtime maps the Adobe RGBTable
+  primaries and gamma codes to registry signals in both directions. The codec,
+  XMP ingest and look record reader use that mapping. The codec preserves the
+  amount bounds and supported flags and verifies the embedded table's MD5. The Panasonic target in
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
   full-strength V-Log/V-Gamut to sRGB grids when their domains match,
   bakes other supported looks through the SDR export graph at 33³ and measures

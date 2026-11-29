@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises'
 
-import { createTableLook } from '@lumaforge/luma-color-runtime'
+import {
+  adobeRgbTableSpace,
+  createTableLook,
+} from '@lumaforge/luma-color-runtime'
 import {
   fingerprintLook,
   lookIdentity,
@@ -45,6 +48,10 @@ describe('adobe display table ingest', () => {
         const look = createTableLook(parsed, parsed.profileResolution.contract)
         if (!look.ok) throw new Error(look.issues[0].message)
         const signal = { gamut, transfer, range: 'full' } as const
+        expect(adobeRgbTableSpace(look.look.contract.input)).toEqual({
+          primaries,
+          gamma,
+        })
         const identity = lookIdentity({
           contract: { role: 'display-look', input: signal, output: signal },
           operator: {

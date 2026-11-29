@@ -1,31 +1,9 @@
-import type {
-  ColorGamutId,
-  LUTGridSize,
-  ParsedLUT,
-  TransferFunctionId,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTGridSize, ParsedLUT } from '@lumaforge/luma-color-runtime'
+import { adobeRgbTableSignal } from '@lumaforge/luma-color-runtime'
 
 import type { AdobeRgbTable } from './adobe-rgbtable'
 import { AdobeRgbTableError } from './adobe-rgbtable'
 import { readAdobeXmp } from './adobe-xmp-reader'
-
-function tableSignal({ primaries, gamma }: AdobeRgbTable) {
-  const gamuts = {
-    srgb: 'srgb-rec709',
-    'adobe-rgb': 'adobe-rgb',
-    prophoto: 'prophoto-rgb',
-    p3: 'display-p3',
-    rec2020: 'rec2020',
-  } as const satisfies Record<AdobeRgbTable['primaries'], ColorGamutId>
-  const transfers = {
-    linear: 'linear',
-    srgb: 'srgb',
-    gamma18: 'gamma18',
-    gamma22: 'gamma22',
-    'rec2020-sdk': 'rec2020',
-  } as const satisfies Record<AdobeRgbTable['gamma'], TransferFunctionId>
-  return { gamut: gamuts[primaries], transfer: transfers[gamma] }
-}
 
 // The profile identity, labels and seven Camera Raw Create Profile capability
 // flags used by writeAdobeXmp. Additional crs settings need image semantics.
@@ -83,7 +61,7 @@ export async function readAdobeXmpLut(
     )
   if (table.gamut === 'extend')
     throw new AdobeRgbTableError('unsupported-gamut-extend')
-  const { gamut, transfer } = tableSignal(table)
+  const { gamut, transfer } = adobeRgbTableSignal(table)
   return {
     title: name ?? sourceName,
     sourceName,
