@@ -22,6 +22,13 @@ export {
   checkFidelityReproduction,
   type FidelityReproduction,
 } from './reproduction'
+export { adobeTableFingerprint } from './targets/adobe-md5'
+export {
+  type AdobeRgbTable,
+  AdobeRgbTableError,
+  decodeAdobeRgbTable,
+  encodeAdobeRgbTable,
+} from './targets/adobe-rgbtable'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'
 export {
