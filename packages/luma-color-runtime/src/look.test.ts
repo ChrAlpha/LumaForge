@@ -11,6 +11,14 @@ const display: LUTContractSelection = {
 }
 
 describe('createTableLook', () => {
+  it.each([34, 47, 64, 65])(
+    'constructs a look with a %i-point grid',
+    (size) => {
+      const result = createTableLook(generateIdentityLUT(size), display)
+      expect(result.ok && result.look.operator.size).toBe(size)
+    },
+  )
+
   it.each([
     'inputProfile',
     'inputGamut',
@@ -62,7 +70,8 @@ describe('createTableLook', () => {
       'Float32Array',
     ],
     [{ domainMax: null as unknown as [number, number, number] }, 'domain'],
-    [{ size: 34 }, 'size'],
+    [{ size: 66 }, 'size'],
+    [{ size: 34.5 }, 'size'],
     [{ data: new Float32Array(3) }, 'length'],
     [
       {

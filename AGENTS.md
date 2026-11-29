@@ -367,7 +367,7 @@ variant:
   signals, records an unknown input range as effective full with the
   `input-range-assumed-full` assumption, and calls `validateLook`. The
   public preview and export graph entries run this same check on each look
-  they receive. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
+  they receive. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
   rows with finite float32 samples, and finite values for every supplied
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look

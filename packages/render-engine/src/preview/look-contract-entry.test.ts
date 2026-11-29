@@ -48,7 +48,7 @@ function refused(value) {
   }
 }
 for (const patch of [
-  { size: 34, data: new Float32Array(34 ** 3 * 3) }, { kind: 'unknown' },
+  { size: 66, data: new Float32Array(66 ** 3 * 3) }, { kind: 'unknown' },
   { domainMin: [0, 1, 0] }, { data: new Float32Array(3) },
 ]) refused({ ...look, operator: { ...look.operator, ...patch } })
 for (const [side, patch] of [['input', { range: 'unknown'}], ['input', { gamut: 'Display sRGB'}], ['output', { range: '' }], ['output', { transfer: 'linear' }]]) {
