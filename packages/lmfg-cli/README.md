@@ -256,7 +256,8 @@ Automatic verification opens only the artifact’s associated reports, restricte
 to the requested look when one is supplied. `--report` selects a single report,
 including a denied measurement.
 Verification checks a workspace-assigned card name against its claimed
-digest first. A swap returns `verify.mismatch` with the expected and actual
+digest first. A basename the writer cannot claim uses the file’s byte digest.
+A swap of assigned files returns `verify.mismatch` with the expected and actual
 SHA-256. An explicit `--look` selects its own accepted reports for the
 artifact. If it has none, the command measures it afresh. Use `--format lumix-cube` for an untagged camera file. A fresh
 measurement has a null recorded digest and comparison. Verification checks

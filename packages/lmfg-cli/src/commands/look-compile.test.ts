@@ -8,6 +8,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import process from 'node:process'
 
 import { panasonicLumixCube } from '@lumaforge/look-compiler'
 import {
@@ -591,7 +592,7 @@ it('opens only reports selected by the verified artifact and the requested look'
   ]) {
     await writeFile(
       join(cwd, `${name}.cube`),
-      `TITLE "Shared"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${(`${row  }\n`).repeat(8)}`,
+      `TITLE "Shared"\n#LUMIXPHOTOSTYLE VLOG\nLUT_3D_SIZE 2\n${`${row}\n`.repeat(8)}`,
     )
   }
   const compile = async (name: string, intensity: string) =>
@@ -653,7 +654,10 @@ it('binds a delivered basename before looking up even another accepted artifact 
     ...JSON.parse(output),
     input_profile: 'panasonic-vgamut-vlog',
   })
-  await writeFile(join(cwd, 'look.cube'), identityCube([]))
+  await writeFile(
+    join(cwd, 'look.cube'),
+    identityCube([]).replace('TITLE "Identity"', 'TITLE "SS"'),
+  )
   const source = await cli.run(
     'look',
     'ingest',
@@ -677,6 +681,7 @@ it('binds a delivered basename before looking up even another accepted artifact 
   const half = LookCompileResultSchema.parse(
     (await cli.run(...args, '--intensity', '0.5')).envelope.result,
   )
+  expect(full.artifact.filename).toBe('SS.CUBE')
   await writeFile(full.delivery.path!, await readFile(half.artifact.path))
   for (const extra of [[], ['--report', half.fidelity.report_path]]) {
     const rejected = await cli.run(
@@ -695,14 +700,23 @@ it('binds a delivered basename before looking up even another accepted artifact 
       },
     })
   }
-  const renamed = join(cwd, 'outside-the-assigned-names.cube')
-  await writeFile(renamed, await readFile(half.artifact.path))
-  const verified = LookVerifyResultSchema.parse(
-    (await cli.run('look', 'verify', '--artifact', renamed)).envelope.result,
-  )
+  const bytes = await readFile(half.artifact.path)
+  const verifyUnassigned = async (name: string) => {
+    const path = join(cwd, name)
+    await writeFile(path, bytes)
+    return LookVerifyResultSchema.parse(
+      (await cli.run('look', 'verify', '--artifact', path)).envelope.result,
+    )
+  }
+  const verified = await verifyUnassigned('A.CUBE')
   expect(verified.results[0].recorded_report_sha256).toBe(
     half.fidelity.report_sha256,
   )
+  const names = ['outside-the-assigned-names.cube', 'ß.CUBE']
+  if (process.platform !== 'win32')
+    names.push('CON.CUBE', 'NUL.CUBE', 'AUX.CUBE')
+  for (const name of names)
+    expect(await verifyUnassigned(name)).toEqual(verified)
 })
 
 it('measures the native 33³ artifact afresh against an explicit 25³ reference in either workspace', async () => {
