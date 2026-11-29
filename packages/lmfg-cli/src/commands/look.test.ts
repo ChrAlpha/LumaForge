@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+import { writeAdobeXmp } from '@lumaforge/look-compiler'
 import {
   lookSourceSha256,
   parseLookRecord,
@@ -8,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createCliHarness, identityCube } from '../e2e/fixture'
+import { loadStoredLook } from '../services/look-store'
 import { createTempDir } from '../test-support/files'
 import { workspacePaths } from '../workspace/paths'
 
@@ -32,6 +34,81 @@ beforeEach(async () => {
 afterEach(async () => rm(cwd, { recursive: true, force: true }))
 
 describe('workspace looks', () => {
+  it('detects a Camera Raw packet, stores its format rule and rebuilds its recorded look', async () => {
+    const bytes = writeAdobeXmp(
+      {
+        dimensions: 1,
+        divisions: 2,
+        primaries: 'adobe-rgb',
+        gamma: 'gamma22',
+        gamut: 'clip',
+        samples: Uint16Array.of(0, 1024, 512, 65535, 61604, 61574),
+      },
+      'Copper',
+      'Film',
+    )
+    const file = 'payload.bin'
+    await writeFile(join(cwd, file), bytes)
+    const signal = { gamut: 'adobe-rgb', transfer: 'gamma22', range: 'full' }
+    const fields = {
+      title: 'Copper',
+      contract_source: 'format-rule',
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      contract: { role: 'display-look', input: signal, output: signal },
+    }
+    const inspection = await cli.run('look', 'inspect', file)
+    expect(inspection.envelope.result).toMatchObject({
+      ...fields,
+      format: 'adobe-xmp',
+      size: 2,
+      valid: true,
+    })
+    const id = inspection.envelope.result!.look_sha256 as string
+    const added = await cli.run('look', 'ingest', file, '--format', 'adobe-xmp')
+    expect(added.envelope.result).toMatchObject({
+      ...fields,
+      look_sha256: id,
+      source: { filename: file, format: 'adobe-xmp' },
+      renditions: { hdr: 'none' },
+    })
+    expect((await cli.run('look', 'show', id)).envelope.result).toMatchObject(
+      fields,
+    )
+    const stored = await loadStoredLook(join(cwd, '.lmfg'), id)
+    expect(stored.record.look_sha256).toBe(id)
+    expect(stored.look.operator.data[4]).toBe(Math.fround(1024 / 65535))
+    const override = await cli.run(
+      'look',
+      'ingest',
+      file,
+      '--contract-json',
+      JSON.stringify({ role: 'scene-creative' }),
+    )
+    expect(override.envelope.error).toMatchObject({
+      code: 'look.contract.invalid',
+    })
+    const cube = await cli.run('look', 'inspect', file, '--format', 'cube')
+    expect(cube.envelope.error).toMatchObject({ code: 'look.parse_failed' })
+    const bad = new TextDecoder()
+      .decode(bytes)
+      .replace(
+        'crs:PresetType=',
+        'crs:Exposure2012="1" crs:ConvertToGrayscale="True" crs:PresetType=',
+      )
+    await writeFile(join(cwd, file), bad)
+    for (const command of ['inspect', 'ingest']) {
+      const result = await cli.run('look', command, file)
+      expect(result.envelope.error).toMatchObject({
+        code: 'look.parse_failed',
+        details: { issue: 'unsupported-crs-properties' },
+        message: expect.stringContaining(
+          'crs:ConvertToGrayscale, crs:Exposure2012',
+        ),
+      })
+    }
+  })
+
   it('reports unknown input as full at every boundary and keeps the first source on re-ingest', async () => {
     const view = {
       contract: { input: { range: 'full' } },

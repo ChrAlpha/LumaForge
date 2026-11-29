@@ -1,4 +1,5 @@
 import { lookFidelityReportSchema } from '@lumaforge/look-compiler'
+import { DISPLAY_BASE_RENDERING } from '@lumaforge/luma-color-runtime'
 import { z } from 'zod'
 
 import { CLEANUP_STEPS, MAX_CLEANUP_FAILURES } from '../protocol/errors'
@@ -276,10 +277,13 @@ const lookContract = z.object({
 })
 const assumptions = z.array(z.literal('input-range-assumed-full')).readonly()
 
-const cubeFormats = z.enum(['cube', 'lumix-cube'])
+const lookFileFormats = z.enum(['cube', 'lumix-cube', 'adobe-xmp'])
+const adobeBase = z.literal(DISPLAY_BASE_RENDERING).optional()
 export const LookInspectResultSchema = z.object({
-  format: cubeFormats,
+  format: lookFileFormats,
   contract_source: z.literal('format-rule').optional(),
+  authored_for: z.literal('adobe-camera-raw').optional(),
+  base_rendering: adobeBase,
   path: z.string(),
   filename: z.string(),
   sha256,
@@ -327,12 +331,15 @@ export const LookShowResultSchema = z.object({
   }),
   contract: lookContract,
   assumptions,
-  authored_for: z.literal('panasonic-photo-style').optional(),
+  authored_for: z
+    .enum(['panasonic-photo-style', 'adobe-camera-raw'])
+    .optional(),
+  base_rendering: adobeBase,
   contract_source: z.enum(['file-metadata', 'format-rule', 'catalog', 'user']),
   source: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('file'),
-      format: cubeFormats,
+      format: lookFileFormats,
       filename: z.string(),
       sha256,
     }),

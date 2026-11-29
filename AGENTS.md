@@ -282,7 +282,10 @@ image-editor assumptions.
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
-  XMP through `readAdobeXmp` and `writeAdobeXmp`. Its RGBTable codec decodes the Adobe
+  XMP through `readAdobeXmp` and `writeAdobeXmp`. CLI and MCP look inspect/ingest
+  use `readAdobeXmpLut` to resolve a table-only profile into a full-range
+  display look on LumaForge's base. It names unsupported Camera Raw settings
+  and refuses gamut extension. Its RGBTable codec decodes the Adobe
   primaries and gamma codes into compiler-local identifiers, preserves the
   amount bounds and supported flags, and verifies the embedded table's MD5. The Panasonic target in
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
@@ -377,7 +380,7 @@ variant:
   unconfirmed and names the field until the user supplies a valid contract. The browser
   retains the declaration for contract editing. The manifest hashes the effective
   contract and declared table through `packages/render-engine/src/manifest/look-identity.ts`.
-  Its `look.source` holds the CUBE basename and byte hash or the catalog and
+  Its `look.source` holds the CUBE or XMP basename, file format and byte hash or the catalog and
   entry URLs, entry ID and version, license, and verified asset hash. An entry
   opened directly records a null catalog URL. Loading a catalog look requires
   its entry document to resolve and declare an asset and contract. A failed

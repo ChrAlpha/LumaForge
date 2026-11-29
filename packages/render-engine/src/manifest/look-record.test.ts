@@ -50,3 +50,29 @@ describe('parseLookRecord', () => {
       expect(parseLookRecord(changed).ok).toBe(false)
   })
 })
+
+it('binds the Adobe profile origin and LumaForge display base to the file format', () => {
+  const adobe = {
+    ...record,
+    provenance: {
+      source: fileLookSource('profile.xmp', 'b'.repeat(64), 'adobe-xmp'),
+      contract_source: 'format-rule',
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      assumptions: [],
+    },
+  }
+  expect(parseLookRecord(adobe)).toEqual({ ok: true, record: adobe })
+  for (const change of [
+    { source: record.provenance.source },
+    { authored_for: undefined },
+    { base_rendering: undefined },
+    { contract_source: 'user' },
+  ])
+    expect(
+      parseLookRecord({
+        ...adobe,
+        provenance: { ...adobe.provenance, ...change },
+      }).ok,
+    ).toBe(false)
+})

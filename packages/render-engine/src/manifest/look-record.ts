@@ -1,5 +1,6 @@
 import type { LookAssumption } from '@lumaforge/luma-color-runtime'
 import {
+  DISPLAY_BASE_RENDERING,
   hasValidLUTDomain,
   isSupportedLUTSize,
   LOOK_SIGNAL_RANGES,
@@ -23,7 +24,8 @@ export interface LookRecord {
     readonly source: LookSource
     readonly contract_source:
       'file-metadata' | 'format-rule' | 'catalog' | 'user'
-    readonly authored_for?: 'panasonic-photo-style'
+    readonly authored_for?: 'panasonic-photo-style' | 'adobe-camera-raw'
+    readonly base_rendering?: typeof DISPLAY_BASE_RENDERING
     readonly assumptions: readonly LookAssumption[]
   }
 }
@@ -100,17 +102,22 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
       issues: [{ path: 'look', message: 'must be an object.' }],
     }
 
-  const { provenance, ...fields } = value
+  const { provenance: rawProvenance, ...fields } = value
   checkRecord(fields, RECORD_FIELDS, 'look', report)
-  if (!isFields(provenance)) report('look.provenance', 'must be an object.')
+  if (!isFields(rawProvenance)) report('look.provenance', 'must be an object.')
   else {
-    const { source, assumptions, ...rest } = provenance
+    const { source, assumptions, ...rest } = rawProvenance
     checkLookSource(source, 'look.provenance.source', report)
     checkRecord(
       rest,
       {
         ...(Object.hasOwn(rest, 'authored_for') && {
-          authored_for: { oneOf: ['panasonic-photo-style'] },
+          authored_for: {
+            oneOf: ['panasonic-photo-style', 'adobe-camera-raw'],
+          },
+        }),
+        ...(Object.hasOwn(rest, 'base_rendering') && {
+          base_rendering: { oneOf: [DISPLAY_BASE_RENDERING] },
         }),
         contract_source: {
           oneOf: ['file-metadata', 'format-rule', 'catalog', 'user'],
@@ -138,7 +145,7 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
     report('look.identity.contract', issue.message)
   checkRecordedTable(operator, 'look.identity.operator', report)
   if (
-    record.provenance.authored_for &&
+    record.provenance.authored_for === 'panasonic-photo-style' &&
     (record.provenance.source.kind !== 'file' ||
       record.provenance.source.format !== 'lumix-cube' ||
       contract.role !== 'display-look' ||
@@ -148,6 +155,35 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
       'look.provenance.authored_for',
       'requires a LUMIX file with a user-confirmed display contract.',
     )
+  const { provenance } = record
+  const adobe =
+    provenance.source.kind === 'file' &&
+    provenance.source.format === 'adobe-xmp'
+  if (adobe) {
+    if (
+      provenance.authored_for !== 'adobe-camera-raw' ||
+      provenance.base_rendering !== DISPLAY_BASE_RENDERING ||
+      provenance.contract_source !== 'format-rule' ||
+      provenance.assumptions.length ||
+      contract.role !== 'display-look' ||
+      contract.input.range !== 'full' ||
+      contract.output.range !== 'full' ||
+      contract.input.gamut !== contract.output.gamut ||
+      contract.input.transfer !== contract.output.transfer
+    )
+      report(
+        'look.provenance',
+        'an Adobe XMP source requires its full-range display table contract and LumaForge base rendering.',
+      )
+  } else if (
+    provenance.authored_for === 'adobe-camera-raw' ||
+    provenance.base_rendering !== undefined
+  ) {
+    report(
+      'look.provenance',
+      'Adobe profile provenance requires an Adobe XMP file source.',
+    )
+  }
   if (record.provenance.assumptions.length && contract.input.range !== 'full')
     report(
       'look.provenance.assumptions',

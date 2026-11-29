@@ -95,6 +95,44 @@ describeWithDist('lmfg-mcp over stdio', () => {
     expect(JSON.parse(text.text)).toMatchObject({ ok: true })
   })
 
+  it('inspects and ingests a two-point linear P3 Camera Raw profile over stdio', async () => {
+    const file = 'linear-p3.xmp'
+    const digest = '5B6ECFA2864866C9818C5BC98560DE52'
+    const payload =
+      'U000085%#hugQS019rr019rr02iSS003r@@3r-@@J3rZf(zno1000000000000000000000000000000ftqTb4x-j'
+    await writeFile(
+      join(cwd, file),
+      `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:RGBTable="${digest}" crs:Table_${digest}="${payload}"/></rdf:RDF>`,
+    )
+    const signal = { gamut: 'display-p3', transfer: 'linear', range: 'full' }
+    const fields = {
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      contract_source: 'format-rule',
+      contract: { role: 'display-look', input: signal, output: signal },
+    }
+    const inspect = await client.callTool({
+      name: 'lmfg_look_inspect',
+      arguments: { file },
+    })
+    expect(inspect.structuredContent).toMatchObject({
+      ok: true,
+      result: { ...fields, format: 'adobe-xmp' },
+    })
+    const added = await client.callTool({
+      name: 'lmfg_look_ingest',
+      arguments: { file, format: 'adobe-xmp' },
+    })
+    expect(added.structuredContent).toMatchObject({
+      ok: true,
+      result: {
+        ...fields,
+        source: { format: 'adobe-xmp' },
+        renditions: { hdr: 'none' },
+      },
+    })
+  })
+
   it('preserves malformed cube declarations through the real inspection and validation tools', async () => {
     const lut = 'bad-profile.cube'
     const contract = {
