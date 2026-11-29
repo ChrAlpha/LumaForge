@@ -281,7 +281,10 @@ image-editor assumptions.
   candidate layers. A measured pipeline with its model and validation is
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
-  artifact and gates delivery. The Panasonic target in
+  artifact and gates delivery. The compiler reads and writes Camera Raw Look
+  XMP through `readAdobeXmp` and `writeAdobeXmp`. Its RGBTable codec preserves
+  the space, amount bounds and supported flags, and verifies the Adobe MD5
+  when reading an embedded table. The Panasonic target in
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
   full-strength V-Log/V-Gamut to sRGB grids when their domains match,
   bakes other supported looks through the SDR export graph at 33³ and measures
@@ -367,7 +370,7 @@ variant:
   signals, records an unknown input range as effective full with the
   `input-range-assumed-full` assumption, and calls `validateLook`. The
   public preview and export graph entries run this same check on each look
-  they receive. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
+  they receive. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
   rows with finite float32 samples, and finite values for every supplied
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look

@@ -19,6 +19,7 @@
   "dependencies": {
     "@lumaforge/luma-color-runtime": "workspace:*",
     "@lumaforge/render-engine": "workspace:*",
+    "saxes": "6.0.0",
     "zod": "^4.6.7"
   }
 }
