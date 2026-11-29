@@ -6,6 +6,7 @@ import {
   rename,
   rm,
   rmdir,
+  stat,
   writeFile,
 } from 'node:fs/promises'
 import { hostname } from 'node:os'
@@ -13,16 +14,20 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import { z } from 'zod'
+
 import { LmfgError } from '../protocol/errors'
 import { ensureDir, renameWithRetry } from '../workspace/atomic-fs'
 
-interface LockOwner {
-  host: string
-  pid: number
-}
+const identityComponent = z.string().min(1).nullable()
+const lockOwnerSchema = z.object({
+  pid: z.int().positive(),
+  host: identityComponent,
+  boot_id: identityComponent.optional(),
+  pid_namespace_inode: identityComponent.optional(),
+})
+type LockOwner = z.infer<typeof lockOwnerSchema>
 
-const host = hostname()
-const hostId = createHash('sha256').update(host).digest('hex')
 const pendingDirectory =
   /^\.lmfg-card-pending-([\da-f]{64})-([1-9]\d*)-([\da-f-]{36})$/
 const ownerFile = (token: string) => `owner-${token}.lock`
@@ -33,8 +38,40 @@ function errno(error: unknown) {
   return (error as NodeJS.ErrnoException).code
 }
 
-function canTakeOver(sameHost: boolean, pid: number) {
-  if (!sameHost) return false
+async function currentLockOwner(): Promise<LockOwner> {
+  let host: string | null
+  try {
+    host = hostname() || null
+  } catch {
+    host = null
+  }
+  const owner = { host, pid: process.pid }
+  if (process.platform !== 'linux') return owner
+  const [boot_id, pid_namespace_inode] = await Promise.all([
+    readFile('/proc/sys/kernel/random/boot_id', 'utf8').then(
+      (text) => text.trim() || null,
+      () => null,
+    ),
+    stat('/proc/self/ns/pid', { bigint: true }).then(
+      ({ ino }) => ino.toString(),
+      () => null,
+    ),
+  ])
+  return { ...owner, boot_id, pid_namespace_inode }
+}
+
+function scopeDigest({ host, boot_id, pid_namespace_inode }: LockOwner) {
+  return createHash('sha256')
+    .update(JSON.stringify({ host, boot_id, pid_namespace_inode }))
+    .digest('hex')
+}
+
+function canTakeOver(
+  localScope: string | null,
+  recordedScope: string,
+  pid: number,
+) {
+  if (localScope !== recordedScope) return false
   try {
     process.kill(pid, 0)
     return false
@@ -56,6 +93,7 @@ async function releaseSlot(slot: string, file?: string) {
 
 async function reapDeadOwner(
   slot: string,
+  localScope: string | null,
 ): Promise<LockOwner | 'released' | undefined> {
   try {
     const entries = await readdir(slot)
@@ -65,16 +103,12 @@ async function reapDeadOwner(
     }
     const [file] = entries
     if (entries.length !== 1 || !/^owner-[\da-f-]{36}\.lock$/.test(file)) return
-    const owner = JSON.parse(await readFile(join(slot, file), 'utf8'))
-    if (
-      typeof owner?.host !== 'string' ||
-      !owner.host ||
-      !Number.isSafeInteger(owner.pid) ||
-      owner.pid <= 0
+    const owner = lockOwnerSchema.safeParse(
+      JSON.parse(await readFile(join(slot, file), 'utf8')),
     )
-      return
-    if (!canTakeOver(owner.host === host, owner.pid))
-      return { host: owner.host, pid: owner.pid }
+    if (!owner.success) return
+    if (!canTakeOver(localScope, scopeDigest(owner.data), owner.data.pid))
+      return owner.data
     await releaseSlot(slot, file)
     return 'released'
   } catch (error) {
@@ -87,7 +121,10 @@ async function reapDeadOwner(
   }
 }
 
-async function cleanAbandonedFiles(directory: string) {
+async function cleanAbandonedFiles(
+  directory: string,
+  localScope: string | null,
+) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name)
     if (entry.isFile() && /^\.lmfg-card-[\da-f-]{36}\.tmp$/.test(entry.name))
@@ -95,8 +132,8 @@ async function cleanAbandonedFiles(directory: string) {
     if (!entry.isDirectory()) continue
     const pending = pendingDirectory.exec(entry.name)
     if (!pending) continue
-    const [, recordedHostId, pid, token] = pending
-    if (canTakeOver(recordedHostId === hostId, Number(pid))) {
+    const [, recordedScope, pid, token] = pending
+    if (canTakeOver(localScope, recordedScope, Number(pid))) {
       await releaseSlot(path, ownerFile(token))
     }
   }
@@ -105,7 +142,7 @@ async function cleanAbandonedFiles(directory: string) {
 function cardBusy(directory: string, slot: string, owner?: LockOwner) {
   return new LmfgError('compile.card_busy', {
     message: owner
-      ? `The card lock records PID ${owner.pid} on ${owner.host}.`
+      ? `The card lock records PID ${owner.pid} on ${owner.host ?? 'an unidentified host'}.`
       : 'The card lock is busy.',
     details: { directory, lock_path: slot, ...owner },
     suggestedNextActions: [
@@ -125,23 +162,26 @@ export async function withCardLock<T>(
   deliver: (publish: PublishCardFile) => Promise<T>,
 ): Promise<T> {
   await ensureDir(directory)
+  const owner = await currentLockOwner()
+  const digest = scopeDigest(owner)
+  // An unreadable component cannot establish the scope of a PID probe.
+  const localScope = Object.values(owner).includes(null) ? null : digest
   const token = randomUUID()
   const file = ownerFile(token)
   const temp = join(directory, `.lmfg-card-${token}.tmp`)
   // Record ownership at mkdir, so recovery can identify even an empty stage.
   const stage = join(
     directory,
-    `.lmfg-card-pending-${hostId}-${process.pid}-${token}`,
+    `.lmfg-card-pending-${digest}-${owner.pid}-${token}`,
   )
   const slot = join(directory, '.lmfg-card-lock')
   await mkdir(stage)
   let acquired = false
   try {
-    await writeFile(
-      join(stage, file),
-      JSON.stringify({ pid: process.pid, host }),
-      { flag: 'wx', flush: true },
-    )
+    await writeFile(join(stage, file), JSON.stringify(owner), {
+      flag: 'wx',
+      flush: true,
+    })
     const deadline = Date.now() + waitMs
     for (;;) {
       signal.throwIfAborted()
@@ -152,12 +192,12 @@ export async function withCardLock<T>(
       } catch (error) {
         if (!contention.has(errno(error) ?? '')) throw error
       }
-      const owner = await reapDeadOwner(slot)
-      if (owner === 'released') continue
-      if (Date.now() >= deadline) throw cardBusy(directory, slot, owner)
+      const holder = await reapDeadOwner(slot, localScope)
+      if (holder === 'released') continue
+      if (Date.now() >= deadline) throw cardBusy(directory, slot, holder)
       await delay(25, undefined, { signal })
     }
-    await cleanAbandonedFiles(directory)
+    await cleanAbandonedFiles(directory, localScope)
     return await deliver(async (path, bytes) => {
       await writeFile(temp, bytes, { flag: 'wx', flush: true, signal })
       signal.throwIfAborted()

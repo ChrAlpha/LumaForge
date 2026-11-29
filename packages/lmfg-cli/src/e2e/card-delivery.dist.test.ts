@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
@@ -104,17 +105,21 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
     }, 30000)
 
     const foreignHost = 'other-card-host.invalid'
-    async function expectForeignBusy(slot: string, pid: number) {
-      const denied = await cardRun().then(
+    async function expectBusyOwner(
+      slot: string,
+      owner: { host: string; pid: number },
+      env?: Record<string, string>,
+    ) {
+      const denied = await cardRun(env).then(
         () => null,
         (error: { stdout: string }) => JSON.parse(error.stdout).error,
       )
       expect(denied).toMatchObject({
         code: 'compile.card_busy',
         retryable: true,
-        details: { lock_path: slot, host: foreignHost, pid },
+        details: { lock_path: slot, ...owner },
         suggested_next_actions: [
-          `After confirming no delivery is running on ${foreignHost}, remove the lock directory ${slot} and retry.`,
+          `After confirming no delivery is running on ${owner.host}, remove the lock directory ${slot} and retry.`,
         ],
       })
     }
@@ -134,8 +139,23 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
           const [file] = await readdir(slot)
           const before = await readFile(join(slot, file))
           const owner = JSON.parse(before.toString())
-          expect(owner).toEqual({ pid: first.child.pid, host: foreignHost })
-          await expectForeignBusy(slot, owner.pid)
+          const linux =
+            process.platform === 'linux'
+              ? {
+                  boot_id: (
+                    await readFile('/proc/sys/kernel/random/boot_id', 'utf8')
+                  ).trim(),
+                  pid_namespace_inode: (
+                    await stat('/proc/self/ns/pid', { bigint: true })
+                  ).ino.toString(),
+                }
+              : {}
+          expect(owner).toEqual({
+            pid: first.child.pid,
+            host: foreignHost,
+            ...linux,
+          })
+          await expectBusyOwner(slot, owner)
           expect(await readFile(join(slot, file))).toEqual(before)
           expect(
             (await readdir(card)).filter((name) => name.endsWith('.CUBE')),
@@ -170,7 +190,7 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
         const owner = JSON.parse(await readFile(join(slot, file), 'utf8'))
         expect(first.child.kill('SIGKILL')).toBe(true)
         expect(await finished).toBeNull()
-        await expectForeignBusy(slot, owner.pid)
+        await expectBusyOwner(slot, owner)
         expect(await readdir(slot)).toEqual([file])
         expect(
           await readFile(await readFile(join(cwd, 'partial'), 'utf8')),
@@ -188,6 +208,54 @@ describe.skipIf(!existsSync(join(PACKAGE_DIR, 'dist', 'index.js')))(
         await finished
       }
     }, 30000)
+
+    it.skipIf(process.platform !== 'linux')(
+      'requires a known matching boot and PID namespace before reaping a dead owner',
+      async () => {
+        const first = cardRun({ LMFG_TEST_CARD_PAUSE: cwd })
+        const finished = first.catch(() => null)
+        try {
+          await waitForFile('partial')
+          const card = join(cwd, 'card')
+          const slot = join(card, '.lmfg-card-lock')
+          const [file] = await readdir(slot)
+          const marker = join(slot, file)
+          const original = await readFile(marker, 'utf8')
+          const owner = JSON.parse(original)
+          expect(first.child.kill('SIGKILL')).toBe(true)
+          expect(await finished).toBeNull()
+
+          for (const scope of [
+            { ...owner, boot_id: randomUUID() },
+            {
+              ...owner,
+              pid_namespace_inode: (
+                BigInt(owner.pid_namespace_inode) + 1n
+              ).toString(),
+            },
+            { ...owner, boot_id: null },
+          ]) {
+            const record = JSON.stringify(scope)
+            await writeFile(marker, record)
+            await expectBusyOwner(
+              slot,
+              scope,
+              scope.boot_id === null
+                ? { LMFG_TEST_CARD_HIDE_BOOT_ID: '1' }
+                : {},
+            )
+            expect(await readFile(marker, 'utf8')).toBe(record)
+          }
+          await writeFile(marker, original)
+          await cardRun()
+          expect(await readdir(card)).toEqual(['IDENTITY.CUBE'])
+        } finally {
+          first.child.kill()
+          await finished
+        }
+      },
+      30000,
+    )
 
     it('leaves another contender’s initialized pending directory in place until it publishes', async () => {
       const first = cardRun({

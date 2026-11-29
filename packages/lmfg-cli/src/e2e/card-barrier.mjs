@@ -8,6 +8,14 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 if (process.env.LMFG_TEST_CARD_HOST)
   os.hostname = () => process.env.LMFG_TEST_CARD_HOST
+if (process.env.LMFG_TEST_CARD_HIDE_BOOT_ID) {
+  const readFile = fs.readFile
+  fs.readFile = async (path, ...args) => {
+    if (path === '/proc/sys/kernel/random/boot_id')
+      throw new Error('Boot ID is unavailable in this process.')
+    return readFile(path, ...args)
+  }
+}
 async function park(directory, path) {
   await fs.writeFile(join(directory, 'partial'), path)
   const deadline = Date.now() + 12000

@@ -358,10 +358,11 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 Workspace artifacts and reports are published by atomic rename. Card delivery
 holds an exclusive lock while it flushes a temporary file and renames it to
 the camera filename. Identical files are reused. A retry takes over a lock
-when the recorded host is local and its PID is confirmed dead. The same rule
-governs cleanup of unpublished lock directories. A lock from another host keeps
-the card. After the bounded wait, `compile.card_busy` gives the lock
-directory, recorded hostname and PID. If the card moved after a crash,
+when the recorded hostname matches and its PID is confirmed dead. On Linux
+the boot ID and PID namespace inode must also be known and match. The same
+rule governs cleanup of unpublished lock directories. A published lock with
+an unverifiable owner keeps the card. After the bounded wait, `compile.card_busy`
+gives the lock directory and the recorded owner. If the card moved after a crash,
 confirm that no delivery is running on the recorded host, remove the named
 lock directory, and retry.
 
