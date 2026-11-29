@@ -154,8 +154,8 @@ function cardBusy(directory: string, slot: string, owner?: LockOwner) {
 
 export type PublishCardFile = (path: string, bytes: Uint8Array) => Promise<void>
 
-/** Publish the O_EXCL lock file with its pid and host already written. The nonempty
- * directory makes that acquisition atomic on card filesystems without hard links. */
+/** Renaming the initialized directory into the lock slot acquires the card.
+ * Each owner's marker keeps its published directory nonempty until release. */
 export async function withCardLock<T>(
   directory: string,
   signal: AbortSignal,
@@ -202,7 +202,7 @@ export async function withCardLock<T>(
       await writeFile(temp, bytes, { flag: 'wx', flush: true, signal })
       signal.throwIfAborted()
       // The lock coordinates lmfg writers. This rename replaces a final file
-      // another program creates after the card-name check (F21).
+      // another program creates after the card-name check.
       await renameWithRetry(temp, path)
     })
   } finally {

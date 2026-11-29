@@ -8,7 +8,8 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Breaking
 
-- The row executor owns LUT signal-range conversion and input-domain compression. Its implementation helpers are internal.
+- `ParsedLUT.size` narrows from `number` to `LUTGridSize`. TypeScript callers
+  constructing a `ParsedLUT` can narrow a numeric size with `isSupportedLUTSize`.
 
 - Removed `ParsedLUT.fingerprint`. The browser computes its deployed contract-choice
   keys on import. `ParsedLUT.declaredTitle` carries the literal CUBE title when present.
