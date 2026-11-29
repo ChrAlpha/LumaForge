@@ -48,7 +48,8 @@ function decodeXmlText(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 }
 
-function parseXml(bytes: Uint8Array): Element {
+function parseXml(bytes: Uint8Array) {
+  const crsProperties = new Set<string>()
   const stack: Element[] = []
   let root: Element | undefined
   const parser = new SaxesParser({ xmlns: true })
@@ -56,7 +57,9 @@ function parseXml(bytes: Uint8Array): Element {
     throw new AdobeRgbTableError('unsupported-xmp-doctype')
   })
   parser.on('opentag', (tag) => {
+    if (tag.uri === CRS_NS) crsProperties.add(tag.local)
     for (const attr of Object.values(tag.attributes)) {
+      if (attr.uri === CRS_NS) crsProperties.add(attr.local)
       if (attr.uri !== RDF_NS) continue
       if (attr.local === 'ID')
         throw new AdobeRgbTableError('unsupported-rdf-id', tag.name)
@@ -99,7 +102,7 @@ function parseXml(bytes: Uint8Array): Element {
     throw new AdobeRgbTableError('invalid-xmp-xml', String(error))
   }
   if (!root) throw new AdobeRgbTableError('invalid-xmp-xml')
-  return root
+  return { root, crsProperties: [...crsProperties] }
 }
 
 function checkLiteralAttributes(node: Element): void {
@@ -198,7 +201,8 @@ function readProperties(root: Element): Map<string, string | undefined> {
 
 /** dng_big_table.cpp, WriteToXMP: resolve the property identified by RGBTable. */
 export async function readAdobeXmp(bytes: Uint8Array) {
-  const properties = readProperties(parseXml(bytes))
+  const { root, crsProperties } = parseXml(bytes)
+  const properties = readProperties(root)
   const presetType = properties.get('PresetType')
   if (presetType !== undefined && presetType !== 'Look')
     throw new AdobeRgbTableError('unsupported-preset-type', presetType)
@@ -214,6 +218,7 @@ export async function readAdobeXmp(bytes: Uint8Array) {
     throw new AdobeRgbTableError('rgbtable-md5-mismatch', fingerprint)
   return {
     table: decodeAdobeRgbTable(stream),
+    crsProperties,
     fingerprint,
     name: properties.get('Name'),
     group: properties.get('Group'),
