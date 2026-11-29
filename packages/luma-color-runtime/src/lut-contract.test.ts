@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { validateLookContract } from './look'
 import {
   buildStoredContractSelection,
   describeContractInput,
@@ -12,7 +13,11 @@ import {
   resolveTransferFunctionId,
   toLUTContractSelection,
 } from './lut-contract'
-import { getLUTColorProfile } from './registry'
+import {
+  getColorGamut,
+  getLUTColorProfile,
+  getTransferFunction,
+} from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
 
 type DisplayLabelField =
@@ -67,6 +72,78 @@ describe('generic LUT contract validation', () => {
       ],
     })
   })
+
+  it.each([
+    ['srgb-rec709', 'gamma18'],
+    ['srgb-rec709', 'gamma22'],
+    ['srgb-rec709', 'rec2020'],
+    ['adobe-rgb', 'srgb'],
+  ] as const)(
+    'keeps RGBTable space %s / %s in the registry until display looks can execute it',
+    (gamut, transfer) => {
+      expect(getColorGamut(gamut)?.id).toBe(gamut)
+      expect(getTransferFunction(transfer)?.id).toBe(transfer)
+      expect(
+        hasDisplayLikeInput({ inputGamut: gamut, inputTransfer: transfer }),
+      ).toBe(false)
+      const space = { gamut, transfer, range: 'full' } as const
+      const srgb = {
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      } as const
+      for (const [input, output] of [
+        [space, srgb],
+        [srgb, space],
+      ]) {
+        const signals = {
+          inputGamut: input.gamut,
+          inputTransfer: input.transfer,
+          inputRange: input.range,
+          outputGamut: output.gamut,
+          outputTransfer: output.transfer,
+          outputRange: output.range,
+        }
+        expect(
+          buildStoredContractSelection({ role: 'display-look', ...signals }).ok,
+        ).toBe(false)
+        expect(
+          validateLookContract({ role: 'display-look', input, output }),
+        ).toMatchObject([{ code: 'unsupported-contract' }])
+        expect(
+          buildStoredContractSelection({ role: 'technical-output', ...signals })
+            .ok,
+        ).toBe(true)
+        expect(
+          validateLookContract({ role: 'technical-output', input, output }),
+        ).toEqual([])
+      }
+    },
+  )
+
+  it.each(['srgb', 'bt709', 'gamma24'] as const)(
+    'preserves a stored display look with %s input and explicit output',
+    (inputTransfer) => {
+      expect(
+        buildStoredContractSelection({
+          role: 'display-look',
+          inputGamut: 'srgb-rec709',
+          inputTransfer,
+          inputRange: 'full',
+          outputGamut: 'rec2020',
+          outputTransfer: 'gamma24',
+          outputRange: 'full',
+        }),
+      ).toMatchObject({
+        ok: true,
+        value: {
+          inputTransfer,
+          outputGamut: 'rec2020',
+          outputTransfer: 'gamma24',
+        },
+      })
+    },
+  )
 
   it('requires complete output contracts for non-display roles', () => {
     expect(

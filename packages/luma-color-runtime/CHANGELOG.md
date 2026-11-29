@@ -37,8 +37,10 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   sealed manifests for those graphs cannot replay.
 - Removed `BuiltinStylePreset`, `BUILTIN_STYLE_PRESETS`, `builtinPreset`
   and the `builtin-style` step with its `preset` member.
-- The registry adds Adobe RGB (1998) primaries (`adobe-rgb`) and the Adobe RGBTable transfer
-  functions `gamma18`, `gamma22`, and `rec2020`. Exhaustive switches over these unions need the new cases.
+- The registry adds Adobe RGB (1998) primaries (`adobe-rgb`) and the RGBTable
+  transfers `gamma18`, `gamma22`, and `rec2020` for Adobe profile metadata.
+  Display-look contracts keep their existing signal spaces. Exhaustive switches over
+  the gamut and transfer unions need the new cases.
 - `TransferFunctionId` gains `pq` (SMPTE ST 2084) and `hlg` (BT.2100 HLG).
   Code that switches exhaustively over the union needs a case for each.
 - `ExportColorGraphStep` gains `lut-hdr-output-to-srgb`, the output step of

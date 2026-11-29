@@ -7,8 +7,7 @@ import { buildCubeContractSelection } from './lumix-cube'
 import {
   hasDisplayLikeInput,
   isLUTRole,
-  resolveColorGamutId,
-  resolveTransferFunctionId,
+  resolveContractSpace,
 } from './lut-contract'
 import { getGamutMatrix } from './matrix'
 import { isRecord } from './record'
@@ -235,13 +234,18 @@ export function validateLUT(lut: unknown): {
   return { valid: errors.length === 0, errors }
 }
 
-function isLookSignal(value: unknown): value is LookSignal {
+function isLookSignal(value: unknown, role: LUTRole): value is LookSignal {
+  if (!isRecord(value)) return false
+  const { gamut, transfer } = resolveContractSpace(
+    role,
+    value.gamut,
+    value.transfer,
+  )
   return (
-    isRecord(value) &&
-    typeof value.gamut === 'string' &&
-    typeof value.transfer === 'string' &&
-    resolveColorGamutId(value.gamut) === value.gamut &&
-    resolveTransferFunctionId(value.transfer) === value.transfer &&
+    gamut !== undefined &&
+    gamut === value.gamut &&
+    transfer !== undefined &&
+    transfer === value.transfer &&
     (LOOK_SIGNAL_RANGES as readonly unknown[]).includes(value.range)
   )
 }
@@ -257,7 +261,11 @@ export function validateLookContract(contract: unknown): readonly LookIssue[] {
     ]
   }
   const { role, input, output } = contract
-  if (!isLUTRole(role) || !isLookSignal(input) || !isLookSignal(output)) {
+  if (
+    !isLUTRole(role) ||
+    !isLookSignal(input, role) ||
+    !isLookSignal(output, role)
+  ) {
     return [
       {
         code: 'unsupported-contract',

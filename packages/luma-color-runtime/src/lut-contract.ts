@@ -1,6 +1,6 @@
 import type { ColorGamutId } from './constants'
 import type { TransferFunctionId } from './log-encoding'
-import { isDisplayTransfer } from './log-encoding'
+import { isDisplayTransfer, isRgbTableSpecificTransfer } from './log-encoding'
 import { isRecord } from './record'
 import type { LUTColorProfile, LUTRole, SignalRange } from './registry'
 import {
@@ -57,6 +57,22 @@ export function resolveTransferFunctionId(
 ): TransferFunctionId | undefined {
   if (typeof value !== 'string') return undefined
   return getTransferFunction(value)?.id
+}
+
+/** Display looks require a base conversion for the RGBTable registry additions. */
+export function resolveContractSpace(
+  role: LUTRole | undefined,
+  gamutValue: unknown,
+  transferValue: unknown,
+) {
+  const gamut = resolveColorGamutId(gamutValue)
+  const transfer = resolveTransferFunctionId(transferValue)
+  if (role !== 'display-look') return { gamut, transfer }
+  return {
+    gamut: gamut === 'adobe-rgb' ? undefined : gamut,
+    transfer:
+      transfer && isRgbTableSpecificTransfer(transfer) ? undefined : transfer,
+  }
 }
 
 export function hasDisplayLikeInput(selection: {
@@ -129,8 +145,11 @@ export function buildStoredContractSelection(
       issue('Input profile is unregistered or invalid.', 'inputProfile'),
     )
 
-  const gamut = resolveColorGamutId(selection.inputGamut)
-  const transfer = resolveTransferFunctionId(selection.inputTransfer)
+  const { gamut, transfer } = resolveContractSpace(
+    role,
+    selection.inputGamut,
+    selection.inputTransfer,
+  )
   if (profile && gamut && gamut !== profile.inputGamut)
     issues.push(
       issue('Input gamut conflicts with the input profile.', 'inputGamut'),
@@ -171,8 +190,11 @@ export function buildStoredContractSelection(
       ),
     )
 
-  const outputGamut = resolveColorGamutId(selection.outputGamut)
-  const outputTransfer = resolveTransferFunctionId(selection.outputTransfer)
+  const { gamut: outputGamut, transfer: outputTransfer } = resolveContractSpace(
+    role,
+    selection.outputGamut,
+    selection.outputTransfer,
+  )
   const outputRange = isSignalRange(selection.outputRange)
     ? selection.outputRange
     : undefined

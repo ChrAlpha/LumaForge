@@ -17,6 +17,8 @@ import { HDR_REFERENCE_WHITE_NITS, PQ_PEAK_NITS } from './hdr-reference'
 export type LogEncodingFn = (linear: number) => number
 export type LogDecodingFn = (encoded: number) => number
 
+const RGB_TABLE_SPECIFIC_TRANSFERS = ['gamma18', 'gamma22', 'rec2020'] as const
+
 export type TransferFunctionId =
   | 's-log2'
   | 's-log3'
@@ -35,9 +37,7 @@ export type TransferFunctionId =
   | 'acescct'
   | 'srgb'
   | 'bt709'
-  | 'gamma18'
-  | 'gamma22'
-  | 'rec2020'
+  | (typeof RGB_TABLE_SPECIFIC_TRANSFERS)[number]
   | 'gamma24'
   | 'apple-log'
   | 'dji-d-log'
@@ -128,14 +128,18 @@ export function isHdrTransfer(
 const DISPLAY_TRANSFER_IDS = Object.freeze([
   'srgb',
   'bt709',
-  'gamma18',
-  'gamma22',
-  'rec2020',
   'gamma24',
 ] as const satisfies readonly TransferFunctionId[])
 
 export function isDisplayTransfer(id: TransferFunctionId): boolean {
   return (DISPLAY_TRANSFER_IDS as readonly TransferFunctionId[]).includes(id)
+}
+
+/** The three additional transfer curves defined by the Adobe table codec. */
+export function isRgbTableSpecificTransfer(id: TransferFunctionId): boolean {
+  return (
+    RGB_TABLE_SPECIFIC_TRANSFERS as readonly TransferFunctionId[]
+  ).includes(id)
 }
 
 /**
@@ -144,7 +148,12 @@ export function isDisplayTransfer(id: TransferFunctionId): boolean {
  * signal, an HDR display signal, nor linear light.
  */
 export function isSceneLogTransfer(id: TransferFunctionId): boolean {
-  return !isDisplayTransfer(id) && !isHdrTransfer(id) && id !== 'linear'
+  return (
+    !isDisplayTransfer(id) &&
+    !isHdrTransfer(id) &&
+    id !== 'linear' &&
+    !isRgbTableSpecificTransfer(id)
+  )
 }
 
 /**

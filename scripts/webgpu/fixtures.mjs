@@ -232,7 +232,10 @@ export function scenarios(transferIds = []) {
         : 'technical-output',
       transfer,
     )
-    const output = makeLut('display-look', 'srgb')
+    // Exercise the RGBTable curves through a technical LUT until display
+    // looks can convert their base to and from those table spaces.
+    const rgbTableCurve = ['gamma18', 'gamma22', 'rec2020'].includes(transfer)
+    const output = makeLut(rgbTableCurve ? 'technical-output' : 'display-look', 'srgb')
     output.selection.outputTransfer = transfer
     result.push(
       {
