@@ -60,6 +60,7 @@ function createColorGamut(
 export const COLOR_GAMUTS: Record<ColorGamutId, ColorGamut> = {
   'prophoto-rgb': createColorGamut('prophoto-rgb', 'ProPhoto RGB'),
   'srgb-rec709': createColorGamut('srgb-rec709', 'sRGB / Rec.709 primaries'),
+  'adobe-rgb': createColorGamut('adobe-rgb', 'Adobe RGB (1998)'),
   'display-p3': createColorGamut('display-p3', 'Display P3'),
   rec2020: createColorGamut('rec2020', 'Rec.2020 / BT.2020', [
     'N-Log Rec.2020',

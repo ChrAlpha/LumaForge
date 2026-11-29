@@ -3,6 +3,12 @@
  * Implements transfer functions matching industry-standard log curves.
  */
 
+import {
+  adobeGamma18,
+  adobeGamma22,
+  rec2020Alpha,
+  rec2020Beta,
+} from './adobe-transfer'
 import { HDR_REFERENCE_WHITE_NITS, PQ_PEAK_NITS } from './hdr-reference'
 
 /**
@@ -29,6 +35,9 @@ export type TransferFunctionId =
   | 'acescct'
   | 'srgb'
   | 'bt709'
+  | 'gamma18'
+  | 'gamma22'
+  | 'rec2020'
   | 'gamma24'
   | 'apple-log'
   | 'dji-d-log'
@@ -52,6 +61,9 @@ export interface TransferFunctionMetadata {
   source: string
   referencePoints: TransferFunctionReferencePoint[]
 }
+
+const DNG_SDK_SOURCE =
+  'https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2802_20261110.zip'
 
 const TRANSFER_SOURCE_URLS: Record<TransferFunctionId, string> = {
   's-log2': 'https://www.sony.com/electronics/support/articles/00145908',
@@ -82,6 +94,9 @@ const TRANSFER_SOURCE_URLS: Record<TransferFunctionId, string> = {
   acescct: 'https://docs.acescentral.com/encodings/acescct/',
   srgb: 'https://www.w3.org/Graphics/Color/srgb.pdf',
   bt709: 'https://www.itu.int/rec/R-REC-BT.709',
+  gamma18: DNG_SDK_SOURCE,
+  gamma22: DNG_SDK_SOURCE,
+  rec2020: DNG_SDK_SOURCE,
   gamma24:
     'https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1886-0-201103-I!!PDF-E.pdf',
   'apple-log':
@@ -113,6 +128,9 @@ export function isHdrTransfer(
 const DISPLAY_TRANSFER_IDS = Object.freeze([
   'srgb',
   'bt709',
+  'gamma18',
+  'gamma22',
+  'rec2020',
   'gamma24',
 ] as const satisfies readonly TransferFunctionId[])
 
@@ -901,6 +919,57 @@ export const TRANSFER_FUNCTIONS: Record<
       referencePoint('black', 0, 0),
       referencePoint('linear segment threshold', 0.018, 0.081),
       referencePoint('18% gray sanity', 0.18, bt709Encode(0.18)),
+    ],
+  },
+  gamma18: {
+    id: 'gamma18',
+    label: 'Adobe RGBTable Gamma 1.8',
+    aliases: ['Gamma 1.8'],
+    encode: adobeGamma18.encode,
+    decode: adobeGamma18.decode,
+    source: TRANSFER_SOURCE_URLS.gamma18,
+    referencePoints: [
+      referencePoint(
+        'spline join',
+        adobeGamma18.linearEnd,
+        adobeGamma18.encodedEnd,
+      ),
+    ],
+  },
+  gamma22: {
+    id: 'gamma22',
+    label: 'Adobe RGBTable Gamma 2.2',
+    aliases: ['Gamma 2.2'],
+    encode: adobeGamma22.encode,
+    decode: adobeGamma22.decode,
+    source: TRANSFER_SOURCE_URLS.gamma22,
+    referencePoints: [
+      referencePoint(
+        'spline join',
+        adobeGamma22.linearEnd,
+        adobeGamma22.encodedEnd,
+      ),
+    ],
+  },
+  rec2020: {
+    id: 'rec2020',
+    label: 'Rec.2020',
+    aliases: ['BT.2020', 'Rec.2020'],
+    encode: (linear) =>
+      linear <= rec2020Beta
+        ? 4.5 * linear
+        : rec2020Alpha * linear ** 0.45 - (rec2020Alpha - 1),
+    decode: (encoded) =>
+      encoded <= 4.5 * rec2020Beta
+        ? encoded / 4.5
+        : ((encoded + (rec2020Alpha - 1)) / rec2020Alpha) ** (1 / 0.45),
+    source: TRANSFER_SOURCE_URLS.rec2020,
+    referencePoints: [
+      referencePoint(
+        'linear segment threshold',
+        rec2020Beta,
+        4.5 * rec2020Beta,
+      ),
     ],
   },
   gamma24: {
