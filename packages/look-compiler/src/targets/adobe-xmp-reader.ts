@@ -16,6 +16,11 @@ function isElement(node: Element, uri: string, local: string): boolean {
   return node.tag.uri === uri && node.tag.local === local
 }
 
+function requireElementContent(node: Element): void {
+  if (/[^ \t\r\n]/.test(node.text))
+    throw new AdobeRgbTableError('unexpected-xmp-text', node.tag.name)
+}
+
 // Adobe XMP Specification Part 1 §7.1 permits Unicode packets and requires
 // honoring a leading BOM. TextDecoder covers UTF-8 and the two UTF-16 orders.
 function decodeXmlText(bytes: Uint8Array): string {
@@ -48,6 +53,13 @@ function parseXml(bytes: Uint8Array): Element {
   let root: Element | undefined
   const parser = new SaxesParser({ xmlns: true })
   parser.on('opentag', (tag) => {
+    for (const attr of Object.values(tag.attributes)) {
+      if (attr.uri !== RDF_NS) continue
+      if (attr.local === 'ID')
+        throw new AdobeRgbTableError('unsupported-rdf-id', tag.name)
+      if (attr.local === 'nodeID')
+        throw new AdobeRgbTableError('unsupported-rdf-node-id', tag.name)
+    }
     const node = { tag, children: [], text: '' }
     const parent = stack.at(-1)
     if (parent) parent.children.push(node)
@@ -55,7 +67,12 @@ function parseXml(bytes: Uint8Array): Element {
     stack.push(node)
   })
   parser.on('closetag', () => {
-    stack.pop()
+    const node = stack.pop()!
+    if (
+      isElement(node, RDF_NS, 'RDF') ||
+      isElement(node, RDF_NS, 'Description')
+    )
+      requireElementContent(node)
   })
   const text = (value: string) => {
     const current = stack.at(-1)
@@ -66,13 +83,25 @@ function parseXml(bytes: Uint8Array): Element {
   try {
     parser.write(decodeXmlText(bytes)).close()
   } catch (error) {
+    if (error instanceof AdobeRgbTableError) throw error
     throw new AdobeRgbTableError('invalid-xmp-xml', String(error))
   }
   if (!root) throw new AdobeRgbTableError('invalid-xmp-xml')
   return root
 }
 
+function checkLiteralAttributes(node: Element): void {
+  for (const attr of Object.values(node.tag.attributes)) {
+    if (attr.uri !== RDF_NS) continue
+    if (attr.local === 'resource')
+      throw new AdobeRgbTableError('unsupported-rdf-resource', node.tag.name)
+    if (attr.local === 'parseType')
+      throw new AdobeRgbTableError('unsupported-rdf-parse-type', node.tag.name)
+  }
+}
+
 function simpleValue(node: Element): string {
+  checkLiteralAttributes(node)
   if (node.children.length)
     throw new AdobeRgbTableError('invalid-xmp-property', node.tag.local)
   return node.text
@@ -80,41 +109,59 @@ function simpleValue(node: Element): string {
 
 function propertyValue(node: Element): string | undefined {
   if (
-    (node.tag.local === 'Name' || node.tag.local === 'Group') &&
-    node.children.length
-  ) {
-    const alt = node.children.find((child) => isElement(child, RDF_NS, 'Alt'))
-    const item = alt?.children.find(
-      (child) =>
-        isElement(child, RDF_NS, 'li') &&
-        child.tag.attributes['xml:lang']?.value.toLowerCase() === 'x-default',
-    )
-    return item ? simpleValue(item) : undefined
+    !node.children.length ||
+    (node.tag.local !== 'Name' && node.tag.local !== 'Group')
+  )
+    return simpleValue(node)
+
+  checkLiteralAttributes(node)
+  requireElementContent(node)
+  const [alt] = node.children
+  if (node.children.length !== 1 || !isElement(alt, RDF_NS, 'Alt'))
+    throw new AdobeRgbTableError('invalid-xmp-property', node.tag.local)
+  checkLiteralAttributes(alt)
+  requireElementContent(alt)
+  let value: string | undefined
+  for (const item of alt.children) {
+    const lang = item.tag.attributes['xml:lang']?.value
+    if (!isElement(item, RDF_NS, 'li') || !lang)
+      throw new AdobeRgbTableError('invalid-xmp-property', node.tag.local)
+    const text = simpleValue(item)
+    if (lang.toLowerCase() === 'x-default') {
+      if (value !== undefined)
+        throw new AdobeRgbTableError('duplicate-x-default', node.tag.local)
+      value = text
+    }
   }
-  return simpleValue(node)
+  return value
 }
 
 function propertyKey(local: string): string | undefined {
-  if (local === 'Name' || local === 'Group' || local === 'RGBTable')
+  if (
+    local === 'Name' ||
+    local === 'Group' ||
+    local === 'RGBTable' ||
+    local === 'PresetType'
+  )
     return local
   if (/^Table_[a-fA-F0-9]{32}$/.test(local)) return local.toLowerCase()
   return undefined
 }
 
-function readProperties(root: Element): Map<string, string> {
+function readProperties(root: Element): Map<string, string | undefined> {
   const roots = isElement(root, XMP_NS, 'xmpmeta') ? root.children : [root]
   const rdf = roots.filter((node) => isElement(node, RDF_NS, 'RDF'))
   if (rdf.length !== 1) throw new AdobeRgbTableError('invalid-xmp-rdf')
-  const properties = new Map<string, string>()
-  const store = (key: string, value: string) => {
+  const properties = new Map<string, string | undefined>()
+  const store = (key: string, value: string | undefined) => {
     if (properties.has(key))
       throw new AdobeRgbTableError('duplicate-xmp-property', key)
     properties.set(key, value)
   }
   let subject: string | undefined
-  for (const desc of rdf[0].children.filter((n) =>
-    isElement(n, RDF_NS, 'Description'),
-  )) {
+  for (const desc of rdf[0].children) {
+    if (!isElement(desc, RDF_NS, 'Description'))
+      throw new AdobeRgbTableError('invalid-xmp-rdf', desc.tag.name)
     const attrs = Object.values(desc.tag.attributes)
     const about =
       attrs.find((attr) => attr.uri === RDF_NS && attr.local === 'about')
@@ -128,10 +175,7 @@ function readProperties(root: Element): Map<string, string> {
     }
     for (const child of desc.children) {
       const key = child.tag.uri === CRS_NS && propertyKey(child.tag.local)
-      if (key) {
-        const value = propertyValue(child)
-        if (value !== undefined) store(key, value)
-      }
+      if (key) store(key, propertyValue(child))
     }
   }
   return properties
@@ -140,6 +184,9 @@ function readProperties(root: Element): Map<string, string> {
 /** dng_big_table.cpp, WriteToXMP: resolve the property identified by RGBTable. */
 export async function readAdobeXmp(bytes: Uint8Array) {
   const properties = readProperties(parseXml(bytes))
+  const presetType = properties.get('PresetType')
+  if (presetType !== undefined && presetType !== 'Look')
+    throw new AdobeRgbTableError('unsupported-preset-type', presetType)
   const fingerprint = properties.get('RGBTable')?.trim().toLowerCase()
   if (!fingerprint) throw new AdobeRgbTableError('missing-rgbtable-md5')
   if (!/^[\da-f]{32}$/.test(fingerprint))

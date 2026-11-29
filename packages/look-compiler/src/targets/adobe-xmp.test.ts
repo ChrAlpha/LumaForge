@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 
 import { describe, expect, it } from 'vitest'
 
+import { readAdobeXmp } from '../index'
 import {
   adobeXmpVectorSha256,
   writeAdobeXmpVector,
@@ -13,7 +14,6 @@ import type { AdobeRgbTable } from './adobe-rgbtable'
 import { encodeAdobeRgbTable } from './adobe-rgbtable'
 import { encodeAdobeTableText } from './adobe-table-text'
 import { CRS_NS, RDF_NS, writeAdobeXmp, XMP_NS } from './adobe-xmp'
-import { readAdobeXmp } from './adobe-xmp-reader'
 
 const table: AdobeRgbTable = {
   dimensions: 1,
@@ -29,6 +29,10 @@ const table: AdobeRgbTable = {
 const stream = encodeAdobeRgbTable(table)
 const fingerprint = adobeTableFingerprint(stream)
 const encoded = encodeAdobeTableText(stream)
+const tableKey = `Table_${fingerprint}`
+const referenceAttribute = `c:RGBTable="${fingerprint}"`
+const tableAttribute = `c:${tableKey}="${encoded}"`
+const profileAttributes = `${referenceAttribute} ${tableAttribute}`
 
 function packet(attributes: string, children = ''): Uint8Array {
   return new TextEncoder().encode(`<?xpacket begin=""?>
@@ -36,6 +40,26 @@ function packet(attributes: string, children = ''): Uint8Array {
     <r:RDF xmlns:r="${RDF_NS}">
      <r:Description xmlns:c="${CRS_NS}" r:about="" ${attributes}>${children}</r:Description>
     </r:RDF></meta:xmpmeta><?xpacket end="w"?>`)
+}
+
+function propertyPacket(
+  local: string,
+  attributes: string,
+  content: string,
+): Uint8Array {
+  const reference = local === 'RGBTable' ? '' : referenceAttribute
+  const table = local === tableKey ? '' : tableAttribute
+  return packet(
+    `${reference} ${table}`,
+    `<c:${local} ${attributes}>${content}</c:${local}>`,
+  )
+}
+
+function splitPacket(first: string, second: string, between = ''): Uint8Array {
+  return new TextEncoder()
+    .encode(`<r:RDF xmlns:r="${RDF_NS}" xmlns:c="${CRS_NS}">
+    <r:Description ${first} ${referenceAttribute}/>${between}
+    <r:Description ${second} ${tableAttribute}/></r:RDF>`)
 }
 
 describe('adobe Look XMP', () => {
@@ -176,21 +200,21 @@ describe('adobe Look XMP', () => {
       const little = encoding.endsWith('le')
       let bytes: Buffer
       if (encoding.startsWith('utf32')) {
-        const points = Array.from(`\uFEFF${  xml}`)
+        const points = Array.from(`\uFEFF${xml}`)
         bytes = Buffer.alloc(4 * points.length)
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
         points.forEach((point, i) =>
           view.setUint32(4 * i, point.codePointAt(0)!, little),
         )
       } else {
-        bytes = Buffer.from(`\uFEFF${  xml}`, 'utf16le')
+        bytes = Buffer.from(`\uFEFF${xml}`, 'utf16le')
         if (!little) bytes.swap16()
       }
       expect((await readAdobeXmp(bytes)).name).toBe('Color 🌿')
     },
   )
 
-  it('requires one RDF root and a single XMP subject for the table and reference', async () => {
+  it('requires one RDF root', async () => {
     for (const document of [
       '<other/>',
       `<x:xmpmeta xmlns:x="${XMP_NS}" xmlns:r="${RDF_NS}"><r:RDF/><r:RDF/></x:xmpmeta>`,
@@ -198,13 +222,136 @@ describe('adobe Look XMP', () => {
       await expect(
         readAdobeXmp(new TextEncoder().encode(document)),
       ).rejects.toThrow('invalid-xmp-rdf')
-    const doc = `<r:RDF xmlns:r="${RDF_NS}" xmlns:c="${CRS_NS}">
-      <r:Description r:about="first" c:RGBTable="${fingerprint}"/>
-      <r:Description r:about="second" c:Table_${fingerprint}="${encoded}"/></r:RDF>`
-    await expect(readAdobeXmp(new TextEncoder().encode(doc))).rejects.toThrow(
-      'multiple-xmp-subjects',
-    )
   })
+
+  it.each([
+    ['', ''],
+    ['', 'r:about=""'],
+    ['r:about=""', 'r:about=""'],
+    ['r:about="urn:profile"', 'r:about="urn:profile"'],
+  ])(
+    'reads a shared subject split over descriptions (%#)',
+    async (first, second) => {
+      expect((await readAdobeXmp(splitPacket(first, second))).table).toEqual(
+        table,
+      )
+    },
+  )
+
+  it.each([
+    ['r:ID="first"', 'r:ID="second"', 'unsupported-rdf-id'],
+    ['r:nodeID="first"', 'r:nodeID="second"', 'unsupported-rdf-node-id'],
+    ['r:about="urn:first"', 'r:about="urn:second"', 'multiple-xmp-subjects'],
+    ['', 'r:about="urn:second"', 'multiple-xmp-subjects'],
+  ])(
+    'refuses unsupported subject identification (%#)',
+    async (first, second, code) => {
+      await expect(
+        readAdobeXmp(splitPacket(first, second)),
+      ).rejects.toMatchObject({ code })
+    },
+  )
+
+  it('requires descriptions and XML whitespace directly inside RDF', async () => {
+    await expect(
+      readAdobeXmp(splitPacket('', '', '<c:Other/>')),
+    ).rejects.toMatchObject({ code: 'invalid-xmp-rdf' })
+    await expect(
+      readAdobeXmp(splitPacket('', '', 'stray text')),
+    ).rejects.toMatchObject({ code: 'unexpected-xmp-text' })
+    await expect(
+      readAdobeXmp(packet(profileAttributes, '<![CDATA[\u00A0]]>')),
+    ).rejects.toMatchObject({ code: 'unexpected-xmp-text' })
+  })
+
+  describe.each([
+    ['RGBTable', fingerprint],
+    [tableKey, encoded],
+    ['PresetType', 'Look'],
+    ['Name', 'Profile name'],
+    ['Group', 'Profile group'],
+  ])('literal property %s', (local, content) => {
+    it.each([
+      ['r:resource="urn:profile"', 'unsupported-rdf-resource'],
+      ['r:parseType="Resource"', 'unsupported-rdf-parse-type'],
+    ])('refuses %s even with a valid text value', async (attribute, code) => {
+      await expect(
+        readAdobeXmp(propertyPacket(local, attribute, content)),
+      ).rejects.toMatchObject({ code })
+    })
+    it('refuses an element in place of literal text', async () => {
+      await expect(
+        readAdobeXmp(propertyPacket(local, '', '<c:other/>')),
+      ).rejects.toMatchObject({ code: 'invalid-xmp-property' })
+    })
+  })
+
+  it.each(['Name', 'Group'])(
+    'validates every lang-alt item in %s',
+    async (local) => {
+      for (const [content, code] of [
+        ['<r:Alt r:parseType="Resource"/>', 'unsupported-rdf-parse-type'],
+        [
+          '<r:Alt><r:li xml:lang="de" r:resource="urn:value"/></r:Alt>',
+          'unsupported-rdf-resource',
+        ],
+        [
+          '<r:Alt><r:li xml:lang="x-default"><c:other/></r:li></r:Alt>',
+          'invalid-xmp-property',
+        ],
+        ['<r:Alt><r:other/></r:Alt>', 'invalid-xmp-property'],
+        [
+          '<r:Alt><r:li>missing language</r:li></r:Alt>',
+          'invalid-xmp-property',
+        ],
+        ['<r:Alt/><r:Alt/>', 'invalid-xmp-property'],
+        ['mixed<r:Alt/>', 'unexpected-xmp-text'],
+        ['<r:Alt>mixed</r:Alt>', 'unexpected-xmp-text'],
+        [
+          '<r:Alt><r:li xml:lang="x-default"/><r:li xml:lang="X-DEFAULT">Another</r:li></r:Alt>',
+          'duplicate-x-default',
+        ],
+      ]) {
+        await expect(
+          readAdobeXmp(propertyPacket(local, '', content)),
+        ).rejects.toMatchObject({ code })
+      }
+    },
+  )
+
+  it('reads a literal label and an alternative without a default', async () => {
+    const bytes = packet(
+      profileAttributes,
+      '<c:Name> Name </c:Name><c:Group><r:Alt><r:li xml:lang="en">Group</r:li></r:Alt></c:Group>',
+    )
+    expect(await readAdobeXmp(bytes)).toMatchObject({
+      name: ' Name ',
+      group: undefined,
+      fingerprint,
+    })
+  })
+
+  it('accepts an omitted preset type or an explicit literal Look', async () => {
+    for (const bytes of [
+      packet(profileAttributes),
+      packet(`${profileAttributes} c:PresetType="Look"`),
+      propertyPacket('PresetType', '', 'Look'),
+    ])
+      expect((await readAdobeXmp(bytes)).fingerprint).toBe(fingerprint)
+  })
+
+  it.each(['Normal', '', 'look', ' Look '])(
+    'refuses the preset type %j in attribute and element form',
+    async (type) => {
+      for (const bytes of [
+        packet(`${profileAttributes} c:PresetType="${type}"`),
+        propertyPacket('PresetType', '', type),
+      ])
+        await expect(readAdobeXmp(bytes)).rejects.toMatchObject({
+          code: 'unsupported-preset-type',
+        })
+    },
+  )
 
   it('refuses labels XML 1.0 cannot represent', () => {
     expect(() => writeAdobeXmp(table, String.fromCharCode(0), '')).toThrow(
