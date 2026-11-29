@@ -29,6 +29,8 @@ export {
   decodeAdobeRgbTable,
   encodeAdobeRgbTable,
 } from './targets/adobe-rgbtable'
+export { writeAdobeXmp } from './targets/adobe-xmp'
+export { readAdobeXmp } from './targets/adobe-xmp-reader'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'
 export {
