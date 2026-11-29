@@ -237,7 +237,9 @@ allows delivery. `approximate` needs `--accept-approximate`, and `refused`
 produces only the report. For FAT32 card delivery, LUMIX filenames use one to
 eight ASCII letters or digits followed by `.CUBE`. Reserved device names are
 excluded. Each name is claimed for one artifact digest in the workspace,
-ignoring ASCII letter case. A collision gets a hash-suffixed name.
+ignoring ASCII letter case. A name already occupied on the card, including
+a filesystem alias for a non-ASCII name, gets a hash suffix. Reuse requires
+exactly one matching ASCII spelling on the card, with identical bytes.
 `--out <directory>` delivers the accepted bytes to the card root. If a
 matching name holds identical bytes, the returned path preserves the
 spelling already on the card. The model assumes

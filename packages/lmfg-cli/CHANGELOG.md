@@ -8,8 +8,9 @@ follows Keep a Changelog; versions follow semver.
 ### Fixed
 
 - Concurrent LUMIX compiles claim distinct card names for distinct bytes.
-  Card delivery matches valid ASCII filenames case-insensitively and returns
-  the on-card spelling when it reuses a file. It publishes a complete file
+  Card delivery checks the filesystem for occupied names and reuses only
+  a matching ASCII entry with identical bytes, returning its on-card spelling.
+  It publishes a complete file
   under a per-card lock. It reclaims confirmed-dead owners with the same
   hostname and, on Linux, the same boot ID and PID namespace. A busy card
   reports the recorded owner and lock path with manual recovery instructions

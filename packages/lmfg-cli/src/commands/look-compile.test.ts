@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+import { existsSync } from 'node:fs'
 import {
   appendFile,
   mkdir,
@@ -259,18 +261,27 @@ it('delivers concurrent same-title looks without replacing the other card file',
 })
 
 it.each([
-  ['ß.CUBE', 'SS.CUBE', ['SS.CUBE', 'ß.CUBE']],
-  ['ss.cube', 'ss.cube', ['ss.cube']],
+  ['SS', 'ß.CUBE', 'identical'],
+  ['SS', 'ß.CUBE', 'different'],
+  ['S', 'ſ.CUBE', 'different'],
+  ['K', 'K.CUBE', 'different'],
+  ['SS', 'ss.cube', 'identical'],
+  ['SS', 'ss.cube', 'different'],
 ] as const)(
-  'delivers the claimed SS.CUBE when the card contains identical bytes at %s',
-  async (entry, delivered, filenames) => {
-    const bytes = panasonicLumixCube.encode(generateIdentityLUT(2), 'SS')
+  'delivers %s while preserving the card entry %s with %s bytes',
+  async (stem, entry, content) => {
+    const bytes = panasonicLumixCube.encode(generateIdentityLUT(2), stem)
     await writeFile(join(cwd, 'source.cube'), bytes)
     const card = join(cwd, 'card')
     await mkdir(card)
     const existing = join(card, entry)
-    await writeFile(existing, bytes)
+    const original =
+      content === 'identical' ? Buffer.from(bytes) : Buffer.from('other LUT')
+    await writeFile(existing, original)
+    const [originalEntry] = await readdir(card)
     const before = await stat(existing, { bigint: true })
+    const candidate = `${stem}.CUBE`
+    const resolvesOnCard = existsSync(join(card, candidate))
     const result = await cli.run(
       'look',
       'compile',
@@ -286,10 +297,21 @@ it.each([
     const { artifact, delivery } = LookCompileResultSchema.parse(
       result.envelope.result,
     )
-    expect(artifact.filename).toBe('SS.CUBE')
+    const asciiMatch =
+      originalEntry === candidate || originalEntry === candidate.toLowerCase()
+    const reuse = asciiMatch && content === 'identical'
+    const filename =
+      !reuse && (asciiMatch || resolvesOnCard)
+        ? `${stem}${artifact.sha256.slice(0, 4).toUpperCase()}.CUBE`
+        : candidate
+    const delivered = reuse ? originalEntry : filename
+    expect(artifact.filename).toBe(filename)
     expect(delivery.path).toBe(join(card, delivered))
-    expect((await readdir(card)).sort()).toEqual(filenames)
+    expect((await readdir(card)).sort()).toEqual(
+      [...new Set([originalEntry, delivered])].sort(),
+    )
     expect(sha256Hex(await readFile(delivery.path!))).toBe(artifact.sha256)
+    expect(await readFile(existing)).toEqual(original)
     expect(await stat(existing, { bigint: true })).toMatchObject({
       ino: before.ino,
       mtimeNs: before.mtimeNs,
@@ -299,6 +321,54 @@ it.each([
     expect(
       await readFile(join(claims, artifact.filename, 'sha256'), 'utf8'),
     ).toBe(`${artifact.sha256}\n`)
+  },
+)
+
+it.for(['identical', 'different'])(
+  'takes a suffix when two ASCII spellings occupy the card name with %s bytes',
+  async (content, { skip }) => {
+    const bytes = Buffer.from(
+      panasonicLumixCube.encode(generateIdentityLUT(2), 'SS'),
+    )
+    await writeFile(join(cwd, 'source.cube'), bytes)
+    const card = join(cwd, 'card')
+    await mkdir(card)
+    const upper = join(card, 'SS.CUBE')
+    const lower = join(card, 'ss.cube')
+    await writeFile(upper, bytes)
+    if (existsSync(lower))
+      return skip('The card cannot hold two ASCII case variants.')
+    const other = content === 'identical' ? bytes : Buffer.from('other LUT')
+    await writeFile(lower, other)
+    const result = await cli.run(
+      'look',
+      'compile',
+      'source.cube',
+      '--contract-json',
+      output,
+      '--target',
+      target,
+      '--out',
+      card,
+    )
+    expect(result.code).toBe(0)
+    const { artifact, delivery } = LookCompileResultSchema.parse(
+      result.envelope.result,
+    )
+    const filename = `SS${artifact.sha256.slice(0, 4).toUpperCase()}.CUBE`
+    expect(artifact.filename).toBe(filename)
+    expect(delivery.path).toBe(join(card, filename))
+    expect((await readdir(card)).sort()).toEqual(
+      ['SS.CUBE', 'ss.cube', filename].sort(),
+    )
+    expect(await readFile(upper)).toEqual(bytes)
+    expect(await readFile(lower)).toEqual(other)
+    expect(await readFile(delivery.path!)).toEqual(bytes)
+    const claims = join(cwd, '.lmfg', 'compiled', target, 'names')
+    expect(await readdir(claims)).toEqual([filename])
+    expect(await readFile(join(claims, filename, 'sha256'), 'utf8')).toBe(
+      `${artifact.sha256}\n`,
+    )
   },
 )
 
