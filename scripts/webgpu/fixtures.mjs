@@ -192,6 +192,11 @@ export function scenarios(transferIds = []) {
       params: { intensity: 1 },
     })
   }
+  result.push({
+    name: 'look-grid-64',
+    lut: makeLut('technical-output', 'rec2020', false, 64),
+    params: { intensity: 1 },
+  })
   // Display looks may declare a wider output gamut; export converts it to sRGB.
   for (const outputGamut of ['display-p3', 'rec2020']) {
     const wide = makeLut('display-look', 'srgb')

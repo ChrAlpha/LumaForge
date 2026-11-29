@@ -48,6 +48,13 @@ export async function runAcceptance({ iterations, unfilterable }) {
   window.__webgpuValidationReport = report
   const add = (name, passed, evidence) =>
     report.tests.push({ name, passed, ...evidence })
+  const { writeAdobeXmpVector, adobeXmpVectorSha256 } =
+    await import('../../packages/look-compiler/src/testing/adobe-xmp-vector.ts')
+  const xmpDigest = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', writeAdobeXmpVector()),
+  )
+  const xmpSha256 = Array.from(xmpDigest, byte => byte.toString(16).padStart(2, '0')).join('')
+  add('adobe-xmp-writer', xmpSha256 === adobeXmpVectorSha256, { sha256: xmpSha256 })
   const check = (name, actual, expected, limits, extra = {}) => {
     const diff = pixelDiff(actual, expected)
     add(

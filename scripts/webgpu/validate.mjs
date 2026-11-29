@@ -47,6 +47,8 @@ async function fingerprintSource() {
     '--',
     'src/lib/webgpu',
     'packages/luma-color-runtime',
+    'packages/look-compiler/src/targets/adobe-*.ts',
+    'packages/look-compiler/src/testing/adobe-xmp-vector.ts',
     'packages/render-engine/src/preview',
   )
     .split('\n')
