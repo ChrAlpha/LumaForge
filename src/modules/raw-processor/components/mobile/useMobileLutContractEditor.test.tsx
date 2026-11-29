@@ -32,9 +32,9 @@ describe('useMobileLutContractEditor', () => {
     act(() => result.current.setContractQuery('sony'))
 
     expect(result.current.resolvedProfile?.id).toBe(resolved.id)
-    expect(
-      result.current.visibleSuggestions.map((profile) => profile.id),
-    ).toContain(recommendation.id)
+    expect(result.current.inputs.suggested.map((row) => row.value)).toContain(
+      recommendation,
+    )
     expect(result.current.contractView).toEqual({
       status: 'confirmed',
       profile: resolved,
@@ -45,9 +45,13 @@ describe('useMobileLutContractEditor', () => {
         range: 'full',
       },
     })
-    expect(result.current.activeOutputOptionId).toBeUndefined()
-    expect(result.current.hasInputMatches).toBe(true)
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(
+      result.current.outputs.suggested.filter((row) => row.selected),
+    ).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.inputs.hasMatches).toBe(true)
+    expect(result.current.outputs.hasMatches).toBe(true)
   })
 
   it('keeps the active output option for a confirmed full output contract', () => {
@@ -85,9 +89,11 @@ describe('useMobileLutContractEditor', () => {
         range: 'full',
       },
     })
-    expect(result.current.activeOutputOptionId).toBe(
-      `${profile.id}:declared-output`,
-    )
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(
+      result.current.outputs.suggested.filter((row) => row.selected),
+    ).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.outputs.hasMatches).toBe(true)
   })
 })

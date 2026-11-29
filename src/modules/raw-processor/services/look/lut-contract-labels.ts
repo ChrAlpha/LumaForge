@@ -54,7 +54,3 @@ export function groupByProfile<Item>(
   }
   return Array.from(groups, ([label, grouped]) => ({ label, items: grouped }))
 }
-
-export function groupProfiles(profiles: LUTColorProfile[]) {
-  return groupByProfile(profiles, (profile) => profile)
-}

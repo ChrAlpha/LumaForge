@@ -3,37 +3,37 @@ import { Monitor } from 'lucide-react'
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
-import type { LUTOutputOption } from '../../../services/look/lut-output-options'
+import type {
+  LUTOutputOption,
+  LUTPickerOption,
+} from '../../../services/look/lut-output-options'
 
 export type LUTOutputOptionButtonSize = 'comfortable' | 'touch'
 export type LUTOutputOptionButtonSurface = 'paper' | 'on-photo'
 
 export function LUTOutputOptionButton({
-  option,
-  activeOptionId,
+  option: { value, selected },
   onSelect,
   highlighted = false,
   size = 'comfortable',
   surface = 'paper',
 }: {
-  option: LUTOutputOption
-  activeOptionId?: string
+  option: LUTPickerOption<LUTOutputOption>
   onSelect: (option: LUTOutputOption) => void
   highlighted?: boolean
   size?: LUTOutputOptionButtonSize
   surface?: LUTOutputOptionButtonSurface
 }) {
   const { t } = useI18n()
-  const isActive = activeOptionId === option.id
   const isTouch = size === 'touch'
   const isOnPhoto = surface === 'on-photo'
 
   return (
     <button
       type="button"
-      aria-label={t('raw.lutContract.useOutput', { label: option.label })}
-      aria-pressed={isActive}
-      onClick={() => onSelect(option)}
+      aria-label={t('raw.lutContract.useOutput', { label: value.label })}
+      aria-pressed={selected}
+      onClick={() => onSelect(value)}
       className={clsxm(
         'group/lut-row relative grid w-full min-w-0 items-center rounded-md text-left transition-colors duration-150 ease-out',
         isOnPhoto ? 'text-lf-on-photo-ink/76' : 'text-lf-on-surface/75',
@@ -45,11 +45,11 @@ export function LUTOutputOptionButton({
           ? 'min-h-[44px] grid-cols-[28px_minmax(0,1fr)] gap-2.5 px-2 py-2'
           : 'grid-cols-[22px_minmax(0,1fr)] gap-2 px-1.5 py-1.5',
         highlighted &&
-          !isActive &&
+          !selected &&
           (isOnPhoto
             ? 'bg-lf-amber/10 text-lf-amber-soft'
             : 'bg-[oklch(from_var(--color-lf-amber)_l_c_h_/_0.10)] text-lf-on-surface/90'),
-        isActive &&
+        selected &&
           (isOnPhoto
             ? 'bg-lf-on-photo-bg-strong text-lf-green-soft'
             : 'bg-[oklch(from_var(--color-lf-green)_l_c_h_/_0.12)] text-lf-green-deep'),
@@ -62,7 +62,7 @@ export function LUTOutputOptionButton({
         className={clsxm(
           'inline-grid place-items-center rounded-md transition-colors duration-150',
           isTouch ? 'size-[28px]' : 'size-[22px]',
-          isActive
+          selected
             ? isOnPhoto
               ? 'bg-lf-green/20 text-lf-green-soft'
               : 'bg-[oklch(from_var(--color-lf-green)_l_c_h_/_0.18)] text-lf-green-deep'
@@ -86,10 +86,10 @@ export function LUTOutputOptionButton({
         className={clsxm(
           'block min-w-0 break-words leading-[1.35]',
           isTouch ? 'text-[0.82rem]' : 'text-[0.74rem]',
-          isActive ? 'font-semibold' : 'font-normal',
+          selected ? 'font-semibold' : 'font-normal',
         )}
       >
-        {option.label}
+        {value.label}
       </span>
     </button>
   )

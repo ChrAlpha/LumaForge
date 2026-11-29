@@ -8,7 +8,7 @@ import {
   getProfileContractLabel,
   getProfileGroupLabel,
   getProfileOutputLabel,
-  groupProfiles,
+  groupByProfile,
 } from './lut-contract-labels'
 
 const vlog709 = getLUTColorProfile('panasonic-vgamut-vlog')! // input-only unless output annotated
@@ -66,13 +66,16 @@ describe('getProfileContractLabel', () => {
   })
 })
 
-describe('groupProfiles', () => {
+describe('groupByProfile', () => {
   const sony = getLUTColorProfile('sony-sgamut3cine-slog3')!
   const nikon = getLUTColorProfile('nikon-bt2020-nlog')!
   const rec709 = getLUTColorProfile('rec709-gamma24')!
 
   it('groups profiles by vendor in first-seen order', () => {
-    const groups = groupProfiles([nikon, displaySrgb, sony, rec709, vlog709])
+    const groups = groupByProfile(
+      [nikon, displaySrgb, sony, rec709, vlog709],
+      (profile) => profile,
+    )
 
     expect(
       groups.map((group) => [group.label, group.items.map((item) => item.id)]),

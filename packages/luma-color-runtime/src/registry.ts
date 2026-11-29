@@ -428,13 +428,17 @@ export function getLUTColorProfile(id: string): LUTColorProfile | undefined {
   return LUT_PROFILE_BY_ID.get(aliasKey(id))
 }
 
-export function searchLUTColorProfiles(query: string): LUTColorProfile[] {
-  if (!query.trim()) return [...TIER1_LUT_COLOR_PROFILES]
+export function searchLUTColorProfiles(
+  query: string,
+  profiles: readonly LUTColorProfile[] = TIER1_LUT_COLOR_PROFILES,
+): LUTColorProfile[] {
+  if (!query.trim()) return [...profiles]
 
-  return TIER1_LUT_COLOR_PROFILES.map((profileEntry) => ({
-    profile: profileEntry,
-    score: profileScore(profileEntry, query),
-  }))
+  return profiles
+    .map((profileEntry) => ({
+      profile: profileEntry,
+      score: profileScore(profileEntry, query),
+    }))
     .filter((result) => result.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((result) => result.profile)

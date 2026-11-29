@@ -57,15 +57,7 @@ export function LUTContractBrowser({
   const [step, setStep] = useState<LUTContractBrowserStep>('input')
   const [draftInputProfile, setDraftInputProfile] =
     useState<LUTColorProfile | null>(currentProfile ?? null)
-  const {
-    visibleSuggestions,
-    groupedInputProfiles,
-    suggestedOutputOptions,
-    groupedOutputOptions,
-    activeOutputOptionId,
-    hasInputMatches,
-    hasOutputMatches,
-  } = useLutContractBrowserState({
+  const { inputs, outputs } = useLutContractBrowserState({
     query,
     suggestions,
     currentProfile,
@@ -217,7 +209,7 @@ export function LUTContractBrowser({
           >
             {step === 'input' ? (
               <>
-                {visibleSuggestions.length > 0 && (
+                {inputs.suggested.length > 0 && (
                   <div className="space-y-1">
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.suggestedInput')}
@@ -227,15 +219,10 @@ export function LUTContractBrowser({
                       aria-label={t('raw.lutContract.suggestedInput')}
                       className="grid gap-0.5 sm:grid-cols-2"
                     >
-                      {visibleSuggestions.map((profile) => (
+                      {inputs.suggested.map((option) => (
                         <LUTProfileButton
-                          key={profile.id}
-                          profile={profile}
-                          activeProfileId={draftInputProfile?.id}
-                          label={profile.label}
-                          ariaLabel={t('raw.lutContract.useInput', {
-                            label: profile.label,
-                          })}
+                          key={option.key}
+                          option={option}
                           onSelect={handleInputSelect}
                           highlighted
                         />
@@ -244,7 +231,7 @@ export function LUTContractBrowser({
                   </div>
                 )}
 
-                {groupedInputProfiles.map((group) => (
+                {inputs.groups.map((group) => (
                   <div key={`input-${group.label}`} className="space-y-1">
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.groupInput', { group: group.label })}
@@ -256,15 +243,10 @@ export function LUTContractBrowser({
                       })}
                       className="grid gap-0.5 sm:grid-cols-2"
                     >
-                      {group.items.map((profile) => (
+                      {group.items.map((option) => (
                         <LUTProfileButton
-                          key={profile.id}
-                          profile={profile}
-                          activeProfileId={draftInputProfile?.id}
-                          label={profile.label}
-                          ariaLabel={t('raw.lutContract.useInput', {
-                            label: profile.label,
-                          })}
+                          key={option.key}
+                          option={option}
                           onSelect={handleInputSelect}
                         />
                       ))}
@@ -272,7 +254,7 @@ export function LUTContractBrowser({
                   </div>
                 ))}
 
-                {!hasInputMatches && (
+                {!inputs.hasMatches && (
                   <p className="m-0 text-[0.78rem] leading-relaxed text-lf-on-surface/72">
                     {t('raw.lutContract.noInput')}
                   </p>
@@ -280,17 +262,16 @@ export function LUTContractBrowser({
               </>
             ) : (
               <>
-                {suggestedOutputOptions.length > 0 && (
+                {outputs.suggested.length > 0 && (
                   <div className="space-y-1">
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.suggestedOutput')}
                     </p>
                     <div className="grid gap-0.5 sm:grid-cols-2">
-                      {suggestedOutputOptions.map((option) => (
+                      {outputs.suggested.map((option) => (
                         <LUTOutputOptionButton
-                          key={option.id}
+                          key={option.key}
                           option={option}
-                          activeOptionId={activeOutputOptionId}
                           onSelect={handleOutputSelect}
                           highlighted
                         />
@@ -299,7 +280,7 @@ export function LUTContractBrowser({
                   </div>
                 )}
 
-                {groupedOutputOptions.map((group) => (
+                {outputs.groups.map((group) => (
                   <div key={`output-${group.label}`} className="space-y-1">
                     <p className="m-0 px-1 text-[0.7rem] font-medium tracking-tight text-lf-on-surface/50">
                       {t('raw.lutContract.groupOutput', { group: group.label })}
@@ -307,9 +288,8 @@ export function LUTContractBrowser({
                     <div className="grid gap-0.5 sm:grid-cols-2">
                       {group.items.map((option) => (
                         <LUTOutputOptionButton
-                          key={option.id}
+                          key={option.key}
                           option={option}
-                          activeOptionId={activeOutputOptionId}
                           onSelect={handleOutputSelect}
                         />
                       ))}
@@ -317,7 +297,7 @@ export function LUTContractBrowser({
                   </div>
                 ))}
 
-                {!hasOutputMatches && (
+                {!outputs.hasMatches && (
                   <p className="m-0 text-[0.78rem] leading-relaxed text-lf-on-surface/72">
                     {t('raw.lutContract.noOutput')}
                   </p>

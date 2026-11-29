@@ -242,19 +242,25 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
   const input = {
     name: 'Use Display P3 / sRGB as LUT input',
   }
-  await expect(
-    picker
-      .getByRole('group', { name: 'Recommended input' })
-      .getByRole('button', input),
-  ).toBeVisible()
+  const suggested = picker
+    .getByRole('group', { name: 'Recommended input' })
+    .getByRole('button', input)
+  const registry = picker
+    .getByRole('group', { name: 'Output input' })
+    .getByRole('button', input)
+  await registry.click()
+  await picker.getByRole('tab', { name: 'Input', exact: true }).click()
+  await search.clear()
+  await expect(picker.getByRole('button', { pressed: true })).toHaveCount(1)
+  await expect(registry).toHaveAttribute('aria-pressed', 'true')
+  await expect(suggested).toHaveAttribute('aria-pressed', 'false')
+  await search.fill('Display')
+  await registry.scrollIntoViewIfNeeded()
   await page.screenshot({
     path: testInfo.outputPath('display-p3-picker.png'),
     animations: 'disabled',
   })
-  await picker
-    .getByRole('group', { name: 'Output input' })
-    .getByRole('button', input)
-    .click()
+  await picker.getByRole('tab', { name: 'Output', exact: true }).click()
   const p3Output = picker.getByRole('button', {
     name: 'Use Display P3 / sRGB as LUT output',
   })

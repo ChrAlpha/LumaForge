@@ -47,38 +47,24 @@ export function useMobileLutContractEditor({
   })
   const [draftInputProfile, setDraftInputProfile] =
     useState<LUTColorProfile | null>(summary.resolvedProfile ?? null)
-  const browserState = useLutContractBrowserState({
+  const { inputs, outputs } = useLutContractBrowserState({
     query: contractQuery,
     suggestions: summary.profileSuggestions,
     currentProfile: summary.resolvedProfile,
     draftInputProfile,
   })
-  const contractState = {
-    ...summary,
-    contractSearchResults: browserState.searchResults,
-    hasContractQuery: browserState.hasQuery,
-    visibleSuggestions: browserState.visibleSuggestions,
-    groupedInputProfiles: browserState.groupedInputProfiles,
-    suggestedOutputOptions: browserState.suggestedOutputOptions,
-    groupedOutputOptions: browserState.groupedOutputOptions,
-    activeOutputOptionId: browserState.activeOutputOptionId,
-    hasInputMatches: browserState.hasInputMatches,
-    hasOutputMatches: browserState.hasOutputMatches,
-  }
   const [contractStep, setContractStep] = useState<LookContractStep>(() =>
-    initialContractStep(contractState.contractView.status),
+    initialContractStep(summary.contractView.status),
   )
 
   const start = (
-    step: LookContractStep = initialContractStep(
-      contractState.contractView.status,
-    ),
+    step: LookContractStep = initialContractStep(summary.contractView.status),
     draftOverride?: LUTColorProfile | null,
   ) => {
     setDraftInputProfile(
       draftOverride !== undefined
         ? draftOverride
-        : (contractState.resolvedProfile ?? null),
+        : (summary.resolvedProfile ?? null),
     )
     setContractQuery('')
     setContractStep(step)
@@ -116,7 +102,9 @@ export function useMobileLutContractEditor({
   }
 
   return {
-    ...contractState,
+    ...summary,
+    inputs,
+    outputs,
     contractStep,
     contractQuery,
     draftInputProfile,

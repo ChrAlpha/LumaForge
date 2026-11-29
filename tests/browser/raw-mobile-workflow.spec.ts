@@ -1485,12 +1485,11 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
   await chooseRaw(page, rawPath)
   await expect(loadedLab(page)).toBeVisible({ timeout: 90_000 })
 
-  const cubePath = testInfo.outputPath('inline-contract.cube')
+  const cubePath = testInfo.outputPath('Display P3 to Rec709.cube')
   await writeFile(cubePath, createCube('Inline Contract'), 'utf8')
   await page.locator('[data-mobile-lut-import-input]').setInputFiles(cubePath)
 
-  // Nothing resolved this file, so its contract opens by itself, in the
-  // deck: no sheet over the photo.
+  // The filename suggests a contract. The deck opens for confirmation.
   const input = contractInput(page)
   await expect(input).toBeVisible({ timeout: 60_000 })
   await expect(input).toContainText('1 / 2')
@@ -1517,14 +1516,27 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     .toBeGreaterThanOrEqual(-1)
 
   await page.getByLabel('Search LUT contract').fill('Display P3')
-  await page
-    .getByRole('button', {
-      name: 'Use Display P3 / sRGB as LUT input',
-      exact: true,
-    })
-    .click()
+  const registry = input.getByRole('button', {
+    name: 'Use Display P3 / sRGB as LUT input',
+    exact: true,
+  })
+  const suggested = input
+    .getByRole('group', { name: 'Recommended input' })
+    .getByRole('button', { name: 'Display P3 / sRGB · Apply' })
+  await registry.click()
   const output = page.getByRole('region', { name: /: output$/ })
   await expect(output).toContainText('2 / 2')
+  await output.getByRole('button', { name: 'Back to input' }).click()
+  await expect(input.getByRole('button', { pressed: true })).toHaveCount(1)
+  await expect(registry).toHaveAttribute('aria-pressed', 'true')
+  await expect(suggested).toHaveAttribute('aria-pressed', 'false')
+  await input.getByLabel('Search LUT contract').fill('Display')
+  await registry.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('mobile-look-input.png'),
+    animations: 'disabled',
+  })
+  await registry.click()
   await page.getByLabel('Search LUT contract').fill('sRGB Linear')
   await page
     .getByRole('button', {
@@ -1544,6 +1556,21 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     exact: true,
   })
   await expect(footer).toHaveText(contractLabel)
+  const selections = await page.evaluate(() =>
+    Object.values(
+      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
+    ),
+  )
+  expect(selections).toContainEqual({
+    inputProfile: 'display-p3-srgb',
+    role: 'display-look',
+    inputGamut: 'display-p3',
+    inputTransfer: 'srgb',
+    inputRange: 'full',
+    outputGamut: 'srgb-rec709',
+    outputTransfer: 'linear',
+    outputRange: 'full',
+  })
   await page.screenshot({
     path: testInfo.outputPath('mobile-look-contract.png'),
     animations: 'disabled',

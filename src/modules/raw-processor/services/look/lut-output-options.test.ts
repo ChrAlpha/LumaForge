@@ -3,12 +3,10 @@ import { describe, expect, it } from 'vitest'
 
 import { composeLUTContractProfile } from './lut-contract'
 import {
-  dedupeOutputOptions,
-  dedupeProfiles,
-  groupOutputOptions,
+  buildLUTPickerOptions,
   isExportableOutputOption,
-  toDeclaredOutputOption,
   toOutputCarrierProfile,
+  toProfileOutputOption,
   toSearchOutputOption,
 } from './lut-output-options'
 
@@ -35,39 +33,48 @@ describe('lutOutputOptions', () => {
       outputRange: 'full' as const,
     }
 
-    const options = dedupeOutputOptions(
-      [sonyCombined, panasonicCombined].map((profile) =>
-        toDeclaredOutputOption(profile)!,
-      ),
+    const suggested = toProfileOutputOption(sonyCombined)!
+    const sameSignal = toProfileOutputOption(panasonicCombined)!
+    const { suggested: rows, groups } = buildLUTPickerOptions(
+      [suggested],
+      [sameSignal],
+      sameSignal,
     )
 
-    expect(options).toHaveLength(1)
-    expect(options[0]?.id).toBe('sony-sgamut3cine-slog3:declared-output')
-    expect(options[0]?.label).toBe('sRGB / Rec.709 primaries / sRGB')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].selected).toBe(true)
+    expect(rows[0].value).toBe(suggested)
+    expect(rows[0].value.label).toBe('sRGB / Rec.709 primaries / sRGB')
+    expect(groups).toHaveLength(0)
   })
 
   it('keeps output options that differ in gamut, transfer or range', () => {
     const base = toSearchOutputOption(sony)
-    const options = dedupeOutputOptions([
-      base,
-      { ...base, id: 'gamut', gamut: 'rec2020' },
-      { ...base, id: 'transfer', transfer: 'srgb' },
-      { ...base, id: 'range', range: 'legal' },
-      { ...base, id: 'same' },
-    ])
+    const gamut = { ...base, gamut: 'rec2020' as const }
+    const transfer = { ...base, transfer: 'srgb' as const }
+    const range = { ...base, range: 'legal' as const }
+    const { suggested } = buildLUTPickerOptions(
+      [base, gamut, transfer, range, { ...base, label: 'Alias' }],
+      [],
+      range,
+    )
 
-    expect(options.map((option) => option.id)).toEqual([
-      base.id,
-      'gamut',
-      'transfer',
-      'range',
+    expect(suggested.map((row) => row.value)).toEqual([
+      base,
+      gamut,
+      transfer,
+      range,
     ])
+    expect(new Set(suggested.map((row) => row.key)).size).toBe(4)
+    expect(
+      suggested.filter((row) => row.selected).map((row) => row.value),
+    ).toEqual([range])
   })
 
   it('declares no output option for a profile without a full output side', () => {
-    expect(toDeclaredOutputOption(sony)).toBeUndefined()
+    expect(toProfileOutputOption(sony)).toBeUndefined()
     expect(
-      toDeclaredOutputOption({
+      toProfileOutputOption({
         ...sony,
         role: 'combined-look-output',
         outputGamut: 'srgb-rec709',
@@ -78,7 +85,6 @@ describe('lutOutputOptions', () => {
 
   it('offers a searched profile by its input side', () => {
     expect(toSearchOutputOption(nikon)).toEqual({
-      id: 'nikon-bt2020-nlog:search-output',
       label: nikon.label,
       gamut: nikon.inputGamut,
       transfer: nikon.inputTransfer,
@@ -109,7 +115,7 @@ describe('lutOutputOptions', () => {
       outputTransfer: 'gamma24' as const,
       outputRange: 'legal' as const,
     }
-    const declared = toDeclaredOutputOption(combined)!
+    const declared = toProfileOutputOption(combined)!
     const carrier = toOutputCarrierProfile(declared)
 
     expect(carrier).toMatchObject({
@@ -138,31 +144,35 @@ describe('lutOutputOptions', () => {
 
   it('dedupes the same input contract across suggestions and registry choices', () => {
     const annotated = { ...sony, role: 'combined-look-output' as const }
-    const withOutput = { ...annotated, outputRange: 'full' as const }
-    expect(
-      dedupeProfiles(
-        [
-          sony,
-          nikon,
-          { ...sony, label: 'Alias' },
-          annotated,
-          withOutput,
-          nikon,
-        ],
-        [annotated],
-      ),
-    ).toEqual([sony, nikon, withOutput])
+    const gamut = { ...sony, inputGamut: 'rec2020' as const }
+    const transfer = { ...sony, inputTransfer: 'srgb' as const }
+    const range = { ...sony, inputRange: 'legal' as const }
+    const alias = { ...sony, id: 'alias', label: 'Alias' }
+    const { suggested, groups } = buildLUTPickerOptions(
+      [annotated, { ...annotated, outputRange: 'full' }],
+      [sony, alias, gamut, transfer, range],
+      alias,
+    )
+    expect(suggested).toHaveLength(1)
+    expect(suggested[0]).toMatchObject({ selected: false, value: annotated })
+    const rows = groups.flatMap((group) => group.items)
+    expect(rows.map((row) => row.value)).toEqual([sony, gamut, transfer, range])
+    expect(new Set([...suggested, ...rows].map((row) => row.key)).size).toBe(5)
+    expect(rows.filter((row) => row.selected).map((row) => row.value)).toEqual([
+      sony,
+    ])
   })
 
   it('groups output options by vendor in first-seen order', () => {
-    const groups = groupOutputOptions(
+    const { groups } = buildLUTPickerOptions(
+      [],
       [nikon, displaySrgb, sony, rec709, panasonic].map(toSearchOutputOption),
     )
 
     expect(
       groups.map((group) => [
         group.label,
-        group.items.map((item) => item.sourceProfile.id),
+        group.items.map((row) => row.value.sourceProfile.id),
       ]),
     ).toEqual([
       ['Nikon', [nikon.id]],

@@ -1,14 +1,13 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import {
-  resolveUnsupportedLUTOutputReason,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { resolveUnsupportedLUTOutputReason } from '@lumaforge/luma-color-runtime'
 
-import { composeLUTContractProfile, toSelectableContract } from './lut-contract'
-import { getProfileOutputLabel, groupByProfile } from './lut-contract-labels'
+import {
+  composeLUTContractProfile,
+  describeLUTContractOutput,
+} from './lut-contract'
+import { formatLUTContractOutput, groupByProfile } from './lut-contract-labels'
 
 export type LUTOutputOption = {
-  id: string
   label: string
   gamut: LUTColorProfile['inputGamut']
   transfer: LUTColorProfile['inputTransfer']
@@ -16,54 +15,68 @@ export type LUTOutputOption = {
   sourceProfile: LUTColorProfile
 }
 
-export function dedupeProfiles(
-  profiles: LUTColorProfile[],
-  alreadyShown: LUTColorProfile[] = [],
-) {
-  const contractKey = (profile: LUTColorProfile) =>
-    JSON.stringify(toLUTContractSelection(profile))
-  const seen = new Set(alreadyShown.map(contractKey))
-  return profiles.filter((profile) => {
-    const key = contractKey(profile)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+type LUTPickerValue = LUTColorProfile | LUTOutputOption
+
+export type LUTPickerOption<T extends LUTPickerValue> = {
+  key: string
+  selected: boolean
+  value: T
 }
 
-export function dedupeOutputOptions(
-  options: LUTOutputOption[],
-  alreadyShown: LUTOutputOption[] = [],
-) {
-  const signalKey = (option: LUTOutputOption) =>
-    [option.gamut, option.transfer, option.range].join(':')
-  const seen = new Set(alreadyShown.map(signalKey))
-  return options.filter((option) => {
-    const key = signalKey(option)
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+function isInput(value: LUTPickerValue): value is LUTColorProfile {
+  return 'inputGamut' in value
 }
 
-export function toDeclaredOutputOption(
+function contractKey(value: LUTPickerValue) {
+  return isInput(value)
+    ? [
+        value.role,
+        value.inputGamut,
+        value.inputTransfer,
+        value.inputRange,
+      ].join(':')
+    : [value.gamut, value.transfer, value.range].join(':')
+}
+
+/** A picker row keeps the contract that gave it its key and pressed state. */
+export function buildLUTPickerOptions<T extends LUTPickerValue>(
+  suggestions: readonly T[],
+  registry: readonly T[],
+  selected?: T | null,
+) {
+  const selectedKey = selected && contractKey(selected)
+  const seen = new Set<string>()
+  function rows(values: readonly T[]) {
+    const result: LUTPickerOption<T>[] = []
+    for (const value of values) {
+      const key = contractKey(value)
+      if (seen.has(key)) continue
+      seen.add(key)
+      result.push({ key, selected: key === selectedKey, value })
+    }
+    return result
+  }
+  const suggested = rows(suggestions)
+  const groups = groupByProfile(rows(registry), ({ value }) =>
+    isInput(value) ? value : value.sourceProfile,
+  )
+  return { suggested, groups, hasMatches: seen.size > 0 }
+}
+
+export function toProfileOutputOption(
   profile: LUTColorProfile,
 ): LUTOutputOption | undefined {
-  const selectable = toSelectableContract(profile)
-  if (
-    !selectable?.outputGamut ||
-    !selectable.outputTransfer ||
-    !selectable.outputRange
-  ) {
-    return undefined
-  }
+  const output = describeLUTContractOutput(profile)
+  if (output.kind === 'missing') return undefined
 
   return {
-    id: `${profile.id}:declared-output`,
-    label: getProfileOutputLabel(selectable),
-    gamut: selectable.outputGamut,
-    transfer: selectable.outputTransfer,
-    range: selectable.outputRange,
+    label:
+      output.kind === 'declared'
+        ? formatLUTContractOutput(output)
+        : profile.label,
+    gamut: output.gamut,
+    transfer: output.transfer,
+    range: output.range,
     sourceProfile: profile,
   }
 }
@@ -72,7 +85,6 @@ export function toSearchOutputOption(
   profile: LUTColorProfile,
 ): LUTOutputOption {
   return {
-    id: `${profile.id}:search-output`,
     label: profile.label,
     gamut: profile.inputGamut,
     transfer: profile.inputTransfer,
@@ -117,8 +129,4 @@ export function toOutputCarrierProfile(
     outputTransfer: undefined,
     outputRange: undefined,
   }
-}
-
-export function groupOutputOptions(options: LUTOutputOption[]) {
-  return groupByProfile(options, (option) => option.sourceProfile)
 }

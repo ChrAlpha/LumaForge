@@ -92,38 +92,43 @@ export function MobileLutContractView({
             })}
           </p>
         )}
-        {isInput && editor.visibleSuggestions.length > 0 && (
+        {isInput && editor.inputs.suggested.length > 0 && (
           <div
             role="group"
             aria-label={t('raw.lutContract.suggestedInput')}
             data-mobile-look-contract-recommendations
             className="flex flex-wrap gap-1.5"
           >
-            {editor.visibleSuggestions.map((profile) => {
-              const completes = Boolean(toSelectableContract(profile))
-              return (
-                <button
-                  key={profile.id}
-                  type="button"
-                  data-completes-contract={completes || undefined}
-                  aria-label={
-                    completes
-                      ? undefined
-                      : t('raw.lutContract.useInput', { label: profile.label })
-                  }
-                  onClick={() => editor.applyRecommendation(profile)}
-                  className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-lf-pill bg-[oklch(0.96_0.006_255/0.06)] px-3 text-[0.74rem] font-semibold text-lf-on-photo-ink transition-[background-color,translate] duration-[120ms] hover:bg-[oklch(0.96_0.006_255/0.1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 active:translate-y-[0.5px]"
-                >
-                  <span className="min-w-0 truncate">{profile.label}</span>
-                  {completes && (
-                    <span className="shrink-0 text-lf-on-photo-ink/72">
-                      {' · '}
-                      {t('raw.mobile.look.apply')}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
+            {editor.inputs.suggested.map(
+              ({ key, selected, value: profile }) => {
+                const completes = Boolean(toSelectableContract(profile))
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={selected}
+                    data-completes-contract={completes || undefined}
+                    aria-label={
+                      completes
+                        ? undefined
+                        : t('raw.lutContract.useInput', {
+                            label: profile.label,
+                          })
+                    }
+                    onClick={() => editor.applyRecommendation(profile)}
+                    className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-lf-pill bg-[oklch(0.96_0.006_255/0.06)] px-3 text-[0.74rem] font-semibold text-lf-on-photo-ink transition-[background-color,translate] duration-[120ms] hover:bg-[oklch(0.96_0.006_255/0.1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 active:translate-y-[0.5px] aria-pressed:bg-lf-on-photo-bg-strong aria-pressed:text-lf-green-soft aria-pressed:ring-1 aria-pressed:ring-inset"
+                  >
+                    <span className="min-w-0 truncate">{profile.label}</span>
+                    {completes && (
+                      <span className="shrink-0 text-lf-on-photo-ink/72">
+                        {' · '}
+                        {t('raw.mobile.look.apply')}
+                      </span>
+                    )}
+                  </button>
+                )
+              },
+            )}
           </div>
         )}
         <label className="sr-only" htmlFor={searchId}>
@@ -150,27 +155,23 @@ export function MobileLutContractView({
       >
         {isInput ? (
           <>
-            {editor.groupedInputProfiles.map((group) => (
+            {editor.inputs.groups.map((group) => (
               <section key={`input-${group.label}`} className="grid gap-1">
                 <h4 className={groupHeading}>
                   {t('raw.lutContract.groupInput', { group: group.label })}
                 </h4>
-                {group.items.map((profile) => (
+                {group.items.map((option) => (
                   <LUTProfileButton
-                    key={profile.id}
-                    profile={profile}
-                    activeProfileId={editor.draftInputProfile?.id}
+                    key={option.key}
+                    option={option}
                     size="touch"
                     surface="on-photo"
-                    ariaLabel={t('raw.lutContract.useInput', {
-                      label: profile.label,
-                    })}
                     onSelect={editor.selectInput}
                   />
                 ))}
               </section>
             ))}
-            {!editor.hasInputMatches && (
+            {!editor.inputs.hasMatches && (
               <p className="m-0 text-lf-control leading-relaxed text-lf-on-photo-ink/64">
                 {t('raw.lutContract.noInput')}
               </p>
@@ -178,16 +179,15 @@ export function MobileLutContractView({
           </>
         ) : (
           <>
-            {editor.suggestedOutputOptions.length > 0 && (
+            {editor.outputs.suggested.length > 0 && (
               <section className="grid gap-1">
                 <h4 className={groupHeading}>
                   {t('raw.lutContract.suggestedOutput')}
                 </h4>
-                {editor.suggestedOutputOptions.map((option) => (
+                {editor.outputs.suggested.map((option) => (
                   <LUTOutputOptionButton
-                    key={option.id}
+                    key={option.key}
                     option={option}
-                    activeOptionId={editor.activeOutputOptionId}
                     size="touch"
                     surface="on-photo"
                     onSelect={editor.selectOutput}
@@ -195,16 +195,15 @@ export function MobileLutContractView({
                 ))}
               </section>
             )}
-            {editor.groupedOutputOptions.map((group) => (
+            {editor.outputs.groups.map((group) => (
               <section key={`output-${group.label}`} className="grid gap-1">
                 <h4 className={groupHeading}>
                   {t('raw.lutContract.groupOutput', { group: group.label })}
                 </h4>
                 {group.items.map((option) => (
                   <LUTOutputOptionButton
-                    key={option.id}
+                    key={option.key}
                     option={option}
-                    activeOptionId={editor.activeOutputOptionId}
                     size="touch"
                     surface="on-photo"
                     onSelect={editor.selectOutput}
@@ -212,7 +211,7 @@ export function MobileLutContractView({
                 ))}
               </section>
             ))}
-            {!editor.hasOutputMatches && (
+            {!editor.outputs.hasMatches && (
               <p className="m-0 text-lf-control leading-relaxed text-lf-on-photo-ink/64">
                 {t('raw.lutContract.noOutput')}
               </p>

@@ -24,17 +24,42 @@ describe('useLutContractBrowserState', () => {
       }),
     )
 
-    expect(result.current.searchResults.map((profile) => profile.id)).toContain(
-      profile.id,
+    expect(result.current.inputs.suggested.map((row) => row.value)).toContain(
+      profile,
     )
     expect(
-      result.current.visibleSuggestions.map((profile) => profile.id),
-    ).toContain(profile.id)
-    expect(result.current.activeOutputOptionId).toBe(
-      `${currentProfile.id}:declared-output`,
+      result.current.outputs.suggested.filter((row) => row.selected),
+    ).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.inputs.hasMatches).toBe(true)
+    expect(result.current.outputs.hasMatches).toBe(true)
+  })
+
+  it('offers distinct suggested outputs even when their input contracts coincide', () => {
+    const p3 = getLUTColorProfile('display-p3-srgb')!
+    const first = {
+      ...p3,
+      outputGamut: 'srgb-rec709' as const,
+      outputTransfer: 'srgb' as const,
+      outputRange: 'full' as const,
+    }
+    const second = { ...first, outputRange: 'legal' as const }
+    const { result } = renderHook(() =>
+      useLutContractBrowserState({
+        query: 'Display P3',
+        suggestions: [first, second],
+        draftInputProfile: p3,
+        currentProfile: second,
+      }),
     )
-    expect(result.current.hasInputMatches).toBe(true)
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(result.current.inputs.suggested).toMatchObject([
+      { selected: true, value: first },
+    ])
+    expect(result.current.outputs.suggested).toMatchObject([
+      { selected: true, value: { range: 'legal' } },
+      { selected: false, value: { range: 'full' } },
+    ])
   })
   it('offers the five display spaces and shows a selected output only once', () => {
     const p3 = getLUTColorProfile('display-p3-srgb')!
@@ -51,12 +76,12 @@ describe('useLutContractBrowserState', () => {
         },
       }),
     )
-    const inputs = result.current.groupedInputProfiles.flatMap((group) =>
-      group.items.map((profile) => profile.id),
+    const inputs = result.current.inputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.id),
     )
     const outputs = [
-      ...result.current.suggestedOutputOptions,
-      ...result.current.groupedOutputOptions.flatMap((group) => group.items),
+      ...result.current.outputs.suggested,
+      ...result.current.outputs.groups.flatMap((group) => group.items),
     ]
     for (const id of [
       'display-p3-srgb',
@@ -67,7 +92,7 @@ describe('useLutContractBrowserState', () => {
     ]) {
       expect(inputs).toContain(id)
       expect(
-        outputs.filter((option) => option.sourceProfile.id === id),
+        outputs.filter((row) => row.value.sourceProfile.id === id),
       ).toHaveLength(1)
     }
   })
@@ -84,8 +109,8 @@ describe('useLutContractBrowserState', () => {
       { initialProps: 'display-p3-srgb' },
     )
     const outputIds = () =>
-      result.current.groupedOutputOptions.flatMap((group) =>
-        group.items.map((option) => option.sourceProfile.id),
+      result.current.outputs.groups.flatMap((group) =>
+        group.items.map((row) => row.value.sourceProfile.id),
       )
     expect(outputIds()).toContain(linear.id)
     rerender('panasonic-vgamut-vlog')
@@ -96,11 +121,11 @@ describe('useLutContractBrowserState', () => {
     const { result } = renderHook(() =>
       useLutContractBrowserState({ query: 'Rec.2100', suggestions: [] }),
     )
-    const inputIds = result.current.groupedInputProfiles.flatMap((group) =>
-      group.items.map((profile) => profile.id),
+    const inputIds = result.current.inputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.id),
     )
-    const outputIds = result.current.groupedOutputOptions.flatMap((group) =>
-      group.items.map((option) => option.sourceProfile.id),
+    const outputIds = result.current.outputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.sourceProfile.id),
     )
 
     expect(inputIds).toEqual(

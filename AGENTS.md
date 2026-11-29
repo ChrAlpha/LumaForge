@@ -456,7 +456,7 @@ variant:
   `src/modules/raw-processor/services/look/lut-source-grouping.ts` compose
   contracts, output options, and source groups for both surfaces. Their
   labels and profile grouping (`formatLUTContractOutput`,
-  `getProfileOutputLabel`, `groupProfiles`, and their siblings) live in
+  `getProfileOutputLabel`, `groupByProfile`, and their siblings) live in
   `src/modules/raw-processor/services/look/lut-contract-labels.ts`: pure label
   helpers that decide no contract, which the desktop rail, the mobile Look
   footer, and the output-options service all import.
