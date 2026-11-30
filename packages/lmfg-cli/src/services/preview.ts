@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type {
   RawRenderExposure,
   SupportedExportColorGraphDescriptor,
@@ -27,7 +28,6 @@ import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
 import { captureCliRenderGraph, resolveExposure } from './color-graph'
 import { decodedDimensions } from './inspect'
-import type { ResolvedLook } from './look'
 import {
   buildRenderManifest,
   percentToQuality,

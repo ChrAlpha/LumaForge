@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type {
   Look,
   RawRenderExposure,
@@ -25,7 +26,6 @@ import {
 import { LmfgError } from '../protocol/errors'
 import type { RenderParams, UserColorParamKey } from '../schemas/params'
 import { parseRenderParams, USER_COLOR_PARAM_KEYS } from '../schemas/params'
-import type { ResolvedLook } from './look'
 
 export type ExposureSourceFrame = {
   data: Uint16Array

@@ -17,6 +17,25 @@ export type {
   FidelityStats,
   TargetModelRef,
 } from './fidelity-layer'
+export {
+  type ContractCandidate,
+  type IngestOutcome,
+  type IngestRefusal,
+  type IngestRefusalCode,
+  inspectLookSource,
+  isLookRecordText,
+  LOOK_SOURCE_PREFIX_BYTES,
+  type LookFileFormat,
+  lookFileFormat,
+  type LookSourceBytes,
+  type LookSourceInspection,
+  maxLookSourceBytes,
+  type ParsedLookSource,
+  parseLookSource,
+  type ResolvedLook,
+  resolveLookSource,
+  type SuppliedContract,
+} from './ingest'
 export { renderLookReference } from './reference'
 export {
   type LookFidelityInput,

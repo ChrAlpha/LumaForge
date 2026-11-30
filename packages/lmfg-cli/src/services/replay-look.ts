@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type {
   LookManifestIdentity,
   RenderManifest,
@@ -7,7 +8,6 @@ import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { LmfgError, toLmfgError } from '../protocol/errors'
 import type { ReplayResult } from '../schemas/results'
 import { workspacePaths } from '../workspace/paths'
-import type { ResolvedLook } from './look'
 import { contractInputFromLook, loadLookFile, resolveFileLook } from './look'
 import { loadStoredLook } from './look-store'
 

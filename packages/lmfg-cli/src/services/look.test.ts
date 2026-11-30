@@ -284,7 +284,7 @@ describe('look source contracts', () => {
       cube(['TITLE "Sony S-Log3 to Cineon"']),
     )
     const loaded = await loadTable('cineon.cube', dir)
-    expect(loaded.parsed.profileResolution.kind).toBe('unsupported-output')
+    expect(loaded.table.profileResolution.kind).toBe('unsupported-output')
     expect(() => resolveFileLook(loaded)).toThrow(
       expect.objectContaining({ code: 'look.contract.unsupported_output' }),
     )
@@ -354,7 +354,7 @@ describe('look source contracts', () => {
   it('directs a table changed after parsing to file repair', async () => {
     await writeFile(join(dir, 'invalid.cube'), cube([]))
     const loaded = await loadTable('invalid.cube', dir)
-    loaded.parsed.domainMax[0] = loaded.parsed.domainMin[0]
+    loaded.table.domainMax[0] = loaded.table.domainMin[0]
     expect(() =>
       resolveFileLook(loaded, {
         role: 'display-look',

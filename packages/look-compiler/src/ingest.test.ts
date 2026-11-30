@@ -1,0 +1,206 @@
+// @vitest-environment node
+import { readFile } from 'node:fs/promises'
+
+import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { describe, expect, it } from 'vitest'
+
+import type { LookFileFormat, ParsedLookSource } from './ingest'
+import {
+  inspectLookSource,
+  isLookRecordText,
+  lookFileFormat,
+  maxLookSourceBytes,
+  parseLookSource,
+  resolveLookSource,
+} from './ingest'
+import { maxAdobeXmpBytes } from './targets/adobe-xmp-packet'
+
+const encoder = new TextEncoder()
+
+function cube(lines: string[], size = 17): string {
+  const rows: string[] = []
+  const last = size - 1
+  for (let b = 0; b < size; b++)
+    for (let g = 0; g < size; g++)
+      for (let r = 0; r < size; r++)
+        rows.push(`${r / last} ${g / last} ${b / last}`)
+  return [...lines, `LUT_3D_SIZE ${size}`, ...rows].join('\n')
+}
+
+async function parse(
+  text: string | Uint8Array,
+  filename: string,
+  format: LookFileFormat,
+): Promise<ParsedLookSource> {
+  const bytes = typeof text === 'string' ? encoder.encode(text) : text
+  const parsed = await parseLookSource(
+    { filename, sha256: sha256Hex(bytes), bytes },
+    format,
+  )
+  if (!parsed.ok) throw new Error(parsed.refusal.message)
+  return parsed.value
+}
+
+const metadata = [
+  '# LUMAFORGE_ROLE=display-look',
+  '# LUMAFORGE_INPUT_PROFILE=display-srgb',
+]
+const recipe = JSON.stringify({
+  schema: 'lumaforge.recipe.v1',
+  title: 'Warm',
+  size: 5,
+  control_points: [{ source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] }],
+})
+const neon = () =>
+  readFile(new URL('./testing/neon-pink-and-blue.xmp', import.meta.url))
+
+describe('lookFileFormat', () => {
+  it('takes a declared format, then the XMP prefix, then the extension', async () => {
+    const value = (
+      filename: string,
+      options?: Parameters<typeof lookFileFormat>[1],
+    ) => {
+      const outcome = lookFileFormat(filename, options)
+      return outcome.ok ? outcome.value : outcome.refusal.code
+    }
+    expect(value('look.cube')).toBe('cube')
+    expect(value('look.cube', { declared: 'lumix-cube' })).toBe('lumix-cube')
+    expect(value('payload.bin', { prefix: await neon() })).toBe('adobe-xmp')
+    expect(value('profile.xmp')).toBe('adobe-xmp')
+    expect(value('profile.xmp', { prefix: encoder.encode('TITLE "x"') })).toBe(
+      'format-unsupported',
+    )
+    expect(value('warm.json')).toBe('recipe')
+    expect(value('warm.recipe', { declared: 'recipe' })).toBe('recipe')
+    expect(value('notes.txt')).toBe('format-unsupported')
+    expect(value('look.cube', { declared: 'np3' })).toBe('format-unsupported')
+  })
+
+  it('bounds only the formats that declare a size limit', () => {
+    expect(maxLookSourceBytes('adobe-xmp')).toBe(maxAdobeXmpBytes)
+    expect(maxLookSourceBytes('cube')).toBeNull()
+    expect(maxLookSourceBytes('recipe')).toBeNull()
+  })
+})
+
+describe('parse, resolve and inspect', () => {
+  it('confirms a cube from its metadata and records file metadata as the contract source', async () => {
+    const parsed = await parse(cube(metadata), 'display.cube', 'cube')
+    const resolved = resolveLookSource(parsed)
+    if (!resolved.ok) throw new Error(resolved.refusal.message)
+    expect(resolved.value.record.provenance).toMatchObject({
+      source: { kind: 'file', format: 'cube', filename: 'display.cube' },
+      contract_source: 'file-metadata',
+    })
+    const inspected = inspectLookSource(parsed)
+    expect(inspected.ok && inspected.value).toMatchObject({
+      format: 'cube',
+      size: 17,
+      validationErrors: [],
+      resolution: { kind: 'confirmed' },
+      record: { look_sha256: resolved.value.record.look_sha256 },
+    })
+  })
+
+  it('reports an unconfirmed cube and resolves the same parse under each supplied contract', async () => {
+    const parsed = await parse(cube([]), 'plain.cube', 'cube')
+    const inspected = inspectLookSource(parsed)
+    expect(inspected.ok && inspected.value.record).toBeNull()
+    expect(resolveLookSource(parsed)).toMatchObject({
+      ok: false,
+      refusal: { code: 'contract-incomplete' },
+    })
+    const display = resolveLookSource(parsed, {
+      contract: { role: 'display-look', inputProfile: 'display-srgb' },
+    })
+    const technical = resolveLookSource(parsed, {
+      contract: {
+        role: 'technical-output',
+        inputProfile: 'display-srgb',
+        outputGamut: 'srgb-rec709',
+        outputTransfer: 'srgb',
+        outputRange: 'full',
+      },
+    })
+    if (!display.ok || !technical.ok) throw new Error('resolve')
+    expect(display.value.record.provenance.contract_source).toBe('user')
+    expect(display.value.record.look_sha256).not.toBe(
+      technical.value.record.look_sha256,
+    )
+    expect(
+      resolveLookSource(parsed, { contract: { role: 'display-look' } }),
+    ).toMatchObject({ ok: false, refusal: { code: 'contract-invalid' } })
+  })
+
+  it('fixes the contract of a Camera Raw profile and a recipe, refusing a change', async () => {
+    const xmp = await parse(await neon(), 'neon.xmp', 'adobe-xmp')
+    const recipeSource = await parse(recipe, 'warm.json', 'recipe')
+    for (const parsed of [xmp, recipeSource]) {
+      const own = resolveLookSource(parsed)
+      if (!own.ok) throw new Error(own.refusal.message)
+      expect(own.value.record.provenance.contract_source).toBe('format-rule')
+      expect(
+        resolveLookSource(parsed, {
+          contract: { role: 'display-look', outputGamut: 'display-p3' },
+        }),
+      ).toMatchObject({
+        ok: false,
+        refusal: { code: 'contract-conflict', candidates: [expect.anything()] },
+      })
+    }
+    const inspected = inspectLookSource(recipeSource)
+    expect(inspected.ok && inspected.value).toMatchObject({
+      format: 'recipe',
+      contractSource: 'format-rule',
+      title: 'Warm',
+      size: 5,
+      domainMin: [0, 0, 0],
+      domainMax: [1, 1, 1],
+    })
+  })
+
+  it('reads a LUMIX cube under its own rules', async () => {
+    const parsed = await parse(
+      cube(['TITLE "Card"', '#LUMIXPHOTOSTYLE VLOG'], 2),
+      'CARD.CUBE',
+      'cube',
+    )
+    expect(parsed.format).toBe('lumix-cube')
+    expect(resolveLookSource(parsed)).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'contract-incomplete',
+        resolution: { kind: 'recommended' },
+      },
+    })
+  })
+
+  it('refuses a look record, a malformed recipe and a malformed table by code', async () => {
+    const source = (text: string, filename: string, format: LookFileFormat) =>
+      parseLookSource(
+        { filename, sha256: '0'.repeat(64), bytes: encoder.encode(text) },
+        format,
+      )
+    const record = JSON.stringify({ schema: 'lumaforge.look.v1' })
+    expect(isLookRecordText(record)).toBe(true)
+    expect(await source(record, 'look.json', 'recipe')).toMatchObject({
+      ok: false,
+      refusal: { code: 'look-record' },
+    })
+    expect(
+      await source('{"schema":"lumaforge.recipe.v1"}', 'bad.json', 'recipe'),
+    ).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'parse-failed',
+        issues: [expect.stringMatching(/^control_points: /)],
+      },
+    })
+    expect(
+      await source('LUT_3D_SIZE 2\n0 0 0', 'short.cube', 'cube'),
+    ).toMatchObject({
+      ok: false,
+      refusal: { code: 'parse-failed' },
+    })
+  })
+})

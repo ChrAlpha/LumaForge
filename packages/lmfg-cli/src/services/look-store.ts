@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
+import type { ResolvedLook } from '@lumaforge/look-compiler'
+import { isLookRecordText } from '@lumaforge/look-compiler'
 import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
@@ -22,10 +24,9 @@ import {
 import { workspacePaths } from '../workspace/paths'
 import { storedRecordError } from '../workspace/record-validation'
 import { listedCompilations } from './compiled-reports'
-import type { LoadedLookFile, ResolvedLook } from './look'
+import type { LoadedLookFile } from './look'
 import {
   contractInputFromLook,
-  isLookRecordText,
   loadLookFile,
   readLookSourceBytes,
   resolveFileLook,

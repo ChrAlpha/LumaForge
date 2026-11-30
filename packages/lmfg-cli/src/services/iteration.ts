@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type { RenderEnvironment } from '@lumaforge/render-engine/manifest'
 import { describeColorGraph } from '@lumaforge/render-engine/manifest'
@@ -22,7 +23,6 @@ import { renderCandidates, resolveConcurrency } from './candidate-pool'
 import { buildColorGraph, requireRenderLook } from './color-graph'
 import type { SheetTile } from './contact-sheet'
 import { fitTileSize, writeIterationContactSheet } from './contact-sheet'
-import type { ResolvedLook } from './look'
 import { resolveLookReference } from './look-store'
 import {
   buildRenderManifest,

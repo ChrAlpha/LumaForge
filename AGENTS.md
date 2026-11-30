@@ -282,10 +282,16 @@ image-editor assumptions.
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
-  XMP through `readAdobeXmp` and `writeAdobeXmp`. CLI and MCP look inspect/ingest
-  use `readAdobeXmpLut` to resolve a table-only profile into a full-range
-  display look on LumaForge's base. It names unsupported Camera Raw settings
-  and refuses gamut extension. The color runtime maps the Adobe RGBTable
+  XMP through `readAdobeXmp` and `writeAdobeXmp`.
+  `packages/look-compiler/src/ingest.ts` resolves look sources from bytes
+  for every surface: it detects the format (a declared format, the Camera
+  Raw prefix, `.json` for a recipe, a cube extension), parses cubes, LUMIX
+  cubes, recipe documents and Camera Raw profiles, and builds the look and
+  its record under each format's contract rules. Its outcomes are values
+  with neutral refusal codes; `lmfg` reads the files and maps them to its
+  protocol. `readAdobeXmpLut` resolves a table-only profile into a
+  full-range display look on LumaForge's base. It names unsupported Camera
+  Raw settings and refuses gamut extension. The color runtime maps the Adobe RGBTable
   primaries and gamma codes to registry signals in both directions. The codec,
   XMP ingest and look record reader use that mapping. The codec preserves the
   amount bounds and supported flags and verifies the embedded table's MD5.

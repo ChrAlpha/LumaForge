@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type { RenderEnvironment } from '@lumaforge/render-engine/manifest'
 import { InvalidArgumentError } from 'commander'
 
@@ -11,7 +12,6 @@ import { resolveRenderEnvironment } from '../runtime/versions'
 import type { RenderParams } from '../schemas/params'
 import { parseRenderParams } from '../schemas/params'
 import type { SessionRecord } from '../schemas/results'
-import type { ResolvedLook } from '../services/look'
 import { resolveLookReference } from '../services/look-store'
 import { readJson } from '../workspace/atomic-fs'
 import type { SessionStore } from '../workspace/session-store'
