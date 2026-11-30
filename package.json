@@ -31,6 +31,7 @@
     "prepare": "simple-git-hooks",
     "serve": "vite preview",
     "test": "vitest",
+    "test:lut-picker": "node tests/lut-picker-differential.mjs",
     "test:app": "vitest run --project app --project tooling --project luma-color-runtime",
     "test:browser": "playwright test",
     "test:webgpu": "node scripts/webgpu/validate.mjs",
