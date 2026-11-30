@@ -49,6 +49,9 @@ export function isXmpWrapper(tag: SaxesTagNS): boolean {
   )
 }
 
+/** The leading bytes that suffice to recognize a packet. */
+export const adobeXmpPrefixBytes = 4096
+
 /** Recognize a namespace-qualified packet from its bounded byte prefix. */
 export function hasAdobeXmpPrefix(prefix: Uint8Array): boolean {
   const parser = new SaxesParser({ xmlns: true })

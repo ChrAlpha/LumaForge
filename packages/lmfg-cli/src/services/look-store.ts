@@ -197,8 +197,10 @@ export async function prepareCompileLook(
   cwd: string,
   contract?: LutContractInput,
 ) {
-  if (isSupportedLUT(ref)) {
-    if (!contract)
+  // A Camera Raw profile states its own table space; a CUBE needs its contract.
+  const xmp = /\.xmp$/i.test(ref)
+  if (xmp || isSupportedLUT(ref)) {
+    if (!contract && !xmp)
       throw new LmfgError('look.contract.incomplete', {
         message:
           'Compiling a CUBE path requires --contract or --contract-json.',
@@ -208,7 +210,7 @@ export async function prepareCompileLook(
   }
   if (contract)
     throw new LmfgError('args.invalid', {
-      message: 'Pass --contract with a CUBE path.',
+      message: 'Pass --contract with a CUBE or XMP path.',
     })
   const { path, id } = locateLook(ref, root, cwd)
   const { look, record, loaded } = await readLookPair(path, id)

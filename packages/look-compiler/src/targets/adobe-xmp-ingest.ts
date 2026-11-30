@@ -5,7 +5,12 @@ import type { AdobeRgbTable } from './adobe-rgbtable'
 import { AdobeRgbTableError } from './adobe-rgbtable'
 import { readAdobeXmp } from './adobe-xmp-reader'
 
-function tableSamples({ dimensions, divisions, samples }: AdobeRgbTable) {
+/** The table as a normalized 3D grid, red fastest; a 1D table as its exact 3D equivalent. */
+export function adobeTableGrid({
+  dimensions,
+  divisions,
+  samples,
+}: Pick<AdobeRgbTable, 'dimensions' | 'divisions' | 'samples'>): Float32Array {
   const normalized = Float32Array.from(samples, (value) => value / 65535)
   if (dimensions === 3) return normalized
   const grid = new Float32Array(3 * divisions ** 3)
@@ -20,12 +25,14 @@ function tableSamples({ dimensions, divisions, samples }: AdobeRgbTable) {
   return grid
 }
 
-/** Read the profile's table at amount 1 over LumaForge's display base. */
-export async function readAdobeXmpLut(
-  bytes: Uint8Array,
-  sourceName: string,
-): Promise<ParsedLUT> {
-  const { table, name, unsupportedCrsProperties } = await readAdobeXmp(bytes)
+/** Camera Raw settings the RGBTable model cannot represent, as a refusal. */
+export function assertTableOnlyProfile({
+  table,
+  unsupportedCrsProperties,
+}: {
+  table: AdobeRgbTable
+  unsupportedCrsProperties: readonly string[]
+}) {
   if (unsupportedCrsProperties.length)
     throw new AdobeRgbTableError(
       'unsupported-crs-properties',
@@ -33,6 +40,16 @@ export async function readAdobeXmpLut(
     )
   if (table.gamut === 'extend')
     throw new AdobeRgbTableError('unsupported-gamut-extend')
+}
+
+/** Read the profile's table at amount 1 over LumaForge's display base. */
+export async function readAdobeXmpLut(
+  bytes: Uint8Array,
+  sourceName: string,
+): Promise<ParsedLUT> {
+  const profile = await readAdobeXmp(bytes)
+  assertTableOnlyProfile(profile)
+  const { table, name } = profile
   const { gamut, transfer } = adobeRgbTableSignal(table)
   return {
     title: name ?? sourceName,
@@ -42,7 +59,7 @@ export async function readAdobeXmpLut(
     size: table.divisions as LUTGridSize,
     domainMin: [0, 0, 0],
     domainMax: [1, 1, 1],
-    data: tableSamples(table),
+    data: adobeTableGrid(table),
     profileResolution: {
       kind: 'confirmed',
       confidence: 'metadata',

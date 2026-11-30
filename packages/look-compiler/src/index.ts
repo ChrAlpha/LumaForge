@@ -36,9 +36,17 @@ export {
   decodeAdobeRgbTable,
   encodeAdobeRgbTable,
 } from './targets/adobe-rgbtable'
+export {
+  adobeRgbTableXmp,
+  cameraRawFilename,
+} from './targets/adobe-rgbtable-xmp'
 export { writeAdobeXmp } from './targets/adobe-xmp'
 export { readAdobeXmpLut } from './targets/adobe-xmp-ingest'
-export { hasAdobeXmpPrefix, maxAdobeXmpBytes } from './targets/adobe-xmp-packet'
+export {
+  adobeXmpPrefixBytes,
+  hasAdobeXmpPrefix,
+  maxAdobeXmpBytes,
+} from './targets/adobe-xmp-packet'
 export { readAdobeXmp } from './targets/adobe-xmp-reader'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'

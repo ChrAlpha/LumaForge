@@ -6,12 +6,16 @@ import type {
   CompileResult,
   RegisteredCompileTarget,
   TargetDelivery,
+  TargetOptions,
 } from '@lumaforge/look-compiler'
 import {
+  AdobeRgbTableError,
   ArtifactRecognitionError,
   compileLook,
   compileTargetById,
   prepareArtifactVerification,
+  resolveTargetOptions,
+  TargetOptionError,
 } from '@lumaforge/look-compiler'
 import {
   LOOK_INTENSITY_BOUNDS,
@@ -33,6 +37,7 @@ import {
 } from './compiled-reports'
 import { repairAction, requireCubeFormat } from './look'
 import { loadStoredLook, prepareCompileLook, storeLook } from './look-store'
+import { deliverProfile } from './profile-delivery'
 
 interface CompileRequest {
   cwd: string
@@ -42,6 +47,8 @@ interface CompileRequest {
   contract?: LutContractInput
   intensity?: number
   acceptApproximate?: boolean
+  /** Named target options as given (`--target-option name=value`). */
+  targetOptions?: Readonly<Record<string, string | number>>
   out?: string
   signal: AbortSignal
 }
@@ -55,12 +62,27 @@ function requireTarget(id: string): RegisteredCompileTarget {
   return target
 }
 
+function requireTargetOptions(
+  target: RegisteredCompileTarget,
+  requested: CompileRequest['targetOptions'],
+) {
+  try {
+    return resolveTargetOptions(target, requested)
+  } catch (error) {
+    if (error instanceof TargetOptionError)
+      throw new LmfgError('args.invalid', { message: error.message })
+    throw error
+  }
+}
+
 export async function planLookCompilation(input: CompileRequest): Promise<
   Awaited<ReturnType<typeof prepareCompileLook>> & {
     target: RegisteredCompileTarget
+    targetOptions: TargetOptions
   }
 > {
   const target = requireTarget(input.target)
+  const targetOptions = requireTargetOptions(target, input.targetOptions)
   if (
     input.intensity !== undefined &&
     (!Number.isFinite(input.intensity) ||
@@ -76,7 +98,7 @@ export async function planLookCompilation(input: CompileRequest): Promise<
     input.cwd,
     input.contract,
   )
-  return { ...prepared, target }
+  return { ...prepared, target, targetOptions }
 }
 
 /** Deliver through the target's delivery kind, returning the delivered name. */
@@ -100,6 +122,16 @@ async function deliverArtifact(
         input.signal,
       )
       return { filename: claim.filename, path }
+    }
+    case 'camera-raw-profiles': {
+      const filename = delivery.filename(record.title, record.look_sha256)
+      return {
+        filename,
+        path:
+          directory === null
+            ? null
+            : await deliverProfile(directory, filename, artifact.bytes),
+      }
     }
   }
 }
@@ -125,6 +157,7 @@ export async function compileStoredLook(input: CompileRequest) {
       title: record.title,
       intensity: input.intensity,
       acceptApproximate: input.acceptApproximate,
+      targetOptions: input.targetOptions,
     },
     input.signal,
   ).catch((error) => {
@@ -163,7 +196,26 @@ export async function compileStoredLook(input: CompileRequest) {
     artifact.sha256,
   )
   await writeFileAtomic(path, artifact.bytes)
-  const delivered = await deliverArtifact(target, input, record, artifact)
+  const delivered = await deliverArtifact(
+    target,
+    input,
+    record,
+    artifact,
+  ).catch((error) => {
+    // The measurement is stored; name it beside the conflicting file.
+    if (error instanceof LmfgError && error.code === 'compile.out_conflict')
+      throw new LmfgError(error.code, {
+        message: error.message,
+        details: {
+          ...error.details,
+          report_path: reportPath,
+          report_sha256: report.report_sha256,
+        },
+        suggestedNextActions: error.suggestedNextActions,
+        cause: error,
+      })
+    throw error
+  })
   const { filename } = delivered
   await recordAcceptedCompilation(input.root, report, {
     sha256: artifact.sha256,
@@ -284,7 +336,11 @@ export async function verifyCompiledLook(input: {
           : 'args.invalid',
         { message: error.message, cause: error },
       )
-    const issue = error instanceof LumixPhotoStyleError ? error.code : undefined
+    const issue =
+      error instanceof LumixPhotoStyleError ||
+      error instanceof AdobeRgbTableError
+        ? error.code
+        : undefined
     throw new LmfgError('verify.mismatch', {
       message:
         error instanceof Error ? error.message : 'Invalid target artifact.',
@@ -297,7 +353,13 @@ export async function verifyCompiledLook(input: {
         }),
         ...(issue && { issue }),
       },
-      ...(issue && { suggestedNextActions: [repairAction] }),
+      ...(issue && {
+        suggestedNextActions: [
+          error instanceof AdobeRgbTableError
+            ? 'Repair or replace the .xmp file.'
+            : repairAction,
+        ],
+      }),
     })
   }
 }

@@ -128,6 +128,10 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `compressLutInputToDomain`: the peak compression that brings a LUT input
+  into its domain, as the row-band executor feeds a table. Compile targets
+  evaluate their artifacts on the same input.
+
 - Parse tagged or explicitly declared LUMIX cubes at grids of 2–33. VLOG supplies full-range V-Log/V-Gamut input. Other Photo Styles require a display contract.
 
 - `createRowBandProcessor({ output: 'srgb-f64', ... })` yields clamped,
