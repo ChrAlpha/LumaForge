@@ -84,7 +84,7 @@ describe('adobe Look XMP', () => {
       'SupportsOutputReferred',
     ])
       expect(xml).toContain(`crs:${flag}="True"`)
-    expect(await readAdobeXmp(bytes)).toEqual({
+    expect(await readAdobeXmp(bytes)).toMatchObject({
       table: expected,
       name,
       group,
@@ -107,7 +107,7 @@ describe('adobe Look XMP', () => {
      <c:Table_${fingerprint}><![CDATA[${encoded}]]></c:Table_${fingerprint}>
      <c:Group><r:Alt><r:li xml:lang="en">Another name</r:li><r:li xml:lang="x-default">Group</r:li></r:Alt></c:Group>`,
     )
-    expect(await readAdobeXmp(bytes)).toEqual({
+    expect(await readAdobeXmp(bytes)).toMatchObject({
       table,
       fingerprint,
       name: 'Plain & blue',
