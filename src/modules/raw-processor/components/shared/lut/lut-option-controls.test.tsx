@@ -2,27 +2,22 @@ import { TIER1_LUT_COLOR_PROFILES } from '@lumaforge/luma-color-runtime'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import { getProfileContractLabel } from '../../../services/look/lut-contract-labels'
-import { toSearchOutputOption } from '../../../services/look/lut-output-options'
+import { deriveLUTPicker } from '../../../services/look/lut-picker-model'
 import { LUTOutputOptionButton } from './LUTOutputOptionButton'
 import { LUTProfileButton } from './LUTProfileButton'
 
-const [profile, otherProfile] = TIER1_LUT_COLOR_PROFILES
+const [profile] = TIER1_LUT_COLOR_PROFILES
 
 describe('lUTProfileButton', () => {
   it('names the contract, reports selection, and selects its profile', () => {
     const onSelect = vi.fn()
+    const name = `Use ${profile.label} as LUT input`
+    const [option] = deriveLUTPicker({ draft: {} }, [profile]).inputs.suggested
     const { rerender } = render(
-      <LUTProfileButton
-        profile={profile}
-        activeProfileId={otherProfile.id}
-        onSelect={onSelect}
-      />,
+      <LUTProfileButton option={option} onSelect={onSelect} />,
     )
 
-    const button = screen.getByRole('button', {
-      name: getProfileContractLabel(profile),
-    })
+    const button = screen.getByRole('button', { name })
     expect(button).toHaveAttribute('aria-pressed', 'false')
     expect(button).toBeEnabled()
     expect(button).toHaveAttribute('data-raw-lut', 'contract-option')
@@ -33,27 +28,22 @@ describe('lUTProfileButton', () => {
 
     rerender(
       <LUTProfileButton
-        profile={profile}
-        activeProfileId={profile.id}
+        option={{ ...option, selected: true }}
         onSelect={onSelect}
-        label="Recommended"
-        ariaLabel="Use recommended contract"
         size="touch"
         surface="on-photo"
       />,
     )
-    const active = screen.getByRole('button', {
-      name: 'Use recommended contract',
-    })
+    const active = screen.getByRole('button', { name })
     expect(active).toHaveAttribute('aria-pressed', 'true')
     expect(active).toHaveAttribute('data-raw-lut-size', 'touch')
-    expect(active).toHaveTextContent('Recommended')
+    expect(active).toHaveTextContent(profile.label)
   })
 })
 
 describe('lUTOutputOptionButton', () => {
   it('names the output, reports selection, and selects its option', () => {
-    const option = toSearchOutputOption(profile)
+    const [option] = deriveLUTPicker({ draft: {} }, [profile]).outputs.suggested
     const onSelect = vi.fn()
     const { rerender } = render(
       <LUTOutputOptionButton option={option} onSelect={onSelect} />,
@@ -67,12 +57,11 @@ describe('lUTOutputOptionButton', () => {
     expect(button).toHaveTextContent(option.label)
 
     fireEvent.click(button)
-    expect(onSelect).toHaveBeenCalledWith(option)
+    expect(onSelect).toHaveBeenCalledWith(option.value)
 
     rerender(
       <LUTOutputOptionButton
-        option={option}
-        activeOptionId={option.id}
+        option={{ ...option, selected: true }}
         onSelect={onSelect}
         size="touch"
         surface="on-photo"

@@ -1,5 +1,5 @@
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { useLutContractBrowserState } from './useLutContractBrowserState'
@@ -24,27 +24,146 @@ describe('useLutContractBrowserState', () => {
       }),
     )
 
-    expect(result.current.searchResults.map((profile) => profile.id)).toContain(
-      profile.id,
+    expect(result.current.inputs.suggested.map((row) => row.value)).toContain(
+      profile,
     )
-    expect(
-      result.current.visibleSuggestions.map((profile) => profile.id),
-    ).toContain(profile.id)
-    expect(result.current.activeOutputOptionId).toBe(
-      `${currentProfile.id}:declared-output`,
+    const inputs = result.current.inputs.groups.flatMap((group) => group.items)
+    const outputs = result.current.outputs.groups.flatMap(
+      (group) => group.items,
     )
-    expect(result.current.hasInputMatches).toBe(true)
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(inputs.filter((row) => row.selected)).toMatchObject([
+      { value: currentProfile },
+    ])
+    expect(outputs.filter((row) => row.selected)).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.inputs.hasMatches).toBe(true)
+    expect(result.current.outputs.hasMatches).toBe(true)
   })
+
+  it('offers distinct suggested outputs even when their input contracts coincide', () => {
+    const p3 = getLUTColorProfile('display-p3-srgb')!
+    const first = {
+      ...p3,
+      outputGamut: 'srgb-rec709' as const,
+      outputTransfer: 'srgb' as const,
+      outputRange: 'full' as const,
+    }
+    const second = { ...first, outputRange: 'legal' as const }
+    const { result } = renderHook(() =>
+      useLutContractBrowserState({
+        query: 'Display P3',
+        suggestions: [first, second],
+        currentProfile: second,
+      }),
+    )
+    expect(result.current.inputs.suggested).toMatchObject([
+      { selected: true, value: second },
+    ])
+    expect(result.current.outputs.suggested).toMatchObject([
+      { selected: false, value: { range: 'full' } },
+      { selected: true, value: { range: 'legal' } },
+    ])
+  })
+  it('keeps the applied choice in its own group when the search excludes its profile', () => {
+    const registry = getLUTColorProfile('display-p3-srgb')!
+    const suggested: typeof registry = {
+      ...registry,
+      role: 'combined-look-output',
+      outputGamut: 'srgb-rec709',
+      outputTransfer: 'gamma24',
+      outputRange: 'full',
+    }
+    const { result, rerender } = renderHook(
+      (currentProfile: typeof registry) =>
+        useLutContractBrowserState({
+          query: 'unrelated-search',
+          suggestions: [suggested],
+          currentProfile,
+        }),
+      { initialProps: suggested },
+    )
+    expect(result.current.inputs.suggested).toMatchObject([
+      { selected: true, value: suggested },
+    ])
+    expect(result.current.outputs.suggested).toMatchObject([
+      { selected: true, value: { transfer: 'gamma24' } },
+    ])
+    expect(result.current.inputs.groups).toHaveLength(0)
+    expect(result.current.outputs.groups).toHaveLength(0)
+    rerender(registry)
+    expect(result.current.inputs.suggested).toHaveLength(0)
+    expect(result.current.outputs.suggested).toHaveLength(0)
+    expect(
+      result.current.inputs.groups.flatMap((group) => group.items),
+    ).toMatchObject([{ selected: true, value: registry }])
+    expect(
+      result.current.outputs.groups.flatMap((group) => group.items),
+    ).toMatchObject([{ selected: true, label: registry.label }])
+  })
+  it('offers the five display spaces and shows a selected output only once', () => {
+    const p3 = getLUTColorProfile('display-p3-srgb')!
+    const { result } = renderHook(() =>
+      useLutContractBrowserState({
+        query: '',
+        suggestions: [],
+        currentProfile: {
+          ...p3,
+          outputGamut: p3.inputGamut,
+          outputTransfer: p3.inputTransfer,
+          outputRange: 'full',
+        },
+      }),
+    )
+    const inputs = result.current.inputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.id),
+    )
+    const outputs = [
+      ...result.current.outputs.suggested,
+      ...result.current.outputs.groups.flatMap((group) => group.items),
+    ]
+    for (const id of [
+      'display-p3-srgb',
+      'adobe-rgb-gamma22',
+      'prophoto-gamma18',
+      'rec2020-sdk-rec709',
+      'srgb-linear',
+    ]) {
+      expect(inputs).toContain(id)
+      expect(
+        outputs.filter((row) => row.value.sourceProfile.id === id),
+      ).toHaveLength(1)
+    }
+  })
+
+  it('offers linear output for a display input and filters it out when the draft changes to log', () => {
+    const linear = getLUTColorProfile('srgb-linear')!
+    const { result } = renderHook(() =>
+      useLutContractBrowserState({ query: '', suggestions: [] }),
+    )
+    act(() =>
+      result.current.selectInput(getLUTColorProfile('display-p3-srgb')!),
+    )
+    const outputIds = () =>
+      result.current.outputs.groups.flatMap((group) =>
+        group.items.map((row) => row.value.sourceProfile.id),
+      )
+    expect(outputIds()).toContain(linear.id)
+    act(() =>
+      result.current.selectInput(getLUTColorProfile('panasonic-vgamut-vlog')!),
+    )
+    expect(outputIds()).not.toContain(linear.id)
+  })
+
   it('lists Rec.2100 HDR carriers as inputs and outputs', () => {
     const { result } = renderHook(() =>
       useLutContractBrowserState({ query: 'Rec.2100', suggestions: [] }),
     )
-    const inputIds = result.current.groupedInputProfiles.flatMap((group) =>
-      group.items.map((profile) => profile.id),
+    const inputIds = result.current.inputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.id),
     )
-    const outputIds = result.current.groupedOutputOptions.flatMap((group) =>
-      group.items.map((option) => option.sourceProfile.id),
+    const outputIds = result.current.outputs.groups.flatMap((group) =>
+      group.items.map((row) => row.value.sourceProfile.id),
     )
 
     expect(inputIds).toEqual(

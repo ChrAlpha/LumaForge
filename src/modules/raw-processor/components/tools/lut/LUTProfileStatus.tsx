@@ -9,8 +9,8 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { Button } from '~/components/ui/button'
 import { useI18n } from '~/lib/i18n'
 
+import { useLutContractSummary } from '../../../hooks/useLutContractSummary'
 import type { LUTContractSelectionState } from '../../../model/session'
-import { deriveLUTContractView } from '../../../services/look/lut-contract'
 import {
   formatLUTContractOutput,
   getProfileOutputLabel,
@@ -70,12 +70,14 @@ export function LUTProfileStatus({
   onSelect: (profile: LUTColorProfile) => void
 }) {
   const { t } = useI18n()
-  const view = deriveLUTContractView(selection, resolution)
-
-  const recommendations =
-    view.status === 'recommended' || view.status === 'unsupported-output'
-      ? view.recommendations
-      : []
+  const {
+    contractView: view,
+    resolvedProfile: currentProfile,
+    profileSuggestions,
+  } = useLutContractSummary({
+    lutProfileSelection: selection,
+    lutProfileResolution: resolution,
+  })
 
   const [browserOpen, setBrowserOpen] = useState(false)
   const [browserInitialStep, setBrowserInitialStep] = useState<
@@ -107,11 +109,6 @@ export function LUTProfileStatus({
   )
 
   if (!selection && !resolution) return null
-
-  const currentProfile =
-    view.status === 'confirmed' || view.status === 'incomplete-output'
-      ? view.profile
-      : undefined
 
   return (
     <div className="space-y-2 pt-1">
@@ -231,7 +228,7 @@ export function LUTProfileStatus({
       <LUTContractBrowser
         open={browserOpen}
         onClose={handleClose}
-        suggestions={recommendations}
+        suggestions={profileSuggestions}
         currentProfile={currentProfile}
         onSelect={onSelect}
         triggerRef={triggerRef}

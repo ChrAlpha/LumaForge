@@ -60,6 +60,15 @@ const PRODUCTION_RECORDS = {
     outputTransfer: 'linear',
     outputRange: 'unknown',
   },
+  'fp-combined-p3': {
+    role: 'combined-look-output',
+    inputGamut: 'display-p3',
+    inputTransfer: 'srgb',
+    inputRange: 'full',
+    outputGamut: 'display-p3',
+    outputTransfer: 'srgb',
+    outputRange: 'full',
+  },
   'fp-custom-rwg': {
     role: 'combined-look-output',
     inputGamut: 'red-wide-gamut-rgb',
@@ -86,6 +95,7 @@ const PRODUCTION_SELECTIONS: Record<
   keyof typeof PRODUCTION_RECORDS,
   LUTContractSelection
 > = {
+  'fp-combined-p3': PRODUCTION_RECORDS['fp-combined-p3'],
   'fp-display-srgb': { role: 'display-look', inputProfile: 'display-srgb' },
   'fp-rec709-gamma24': { role: 'display-look', inputProfile: 'rec709-gamma24' },
   'fp-vlog-rec709': {

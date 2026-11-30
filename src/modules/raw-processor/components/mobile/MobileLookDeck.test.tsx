@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
+import { displayOutputCases } from '../../services/look/display-output.fixture'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
 import type { MobileLookControls } from './MobileLookDeck'
@@ -324,6 +325,26 @@ describe('mobileLookDeck', () => {
     expect(sources.loadEntry).toHaveBeenCalledOnce()
   })
 
+  it.each(displayOutputCases)(
+    'shows the $kind $gamut/$transfer in the Look footer',
+    ({ contract, label }) => {
+      renderDeck(
+        applied('Print.cube', SHA_KODAK, {
+          kind: 'confirmed',
+          confidence: 'metadata',
+          contract,
+        }),
+      )
+      const button = screen.getByRole('button', {
+        name: /^Edit color contract for/,
+      })
+      expect(button).toHaveTextContent(`→ ${label}`)
+      expect(button).toHaveAccessibleName(
+        `Edit color contract for ${button.textContent}`,
+      )
+    },
+  )
+
   it('names a failed load in the footer and retries from it or the tile', async () => {
     const sources = sourcesFixture({ failedEntryId: 'portra' })
     renderDeck(look({ onlineLutSources: sources }))
@@ -588,6 +609,12 @@ describe('mobileLookDeck', () => {
 
     it('applies a complete recommendation in one tap and returns to the strip', async () => {
       const controls = applied('SLog3 Look', 'd'.repeat(64), null, {
+        lutProfileSelection: {
+          status: 'recommended',
+          fingerprint: 'slog3-look',
+          title: 'SLog3 Look',
+          recommendations: [confirmedDisplayLook],
+        },
         lutProfileResolution: recommended(confirmedDisplayLook),
       })
       const onViewChange = vi.fn()

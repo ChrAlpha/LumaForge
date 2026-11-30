@@ -452,14 +452,15 @@ variant:
   no package or CLI authors a geometry, so they stay in `src/lib/transform`.
 - LUT contract composition:
   `src/modules/raw-processor/services/look/lut-contract.ts`,
-  `src/modules/raw-processor/services/look/lut-output-options.ts`, and
+  `src/modules/raw-processor/services/look/lut-picker-model.ts`, and
   `src/modules/raw-processor/services/look/lut-source-grouping.ts` compose
-  contracts, output options, and source groups for both surfaces. Their
+  contracts, picker rows and transitions, and source groups for both
+  surfaces. Their
   labels and profile grouping (`formatLUTContractOutput`,
-  `getProfileOutputLabel`, `groupProfiles`, and their siblings) live in
+  `getProfileOutputLabel`, `groupByProfile`, and their siblings) live in
   `src/modules/raw-processor/services/look/lut-contract-labels.ts`: pure label
   helpers that decide no contract, which the desktop rail, the mobile Look
-  footer, and the output-options service all import.
+  footer, and the picker model all import.
 
 Known duplication. None is known today. A copy found later is listed here,
 with the move that removes it, until that move lands; do not extend a listed

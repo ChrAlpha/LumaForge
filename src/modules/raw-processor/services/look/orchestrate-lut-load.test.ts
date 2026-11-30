@@ -15,6 +15,13 @@ import {
 
 import type { ImageSession } from '../../model/session'
 import { createTestCube } from '../../test-support/builders'
+import { getResolvedProfile } from './lut-contract'
+import {
+  deriveLUTPicker,
+  pickerApplication,
+  selectInput,
+  selectOutput,
+} from './lut-picker-model'
 import type { LutLoadContext, LutNotification } from './orchestrate-lut-load'
 import {
   orchestrateLutLoadFromFile,
@@ -373,6 +380,9 @@ describe('lUT contract provenance', () => {
 
     expect(outcome).toBe('loaded')
     const loaded = lastLoadedLut(ctx)
+    expect(loaded.fileRecommendations).toContainEqual(
+      getLUTColorProfile('panasonic-vgamut-vlog'),
+    )
     expect(loaded.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'metadata',
@@ -442,8 +452,18 @@ describe('lUT contract provenance', () => {
   it('persists explicit user selections and restores them on reload', async () => {
     const { ctx } = buildCtx()
     await orchestrateLutLoadFromFile(
-      asTextFile(createTestCube('Outcome Fixture'), 'user-look.cube'),
+      asTextFile(
+        createTestCube('Outcome Fixture'),
+        'Display P3 to Rec709.cube',
+      ),
       ctx,
+    )
+    const fileSuggestions = lastLoadedLut(ctx).fileRecommendations
+    expect(fileSuggestions).toContainEqual(
+      expect.objectContaining({
+        inputGamut: 'display-p3',
+        role: 'combined-look-output',
+      }),
     )
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
 
@@ -459,6 +479,7 @@ describe('lUT contract provenance', () => {
     )
 
     const selected = lastLoadedLut(ctx)
+    expect(selected.fileRecommendations).toBe(fileSuggestions)
     expect(selected.profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'user',
@@ -472,13 +493,55 @@ describe('lUT contract provenance', () => {
 
     const { ctx: reloadCtx } = buildCtx()
     await orchestrateLutLoadFromFile(
-      asTextFile(createTestCube('Outcome Fixture'), 'renamed-look.cube'),
+      asTextFile(createTestCube('Outcome Fixture'), 'Panasonic VLog.cube'),
       reloadCtx,
     )
     expect(lastLoadedLut(reloadCtx).profileResolution).toMatchObject({
       kind: 'confirmed',
       confidence: 'persisted-user',
       contract: { inputProfile: 'panasonic-vgamut-vlog' },
+    })
+    expect(lastLoadedLut(reloadCtx).fileRecommendations).toEqual([
+      getLUTColorProfile('panasonic-vgamut-vlog'),
+    ])
+  })
+
+  it('reapplies a declared contract whose input and output are absent from the registry', async () => {
+    const { ctx, notifications } = buildCtx()
+    const cube = [
+      '# LUMAFORGE_ROLE=technical-output',
+      '# LUMAFORGE_INPUT_GAMUT=adobe-rgb',
+      '# LUMAFORGE_INPUT_TRANSFER=gamma18',
+      '# LUMAFORGE_INPUT_RANGE=full',
+      '# LUMAFORGE_OUTPUT_GAMUT=display-p3',
+      '# LUMAFORGE_OUTPUT_TRANSFER=gamma22',
+      '# LUMAFORGE_OUTPUT_RANGE=legal',
+      createTestCube('Custom contract'),
+    ].join('\n')
+    await orchestrateLutLoadFromFile(asTextFile(cube, 'custom.cube'), ctx)
+    const lut = lastLoadedLut(ctx)
+    expect(lut.lookResult?.ok).toBe(true)
+    if (lut.profileResolution.kind !== 'confirmed')
+      throw new Error('Expected file contract')
+    const profile = getResolvedProfile(null, lut.profileResolution)!
+    const state = { applied: profile, draft: {} }
+    const { inputs, outputs } = deriveLUTPicker(state, [])
+    const [input] = inputs.groups
+      .flatMap((group) => group.items)
+      .filter((row) => row.selected)
+    const [output] = outputs.groups
+      .flatMap((group) => group.items)
+      .filter((row) => row.selected)
+    const selected = selectOutput(selectInput(state, input.value), output.value)
+    orchestrateProfileSelection(pickerApplication(selected).contract!, ctx)
+    expect(notifications.map((entry) => entry.kind)).toEqual(['loaded'])
+    expect(getStoredLUTContractSelection(lut.fingerprint)).toEqual(
+      lut.profileResolution.contract,
+    )
+    expect(lastLoadedLut(ctx).profileResolution).toEqual({
+      kind: 'confirmed',
+      confidence: 'user',
+      contract: lut.profileResolution.contract,
     })
   })
 })

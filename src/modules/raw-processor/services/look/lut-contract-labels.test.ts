@@ -1,29 +1,35 @@
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { displayOutputCases } from './display-output.fixture'
+import { deriveLUTContractView } from './lut-contract'
 import {
+  formatLUTContractOutput,
   getProfileContractLabel,
   getProfileGroupLabel,
   getProfileOutputLabel,
-  groupProfiles,
+  groupByProfile,
 } from './lut-contract-labels'
 
 const vlog709 = getLUTColorProfile('panasonic-vgamut-vlog')! // input-only unless output annotated
 const displaySrgb = getLUTColorProfile('display-srgb')!
 
 describe('getProfileOutputLabel', () => {
-  it('names an implied or declared display output as Rec.709 display', () => {
-    expect(getProfileOutputLabel(displaySrgb)).toBe('Rec.709 display')
-    expect(
-      getProfileOutputLabel({
-        ...vlog709,
-        role: 'combined-look-output',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'legal',
-      }),
-    ).toBe('Rec.709 display')
-  })
+  it.each(displayOutputCases)(
+    'names the $kind $gamut/$transfer output',
+    ({ kind, gamut, transfer, label, contract }) => {
+      const view = deriveLUTContractView(null, {
+        kind: 'confirmed',
+        confidence: 'metadata',
+        contract,
+      })
+      expect(view.status).toBe('confirmed')
+      if (view.status !== 'confirmed') throw new Error('Missing output')
+      expect(view.output).toEqual({ kind, gamut, transfer, range: 'full' })
+      expect(formatLUTContractOutput(view.output)).toBe(label)
+      expect(getProfileOutputLabel(view.profile)).toBe(label)
+    },
+  )
 
   it('names a declared scene output by gamut and transfer', () => {
     expect(
@@ -60,13 +66,16 @@ describe('getProfileContractLabel', () => {
   })
 })
 
-describe('groupProfiles', () => {
+describe('groupByProfile', () => {
   const sony = getLUTColorProfile('sony-sgamut3cine-slog3')!
   const nikon = getLUTColorProfile('nikon-bt2020-nlog')!
   const rec709 = getLUTColorProfile('rec709-gamma24')!
 
   it('groups profiles by vendor in first-seen order', () => {
-    const groups = groupProfiles([nikon, displaySrgb, sony, rec709, vlog709])
+    const groups = groupByProfile(
+      [nikon, displaySrgb, sony, rec709, vlog709],
+      (profile) => profile,
+    )
 
     expect(
       groups.map((group) => [group.label, group.items.map((item) => item.id)]),

@@ -6,7 +6,6 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import {
-  composeLUTContractProfile,
   deriveLUTContractView,
   describeLUTContractOutput,
   getResolvedProfile,
@@ -22,7 +21,6 @@ function requireProfile(id: string): LUTColorProfile {
 const vlog = requireProfile('panasonic-vgamut-vlog') // input-only
 const slog3 = requireProfile('sony-sgamut3cine-slog3') // input-only
 const displaySrgb = requireProfile('display-srgb') // display look, no output
-const rec709 = requireProfile('rec709-gamma24') // display look, no output
 
 const vlogTo709: LUTColorProfile = {
   ...vlog,
@@ -32,75 +30,13 @@ const vlogTo709: LUTColorProfile = {
   outputRange: 'full',
 }
 
-/** An output picked in the browser: its input side names the output. */
-function outputCarrier(
-  profile: LUTColorProfile,
-  range: LUTColorProfile['inputRange'] = profile.inputRange,
-): LUTColorProfile {
-  return {
-    ...profile,
-    inputRange: range,
-    outputGamut: undefined,
-    outputTransfer: undefined,
-    outputRange: undefined,
-  }
-}
-
-describe('composeLUTContractProfile', () => {
-  it('keeps a display look on display input with display output a display look', () => {
-    const composed = composeLUTContractProfile(
-      displaySrgb,
-      outputCarrier(rec709),
-    )
-    expect(composed.role).toBe('display-look')
-    expect(composed.inputGamut).toBe('srgb-rec709')
-    expect(composed.inputTransfer).toBe('srgb')
-    expect(composed.outputGamut).toBe('srgb-rec709')
-    expect(composed.outputTransfer).toBe('gamma24')
-    expect(composed.outputRange).toBe('full')
-  })
-
-  it('makes a scene input into display output a combined look/output', () => {
-    const composed = composeLUTContractProfile(slog3, outputCarrier(rec709))
-    expect(composed.role).toBe('combined-look-output')
-    expect(composed.id).toBe(slog3.id)
-    expect(composed.label).toBe(slog3.label)
-    expect(composed.inputGamut).toBe('s-gamut3-cine')
-    expect(composed.inputTransfer).toBe('s-log3')
-  })
-
-  it('makes an output matching the input a scene-creative LUT', () => {
-    const composed = composeLUTContractProfile(slog3, outputCarrier(slog3))
-    expect(composed.role).toBe('scene-creative')
-    expect(composed.outputGamut).toBe('s-gamut3-cine')
-    expect(composed.outputTransfer).toBe('s-log3')
-  })
-
-  it('makes a scene-to-other-scene LUT a technical output and carries the range', () => {
-    const composed = composeLUTContractProfile(
-      slog3,
-      outputCarrier(vlog, 'legal'),
-    )
-    expect(composed.role).toBe('technical-output')
-    expect(composed.inputRange).toBe('full')
-    expect(composed.outputGamut).toBe('v-gamut')
-    expect(composed.outputTransfer).toBe('v-log')
-    expect(composed.outputRange).toBe('legal')
-  })
-
-  it('treats a display look on scene input with display output as combined', () => {
-    const composed = composeLUTContractProfile(
-      { ...slog3, role: 'display-look' },
-      outputCarrier(displaySrgb),
-    )
-    expect(composed.role).toBe('combined-look-output')
-  })
-})
-
 describe('describeLUTContractOutput', () => {
   it('implies display output for a display look on display input', () => {
     expect(describeLUTContractOutput(displaySrgb)).toEqual({
       kind: 'display-implied',
+      gamut: 'srgb-rec709',
+      transfer: 'srgb',
+      range: 'full',
     })
   })
 
@@ -123,7 +59,6 @@ describe('describeLUTContractOutput', () => {
       gamut: 'srgb-rec709',
       transfer: 'gamma24',
       range: 'full',
-      displayLike: true,
     })
   })
 
@@ -141,7 +76,6 @@ describe('describeLUTContractOutput', () => {
       gamut: 'v-gamut',
       transfer: 'v-log',
       range: 'legal',
-      displayLike: false,
     })
   })
 })
@@ -218,7 +152,12 @@ describe('deriveLUTContractView', () => {
     expect(view).toEqual({
       status: 'confirmed',
       profile: displaySrgb,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
   })
 
@@ -235,7 +174,6 @@ describe('deriveLUTContractView', () => {
         gamut: 'srgb-rec709',
         transfer: 'gamma24',
         range: 'full',
-        displayLike: true,
       })
     }
   })
