@@ -12,6 +12,44 @@ interface Element {
   text: string
 }
 
+// Enhanced Profiles pp. 6, 14–17 describes the profile kind and browser labels.
+// DNG SDK dng_big_table::ReadFromXMP resolves RGBTable and its Table_<MD5>.
+// https://download.adobe.com/pub/adobe/dng/dng_sdk_1_7_1_2802_20261110.zip
+const decodedProperties = new Set(['PresetType', 'Name', 'Group', 'RGBTable'])
+const profileProperties = new Set([
+  ...decodedProperties,
+  // Adobe Profiles SDK, Enhanced Profiles pp. 14–16 and 20: identification,
+  // browser organization, Profile Info, applicability and the amount control.
+  // https://download.adobe.com/pub/adobe/lightroom/profile-sdk/ACR_and_Lightroom_Profile_SDK.zip
+  'UUID',
+  'Cluster',
+  'ShortName',
+  'SortName',
+  'Description',
+  'Copyright',
+  'ContactInfo',
+  'CameraModelRestriction',
+  'SupportsAmount',
+  'SupportsColor',
+  'SupportsMonochrome',
+  'SupportsHighDynamicRange',
+  'SupportsNormalDynamicRange',
+  'SupportsSceneReferred',
+  'SupportsOutputReferred',
+  // Adobe XMP Part 2 §3.3: presence of settings and the writing plug-in version.
+  // https://developer.adobe.com/xmp/docs/xmp-namespaces/crs/
+  'HasSettings',
+  'Version',
+  // Selects Adobe's RAW base. parseLookRecord requires XMP provenance to
+  // identify Adobe as authored_for and LumaForge's base as base_rendering.
+  // https://helpx.adobe.com/camera-raw/desktop/get-started/overview-and-setup/process-versions.html
+  'ProcessVersion',
+])
+
+// Enhanced Profiles p. 20 enables B&W with True. The Profiles SDK's
+// Adobe_Color_example.DNG records False for the color treatment.
+const neutralSettings = new Map([['ConvertToGrayscale', 'False']])
+
 function isElement(node: Element, uri: string, local: string): boolean {
   return node.tag.uri === uri && node.tag.local === local
 }
@@ -48,7 +86,16 @@ function decodeXmlText(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 }
 
-function parseXml(bytes: Uint8Array): Element {
+function parseXml(bytes: Uint8Array) {
+  const crsProperties = new Set<string>()
+  const refused = new Set<string>()
+  const checkSetting = (local: string, value: string | Element) => {
+    const neutral = neutralSettings.get(local)
+    if (neutral === undefined) return
+    const actual = settingValue(value)
+    if (actual !== neutral)
+      refused.add(`crs:${local}=${JSON.stringify(actual)}`)
+  }
   const stack: Element[] = []
   let root: Element | undefined
   const parser = new SaxesParser({ xmlns: true })
@@ -56,7 +103,12 @@ function parseXml(bytes: Uint8Array): Element {
     throw new AdobeRgbTableError('unsupported-xmp-doctype')
   })
   parser.on('opentag', (tag) => {
+    if (tag.uri === CRS_NS) crsProperties.add(tag.local)
     for (const attr of Object.values(tag.attributes)) {
+      if (attr.uri === CRS_NS) {
+        crsProperties.add(attr.local)
+        checkSetting(attr.local, attr.value)
+      }
       if (attr.uri !== RDF_NS) continue
       if (attr.local === 'ID')
         throw new AdobeRgbTableError('unsupported-rdf-id', tag.name)
@@ -71,6 +123,7 @@ function parseXml(bytes: Uint8Array): Element {
   })
   parser.on('closetag', () => {
     const node = stack.at(-1)!
+    if (node.tag.uri === CRS_NS) checkSetting(node.tag.local, node)
     if (
       isElement(node, RDF_NS, 'RDF') ||
       isElement(node, RDF_NS, 'Description')
@@ -99,7 +152,7 @@ function parseXml(bytes: Uint8Array): Element {
     throw new AdobeRgbTableError('invalid-xmp-xml', String(error))
   }
   if (!root) throw new AdobeRgbTableError('invalid-xmp-xml')
-  return root
+  return { root, crsProperties, refused }
 }
 
 function checkLiteralAttributes(node: Element): void {
@@ -149,15 +202,19 @@ function propertyValue(node: Element): string | undefined {
 }
 
 function propertyKey(local: string): string | undefined {
-  if (
-    local === 'Name' ||
-    local === 'Group' ||
-    local === 'RGBTable' ||
-    local === 'PresetType'
-  )
-    return local
+  if (decodedProperties.has(local)) return local
   if (/^Table_[a-fA-F0-9]{32}$/.test(local)) return local.toLowerCase()
   return undefined
+}
+
+function settingValue(value: string | Element): string {
+  if (typeof value === 'string') return value
+  const rdf = Object.values(value.tag.attributes).find(
+    (attr) => attr.uri === RDF_NS,
+  )
+  if (rdf) return `${rdf.name}=${JSON.stringify(rdf.value)}`
+  if (value.children.length) return `<${value.children[0].tag.name}>`
+  return value.text
 }
 
 function readProperties(root: Element): Map<string, string | undefined> {
@@ -198,7 +255,8 @@ function readProperties(root: Element): Map<string, string | undefined> {
 
 /** dng_big_table.cpp, WriteToXMP: resolve the property identified by RGBTable. */
 export async function readAdobeXmp(bytes: Uint8Array) {
-  const properties = readProperties(parseXml(bytes))
+  const { root, crsProperties, refused } = parseXml(bytes)
+  const properties = readProperties(root)
   const presetType = properties.get('PresetType')
   if (presetType !== undefined && presetType !== 'Look')
     throw new AdobeRgbTableError('unsupported-preset-type', presetType)
@@ -206,14 +264,25 @@ export async function readAdobeXmp(bytes: Uint8Array) {
   if (!fingerprint) throw new AdobeRgbTableError('missing-rgbtable-md5')
   if (!/^[\da-f]{32}$/.test(fingerprint))
     throw new AdobeRgbTableError('invalid-rgbtable-md5')
-  const payload = properties.get(`table_${fingerprint}`)
+  const tableKey = `table_${fingerprint}`
+  const payload = properties.get(tableKey)
   if (payload === undefined)
     throw new AdobeRgbTableError('missing-referenced-table', fingerprint)
   const stream = await decodeAdobeTableText(payload)
   if (adobeTableFingerprint(stream) !== fingerprint)
     throw new AdobeRgbTableError('rgbtable-md5-mismatch', fingerprint)
+  for (const local of crsProperties) {
+    if (
+      !profileProperties.has(local) &&
+      !neutralSettings.has(local) &&
+      propertyKey(local) !== tableKey
+    )
+      refused.add(`crs:${local}`)
+  }
   return {
     table: decodeAdobeRgbTable(stream),
+    crsProperties: [...crsProperties],
+    unsupportedCrsProperties: [...refused].sort(),
     fingerprint,
     name: properties.get('Name'),
     group: properties.get('Group'),
