@@ -32,6 +32,7 @@ function createPipeline({
   const release = vi.fn()
   return {
     initialize: vi.fn(initialize),
+    waitForGpu: vi.fn(async () => {}),
     release,
     dispose: vi.fn(() => {
       if (disposed) return

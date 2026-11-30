@@ -11,7 +11,7 @@ import {
   sha256,
 } from './support/files'
 import { dngFile, PUBLIC_DNG_SIZE } from './support/fixtures'
-import { readCanvas } from './support/frames'
+import { readCanvas, settledGpuScreenshot } from './support/frames'
 import {
   chooseRaw,
   cpuCanvas,
@@ -111,10 +111,12 @@ const PHOTO_ONLY_STYLE = `
 async function photoLight(page: Page, testInfo: TestInfo) {
   if (!isChromium(testInfo))
     return (await readCanvas(cpuCanvas(page))).meanLight
-  const png = await previewFrame(page).screenshot({
-    animations: 'disabled',
-    style: PHOTO_ONLY_STYLE,
-  })
+  const png = await settledGpuScreenshot(page, () =>
+    previewFrame(page).screenshot({
+      animations: 'disabled',
+      style: PHOTO_ONLY_STYLE,
+    }),
+  )
   return page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
     const bitmap = await createImageBitmap(

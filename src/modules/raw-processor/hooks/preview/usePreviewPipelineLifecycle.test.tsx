@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   PreviewPipelineHandle,
@@ -36,6 +36,7 @@ function createPipeline({
   const unsubscribe = vi.fn()
   const pipeline = {
     initialize: vi.fn(initialize),
+    waitForGpu: vi.fn(async () => {}),
     release,
     unsubscribe,
     dispose: vi.fn(() => {
@@ -121,6 +122,43 @@ async function flush() {
 }
 
 describe('usePreviewPipelineLifecycle', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['suspension', 'unmount', 'external disposal'] as const)(
+    'registers the initialized pipeline under its canvas until %s',
+    async (release) => {
+      const registry = new Map()
+      vi.stubGlobal('__LUMAFORGE_PREVIEW_PIPELINES__', registry)
+      const initialized = deferred()
+      const pipeline = createPipeline({ initialize: () => initialized.promise })
+      const { canvas, rerender, unmount } = renderLifecycle([pipeline])
+      expect(registry.size).toBe(0)
+
+      await act(async () => initialized.resolve())
+      expect(registry.get(canvas)).toBe(pipeline)
+      if (release === 'suspension') rerender({ suspended: true })
+      if (release === 'unmount') unmount()
+      if (release === 'external disposal') act(() => pipeline.dispose())
+      expect(registry.has(canvas)).toBe(false)
+    },
+  )
+
+  it('keeps a successor registered when an older owner releases the same canvas', async () => {
+    const registry = new Map()
+    vi.stubGlobal('__LUMAFORGE_PREVIEW_PIPELINES__', registry)
+    const first = renderLifecycle([createPipeline()])
+    const successor = createPipeline()
+    const second = renderLifecycle([successor], {
+      canvasRef: { current: first.canvas },
+    })
+    await flush()
+    expect(registry.get(first.canvas)).toBe(successor)
+    first.unmount()
+    expect(registry.get(first.canvas)).toBe(successor)
+    second.unmount()
+    expect(registry.size).toBe(0)
+  })
+
   it('publishes a pipeline and its handle only once it has initialized', async () => {
     const initialized = deferred()
     const pipeline = createPipeline({ initialize: () => initialized.promise })
@@ -146,6 +184,7 @@ describe('usePreviewPipelineLifecycle', () => {
     )
     expect(pipeline.onDisposed).toHaveBeenCalledOnce()
     expect(pipeline.dispose).not.toHaveBeenCalled()
+    expect(window.__LUMAFORGE_PREVIEW_PIPELINES__).toBeUndefined()
   })
 
   it('never publishes a pipeline whose owner unmounted while it initialized', async () => {
