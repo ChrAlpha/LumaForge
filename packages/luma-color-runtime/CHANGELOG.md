@@ -128,6 +128,11 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `parseRecipeDocument` reads a `lumaforge.recipe.v1` document
+  (`RECIPE_DOCUMENT_SCHEMA`): an optional title and grid size (33 by
+  default) and up to 256 control points. Every member is closed, and each
+  issue names its member path. `isRecipeRgb` checks one recipe color.
+
 - The parametric `recipe-rbf` look operator, version 1. A recipe of up to
   256 control points, each an sRGB source color in [0, 1] and its target,
   defines a cubic RBF displacement with affine terms that

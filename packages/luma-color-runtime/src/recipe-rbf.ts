@@ -29,7 +29,8 @@ export interface RecipeRbfParams {
 const REGULARIZATION = 1e-4
 const PIVOT_EPSILON = 1e-12
 
-function isUnitRgb(value: unknown): value is RecipeRgb {
+/** Three finite channels within [0, 1]: a recipe color. */
+export function isRecipeRgb(value: unknown): value is RecipeRgb {
   return (
     Array.isArray(value) &&
     value.length === 3 &&
@@ -61,8 +62,8 @@ export function recipeRbfIssues(params: unknown, size: unknown): string[] {
   for (const [index, point] of points.entries()) {
     if (
       !isRecord(point) ||
-      !isUnitRgb(point.source) ||
-      !isUnitRgb(point.target)
+      !isRecipeRgb(point.source) ||
+      !isRecipeRgb(point.target)
     )
       issues.push(
         `Control point ${index + 1} needs a source and a target, each three finite values within [0, 1].`,

@@ -98,6 +98,7 @@ export {
   RAW_RENDER_EXPOSURE_SOURCES,
   resolveRawRenderExposure,
 } from './raw-render-exposure'
+export * from './recipe-document'
 export * from './recipe-rbf'
 export type {
   ColorGamut,
