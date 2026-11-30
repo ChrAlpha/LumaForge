@@ -64,6 +64,8 @@ export type ResolvedLook = {
 
 const inspectAction = (path: string) => `lmfg look inspect "${path}"`
 export const repairAction = 'Repair or replace the .cube file.'
+export const xmpRepairAction =
+  'Supply a Camera Raw Look profile containing only a supported RGB table.'
 
 export function requireCubeFormat(
   filename: string,
@@ -232,9 +234,7 @@ export async function parseLookBytes(
   } catch (error) {
     throw new LmfgError('look.parse_failed', {
       suggestedNextActions: [
-        format === 'adobe-xmp'
-          ? 'Supply a Camera Raw Look profile containing only a supported RGB table.'
-          : repairAction,
+        format === 'adobe-xmp' ? xmpRepairAction : repairAction,
       ],
       ...((error instanceof LumixPhotoStyleError ||
         error instanceof AdobeRgbTableError) && {

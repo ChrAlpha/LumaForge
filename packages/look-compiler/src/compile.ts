@@ -33,7 +33,7 @@ export type TargetOptions = Readonly<Record<string, number>>
 
 /** Where a compiled artifact goes and what holds it there. */
 export interface TargetDelivery {
-  readonly kind: 'card-root'
+  readonly kind: 'card-root' | 'camera-raw-profiles'
   readonly constraints: readonly string[]
 }
 

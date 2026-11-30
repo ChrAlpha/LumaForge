@@ -263,11 +263,15 @@ export const TOOLS = [
   tool({
     name: 'lmfg_look_compile',
     title: 'lmfg look compile',
-    description: 'Compile a stored look for a camera and measure its fidelity.',
+    description:
+      'Compile a look for a camera or editor (panasonic-lumix-cube or adobe-rgbtable-xmp) and measure its fidelity.',
     resultSchema: 'lmfg.look.compile.v1',
     inputShape: {
       look: z.string(),
       target: z.string(),
+      target_options: z
+        .record(z.string(), z.union([z.string(), z.number()]))
+        .optional(),
       contract: jsonObject.optional(),
       intensity: z.number().min(0).max(1).optional(),
       accept_approximate: z.boolean().optional(),
@@ -280,6 +284,10 @@ export const TOOLS = [
       args.look,
       '--target',
       args.target,
+      ...Object.entries(args.target_options ?? {}).flatMap(([name, value]) => [
+        '--target-option',
+        `${name}=${value}`,
+      ]),
       ...flag('--contract-json', JSON.stringify(args.contract)),
       ...flag('--intensity', args.intensity),
       ...(args.accept_approximate ? ['--accept-approximate'] : []),

@@ -66,6 +66,7 @@ export {
   LumixPhotoStyleError,
 } from './lumix-cube'
 export * from './lut-contract'
+export { compressLutInputToDomain } from './lut-domain'
 export type { ResolveLUTProfileInput } from './lut-profile-resolution'
 export { resolveLUTProfile } from './lut-profile-resolution'
 export { sampleLutTetrahedral, sampleLutTrilinear } from './lut3d'

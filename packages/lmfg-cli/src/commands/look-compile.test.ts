@@ -199,6 +199,25 @@ it('retains the refusal report, writes approximate bytes on opt-in and advertise
         options: [],
         models: [{ id: 'lumix-vlog-ideal', validation: 'spec' }],
       },
+      {
+        id: 'adobe-rgbtable-xmp',
+        version: 1,
+        media_type: 'application/rdf+xml',
+        delivery: { kind: 'camera-raw-profiles' },
+        options: [{ name: 'grid', values: [32, 64], default: 32 }],
+        models: [
+          {
+            id: 'acr-rgbtable-display',
+            validation: 'spec',
+            input_classes: ['display-referred'],
+          },
+          {
+            id: 'acr-base-naive-v1',
+            validation: 'unverified',
+            input_classes: ['camera-log', 'scene-linear'],
+          },
+        ],
+      },
     ],
   })
 })

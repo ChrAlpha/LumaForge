@@ -29,6 +29,7 @@ export type LmfgErrorCode =
   | 'hash.mismatch'
   | 'render.failed'
   | 'compile.card_busy'
+  | 'compile.out_conflict'
   | 'compile.target_unsupported'
   | 'compile.refused'
   | 'compile.approximate_not_accepted'
@@ -64,6 +65,7 @@ const EXIT_BY_CODE: Record<LmfgErrorCode, ExitCode> = {
   'hash.mismatch': EXIT_CODES.fetch,
   'render.failed': EXIT_CODES.render,
   'compile.card_busy': EXIT_CODES.exportRefused,
+  'compile.out_conflict': EXIT_CODES.exportRefused,
   'compile.target_unsupported': EXIT_CODES.unsupported,
   'compile.refused': EXIT_CODES.exportRefused,
   'compile.approximate_not_accepted': EXIT_CODES.exportRefused,

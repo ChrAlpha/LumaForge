@@ -53,7 +53,7 @@ image-editor assumptions.
   render previews and exports, replay recorded renders, and show or verify
   manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
   and whether the recorded geometry and output dimensions can be exported.
-  The look compiler emits SDR LUMIX cubes and verifies their fidelity headlessly on its versioned test set.
+  The look compiler emits SDR LUMIX cubes and Camera Raw Look XMP profiles and verifies their fidelity headlessly on its versioned test set.
 - A full-resolution JPEG may also carry an ISO 21496-1 HDR gain map
   (BT.2020 primaries, 203-nit reference white, 1000-nit nominal peak). Its
   primary is the plain SDR export byte for byte once its APP2 segments go.
@@ -301,12 +301,20 @@ image-editor assumptions.
   from the model validation and the node comparison. Compile also records
   resampling. Fresh verification marks differing grids or values with
   `nodes-differ-from-look`.
+  The Camera Raw target in
+  `packages/look-compiler/src/targets/adobe-rgbtable-xmp.ts` writes one RGB
+  table. A full-strength display look whose single signal maps to a table
+  space keeps its nodes; other looks are computed in sRGB at the grid
+  limit (32, or 64 by option). Display looks measure under the DNG SDK
+  evaluator on the display image they read; other looks measure under an
+  unverified naive Camera Raw base.
   The CLI stores immutable fidelity reports by their own digest and associates
   each artifact with its accepted reports. Each camera name has one workspace
   digest claim. Card delivery flushes a temporary file and renames it under
-  the card lock. Verification checks the assigned name and the requested
-  look’s accepted reports. An explicit look with no baseline is measured afresh. Real-body agreement
-  is unverified.
+  the card lock. Camera Raw profiles go to their folder by a hard link that
+  never replaces a file. Verification checks a LUMIX card file's assigned name
+  and the requested look’s accepted reports. An explicit look with no baseline
+  is measured afresh. Real-body and Camera Raw agreement are unverified.
 - `packages/luma-raw-runtime` is the browser RAW metadata/decode/runtime
   boundary, including worker protocol, native artifacts, processed-window facts,
   fixtures, benchmarks, and native verification.
@@ -533,8 +541,8 @@ These are owner decisions. They override cleanup advice that says otherwise.
   `applyCalibration` in `@lumaforge/luma-raw-runtime`, `solveDcpInterpolation`
   in `@lumaforge/luma-color-runtime`, and the manifest's null `calibration`
   slot.
-- Panasonic LUMIX `.cube` is the first compile target. Nikon NP3 is
-  postponed. Refuse NP3 compile and ingest.
+- Panasonic LUMIX `.cube` is the first compile target and Camera Raw Look
+  XMP the second. Nikon NP3 is postponed. Refuse NP3 compile and ingest.
 - Color-graph and look identities cover declared parameters, operator IDs,
   and literal constants. Executors recompute derived values. Spell numbers
   with LumaForge's canonical number encoder so identities agree across

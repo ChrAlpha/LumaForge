@@ -34,6 +34,10 @@ export {
   decodeAdobeRgbTable,
   encodeAdobeRgbTable,
 } from './targets/adobe-rgbtable'
+export {
+  adobeRgbTableXmp,
+  cameraRawFilename,
+} from './targets/adobe-rgbtable-xmp'
 export { writeAdobeXmp } from './targets/adobe-xmp'
 export { readAdobeXmpLut } from './targets/adobe-xmp-ingest'
 export {
