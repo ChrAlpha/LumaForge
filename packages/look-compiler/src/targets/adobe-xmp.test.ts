@@ -15,6 +15,7 @@ import type { AdobeRgbTable } from './adobe-rgbtable'
 import { encodeAdobeRgbTable } from './adobe-rgbtable'
 import { encodeAdobeBase85, encodeAdobeTableText } from './adobe-table-text'
 import { CRS_NS, RDF_NS, writeAdobeXmp, XMP_NS } from './adobe-xmp'
+import { hasAdobeXmpPrefix } from './adobe-xmp-packet'
 
 const table: AdobeRgbTable = {
   dimensions: 1,
@@ -235,6 +236,29 @@ describe('adobe Look XMP', () => {
     await expect(
       readAdobeXmp(new TextEncoder().encode(xml.replace(XMP_NS, 'urn:other'))),
     ).rejects.toMatchObject({ code: 'invalid-xmp-rdf' })
+  })
+
+  it.each([
+    [`<xapmeta xmlns="${XMP_NS}">`, true],
+    [`<图:RDF xmlns:图="${RDF_NS}" xmlns:设置="${CRS_NS}">`, true],
+    [
+      `<RDF xmlns="${RDF_NS}"><Description xmlns:调="${CRS_NS}" 调:Table_1="`,
+      true,
+    ],
+    [
+      `<RDF xmlns="${RDF_NS}" label="${CRS_NS}"><!-- xmlns:c="${CRS_NS}" -->`,
+      false,
+    ],
+    [`<other xmlns:c="${CRS_NS}"><RDF xmlns="${RDF_NS}"/>`, false],
+    [`<x:RDF xmlns:x="urn:other" xmlns:c="${CRS_NS}"/>`, false],
+    ['<?xpacket begin=""?><x:xmpmeta xmlns:x="urn:other"/>', false],
+  ])('detects packet namespaces in %s', (prefix, expected) => {
+    expect(hasAdobeXmpPrefix(new TextEncoder().encode(prefix))).toBe(expected)
+  })
+
+  it('recognizes a packet when the prefix cuts a multibyte character', () => {
+    const bytes = new TextEncoder().encode(`<xmpmeta xmlns="${XMP_NS}">🌿`)
+    expect(hasAdobeXmpPrefix(bytes.subarray(0, -1))).toBe(true)
   })
 
   it('refuses a DOCTYPE declaration before reading its document', async () => {

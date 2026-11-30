@@ -1,6 +1,15 @@
-import { readFile, stat } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import type { FileHandle } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 
+import {
+  AdobeRgbTableError,
+  hasAdobeXmpPrefix,
+  maxAdobeXmpBytes,
+  readAdobeXmpLut,
+} from '@lumaforge/look-compiler'
 import type {
   CubeFormat,
   Look,
@@ -13,6 +22,7 @@ import {
   buildCubeContractSelection,
   createTableLook,
   describeContractInput,
+  DISPLAY_BASE_RENDERING,
   getLUTColorProfile,
   isSupportedLUT,
   LumixPhotoStyleError,
@@ -39,6 +49,7 @@ import type {
 type FileFormat = Extract<LookSource, { kind: 'file' }>['format']
 
 export type LoadedLookFile = {
+  format: FileFormat
   absolutePath: string
   filename: string
   sha256: string
@@ -70,19 +81,77 @@ export function requireCubeFormat(
   return format === 'lumix-cube' ? format : 'cube'
 }
 
-/** Read and hash one snapshot. An absent source has no bytes to verify. */
-export async function readLookSourceBytes(path: string) {
+async function hasXmpPrefix(file: FileHandle): Promise<boolean> {
+  const prefix = Buffer.alloc(4096)
+  const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
+  return hasAdobeXmpPrefix(prefix.subarray(0, bytesRead))
+}
+
+function lookFormat(
+  filename: string,
+  declared?: string,
+  xmp = false,
+): FileFormat {
+  if (declared === 'adobe-xmp' || (declared === undefined && xmp))
+    return 'adobe-xmp'
+  if (declared === 'cube' || declared === 'lumix-cube') return declared
+  if (declared === undefined && isSupportedLUT(filename)) return 'cube'
+  throw new LmfgError('look.format_unsupported', {
+    message: `Unsupported look format for ${filename}. The supported formats are cube, lumix-cube and adobe-xmp.`,
+  })
+}
+
+async function openLookSource(path: string) {
   try {
     if (!(await stat(path)).isFile()) {
       throw new LmfgError('args.invalid', {
         message: `Look source is not a file: ${path}`,
       })
     }
-    const bytes = await readFile(path)
-    return { bytes, sha256: sha256Hex(bytes) }
+    return await open(path, 'r')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw error
+  }
+}
+
+function checkXmpSize(size: number) {
+  if (size > maxAdobeXmpBytes)
+    throw new LmfgError('look.format_unsupported', {
+      message: `Adobe XMP packet exceeds the ${maxAdobeXmpBytes} byte size limit.`,
+      details: { max_bytes: maxAdobeXmpBytes },
+    })
+}
+
+async function readXmpBytes(file: FileHandle) {
+  checkXmpSize((await file.stat()).size)
+  // The end offset is inclusive. Reading one extra byte detects a file
+  // that grows past the limit after stat without admitting a truncated packet.
+  const bytes = await buffer(
+    file.createReadStream({
+      autoClose: false,
+      start: 0,
+      end: maxAdobeXmpBytes,
+    }),
+  )
+  checkXmpSize(bytes.length)
+  return bytes
+}
+
+async function readAndHash(file: FileHandle, format?: FileFormat) {
+  const bytes =
+    format === 'adobe-xmp' ? await readXmpBytes(file) : await file.readFile()
+  return { bytes, sha256: sha256Hex(bytes) }
+}
+
+/** Read and hash one snapshot. An absent source has no bytes to verify. */
+export async function readLookSourceBytes(path: string) {
+  const file = await openLookSource(path)
+  if (!file) return null
+  try {
+    return await readAndHash(file)
+  } finally {
+    await file.close()
   }
 }
 
@@ -97,15 +166,30 @@ export async function loadLookFile(
 ): Promise<LoadedLookFile> {
   const absolutePath = resolve(cwd, path)
   const filename = basename(absolutePath)
-  const format = requireCubeFormat(
-    filename,
-    options.recordedFormat ?? options.format,
-  )
-  const source = await readLookSourceBytes(absolutePath)
-  if (!source)
-    throw new LmfgError('file.not_found', {
-      message: `Look source not found: ${absolutePath}`,
-    })
+  const declared = options.recordedFormat ?? options.format
+  const explicit =
+    declared === undefined ? undefined : lookFormat(filename, declared)
+  const file = await openLookSource(absolutePath)
+  let format: FileFormat
+  let source: Awaited<ReturnType<typeof readAndHash>>
+  try {
+    format =
+      explicit ??
+      lookFormat(
+        filename,
+        undefined,
+        file
+          ? await hasXmpPrefix(file)
+          : filename.toLowerCase().endsWith('.xmp'),
+      )
+    if (!file)
+      throw new LmfgError('file.not_found', {
+        message: `Look source not found: ${absolutePath}`,
+      })
+    source = await readAndHash(file, format)
+  } finally {
+    await file?.close()
+  }
   if (options.expectedSha256 && options.expectedSha256 !== source.sha256)
     throw new LmfgError('look.identity_mismatch', {
       message: 'The stored source bytes do not match the look record.',
@@ -125,29 +209,35 @@ export async function loadLookFile(
 }
 
 /** Parse the same bytes the local reader or fetch verifier hashed. */
-export function parseLookBytes(
+export async function parseLookBytes(
   absolutePath: string,
   filename: string,
   bytes: Uint8Array,
   sha256: string,
-  format?: string,
+  format: FileFormat,
   recordedFormat?: FileFormat,
-): LoadedLookFile {
-  const cubeFormat = requireCubeFormat(filename, format)
-  const content = new TextDecoder().decode(bytes)
+): Promise<LoadedLookFile> {
   let parsed: ParsedLUT
   try {
-    parsed = parseCubeLUT(content, {
-      sourceName: filename,
-      format: cubeFormat,
-      recordedFormat: recordedFormat === undefined ? undefined : cubeFormat,
-    })
+    parsed =
+      format === 'adobe-xmp'
+        ? await readAdobeXmpLut(bytes, filename)
+        : parseCubeLUT(new TextDecoder().decode(bytes), {
+            sourceName: filename,
+            format,
+            recordedFormat: recordedFormat === undefined ? undefined : format,
+          })
     const table = validateLUT(parsed)
     if (!table.valid) throw new Error(table.errors.join(' '))
   } catch (error) {
     throw new LmfgError('look.parse_failed', {
-      suggestedNextActions: [repairAction],
-      ...(error instanceof LumixPhotoStyleError && {
+      suggestedNextActions: [
+        format === 'adobe-xmp'
+          ? 'Supply a Camera Raw Look profile containing only a supported RGB table.'
+          : repairAction,
+      ],
+      ...((error instanceof LumixPhotoStyleError ||
+        error instanceof AdobeRgbTableError) && {
         details: { issue: error.code },
       }),
       message: `Failed to parse ${filename}: ${error instanceof Error ? error.message : String(error)}`,
@@ -159,6 +249,7 @@ export function parseLookBytes(
     filename,
     sha256,
     bytes,
+    format: parsed.lumixPhotoStyle ? 'lumix-cube' : format,
     parsed,
   }
 }
@@ -281,10 +372,16 @@ export function resolveFileLook(
 ): ResolvedLook {
   const { parsed } = loaded
   const resolution = parsed.profileResolution
+  const adobeContract =
+    loaded.format === 'adobe-xmp' && resolution.kind === 'confirmed'
+      ? resolution.contract
+      : undefined
   let profile: StoredLUTContractSelection
   if (contractInput) {
     const applied = applyContractSelection(
-      contractInput,
+      adobeContract
+        ? { ...profileToContractInput(adobeContract), ...contractInput }
+        : contractInput,
       parsed.lumixPhotoStyle,
     )
     if (!applied.ok)
@@ -294,6 +391,18 @@ export function resolveFileLook(
         suggestedNextActions: [inspectAction(loaded.absolutePath)],
         details: { issues: applied.issues, candidates: candidates(resolution) },
       })
+    if (
+      adobeContract &&
+      (Object.keys(adobeContract) as (keyof StoredLUTContractSelection)[]).some(
+        (key) => applied.contract[key] !== adobeContract[key],
+      )
+    ) {
+      throw new LmfgError('look.contract.invalid', {
+        message:
+          'The supplied contract conflicts with the Adobe RGBTable color space.',
+        details: { candidates: candidates(resolution) },
+      })
+    }
     profile = applied.contract
   } else if (resolution.kind === 'confirmed') {
     profile = resolution.contract
@@ -346,17 +455,17 @@ export function resolveFileLook(
       identity,
       title: parsed.title,
       provenance: {
-        source: fileLookSource(
-          loaded.filename,
-          loaded.sha256,
-          parsed.lumixPhotoStyle ? 'lumix-cube' : 'cube',
-        ),
+        source: fileLookSource(loaded.filename, loaded.sha256, loaded.format),
+        ...(adobeContract && {
+          authored_for: 'adobe-camera-raw' as const,
+          base_rendering: DISPLAY_BASE_RENDERING,
+        }),
         ...(parsed.lumixPhotoStyle &&
           parsed.lumixPhotoStyle !== 'VLOG' && {
             authored_for: 'panasonic-photo-style',
           }),
         contract_source:
-          parsed.lumixPhotoStyle === 'VLOG'
+          adobeContract || parsed.lumixPhotoStyle === 'VLOG'
             ? 'format-rule'
             : contractInput
               ? 'user'
@@ -384,8 +493,13 @@ export function inspectLook(loaded: LoadedLookFile): LookInspectResult {
   }
   return {
     path: loaded.absolutePath,
-    format: parsed.lumixPhotoStyle ? 'lumix-cube' : 'cube',
-    ...(parsed.lumixPhotoStyle === 'VLOG' && {
+    format: loaded.format,
+    ...(record?.provenance.authored_for === 'adobe-camera-raw' && {
+      authored_for: record.provenance.authored_for,
+      base_rendering: record.provenance.base_rendering,
+    }),
+    ...((loaded.format === 'adobe-xmp' ||
+      parsed.lumixPhotoStyle === 'VLOG') && {
       contract_source: 'format-rule' as const,
     }),
     filename: loaded.filename,

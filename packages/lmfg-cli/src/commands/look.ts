@@ -6,6 +6,7 @@ import {
   inspectLook,
   loadLookFile,
   parseLookBytes,
+  requireCubeFormat,
   resolveFileLook,
 } from '../services/look'
 import {
@@ -33,9 +34,12 @@ export function registerLookCommands(
   group
     .command('inspect')
     .argument('<file>', 'look source file')
-    .option('--format <format>', 'source format (cube or lumix-cube)')
+    .option(
+      '--format <format>',
+      'source format (cube, lumix-cube or adobe-xmp)',
+    )
     .description(
-      'Inspect a cube and report its contract candidates or confirmed look identity',
+      'Inspect a CUBE or Camera Raw Look XMP and report its contract and look identity',
     )
     .action(async function (
       this: Command,
@@ -58,7 +62,10 @@ export function registerLookCommands(
     group
       .command('ingest')
       .argument('<file>', 'look source file')
-      .option('--format <format>', 'source format (cube or lumix-cube)'),
+      .option(
+        '--format <format>',
+        'source format (cube, lumix-cube or adobe-xmp)',
+      ),
   )
     .description('Store the look and its original source in the workspace')
     .action(async function (
@@ -141,12 +148,12 @@ export function registerLookCommands(
             const filename = name.toLowerCase().endsWith('.cube')
               ? name
               : basename(fetched.path)
-            const loaded = parseLookBytes(
+            const loaded = await parseLookBytes(
               fetched.path,
               filename,
               bytes,
               fetched.sha256,
-              options.format,
+              requireCubeFormat(filename, options.format),
             )
             const { record } = resolveFileLook(
               loaded,

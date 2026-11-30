@@ -1,13 +1,24 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { Buffer } from 'node:buffer'
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+import { maxAdobeXmpBytes, writeAdobeXmp } from '@lumaforge/look-compiler'
 import {
+  fingerprintLook,
   lookSourceSha256,
   parseLookRecord,
 } from '@lumaforge/render-engine/manifest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createCliHarness, identityCube } from '../e2e/fixture'
+import { loadStoredLook } from '../services/look-store'
 import { createTempDir } from '../test-support/files'
 import { workspacePaths } from '../workspace/paths'
 
@@ -23,6 +34,20 @@ const full = {
   input_profile: 'display-srgb',
   input_range: 'full',
 }
+const daylightXml = new TextDecoder().decode(
+  writeAdobeXmp(
+    {
+      dimensions: 1,
+      divisions: 2,
+      primaries: 'p3',
+      gamma: 'srgb',
+      gamut: 'clip',
+      samples: Uint16Array.of(0, 0, 0, 65535, 65535, 65535),
+    },
+    'Daylight',
+    '',
+  ),
+)
 
 beforeEach(async () => {
   cwd = await createTempDir('lmfg-looks-')
@@ -32,6 +57,265 @@ beforeEach(async () => {
 afterEach(async () => rm(cwd, { recursive: true, force: true }))
 
 describe('workspace looks', () => {
+  it('detects a Camera Raw packet, stores its format rule and rebuilds its recorded look', async () => {
+    const bytes = writeAdobeXmp(
+      {
+        dimensions: 1,
+        divisions: 2,
+        primaries: 'adobe-rgb',
+        gamma: 'gamma22',
+        gamut: 'clip',
+        samples: Uint16Array.of(0, 1024, 512, 65535, 61604, 61574),
+      },
+      'Copper',
+      'Film',
+    )
+    const file = 'payload.bin'
+    await writeFile(join(cwd, file), bytes)
+    const signal = { gamut: 'adobe-rgb', transfer: 'gamma22', range: 'full' }
+    const fields = {
+      title: 'Copper',
+      contract_source: 'format-rule',
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      contract: { role: 'display-look', input: signal, output: signal },
+    }
+    const inspection = await cli.run('look', 'inspect', file)
+    expect(inspection.envelope.result).toMatchObject({
+      ...fields,
+      format: 'adobe-xmp',
+      size: 2,
+      valid: true,
+    })
+    const id = inspection.envelope.result!.look_sha256 as string
+    const added = await cli.run('look', 'ingest', file, '--format', 'adobe-xmp')
+    expect(added.envelope.result).toMatchObject({
+      ...fields,
+      look_sha256: id,
+      source: { filename: file, format: 'adobe-xmp' },
+      renditions: { hdr: 'none' },
+    })
+    expect((await cli.run('look', 'show', id)).envelope.result).toMatchObject(
+      fields,
+    )
+    const stored = await loadStoredLook(join(cwd, '.lmfg'), id)
+    expect(stored.record.look_sha256).toBe(id)
+    expect(stored.look.operator.data[4]).toBe(Math.fround(1024 / 65535))
+    const override = await cli.run(
+      'look',
+      'ingest',
+      file,
+      '--contract-json',
+      JSON.stringify({ role: 'scene-creative' }),
+    )
+    expect(override.envelope.error).toMatchObject({
+      code: 'look.contract.invalid',
+    })
+    const cube = await cli.run('look', 'inspect', file, '--format', 'cube')
+    expect(cube.envelope.error).toMatchObject({ code: 'look.parse_failed' })
+  })
+
+  it.each([
+    ['crs:ConvertToGrayscale="True"', 'crs:ConvertToGrayscale="True"'],
+    ['crs:ConvertToGrayscale="False" crs:Foo="test"', 'crs:Foo'],
+  ])('refuses %s in the CC0 profile by name', async (setting, refused) => {
+    const xml = await readFile(
+      new URL(
+        '../../../look-compiler/src/testing/neon-pink-and-blue.xmp',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+    const file = 'changed.xmp'
+    await writeFile(
+      join(cwd, file),
+      xml.replace('crs:ConvertToGrayscale="False"', setting),
+    )
+    for (const command of ['inspect', 'ingest']) {
+      const result = await cli.run('look', command, file)
+      expect(result.code).toBe(2)
+      expect(result.envelope.error).toMatchObject({
+        code: 'look.parse_failed',
+        details: { issue: 'unsupported-crs-properties' },
+        message: expect.stringContaining(
+          `unsupported-crs-properties: ${refused}`,
+        ),
+      })
+    }
+  })
+
+  it('refuses resealed XMP records whose transfer or domain an Adobe RGBTable cannot encode', async () => {
+    const file = 'print.xmp'
+    await writeFile(join(cwd, file), daylightXml)
+    const added = await cli.run('look', 'ingest', file)
+    expect(added.code).toBe(0)
+    const { record } = await loadStoredLook(
+      join(cwd, '.lmfg'),
+      added.envelope.result!.look_sha256 as string,
+    )
+    const { contract, operator } = record.identity
+    const changed: {
+      identity: typeof record.identity
+      path: string
+      message: string
+    }[] = (['gamma24', 'bt709'] as const).map((transfer) => {
+      const signal = { ...contract.input, transfer }
+      return {
+        identity: {
+          ...record.identity,
+          contract: { ...contract, input: signal, output: signal },
+        },
+        path: 'look.identity.contract.input',
+        message: `Adobe RGBTable cannot represent display-p3 / ${transfer}.`,
+      }
+    })
+    changed.push({
+      identity: {
+        ...record.identity,
+        operator: { ...operator, domain_max: [2, 2, 2] },
+      },
+      path: 'look.identity.operator.domain_max',
+      message: 'an Adobe RGBTable domain ends at 1 on each channel.',
+    })
+    for (const { identity, path, message } of changed) {
+      const resealed = {
+        ...record,
+        identity,
+        look_sha256: fingerprintLook(identity),
+      }
+      const issues = [{ path, message }]
+      expect(parseLookRecord(resealed)).toEqual({ ok: false, issues })
+      const recordFile = `${resealed.look_sha256}.json`
+      await writeFile(join(cwd, recordFile), JSON.stringify(resealed))
+      const shown = await cli.run('look', 'show', recordFile)
+      expect(shown.envelope.error).toMatchObject({
+        code: 'look.identity_mismatch',
+        details: { issues },
+      })
+    }
+  })
+
+  it('rejects a sparse 2 GiB non-look before reading or hashing the payload', async () => {
+    const name = 'non-look.dng'
+    await writeFile(join(cwd, name), '')
+    await truncate(join(cwd, name), 2 ** 31)
+    for (const args of [
+      ['inspect'],
+      ['ingest'],
+      ['inspect', '--format', 'np3'],
+    ]) {
+      const result = await cli.run('look', ...args, name)
+      expect(result.code).toBe(3)
+      expect(result.envelope.error?.code).toBe('look.format_unsupported')
+    }
+    // Unrelated XML is not a Camera Raw packet, even with an XML declaration.
+    const svg = join(cwd, 'drawing.svg')
+    await writeFile(
+      svg,
+      '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg">',
+    )
+    await truncate(svg, 2 ** 31)
+    expect((await cli.run('look', 'inspect', svg)).envelope.error?.code).toBe(
+      'look.format_unsupported',
+    )
+  })
+
+  it('requires the opening markup within the bounded prefix for extensionless detection', async () => {
+    const file = join(cwd, 'payload')
+    await writeFile(file, `\uFEFF  \t\r\n${daylightXml}`)
+    expect(
+      (await cli.run('look', 'inspect', file)).envelope.result?.format,
+    ).toBe('adobe-xmp')
+    await writeFile(file, ' '.repeat(64 * 1024) + daylightXml)
+    expect((await cli.run('look', 'inspect', file)).envelope.error?.code).toBe(
+      'look.format_unsupported',
+    )
+    expect(
+      (await cli.run('look', 'inspect', file, '--format', 'adobe-xmp')).code,
+    ).toBe(0)
+  })
+
+  it.each(['small', 'sparse 2 GiB'])(
+    'refuses a %s RDF file unrelated to Camera Raw',
+    async (size) => {
+      const file = join(cwd, 'notes.rdf')
+      await writeFile(
+        file,
+        `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <rdf:Description><dc:title>Field notes</dc:title></rdf:Description></rdf:RDF>`,
+      )
+      if (size !== 'small') await truncate(file, 2 ** 31)
+      for (const command of ['inspect', 'ingest']) {
+        const result = await cli.run('look', command, file)
+        expect(result.code).toBe(3)
+        expect(result.envelope.error?.code).toBe('look.format_unsupported')
+      }
+    },
+  )
+
+  it('requires the Adobe namespace even with packet instructions and an XMP extension', async () => {
+    const file = join(cwd, 'notes.xmp')
+    await writeFile(
+      file,
+      '<?xpacket begin=""?><x:xmpmeta xmlns:x="urn:other"/>',
+    )
+    const result = await cli.run('look', 'inspect', file)
+    expect(result.code).toBe(3)
+    expect(result.envelope.error?.code).toBe('look.format_unsupported')
+  })
+
+  it('detects a Unicode wrapper prefix in every supported encoding with and without a BOM', async () => {
+    const file = join(cwd, 'packet.bin')
+    await writeFile(file, daylightXml)
+    const original = await cli.run('look', 'inspect', file)
+    expect(original.code).toBe(0)
+    const hash = original.envelope.result!.look_sha256
+    const xml = daylightXml
+      .replaceAll('x:xmpmeta', '为:xmpmeta')
+      .replace('xmlns:x=', 'xmlns:为=')
+    for (const bom of ['', '\uFEFF']) {
+      const text = bom + xml
+      const utf16 = Buffer.from(text, 'utf16le')
+      const points = Array.from(text)
+      const utf32 = Buffer.alloc(4 * points.length)
+      points.forEach((point, i) =>
+        utf32.writeUInt32LE(point.codePointAt(0)!, 4 * i),
+      )
+      for (const bytes of [
+        Buffer.from(text),
+        utf16,
+        Buffer.from(utf16).swap16(),
+        utf32,
+        Buffer.from(utf32).swap32(),
+      ]) {
+        await writeFile(file, bytes)
+        for (const command of ['inspect', 'ingest']) {
+          const result = await cli.run('look', command, file)
+          expect(result.code).toBe(0)
+          expect(result.envelope.result?.look_sha256).toBe(hash)
+        }
+      }
+    }
+  })
+
+  it('accepts an XMP at the byte limit and refuses a larger packet by size', async () => {
+    const file = join(cwd, 'padded.bin')
+    await writeFile(file, daylightXml.padEnd(maxAdobeXmpBytes + 1))
+    for (const command of ['inspect', 'ingest']) {
+      for (const format of [[], ['--format', 'adobe-xmp']]) {
+        const result = await cli.run('look', command, file, ...format)
+        expect(result.code).toBe(3)
+        expect(result.envelope.error).toMatchObject({
+          code: 'look.format_unsupported',
+          message: expect.stringContaining('size limit'),
+          details: { max_bytes: maxAdobeXmpBytes },
+        })
+      }
+    }
+    await truncate(file, maxAdobeXmpBytes)
+    expect((await cli.run('look', 'inspect', file)).code).toBe(0)
+  })
+
   it('reports unknown input as full at every boundary and keeps the first source on re-ingest', async () => {
     const view = {
       contract: { input: { range: 'full' } },
