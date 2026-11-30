@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import type { ResolvedLook } from '@lumaforge/look-compiler'
+import type { ContractFile, ResolvedLook } from '@lumaforge/look-compiler'
 import { isLookRecordText } from '@lumaforge/look-compiler'
 import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
@@ -11,7 +11,7 @@ import {
 } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
-import type { LookReference, LutContractInput } from '../schemas/params'
+import type { LookReference } from '../schemas/params'
 import type { LookIngestResult, LookShowResult } from '../schemas/results'
 import {
   ensureDir,
@@ -28,8 +28,8 @@ import type { LoadedLookFile } from './look'
 import {
   loadLookFile,
   readLookSourceBytes,
+  rebuildStoredLook,
   resolveFileLook,
-  resolveRecordedLook,
 } from './look'
 
 const LOOK_ID = /^[0-9a-f]{64}$/
@@ -157,23 +157,11 @@ export async function storeLook(
 
 async function readLookPair(path: string, id?: string) {
   const record = await readRecord(path, id)
-  const loaded = await loadLookFile(
+  return rebuildStoredLook(
+    record,
     workspacePaths.lookSourceForRecord(path, record.provenance.source),
     dirname(path),
-    {
-      expectedSha256: lookSourceSha256(record.provenance.source),
-      recordedFormat:
-        record.provenance.source.kind === 'file'
-          ? record.provenance.source.format
-          : undefined,
-    },
   )
-  const rebuilt = resolveRecordedLook(loaded, record.identity.contract)
-  if (rebuilt.record.look_sha256 !== record.look_sha256)
-    throw new LmfgError('look.identity_mismatch', {
-      message: `The stored source does not match look ${record.look_sha256}.`,
-    })
-  return { look: rebuilt.look, record, loaded }
 }
 
 export async function loadStoredLook(
@@ -204,7 +192,7 @@ export async function prepareCompileLook(
   root: string,
   ref: string,
   cwd: string,
-  contract?: LutContractInput,
+  contract?: ContractFile,
 ) {
   if (!LOOK_ID.test(ref) && !(await isLookRecordFile(resolve(cwd, ref)))) {
     const incoming = await loadLookFile(ref, cwd)

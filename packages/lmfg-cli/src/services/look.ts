@@ -5,6 +5,7 @@ import { basename, resolve } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 
 import type {
+  ContractFile,
   IngestOutcome,
   IngestRefusal,
   LookFileFormat,
@@ -13,30 +14,31 @@ import type {
 } from '@lumaforge/look-compiler'
 import {
   checkLookSourceSize,
+  contractFileSelection,
   inspectLookSource,
   LOOK_SOURCE_PREFIX_BYTES,
   lookContractSelection,
   lookFileFormat,
   maxLookSourceBytes,
   parseLookSource,
+  rebuildLook,
   resolveLookSource,
+  storedContractFile,
 } from '@lumaforge/look-compiler'
 import type {
   CubeFormat,
   LookContract,
   LUTContractResolution,
   StoredLUTContractSelection,
-  UncheckedContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import {
   describeContractInput,
   isSupportedLUT,
 } from '@lumaforge/luma-color-runtime'
+import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
-import type { LutContractInput } from '../schemas/params'
-import { LutContractInputSchema } from '../schemas/params'
 import type {
   LookInspectResult,
   LutProfileOutput,
@@ -85,24 +87,6 @@ function profileToOutput(
   }
 }
 
-/** A candidate contract in the CLI's contract input shape. */
-function candidateInput(
-  contract: StoredLUTContractSelection,
-): LutContractInput {
-  return LutContractInputSchema.parse({
-    role: contract.role,
-    ...(contract.inputProfile ? { input_profile: contract.inputProfile } : {}),
-    input_gamut: contract.inputGamut,
-    input_transfer: contract.inputTransfer,
-    input_range: contract.inputRange,
-    ...(contract.outputGamut ? { output_gamut: contract.outputGamut } : {}),
-    ...(contract.outputTransfer
-      ? { output_transfer: contract.outputTransfer }
-      : {}),
-    ...(contract.outputRange ? { output_range: contract.outputRange } : {}),
-  })
-}
-
 function resolutionToOutput(
   resolution: LUTContractResolution,
 ): LutResolutionOutput {
@@ -129,43 +113,13 @@ function resolutionToOutput(
   }
 }
 
-/** The color runtime's selection for the fields a contract input states. */
-function contractSelection(
-  input: LutContractInput,
-): UncheckedContractSelection {
-  return {
-    role: input.role,
-    ...(Object.hasOwn(input, 'input_profile') && {
-      inputProfile: input.input_profile,
-    }),
-    ...(Object.hasOwn(input, 'input_gamut') && {
-      inputGamut: input.input_gamut,
-    }),
-    ...(Object.hasOwn(input, 'input_transfer') && {
-      inputTransfer: input.input_transfer,
-    }),
-    ...(Object.hasOwn(input, 'input_range') && {
-      inputRange: input.input_range,
-    }),
-    ...(Object.hasOwn(input, 'output_gamut') && {
-      outputGamut: input.output_gamut,
-    }),
-    ...(Object.hasOwn(input, 'output_transfer') && {
-      outputTransfer: input.output_transfer,
-    }),
-    ...(Object.hasOwn(input, 'output_range') && {
-      outputRange: input.output_range,
-    }),
-  }
-}
-
 /** The CLI's error for an ingest refusal of the source at `path`. */
 function refusalError(
   refusal: IngestRefusal,
   path: string,
   format?: LookFileFormat,
 ): LmfgError {
-  const candidates = refusal.candidates?.map(candidateInput)
+  const candidates = refusal.candidates?.map(storedContractFile)
   switch (refusal.code) {
     case 'format-unsupported':
       return new LmfgError('look.format_unsupported', {
@@ -211,6 +165,18 @@ function refusalError(
       return new LmfgError('look.contract.invalid', {
         message: refusal.message,
         details: { candidates },
+      })
+    case 'source-mismatch':
+      return new LmfgError('look.identity_mismatch', {
+        message: refusal.message,
+        details: {
+          expected_sha256: refusal.expectedSha256,
+          actual_sha256: refusal.actualSha256,
+        },
+      })
+    case 'identity-mismatch':
+      return new LmfgError('look.identity_mismatch', {
+        message: refusal.message,
       })
     case 'contract-incomplete':
     case 'unsupported-output':
@@ -293,15 +259,12 @@ export async function readLookSourceBytes(path: string) {
   }
 }
 
-export async function loadLookFile(
+/** Read and hash a look source in the format it declares or shows. */
+async function readLookSource(
   path: string,
   cwd: string,
-  options: {
-    format?: string
-    recordedFormat?: LookFileFormat
-    expectedSha256?: string
-  } = {},
-): Promise<LoadedLookFile> {
+  options: { format?: string; recordedFormat?: LookFileFormat } = {},
+) {
   const absolutePath = resolve(cwd, path)
   const filename = basename(absolutePath)
   const declared = options.recordedFormat ?? options.format
@@ -310,12 +273,10 @@ export async function loadLookFile(
       ? undefined
       : accept(lookFileFormat(filename, { declared }), absolutePath)
   const file = await openLookSource(absolutePath)
-  let format: LookFileFormat
-  let source: Awaited<ReturnType<typeof readAndHash>>
   try {
     // A missing file is reported as missing once its name could be a look:
     // a `.xmp` name stands in for the Camera Raw packet it cannot show.
-    format =
+    const format =
       explicit ??
       accept(
         lookFileFormat(
@@ -323,7 +284,7 @@ export async function loadLookFile(
           file
             ? { prefix: await readPrefix(file) }
             : /\.xmp$/i.test(filename)
-              ? { declared: 'adobe-xmp' }
+              ? { declared: 'adobe-xmp' as const }
               : {},
         ),
         absolutePath,
@@ -332,26 +293,52 @@ export async function loadLookFile(
       throw new LmfgError('file.not_found', {
         message: `Look source not found: ${absolutePath}`,
       })
-    source = await readAndHash(file, absolutePath, format)
+    const source = await readAndHash(file, absolutePath, format)
+    return { absolutePath, filename, format, ...source }
   } finally {
     await file?.close()
   }
-  if (options.expectedSha256 && options.expectedSha256 !== source.sha256)
-    throw new LmfgError('look.identity_mismatch', {
-      message: 'The stored source bytes do not match the look record.',
-      details: {
-        expected_sha256: options.expectedSha256,
-        actual_sha256: source.sha256,
-      },
-    })
+}
+
+export async function loadLookFile(
+  path: string,
+  cwd: string,
+  options: { format?: string; recordedFormat?: LookFileFormat } = {},
+): Promise<LoadedLookFile> {
+  const read = await readLookSource(path, cwd, options)
   return parseLookBytes(
-    absolutePath,
-    filename,
-    source.bytes,
-    source.sha256,
-    format,
+    read.absolutePath,
+    read.filename,
+    read.bytes,
+    read.sha256,
+    read.format,
     options.recordedFormat,
   )
+}
+
+/**
+ * Rebuild a stored look from the source file beside its record, refusing
+ * bytes, a format or a contract that no longer give the recorded look.
+ */
+export async function rebuildStoredLook(
+  record: LookRecord,
+  sourcePath: string,
+  cwd: string,
+): Promise<ResolvedLook & { loaded: LoadedLookFile }> {
+  const recorded = record.provenance.source
+  const read = await readLookSource(sourcePath, cwd, {
+    recordedFormat: recorded.kind === 'file' ? recorded.format : undefined,
+  })
+  const { look, parsed } = accept(
+    await rebuildLook(record, read),
+    read.absolutePath,
+    read.format,
+  )
+  return {
+    look,
+    record,
+    loaded: { ...parsed, absolutePath: read.absolutePath },
+  }
 }
 
 /** Parse the same bytes the local reader or fetch verifier hashed. */
@@ -375,11 +362,11 @@ export async function parseLookBytes(
 
 export function resolveFileLook(
   loaded: LoadedLookFile,
-  contractInput?: LutContractInput,
+  contractInput?: ContractFile,
 ): ResolvedLook {
   return accept(
     resolveLookSource(loaded, {
-      ...(contractInput && { contract: contractSelection(contractInput) }),
+      ...(contractInput && { contract: contractFileSelection(contractInput) }),
     }),
     loaded.absolutePath,
     loaded.format,
@@ -426,7 +413,7 @@ export function inspectLook(loaded: LoadedLookFile): LookInspectResult {
     valid: inspection.validationErrors.length === 0,
     validation_errors: [...inspection.validationErrors],
     resolution: resolutionToOutput(inspection.resolution),
-    candidates: inspection.candidates.map(candidateInput),
+    candidates: inspection.candidates.map(storedContractFile),
     look_sha256: record?.look_sha256 ?? null,
     contract: record?.identity.contract ?? null,
     assumptions: record?.provenance.assumptions ?? [],

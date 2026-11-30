@@ -4,6 +4,7 @@ import { basename, relative, resolve, sep } from 'node:path'
 import type {
   AnyCompileTarget,
   CompileResult,
+  ContractFile,
   RegisteredCompileTarget,
   TargetDelivery,
   TargetOptions,
@@ -24,7 +25,6 @@ import {
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
-import type { LutContractInput } from '../schemas/params'
 import { writeFileAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import { deliverCompiledCube } from './card-delivery'
@@ -44,7 +44,7 @@ interface CompileRequest {
   root: string
   look: string
   target: string
-  contract?: LutContractInput
+  contract?: ContractFile
   intensity?: number
   acceptApproximate?: boolean
   /** Named target options as given (`--target-option name=value`). */

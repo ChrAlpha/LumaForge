@@ -11,6 +11,13 @@ export {
   TargetOptionError,
   type TargetOptions,
 } from './compile'
+export {
+  type ContractFile,
+  ContractFileSchema,
+  contractFileSelection,
+  lookContractFile,
+  storedContractFile,
+} from './contract-file'
 export type {
   ExactEligibility,
   FidelityStat,
@@ -33,6 +40,8 @@ export {
   maxLookSourceBytes,
   type ParsedLookSource,
   parseLookSource,
+  rebuildLook,
+  type RebuiltLook,
   type ResolvedLook,
   resolveLookSource,
 } from './ingest'

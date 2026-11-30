@@ -1,7 +1,8 @@
+import { ContractFileSchema } from '@lumaforge/look-compiler'
 import type { ZodType } from 'zod'
 import { z } from 'zod'
 
-import { LutContractInputSchema, RenderParamsSchema } from './params'
+import { RenderParamsSchema } from './params'
 import { CandidatePlanSchema, SweepPlanSchema } from './plan'
 import * as results from './results'
 
@@ -82,7 +83,7 @@ export const SCHEMA_REGISTRY: Record<string, SchemaEntry> = {
     description: 'Sweep plan file accepted by `render sweep --plan`.',
   },
   'lmfg.contract.v1': {
-    schema: LutContractInputSchema,
+    schema: ContractFileSchema,
     description:
       'LUT contract selection accepted by `--contract` and `params.look.contract`.',
   },

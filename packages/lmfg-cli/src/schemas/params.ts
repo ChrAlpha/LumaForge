@@ -1,3 +1,4 @@
+import { ContractFileSchema } from '@lumaforge/look-compiler'
 import type {
   ColorFieldBounds,
   UserColorScalarKey,
@@ -10,28 +11,9 @@ import {
 } from '@lumaforge/luma-color-runtime'
 import { z } from 'zod'
 
-export const LUT_ROLES = [
-  'display-look',
-  'scene-creative',
-  'technical-output',
-  'combined-look-output',
-] as const
-export const SIGNAL_RANGES = ['full', 'legal', 'unknown'] as const
-
-export const LutContractInputSchema = z.strictObject({
-  role: z.enum(LUT_ROLES),
-  input_profile: z.string().min(1).optional(),
-  input_gamut: z.string().min(1).optional(),
-  input_transfer: z.string().min(1).optional(),
-  input_range: z.enum(SIGNAL_RANGES).optional(),
-  output_gamut: z.string().min(1).optional(),
-  output_transfer: z.string().min(1).optional(),
-  output_range: z.enum(SIGNAL_RANGES).optional(),
-})
-
 export const LookReferenceSchema = z.union([
   z.strictObject({ id: z.string().regex(/^[0-9a-f]{64}$/) }),
-  z.strictObject({ path: z.string().min(1), contract: LutContractInputSchema }),
+  z.strictObject({ path: z.string().min(1), contract: ContractFileSchema }),
 ])
 
 const slider = (min: number, max: number) => z.number().min(min).max(max)
@@ -138,7 +120,6 @@ export const RenderParamsOverrideSchema = z.strictObject(PARAM_FIELDS).partial()
 export type RenderParams = z.output<typeof RenderParamsSchema>
 export type RenderParamsOverride = z.output<typeof RenderParamsOverrideSchema>
 export type LookReference = z.output<typeof LookReferenceSchema>
-export type LutContractInput = z.output<typeof LutContractInputSchema>
 
 export function parseRenderParams(input: unknown): RenderParams {
   return RenderParamsSchema.parse(input ?? {})

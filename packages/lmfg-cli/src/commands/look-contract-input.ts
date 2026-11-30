@@ -1,6 +1,6 @@
+import { ContractFileSchema } from '@lumaforge/look-compiler'
 import type { Command } from 'commander'
 
-import { LutContractInputSchema } from '../schemas/params'
 import type { CommandContext } from './context'
 import { readJsonInput } from './render-shared'
 
@@ -22,5 +22,5 @@ export async function readContract(
     { file: options.contract, json: options.contractJson },
     false,
   )
-  return LutContractInputSchema.optional().parse(value)
+  return ContractFileSchema.optional().parse(value)
 }
