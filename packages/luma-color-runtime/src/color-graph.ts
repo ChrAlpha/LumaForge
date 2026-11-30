@@ -8,7 +8,13 @@ import {
 } from './hdr-reference'
 import type { HdrTransferFunctionId, TransferFunctionId } from './log-encoding'
 import { isHdrTransfer } from './log-encoding'
-import type { Look, LookContract, LookSignal, TableLookOperator } from './look'
+import type {
+  Look,
+  LookContract,
+  LookSignal,
+  RecipeLookOperator,
+  TableLookOperator,
+} from './look'
 import { validateLook } from './look'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
@@ -93,6 +99,11 @@ export type ExportColorGraphStep =
       data: Float32Array
       domainMin: TableLookOperator['domainMin']
       domainMax: TableLookOperator['domainMax']
+      /** The declared operator a parametric look's table is the bake of. */
+      parametric?: Pick<
+        RecipeLookOperator,
+        'kind' | 'operatorVersion' | 'params'
+      >
     }
   | {
       kind: 'lut-output-to-srgb'
@@ -341,6 +352,13 @@ export function resolveExportColorGraph(
       data: operator.data,
       domainMin: operator.domainMin,
       domainMax: operator.domainMax,
+      ...(operator.kind === 'recipe-rbf' && {
+        parametric: {
+          kind: operator.kind,
+          operatorVersion: operator.operatorVersion,
+          params: operator.params,
+        },
+      }),
     },
   ]
 

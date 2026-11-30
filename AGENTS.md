@@ -51,7 +51,7 @@ image-editor assumptions.
   preview JPEG is a fallback. The full-resolution export is authoritative.
 - The CLI and MCP inspect, ingest, fetch, show, list, compile and verify photographic looks,
   render previews and exports, replay recorded renders, and show or verify
-  manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v3 steps,
+  manifests. `lmfg manifest verify` checks the manifest hash, its v2 structure, the look hash and agreement between its contract and the descriptor v4 steps,
   and whether the recorded geometry and output dimensions can be exported.
   The look compiler emits SDR LUMIX cubes and Camera Raw Look XMP profiles and verifies their fidelity headlessly on its versioned test set.
 - A full-resolution JPEG may also carry an ISO 21496-1 HDR gain map
@@ -269,7 +269,7 @@ image-editor assumptions.
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
     canonical-JSON `manifest_sha256`, RAW and look identity, the color
-    graph descriptor (v3), the optional HDR gain-map record, and
+    graph descriptor (v4), the optional HDR gain-map record, and
     `parseRenderManifest` (the hash over the whole
     file, then the v2 structure and descriptor-derived look hash), which `lmfg` and `lmfg-mcp` read
     manifests through.
@@ -383,10 +383,14 @@ variant:
   `ColorGraphIntent`, which adds continuous look strength. It owns field
   bounds, normalization and signatures. The app defaults strength to Standard
   and `lmfg` defaults `intensity` to 1.
-- `packages/luma-color-runtime/src/look.ts` owns `Look`, its table operator
+- `packages/luma-color-runtime/src/look.ts` owns `Look`, its operators
   and its confirmed color contract. `createTableLook` resolves the declared
   signals, records an unknown input range as effective full with the
-  `input-range-assumed-full` assumption, and calls `validateLook`. The
+  `input-range-assumed-full` assumption, and calls `validateLook`.
+  `createRecipeLook` builds a display-sRGB look from the parametric
+  `recipe-rbf` operator in `packages/luma-color-runtime/src/recipe-rbf.ts`.
+  Its control points and grid size are its identity, and its table is
+  their bake, which executors read as they read a table. The
   public preview and export graph entries run this same check on each look
   they receive. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
   rows with finite float32 samples, and finite values for every supplied

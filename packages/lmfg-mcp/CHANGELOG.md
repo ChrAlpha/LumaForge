@@ -24,8 +24,8 @@ follows Keep a Changelog; versions follow semver.
   prebuilt decoder, install the WebAssembly package or build sharp from source.
   [sharp 0.35 release notes](https://sharp.pixelplumbing.com/changelog/v0.35.0/)
 - Tools that read render manifests require color-graph descriptor version
-  3 and refuse version 2. Render the affected previews, candidates or exports
-  again before using them with these tools.
+  4 and refuse versions 2 and 3. Render the affected previews, candidates or
+  exports again before using them with these tools.
 
 ### Added
 

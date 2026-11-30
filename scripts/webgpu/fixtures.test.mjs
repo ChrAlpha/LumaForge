@@ -141,7 +141,7 @@ it('reproduces the recorded combined P3 look after display input admission chang
     },
   })
   expect(fingerprintColorGraph(describeColorGraph(graph))).toBe(
-    '64735027ee1579eb0b5787b7c424b7e6a851dbd99e543cf404deab786b75167c',
+    '64d884ba3a4b9dc12b3a5d55ad97273b79e67fd512915264bf82edd3ea8a7881',
   )
   const pixels = createRowBandProcessor({
     graph,

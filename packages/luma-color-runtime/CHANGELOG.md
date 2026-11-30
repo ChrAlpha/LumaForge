@@ -128,6 +128,18 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- The parametric `recipe-rbf` look operator, version 1. A recipe of up to
+  256 control points, each an sRGB source color in [0, 1] and its target,
+  defines a cubic RBF displacement with affine terms that
+  `recipeRbfTransform` evaluates and `bakeRecipeRbf` samples at every node
+  of a 2–65 grid. `recipeRbfIssues` names out-of-range values, too many
+  points and unsupported sizes. `createRecipeLook` builds a confirmed look
+  with the display sRGB to sRGB contract `isRecipeLookContract` accepts. Its
+  `RecipeLookOperator` carries the parameters beside the baked table, and
+  `LookOperator` is now the union of the table and recipe operators.
+  Executors read the baked table; the graph's `lut3d` step carries the
+  operator as `parametric` for identity.
+
 - `compressLutInputToDomain`: the peak compression that brings a LUT input
   into its domain, as the row-band executor feeds a table. Compile targets
   evaluate their artifacts on the same input.

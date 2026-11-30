@@ -1,15 +1,25 @@
-import type { LookAssumption } from '@lumaforge/luma-color-runtime'
+import type {
+  LookAssumption,
+  LookContract,
+} from '@lumaforge/luma-color-runtime'
 import {
   adobeRgbTableSpace,
   DISPLAY_BASE_RENDERING,
   hasValidLUTDomain,
+  isRecipeLookContract,
   isSupportedLUTSize,
   LOOK_SIGNAL_RANGES,
   lutTableSampleCount,
+  RECIPE_RBF_MAX_POINTS,
+  RECIPE_RBF_VERSION,
   validateLookContract,
 } from '@lumaforge/luma-color-runtime'
 
-import type { LookIdentityRecord } from './look-identity'
+import type {
+  LookIdentityRecord,
+  RecipeIdentityOperator,
+  TableIdentityOperator,
+} from './look-identity'
 import { fingerprintLook } from './look-identity'
 import { checkLookSource } from './look-source'
 import type { FieldRules, IssueReporter } from './record-validation'
@@ -53,7 +63,7 @@ export const TABLE_FIELDS: FieldRules = {
 }
 
 export function checkRecordedTable(
-  table: Omit<LookIdentityRecord['operator'], 'kind'>,
+  table: Omit<TableIdentityOperator, 'kind'>,
   path: string,
   report: IssueReporter,
 ): void {
@@ -71,6 +81,32 @@ export function checkRecordedTable(
     )
 }
 
+/** A recipe's declared operator: its version, grid size and control points. */
+export const RECIPE_FIELDS: FieldRules = {
+  operator_version: RECIPE_RBF_VERSION,
+  size: 'count',
+  params: {
+    record: {
+      control_points: {
+        list: { record: { source: 'unit-vec3', target: 'unit-vec3' } },
+        max: RECIPE_RBF_MAX_POINTS,
+      },
+    },
+  },
+}
+
+export function checkRecordedRecipe(
+  recipe: Omit<RecipeIdentityOperator, 'kind'>,
+  contract: LookContract,
+  path: string,
+  report: IssueReporter,
+): void {
+  if (!isSupportedLUTSize(recipe.size))
+    report(`${path}.size`, 'must be a supported LUT size.')
+  if (!isRecipeLookContract(contract))
+    report(path, 'a recipe look maps display sRGB to display sRGB.')
+}
+
 const RECORD_FIELDS: FieldRules = {
   schema: { oneOf: ['lumaforge.look.v1'] },
   look_sha256: 'sha256',
@@ -79,7 +115,13 @@ const RECORD_FIELDS: FieldRules = {
     record: {
       look_identity_version: 1,
       contract: { record: LOOK_CONTRACT_FIELDS },
-      operator: { record: { kind: { oneOf: ['table3d'] }, ...TABLE_FIELDS } },
+      operator: {
+        variant: 'kind',
+        records: {
+          table3d: { kind: { oneOf: ['table3d'] }, ...TABLE_FIELDS },
+          'recipe-rbf': { kind: { oneOf: ['recipe-rbf'] }, ...RECIPE_FIELDS },
+        },
+      },
     },
   },
 }
@@ -144,7 +186,9 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
   const { contract, operator } = record.identity
   for (const issue of validateLookContract(contract))
     report('look.identity.contract', issue.message)
-  checkRecordedTable(operator, 'look.identity.operator', report)
+  if (operator.kind === 'recipe-rbf')
+    checkRecordedRecipe(operator, contract, 'look.identity.operator', report)
+  else checkRecordedTable(operator, 'look.identity.operator', report)
   if (
     record.provenance.authored_for === 'panasonic-photo-style' &&
     (record.provenance.source.kind !== 'file' ||
@@ -194,16 +238,23 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
         'look.identity.contract.input',
         `Adobe RGBTable cannot represent ${contract.input.gamut} / ${contract.input.transfer}.`,
       )
-    if (operator.domain_min.some((value) => value !== 0))
+    if (operator.kind !== 'table3d')
       report(
-        'look.identity.operator.domain_min',
-        'an Adobe RGBTable domain starts at 0 on each channel.',
+        'look.identity.operator.kind',
+        'an Adobe XMP source records a table operator.',
       )
-    if (operator.domain_max.some((value) => value !== 1))
-      report(
-        'look.identity.operator.domain_max',
-        'an Adobe RGBTable domain ends at 1 on each channel.',
-      )
+    else {
+      if (operator.domain_min.some((value) => value !== 0))
+        report(
+          'look.identity.operator.domain_min',
+          'an Adobe RGBTable domain starts at 0 on each channel.',
+        )
+      if (operator.domain_max.some((value) => value !== 1))
+        report(
+          'look.identity.operator.domain_max',
+          'an Adobe RGBTable domain ends at 1 on each channel.',
+        )
+    }
   } else if (
     provenance.authored_for === 'adobe-camera-raw' ||
     provenance.base_rendering !== undefined

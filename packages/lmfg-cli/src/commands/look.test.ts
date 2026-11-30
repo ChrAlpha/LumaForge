@@ -162,6 +162,8 @@ describe('workspace looks', () => {
       added.envelope.result!.look_sha256 as string,
     )
     const { contract, operator } = record.identity
+    if (operator.kind !== 'table3d')
+      throw new Error('Expected a table operator.')
     const changed: {
       identity: typeof record.identity
       path: string

@@ -41,9 +41,9 @@ follows Keep a Changelog; versions follow semver.
   in `look`. Verify, show, replay, and candidate export refuse v1 manifests.
   Render the source again to generate a v2 manifest.
 - Requires Node.js 22.12.0 or newer.
-- Manifests with color-graph descriptor version 2 no longer verify, show or
-  replay, and their candidates cannot be exported. Render them again to
-  produce version 3 descriptors.
+- Manifests with color-graph descriptor version 2 or 3 no longer verify,
+  show or replay, and their candidates cannot be exported. Render them again
+  to produce version 4 descriptors.
 - `render replay` reads a recorded `selective_color` as written. Manifests
   that development builds of 0.2.0 sealed with eight neutral bands are no
   longer read as recording no HSL.

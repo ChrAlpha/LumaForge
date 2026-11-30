@@ -499,13 +499,14 @@ be audited with `manifest verify`.
 `manifest verify`, `manifest show`, `render export --candidate`,
 `render replay`, and `metrics rank` read a manifest through the render-engine
 `parseRenderManifest`. It verifies `manifest_sha256` over the complete file,
-checks the v2 structure and rebuilds the look hash from descriptor v3.
-The effective contract must match the graph steps, and the table must
-declare a supported grid, domain and sample count. A correctly sealed manifest
+checks the v2 structure and rebuilds the look hash from descriptor v4.
+The effective contract must match the graph steps. A table must declare a
+supported grid, domain and sample count. A recipe must declare its operator
+version, grid and control points within [0, 1]. A correctly sealed manifest
 the current writers would not produce is refused with `manifest.invalid`
 (exit 1), each issue naming its field path. That covers malformed values and
 every executable field an earlier writer recorded differently or left out.
-The reader requires color-graph descriptor version 3, complete `tone_curve`,
+The reader requires color-graph descriptor version 4, complete `tone_curve`,
 `color_balance` and `saturation` records, and explicit `intensity`,
 `raw_render_exposure_ev` and `raw_render_exposure_source`. Version 1 manifests are refused by verify, show, replay,
 and candidate export. Render the source again to produce a v2 manifest.

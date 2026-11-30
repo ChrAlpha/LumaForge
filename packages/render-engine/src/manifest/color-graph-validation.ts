@@ -26,11 +26,18 @@ import {
 
 import { fingerprintColorGraph } from './color-graph-descriptor'
 import {
+  checkRecordedRecipe,
   checkRecordedTable,
   LOOK_CONTRACT_FIELDS,
+  RECIPE_FIELDS,
   TABLE_FIELDS,
 } from './look-record'
-import type { FieldRules, Fields, IssueReporter } from './record-validation'
+import type {
+  FieldRule,
+  FieldRules,
+  Fields,
+  IssueReporter,
+} from './record-validation'
 import {
   checkField,
   checkRecord,
@@ -103,7 +110,6 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
   },
   'gamut-to-lut-input': { gamut: 'string' },
   'encode-lut-transfer': { transfer: 'string', range: SIGNAL_RANGE },
-  lut3d: TABLE_FIELDS,
   'lut-output-to-srgb': {
     transfer: 'string',
     range: SIGNAL_RANGE,
@@ -121,6 +127,15 @@ const STEP_FIELDS: Readonly<Record<string, FieldRules>> = {
     toneMap: { oneOf: [HDR_TO_SDR_TONE_MAP] },
   },
   'output-srgb': {},
+}
+
+/** A look's step: its table by digest, or a parametric operator by its parameters. */
+const LOOK_STEP_RULE: FieldRule = {
+  variant: 'operator',
+  records: {
+    '': TABLE_FIELDS,
+    'recipe-rbf': { operator: { oneOf: ['recipe-rbf'] }, ...RECIPE_FIELDS },
+  },
 }
 
 function stepKind(step: unknown): unknown {
@@ -156,7 +171,9 @@ function checkSteps(
   steps.forEach((step, index) => {
     const kind = expected[index]!
     const { kind: _kind, ...fields } = step as Fields
-    checkRecord(fields, STEP_FIELDS[kind]!, `${path}.${index}`, report)
+    if (kind === 'lut3d')
+      checkField(fields, LOOK_STEP_RULE, `${path}.${index}`, report)
+    else checkRecord(fields, STEP_FIELDS[kind]!, `${path}.${index}`, report)
   })
 }
 
@@ -179,7 +196,9 @@ function checkDescriptorLook(
     let identifiers: Record<string, string>
     switch (step.kind) {
       case 'lut3d':
-        checkRecordedTable(step, stepPath, report)
+        if ('operator' in step)
+          checkRecordedRecipe(step, profile, stepPath, report)
+        else checkRecordedTable(step, stepPath, report)
         continue
       case 'gamut-to-lut-input':
         identifiers = { gamut: profile.input.gamut }
