@@ -1298,4 +1298,62 @@ describeWithFixture('lmfg agent loop', () => {
     )
     expect(replayBroken.code).toBe(1)
   }, 180_000)
+
+  it('ingests the CC0 Camera Raw profile and exports the public DNG with its stored look', async () => {
+    const profile = fileURLToPath(
+      new URL(
+        '../../../look-compiler/src/testing/neon-pink-and-blue.xmp',
+        import.meta.url,
+      ),
+    )
+    const added = await cli.run('look', 'ingest', profile)
+    expect(added.code, added.stdout).toBe(0)
+    const signal = { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' }
+    const contract = { role: 'display-look', input: signal, output: signal }
+    const source = {
+      kind: 'file',
+      filename: 'neon-pink-and-blue.xmp',
+      format: 'adobe-xmp',
+    }
+    expect(added.envelope.result).toMatchObject({
+      title: 'Neon Pink and Blue',
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      contract_source: 'format-rule',
+      contract,
+      source,
+    })
+    const id = added.envelope.result!.look_sha256 as string
+    const init = await cli.run('session', 'init', '--source', FIXTURE_PATH)
+    expect(init.code, init.stdout).toBe(0)
+    const exported = await cli.run(
+      'render',
+      'export',
+      '--session',
+      init.envelope.result!.id as string,
+      '--params-json',
+      JSON.stringify({ look: { id } }),
+      '--output',
+      'neon',
+    )
+    expect(exported.code, exported.stdout).toBe(0)
+    const manifest = JSON.parse(
+      await readFile(
+        fileURLToPath(exported.envelope.result!.manifest_uri as string),
+        'utf8',
+      ),
+    )
+    expect(manifest.look).toMatchObject({ look_sha256: id, source })
+    expect(manifest.source_raw.sha256).toBe(LOCKED_FIXTURE_SHA256)
+    expect(manifest.output).toMatchObject({
+      format: 'jpeg',
+      dimensions: { width: 4032, height: 3024 },
+    })
+    const jpeg = await readFile(
+      (exported.envelope.result!.output as { path: string }).path,
+    )
+    expect(createHash('sha256').update(jpeg).digest('hex')).toBe(
+      manifest.output.sha256,
+    )
+  }, 120_000)
 })

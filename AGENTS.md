@@ -282,8 +282,8 @@ image-editor assumptions.
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
-  XMP through `readAdobeXmp` and `writeAdobeXmp`. `readAdobeXmpLut`
-  resolves a table-only profile into a full-range
+  XMP through `readAdobeXmp` and `writeAdobeXmp`. CLI and MCP look inspect/ingest
+  use `readAdobeXmpLut` to resolve a table-only profile into a full-range
   display look on LumaForge's base. It names unsupported Camera Raw settings
   and refuses gamut extension. The color runtime maps the Adobe RGBTable
   primaries and gamma codes to registry signals in both directions. The codec,

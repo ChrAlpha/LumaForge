@@ -37,7 +37,7 @@ accept `workspace`.
 | `lmfg_schema_list`, `lmfg_schema_show`                                      | `schema list`, `schema show <id>` | JSON Schema for params, plans, objectives, results |
 | `lmfg_session_init`, `lmfg_session_status`, `lmfg_session_list`             | `session …`                       | `session_init` takes a RAW path                    |
 | `lmfg_inspect`                                                              | `inspect [file]`                  |                                                    |
-| `lmfg_look_inspect`, `lmfg_look_ingest` | `look inspect`, `look ingest` | cube file, optional inline contract for ingest |
+| `lmfg_look_inspect`, `lmfg_look_ingest` | `look inspect`, `look ingest` | CUBE or Camera Raw Look XMP file, optional inline contract for ingest |
 | `lmfg_look_compile` | `look compile` | look ID, record or CUBE with contract, target, optional intensity, approximate opt-in and card-root directory |
 | `lmfg_look_verify` | `look verify` | artifact, optional format, reference look and single report. Checks the assigned card name and returns the selected look’s comparisons or a fresh measurement |
 | `lmfg_look_show`, `lmfg_look_list` | `look show`, `look list` | stored contracts, assumptions and renditions |

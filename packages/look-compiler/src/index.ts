@@ -31,6 +31,7 @@ export {
 } from './targets/adobe-rgbtable'
 export { writeAdobeXmp } from './targets/adobe-xmp'
 export { readAdobeXmpLut } from './targets/adobe-xmp-ingest'
+export { hasAdobeXmpPrefix, maxAdobeXmpBytes } from './targets/adobe-xmp-packet'
 export { readAdobeXmp } from './targets/adobe-xmp-reader'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'

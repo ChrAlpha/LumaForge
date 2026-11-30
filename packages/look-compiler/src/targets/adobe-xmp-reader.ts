@@ -4,7 +4,8 @@ import { SaxesParser } from 'saxes'
 import { adobeTableFingerprint } from './adobe-md5'
 import { AdobeRgbTableError, decodeAdobeRgbTable } from './adobe-rgbtable'
 import { decodeAdobeTableText } from './adobe-table-text'
-import { CRS_NS, RDF_NS, XMP_NS } from './adobe-xmp'
+import { CRS_NS, RDF_NS } from './adobe-xmp'
+import { decodeXmlText, isXmpWrapper } from './adobe-xmp-packet'
 
 interface Element {
   tag: SaxesTagNS
@@ -57,33 +58,6 @@ function isElement(node: Element, uri: string, local: string): boolean {
 function requireElementContent(node: Element): void {
   if (/[^ \t\r\n]/.test(node.text))
     throw new AdobeRgbTableError('unexpected-xmp-text', node.tag.name)
-}
-
-// Adobe XMP Specification Part 1 §7.1 permits Unicode packets and requires
-// honoring a leading BOM. TextDecoder covers UTF-8 and the two UTF-16 orders.
-function decodeXmlText(bytes: Uint8Array): string {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const mark = bytes.length >= 4 ? view.getUint32(0) : 0
-  const little32 = mark === 0xFFFE0000 || mark === 0x3C000000
-  const big32 = mark === 0x0000FEFF || mark === 0x0000003C
-  if (little32 || big32) {
-    if (bytes.length % 4) throw new Error('Incomplete UTF-32 code point.')
-    let text = ''
-    const start = mark === 0xFFFE0000 || mark === 0x0000FEFF ? 4 : 0
-    for (let offset = start; offset < bytes.length; offset += 4) {
-      const point = view.getUint32(offset, little32)
-      if (point >= 0xD800 && point <= 0xDFFF)
-        throw new Error('Invalid UTF-32 code point.')
-      text += String.fromCodePoint(point)
-    }
-    return text
-  }
-  const prefix = bytes.length >= 2 ? view.getUint16(0) : 0
-  if (prefix === 0xFFFE || prefix === 0x3C00)
-    return new TextDecoder('utf-16le', { fatal: true }).decode(bytes)
-  if (prefix === 0xFEFF || prefix === 0x003C)
-    return new TextDecoder('utf-16be', { fatal: true }).decode(bytes)
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
 }
 
 function parseXml(bytes: Uint8Array) {
@@ -218,10 +192,7 @@ function settingValue(value: string | Element): string {
 }
 
 function readProperties(root: Element): Map<string, string | undefined> {
-  // The Adobe toolkit's PickBestRoot also recognizes the original xapmeta name.
-  const wrapped =
-    isElement(root, XMP_NS, 'xmpmeta') || isElement(root, XMP_NS, 'xapmeta')
-  const roots = wrapped ? root.children : [root]
+  const roots = isXmpWrapper(root.tag) ? root.children : [root]
   const rdf = roots.filter((node) => isElement(node, RDF_NS, 'RDF'))
   if (rdf.length !== 1) throw new AdobeRgbTableError('invalid-xmp-rdf')
   const properties = new Map<string, string | undefined>()

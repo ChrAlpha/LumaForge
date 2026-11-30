@@ -75,7 +75,7 @@ stderr; `--quiet` silences them.
 | `version`, `capabilities`, `schema list`, `schema show <id>`                               | Introspection; schemas are JSON Schema draft 2020-12                                                                             |
 | `session init --source <raw>`, `session status`, `session list`                            | `.lmfg/` workspace sessions (full-file SHA-256 identity)                                                                         |
 | `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
-| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a cube or store its confirmed look and original bytes |
+| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a CUBE or Camera Raw Look XMP, or store its confirmed look and original bytes |
 | `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
 | `look compile <look> --target panasonic-lumix-cube` | Compile an SDR camera artifact and measure the decoded file |
 | `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Re-measure an artifact and compare its fidelity with the recorded report |
@@ -172,6 +172,21 @@ when a user choice is needed. `look ingest` exits 4 and includes the candidates
 in the error details until a contract is confirmed. An explicitly unknown input
 range resolves to full. Inspect, ingest and show report `input-range-assumed-full`
 in `assumptions` alongside the effective contract.
+
+`look inspect` and `look ingest` recognize a Camera Raw Look XMP under any
+filename when its first 4 KiB contain an Adobe `xmpmeta` or `xapmeta` root,
+or an RDF root with a Camera Raw namespace declaration. Detection supports
+UTF-8, UTF-16 and UTF-32 in either byte order where applicable. Use
+`--format adobe-xmp` for a longer XML preamble. The XMP file size limit is
+7,961,156 bytes, allowing the largest supported RGBTable in UTF-32 plus
+64 KiB for the wrapper and padding.
+The RGBTable declares the input and output of a
+full-range display look. A 1D table expands into three independent channel
+curves on the 3D grid. The look runs at amount 1. Its provenance records
+`authored_for: adobe-camera-raw` and `base_rendering: linear-clip-srgb`,
+the display base LumaForge renders. `ProcessVersion` selects Camera Raw's base.
+Ingest accepts profile metadata and `ConvertToGrayscale="False"`, reports
+other grayscale values and unknown settings, and refuses gamut extension.
 
 `look inspect` and `look ingest` validate the table before offering contract
 candidates. An invalid table exits 2 with `look.parse_failed` and an action to
