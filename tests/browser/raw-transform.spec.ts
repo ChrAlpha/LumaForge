@@ -18,7 +18,7 @@ import {
   PUBLIC_DNG,
   PUBLIC_DNG_SIZE,
 } from './support/fixtures'
-import { settledCpuFrame } from './support/frames'
+import { settledCpuFrame, settledGpuScreenshot } from './support/frames'
 import {
   chooseRaw,
   chooseReplacement,
@@ -27,6 +27,7 @@ import {
   exportFullResolution,
   exportSurface,
   fullExportButton,
+  gpuCanvas,
   hqExportButton,
   isChromium,
   isMobile,
@@ -778,10 +779,13 @@ test('full-resolution export delivers the committed geometry, not a crop of the 
   // A WebGPU canvas's drawing buffer may be recycled after presentation.
   // Capture the visible, untransformed photo before the Transform overlay can
   // cover it, rather than treating an empty drawImage readback as a reference.
-  const originalPng = await page.locator('.raw-preview-canvas').screenshot({
-    animations: 'disabled',
-    style:
-      '.raw-lab-compare-handle, .raw-lab-compare-label { visibility: hidden !important; }',
+  const originalPng = await settledGpuScreenshot(page, {
+    screenshot: () =>
+      gpuCanvas(page).screenshot({
+        animations: 'disabled',
+        style:
+          '.raw-lab-compare-handle, .raw-lab-compare-label { visibility: hidden !important; }',
+      }),
   })
 
   await openTool(page, 'Transform')

@@ -4,10 +4,23 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /** The lifetime surface of a preview GPU pipeline. */
 export interface PreviewLifecyclePipeline {
   initialize: () => Promise<void>
+  waitForGpu: () => Promise<void>
   dispose: () => void
   /** Tells the owner when anyone disposes the pipeline, so it forgets it. */
   onDisposed?: (listener: () => void) => () => void
   getResourceStats?: () => { estimatedBytes: number }
+}
+
+export type PreviewPipelineRegistry = Map<
+  HTMLCanvasElement,
+  Pick<PreviewLifecyclePipeline, 'waitForGpu'>
+>
+
+declare global {
+  interface Window {
+    /** Installed by browser tests that capture the composited preview. */
+    __LUMAFORGE_PREVIEW_PIPELINES__?: PreviewPipelineRegistry
+  }
 }
 
 /** What a published pipeline holds while its owner keeps it. */
@@ -102,6 +115,7 @@ export function usePreviewPipelineLifecycle<
 
     const canvas = canvasRef.current
     if (!canvas) return
+    const registry = window.__LUMAFORGE_PREVIEW_PIPELINES__
 
     let pipeline: TPipeline | null = null
     let unsubscribeDisposed: (() => void) | null = null
@@ -115,6 +129,7 @@ export function usePreviewPipelineLifecycle<
       disposed = true
       unsubscribeDisposed?.()
       unsubscribeDisposed = null
+      if (registry?.get(canvas) === forgotten) registry.delete(canvas)
       if (pipelineRef.current === forgotten) {
         pipelineRef.current = null
         publish(null, null)
@@ -154,6 +169,7 @@ export function usePreviewPipelineLifecycle<
         if (cancelled || disposed) return
 
         pipelineRef.current = created
+        registry?.set(canvas, created)
         publish(created, handle)
         setIsInitialized(true)
       } catch (error) {

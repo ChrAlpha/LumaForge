@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import type { Locator, Page } from '@playwright/test'
@@ -92,28 +93,155 @@ export async function nextCpuFrame(page: Page, from: CanvasDigest) {
   return settledCpuFrame(page)
 }
 
+/** The app's covers: the camera JPEG shown over the processed canvas. */
+const PHOTO_COVERS =
+  '[data-raw-preview-handoff-preview], img.raw-preview-embedded'
+
+export type GpuScreenshotOptions = {
+  /** Takes the PNG; by default, the processed canvas as composited. */
+  screenshot?: () => Promise<Buffer>
+  /** Whether a dual-GPU split's original layer is part of the capture. */
+  includeOriginal?: boolean
+  /**
+   * The screenshot style hides the app's covers to measure the GPU layers
+   * beneath them. Otherwise the capture waits until no cover is shown.
+   */
+  underlay?: boolean
+}
+
 /**
- * The GPU canvas as the page composites it, once two captures in a row agree.
- * A WebGPU canvas cannot be read back from script once presented, so the
- * capture is a screenshot of the canvas element alone.
+ * Waits until the processed canvas has a published pipeline and, for a
+ * visible-photo capture, until no cover hides it. A pipeline still
+ * initializing or a stage that has not mounted its canvas is waited for; a
+ * stage that shows the CPU preview instead is refused at once.
  */
-export async function settledGpuFrame(page: Page) {
-  await expect(gpuCanvas(page)).toBeVisible({ timeout: 60_000 })
-  let previous = await gpuCanvas(page).screenshot({ animations: 'disabled' })
+async function gpuPhotoShown(page: Page, underlay: boolean) {
+  const state = async () => {
+    const gpu = await page.evaluate(
+      ({ covers, underlay }) => {
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          'canvas.raw-preview-canvas',
+        )
+        if (!canvas) return null
+        if (!window.__LUMAFORGE_PREVIEW_PIPELINES__?.has(canvas))
+          return 'initializing'
+        return !underlay && document.querySelector(covers) ? 'covered' : 'shown'
+      },
+      { covers: PHOTO_COVERS, underlay },
+    )
+    return gpu ?? ((await cpuCanvas(page).count()) ? 'cpu' : 'mounting')
+  }
+  let reached = ''
+  await expect
+    .poll(async () => (reached = await state()), { timeout: 60_000 })
+    .toMatch(/^(shown|cpu)$/)
+  if (reached === 'cpu')
+    throw new Error(
+      'No live preview pipeline for the processed canvas: the stage shows the CPU preview',
+    )
+}
+
+/**
+ * One capture attempt. It reads what the stage composites (the processed
+ * canvas, a dual-GPU original and any cover), drains those pipelines, takes
+ * the screenshot and keeps it only if the composition is still the one it
+ * drained. A covered visible-photo attempt is skipped.
+ */
+async function captureDrained(
+  page: Page,
+  screenshot: () => Promise<Buffer>,
+  includeOriginal: boolean,
+  underlay: boolean,
+): Promise<Buffer | null> {
+  const unchanged = await page.evaluateHandle(
+    async ({ covers, includeOriginal, underlay }) => {
+      const compose = () => {
+        const processed = document.querySelector<HTMLCanvasElement>(
+          'canvas.raw-preview-canvas',
+        )
+        const dual =
+          includeOriginal &&
+          !!processed?.closest('[data-compare-mode="dual-gpu"]')
+        const original = dual
+          ? (processed!
+              .closest('[data-raw-preview-surface]')
+              ?.querySelector<HTMLCanvasElement>(
+                'canvas.raw-preview-original-gpu-canvas',
+              ) ?? null)
+          : null
+        const covered = !underlay && !!document.querySelector(covers)
+        return { processed, dual, original, covered }
+      }
+      const drawn = compose()
+      if (drawn.covered) return null
+      const registry = window.__LUMAFORGE_PREVIEW_PIPELINES__
+      const processed = drawn.processed && registry?.get(drawn.processed)
+      if (!processed)
+        throw new Error('No live preview pipeline for the processed canvas')
+      const pipelines = [processed]
+      if (drawn.dual) {
+        const original = drawn.original && registry?.get(drawn.original)
+        if (!original)
+          throw new Error('No live preview pipeline for the original canvas')
+        pipelines.push(original)
+      }
+      await Promise.all(pipelines.map((pipeline) => pipeline.waitForGpu()))
+      return () => {
+        const now = compose()
+        return (
+          now.processed === drawn.processed &&
+          now.dual === drawn.dual &&
+          now.original === drawn.original &&
+          now.covered === drawn.covered
+        )
+      }
+    },
+    { covers: PHOTO_COVERS, includeOriginal, underlay },
+  )
+  try {
+    if (await unchanged.evaluate((check) => check === null)) return null
+    const png = await screenshot()
+    return (await unchanged.evaluate((check) => check!())) ? png : null
+  } finally {
+    await unchanged.dispose()
+  }
+}
+
+/**
+ * The GPU photo once two drained captures in a row agree. A presented WebGPU
+ * canvas has no script-readable drawing buffer, so each capture is a
+ * compositor screenshot taken after the pipelines it shows have drained.
+ */
+export async function settledGpuScreenshot(
+  page: Page,
+  {
+    screenshot = () => gpuCanvas(page).screenshot({ animations: 'disabled' }),
+    includeOriginal = true,
+    underlay = false,
+  }: GpuScreenshotOptions = {},
+) {
+  await gpuPhotoShown(page, underlay)
+  const capture = () =>
+    captureDrained(page, screenshot, includeOriginal, underlay)
+  let previous = await capture()
   await expect
     .poll(
       async () => {
-        const next = await gpuCanvas(page).screenshot({
-          animations: 'disabled',
-        })
-        const settled = next.equals(previous)
+        const next = await capture()
+        const settled = !!next && !!previous && next.equals(previous)
         previous = next
         return settled
       },
       { intervals: [400], timeout: 30_000 },
     )
     .toBe(true)
-  return createHash('sha256').update(previous).digest('hex')
+  return previous!
+}
+
+export async function settledGpuFrame(page: Page) {
+  return createHash('sha256')
+    .update(await settledGpuScreenshot(page))
+    .digest('hex')
 }
 
 /** The hash of the settled photo on the project's own preview executor. */
