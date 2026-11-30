@@ -4,27 +4,25 @@ import { Aperture } from 'lucide-react'
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
-import { getProfileContractLabel } from '../../../services/look/lut-contract-labels'
-import type { LUTPickerOption } from '../../../services/look/lut-output-options'
+import type { LUTPickerRow } from '../../../services/look/lut-picker-model'
 
 export type LUTProfileButtonSize = 'comfortable' | 'touch'
 export type LUTProfileButtonSurface = 'paper' | 'on-photo'
 
 export function LUTProfileButton({
-  option: { value: profile, selected },
+  option: { value: profile, label: buttonLabel, selected },
   onSelect,
   highlighted = false,
   size = 'comfortable',
   surface = 'paper',
 }: {
-  option: LUTPickerOption<LUTColorProfile>
+  option: LUTPickerRow<LUTColorProfile>
   onSelect: (profile: LUTColorProfile) => void
   highlighted?: boolean
   size?: LUTProfileButtonSize
   surface?: LUTProfileButtonSurface
 }) {
   const { t } = useI18n()
-  const buttonLabel = getProfileContractLabel(profile)
   const isTouch = size === 'touch'
   const isOnPhoto = surface === 'on-photo'
 

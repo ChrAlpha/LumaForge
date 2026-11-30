@@ -2,10 +2,7 @@ import { TIER1_LUT_COLOR_PROFILES } from '@lumaforge/luma-color-runtime'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  buildLUTPickerOptions,
-  toSearchOutputOption,
-} from '../../../services/look/lut-output-options'
+import { deriveLUTPicker } from '../../../services/look/lut-picker-model'
 import { LUTOutputOptionButton } from './LUTOutputOptionButton'
 import { LUTProfileButton } from './LUTProfileButton'
 
@@ -15,7 +12,7 @@ describe('lUTProfileButton', () => {
   it('names the contract, reports selection, and selects its profile', () => {
     const onSelect = vi.fn()
     const name = `Use ${profile.label} as LUT input`
-    const [option] = buildLUTPickerOptions([profile], []).suggested
+    const [option] = deriveLUTPicker({ draft: {} }, [profile]).inputs.suggested
     const { rerender } = render(
       <LUTProfileButton option={option} onSelect={onSelect} />,
     )
@@ -46,22 +43,21 @@ describe('lUTProfileButton', () => {
 
 describe('lUTOutputOptionButton', () => {
   it('names the output, reports selection, and selects its option', () => {
-    const output = toSearchOutputOption(profile)
-    const [option] = buildLUTPickerOptions([output], []).suggested
+    const [option] = deriveLUTPicker({ draft: {} }, [profile]).outputs.suggested
     const onSelect = vi.fn()
     const { rerender } = render(
       <LUTOutputOptionButton option={option} onSelect={onSelect} />,
     )
 
     const button = screen.getByRole('button', {
-      name: `Use ${output.label} as LUT output`,
+      name: `Use ${option.label} as LUT output`,
     })
     expect(button).toHaveAttribute('aria-pressed', 'false')
     expect(button).toBeEnabled()
-    expect(button).toHaveTextContent(output.label)
+    expect(button).toHaveTextContent(option.label)
 
     fireEvent.click(button)
-    expect(onSelect).toHaveBeenCalledWith(output)
+    expect(onSelect).toHaveBeenCalledWith(option.value)
 
     rerender(
       <LUTOutputOptionButton
@@ -72,7 +68,7 @@ describe('lUTOutputOptionButton', () => {
       />,
     )
     expect(
-      screen.getByRole('button', { name: `Use ${output.label} as LUT output` }),
+      screen.getByRole('button', { name: `Use ${option.label} as LUT output` }),
     ).toHaveAttribute('aria-pressed', 'true')
   })
 })

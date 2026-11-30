@@ -9,8 +9,7 @@ import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
 import { useLutContractBrowserState } from '../../../hooks/useLutContractBrowserState'
-import type { LUTOutputOption } from '../../../services/look/lut-output-options'
-import { composeLUTOutputOption } from '../../../services/look/lut-output-options'
+import type { LUTPickerOutput } from '../../../services/look/lut-picker-model'
 import { LUTOutputOptionButton } from '../../shared/lut/LUTOutputOptionButton'
 import { LUTProfileButton } from '../../shared/lut/LUTProfileButton'
 import {
@@ -55,24 +54,22 @@ export function LUTContractBrowser({
   useScrollEdgeFade(listEl, { enabled: open })
   const [query, setQuery] = useState('')
   const [step, setStep] = useState<LUTContractBrowserStep>('input')
-  const [draftInputProfile, setDraftInputProfile] =
-    useState<LUTColorProfile | null>(currentProfile ?? null)
-  const { inputs, outputs } = useLutContractBrowserState({
-    query,
-    suggestions,
-    currentProfile,
-    draftInputProfile,
-  })
+  const { inputs, outputs, input, reset, selectInput, selectOutput } =
+    useLutContractBrowserState({
+      query,
+      suggestions,
+      currentProfile,
+    })
 
   useEffect(() => {
     if (!open) return
     setQuery('')
     setStep(initialStep ?? 'input')
-    setDraftInputProfile(initialInputDraft ?? currentProfile ?? null)
+    reset(initialInputDraft)
     setBrowserLayout(
       getViewportBoundedBrowserLayout(triggerRef.current ?? undefined),
     )
-  }, [currentProfile, initialInputDraft, initialStep, open, triggerRef])
+  }, [initialInputDraft, initialStep, open, reset, triggerRef])
 
   const updateBrowserLayout = useCallback(() => {
     if (!open) return
@@ -110,12 +107,14 @@ export function LUTContractBrowser({
   }, [open, triggerRef, updateBrowserLayout])
 
   const handleInputSelect = (profile: LUTColorProfile) => {
-    setDraftInputProfile(profile)
+    selectInput(profile)
     setStep('output')
   }
 
-  const handleOutputSelect = (option: LUTOutputOption) => {
-    onSelect(composeLUTOutputOption(option, draftInputProfile))
+  const handleOutputSelect = (option: LUTPickerOutput) => {
+    const { contract } = selectOutput(option)
+    if (!contract) return
+    onSelect(contract)
     onClose({ restoreFocus: true })
   }
 
@@ -131,9 +130,9 @@ export function LUTContractBrowser({
           dialogLabel={t('raw.lutContract.browser')}
           title={t('raw.lutContract.browser')}
           description={
-            draftInputProfile
+            input
               ? t('raw.lutContract.inputPrefix', {
-                  label: draftInputProfile.label,
+                  label: input.label,
                 })
               : t('raw.lutContract.chooseInputOutput')
           }

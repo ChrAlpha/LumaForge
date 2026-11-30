@@ -1,7 +1,4 @@
-import {
-  getLUTColorProfile,
-  TIER1_LUT_COLOR_PROFILES,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import {
   lookSourceSha256,
   sourceContentIdFromBytes,
@@ -20,11 +17,11 @@ import type { ImageSession } from '../../model/session'
 import { createTestCube } from '../../test-support/builders'
 import { getResolvedProfile } from './lut-contract'
 import {
-  buildLUTPickerOptions,
-  composeLUTOutputOption,
-  toProfileOutputOption,
-  toSearchOutputOption,
-} from './lut-output-options'
+  deriveLUTPicker,
+  pickerApplication,
+  selectInput,
+  selectOutput,
+} from './lut-picker-model'
 import type { LutLoadContext, LutNotification } from './orchestrate-lut-load'
 import {
   orchestrateLutLoadFromFile,
@@ -527,24 +524,16 @@ describe('lUT contract provenance', () => {
     if (lut.profileResolution.kind !== 'confirmed')
       throw new Error('Expected file contract')
     const profile = getResolvedProfile(null, lut.profileResolution)!
-    const inputs = buildLUTPickerOptions([], TIER1_LUT_COLOR_PROFILES, {
-      applied: profile,
-    })
-    const outputs = buildLUTPickerOptions(
-      [],
-      TIER1_LUT_COLOR_PROFILES.map(toSearchOutputOption),
-      { applied: toProfileOutputOption(profile) },
-    )
+    const state = { applied: profile, draft: {} }
+    const { inputs, outputs } = deriveLUTPicker(state, [])
     const [input] = inputs.groups
       .flatMap((group) => group.items)
       .filter((row) => row.selected)
     const [output] = outputs.groups
       .flatMap((group) => group.items)
       .filter((row) => row.selected)
-    orchestrateProfileSelection(
-      composeLUTOutputOption(output.value, input.value),
-      ctx,
-    )
+    const selected = selectOutput(selectInput(state, input.value), output.value)
+    orchestrateProfileSelection(pickerApplication(selected).contract!, ctx)
     expect(notifications.map((entry) => entry.kind)).toEqual(['loaded'])
     expect(getStoredLUTContractSelection(lut.fingerprint)).toEqual(
       lut.profileResolution.contract,

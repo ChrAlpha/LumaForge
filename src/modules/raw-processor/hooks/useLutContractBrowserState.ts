@@ -1,55 +1,54 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { TIER1_LUT_COLOR_PROFILES } from '@lumaforge/luma-color-runtime'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
-import type { LUTOutputOption } from '../services/look/lut-output-options'
+import type {
+  LUTPickerOutput,
+  LUTPickerState,
+} from '../services/look/lut-picker-model'
 import {
-  buildLUTPickerOptions,
-  isExportableOutputOption,
-  toProfileOutputOption,
-  toSearchOutputOption,
-} from '../services/look/lut-output-options'
-
-type UseLutContractBrowserStateInput = {
-  query: string
-  suggestions: LUTColorProfile[]
-  draftInputProfile?: LUTColorProfile | null
-  currentProfile?: LUTColorProfile | null
-}
+  clear,
+  deriveLUTPicker,
+  pickerApplication,
+  selectInput,
+  selectOutput,
+} from '../services/look/lut-picker-model'
 
 export function useLutContractBrowserState({
   query,
   suggestions,
-  currentProfile,
-  draftInputProfile,
-}: UseLutContractBrowserStateInput) {
-  return useMemo(() => {
-    const currentOutput =
-      currentProfile && toProfileOutputOption(currentProfile)
-    const input = draftInputProfile ?? currentProfile
-    const suggestedOutputs = suggestions.map(
-      (profile) =>
-        toProfileOutputOption(profile) ?? toSearchOutputOption(profile),
-    )
-    const canApply = (option: LUTOutputOption) =>
-      isExportableOutputOption(option, input)
-    return {
-      inputs: buildLUTPickerOptions(suggestions, TIER1_LUT_COLOR_PROFILES, {
-        applied: currentProfile,
-        selected: input,
-        query,
-      }),
-      outputs: buildLUTPickerOptions(
-        suggestedOutputs.filter(canApply),
-        TIER1_LUT_COLOR_PROFILES.map(toSearchOutputOption).filter(canApply),
-        {
-          applied:
-            currentOutput && canApply(currentOutput)
-              ? currentOutput
-              : undefined,
-          query,
-        },
-      ),
-    }
-  }, [currentProfile, draftInputProfile, query, suggestions])
+  currentProfile: applied,
+}: {
+  query: string
+  suggestions: readonly LUTColorProfile[]
+  currentProfile?: LUTColorProfile
+}) {
+  const [draft, setDraft] = useState<LUTPickerState['draft']>({})
+  const state = useMemo(() => ({ applied, draft }), [applied, draft])
+  const model = useMemo(
+    () => deriveLUTPicker(state, suggestions, query),
+    [state, suggestions, query],
+  )
+
+  const reset = useCallback(
+    (input?: LUTColorProfile | null) => {
+      setDraft((previous) => {
+        const start = clear({ applied, draft: previous })
+        return input ? selectInput(start, input).draft : start.draft
+      })
+    },
+    [applied],
+  )
+
+  return {
+    ...model,
+    reset,
+    selectInput(input: LUTColorProfile) {
+      setDraft(selectInput(state, input).draft)
+    },
+    selectOutput(output: LUTPickerOutput) {
+      const next = selectOutput(state, output)
+      setDraft(next.draft)
+      return pickerApplication(next)
+    },
+  }
 }

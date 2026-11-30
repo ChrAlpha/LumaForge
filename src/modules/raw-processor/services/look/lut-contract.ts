@@ -9,6 +9,7 @@ import {
   describeContractInput,
   getLUTColorProfile,
   hasDisplayLikeInput,
+  resolveUnsupportedLUTOutputReason,
 } from '@lumaforge/luma-color-runtime'
 
 import type { LUTContractSelectionState } from '../../model/session'
@@ -38,10 +39,17 @@ export function getResolvedProfile(
 ) {
   if (resolution?.kind === 'confirmed') {
     const { contract } = resolution
-    const names = describeContractInput(contract)
-    const input = getLUTColorProfile(names.id)
-    const { inputProfile: _inputProfile, ...fields } = contract
-    return { aliases: [], ...input, ...fields, ...names }
+    const { inputProfile, ...fields } = contract
+    const input = inputProfile ? getLUTColorProfile(inputProfile) : undefined
+    // A display name derived from the signals can coincide with a registry ID.
+    // Only a named contract carries that ID back to storage.
+    return {
+      aliases: [],
+      ...input,
+      ...fields,
+      label: describeContractInput(contract).label,
+      id: inputProfile ?? '',
+    }
   }
   if (selection?.status === 'confirmed') {
     return getLUTColorProfile(selection.profileId)
@@ -80,45 +88,12 @@ export function describeLUTContractOutput(
 
 /** The profile, when its output side is known well enough to apply it. */
 export function toSelectableContract(profile: LUTColorProfile) {
-  if (describeLUTContractOutput(profile).kind === 'missing') return undefined
-  return profile
-}
-
-function getComposedContractRole(
-  inputProfile: LUTColorProfile,
-  outputProfile: LUTColorProfile,
-): LUTColorProfile['role'] {
-  const outputIsDisplayLike = hasDisplayLikeInput(outputProfile)
-  const outputMatchesInput =
-    inputProfile.inputGamut === outputProfile.inputGamut &&
-    inputProfile.inputTransfer === outputProfile.inputTransfer
-
   if (
-    inputProfile.role === 'display-look' &&
-    hasDisplayLikeInput(inputProfile)
-  ) {
-    return 'display-look'
-  }
-  if (outputIsDisplayLike) return 'combined-look-output'
-  if (outputMatchesInput) return 'scene-creative'
-  return 'technical-output'
-}
-
-/**
- * Completes a contract from two picks: the input profile keeps its input
- * side, and the output profile's input side becomes the contract's output.
- */
-export function composeLUTContractProfile(
-  inputProfile: LUTColorProfile,
-  outputProfile: LUTColorProfile,
-): LUTColorProfile {
-  return {
-    ...inputProfile,
-    role: getComposedContractRole(inputProfile, outputProfile),
-    outputGamut: outputProfile.inputGamut,
-    outputTransfer: outputProfile.inputTransfer,
-    outputRange: outputProfile.inputRange,
-  }
+    describeLUTContractOutput(profile).kind === 'missing' ||
+    resolveUnsupportedLUTOutputReason(profile)
+  )
+    return undefined
+  return profile
 }
 
 export type LUTContractView =

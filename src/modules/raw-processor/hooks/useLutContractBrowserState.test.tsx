@@ -1,5 +1,5 @@
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { useLutContractBrowserState } from './useLutContractBrowserState'
@@ -54,12 +54,11 @@ describe('useLutContractBrowserState', () => {
       useLutContractBrowserState({
         query: 'Display P3',
         suggestions: [first, second],
-        draftInputProfile: p3,
         currentProfile: second,
       }),
     )
     expect(result.current.inputs.suggested).toMatchObject([
-      { selected: true, value: first },
+      { selected: true, value: second },
     ])
     expect(result.current.outputs.suggested).toMatchObject([
       { selected: false, value: { range: 'full' } },
@@ -100,7 +99,7 @@ describe('useLutContractBrowserState', () => {
     ).toMatchObject([{ selected: true, value: registry }])
     expect(
       result.current.outputs.groups.flatMap((group) => group.items),
-    ).toMatchObject([{ selected: true, value: { label: registry.label } }])
+    ).toMatchObject([{ selected: true, label: registry.label }])
   })
   it('offers the five display spaces and shows a selected output only once', () => {
     const p3 = getLUTColorProfile('display-p3-srgb')!
@@ -108,7 +107,6 @@ describe('useLutContractBrowserState', () => {
       useLutContractBrowserState({
         query: '',
         suggestions: [],
-        draftInputProfile: p3,
         currentProfile: {
           ...p3,
           outputGamut: p3.inputGamut,
@@ -140,21 +138,20 @@ describe('useLutContractBrowserState', () => {
 
   it('offers linear output for a display input and filters it out when the draft changes to log', () => {
     const linear = getLUTColorProfile('srgb-linear')!
-    const { result, rerender } = renderHook(
-      (inputId: string) =>
-        useLutContractBrowserState({
-          query: '',
-          suggestions: [],
-          draftInputProfile: getLUTColorProfile(inputId),
-        }),
-      { initialProps: 'display-p3-srgb' },
+    const { result } = renderHook(() =>
+      useLutContractBrowserState({ query: '', suggestions: [] }),
+    )
+    act(() =>
+      result.current.selectInput(getLUTColorProfile('display-p3-srgb')!),
     )
     const outputIds = () =>
       result.current.outputs.groups.flatMap((group) =>
         group.items.map((row) => row.value.sourceProfile.id),
       )
     expect(outputIds()).toContain(linear.id)
-    rerender('panasonic-vgamut-vlog')
+    act(() =>
+      result.current.selectInput(getLUTColorProfile('panasonic-vgamut-vlog')!),
+    )
     expect(outputIds()).not.toContain(linear.id)
   })
 

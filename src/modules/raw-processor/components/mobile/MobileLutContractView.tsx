@@ -3,7 +3,6 @@ import { useEffect, useId, useRef } from 'react'
 
 import { useI18n } from '~/lib/i18n'
 
-import { toSelectableContract } from '../../services/look/lut-contract'
 import { LUTOutputOptionButton } from '../shared/lut/LUTOutputOptionButton'
 import { LUTProfileButton } from '../shared/lut/LUTProfileButton'
 import { handLostFocusTo } from './focus-handoff'
@@ -23,12 +22,9 @@ const groupHeading =
 export function MobileLutContractView({
   lutName,
   editor,
-  onExit,
 }: {
   lutName: string
   editor: ContractEditor
-  /** Leave the contract view for the strip. */
-  onExit: () => void
 }) {
   const { t } = useI18n()
   const titleId = useId()
@@ -66,7 +62,7 @@ export function MobileLutContractView({
               ? t('raw.mobile.look.contractBackToLooks')
               : t('raw.mobile.look.contractBackToInput')
           }
-          onClick={isInput ? onExit : editor.back}
+          onClick={isInput ? editor.close : editor.back}
           className="grid size-11 place-items-center rounded-md text-lf-on-photo-ink/72 transition-[color,translate] duration-[120ms] hover:text-lf-on-photo-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 active:translate-y-[0.5px]"
         >
           <ArrowLeft aria-hidden="true" className="size-[18px]" />
@@ -100,34 +96,35 @@ export function MobileLutContractView({
             className="flex flex-wrap gap-1.5"
           >
             {editor.inputs.suggested.map(
-              ({ key, selected, value: profile }) => {
-                const completes = Boolean(toSelectableContract(profile))
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={selected}
-                    data-completes-contract={completes || undefined}
-                    aria-label={
-                      completes
-                        ? undefined
-                        : t('raw.lutContract.useInput', {
-                            label: profile.label,
-                          })
-                    }
-                    onClick={() => editor.applyRecommendation(profile)}
-                    className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-lf-pill bg-[oklch(0.96_0.006_255/0.06)] px-3 text-[0.74rem] font-semibold text-lf-on-photo-ink transition-[background-color,translate] duration-[120ms] hover:bg-[oklch(0.96_0.006_255/0.1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 active:translate-y-[0.5px] aria-pressed:bg-lf-on-photo-bg-strong aria-pressed:text-lf-green-soft aria-pressed:ring-1 aria-pressed:ring-inset"
-                  >
-                    <span className="min-w-0 truncate">{profile.label}</span>
-                    {completes && (
-                      <span className="shrink-0 text-lf-on-photo-ink/72">
-                        {' · '}
-                        {t('raw.mobile.look.apply')}
-                      </span>
-                    )}
-                  </button>
-                )
-              },
+              ({ key, label, selected, value: profile, recommendation }) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={selected}
+                  data-completes-contract={recommendation ? true : undefined}
+                  aria-label={
+                    recommendation
+                      ? undefined
+                      : t('raw.lutContract.useInput', {
+                          label,
+                        })
+                  }
+                  onClick={() =>
+                    recommendation
+                      ? editor.apply(recommendation)
+                      : editor.selectInput(profile)
+                  }
+                  className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-lf-pill bg-[oklch(0.96_0.006_255/0.06)] px-3 text-[0.74rem] font-semibold text-lf-on-photo-ink transition-[background-color,translate] duration-[120ms] hover:bg-[oklch(0.96_0.006_255/0.1)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 active:translate-y-[0.5px] aria-pressed:bg-lf-on-photo-bg-strong aria-pressed:text-lf-green-soft aria-pressed:ring-1 aria-pressed:ring-inset"
+                >
+                  <span className="min-w-0 truncate">{label}</span>
+                  {recommendation && (
+                    <span className="shrink-0 text-lf-on-photo-ink/72">
+                      {' · '}
+                      {t('raw.mobile.look.apply')}
+                    </span>
+                  )}
+                </button>
+              ),
             )}
           </div>
         )}

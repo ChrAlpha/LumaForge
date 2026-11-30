@@ -8,9 +8,7 @@ import { useLutContractBrowserState } from '../../hooks/useLutContractBrowserSta
 import { useLutContractSummary } from '../../hooks/useLutContractSummary'
 import type { LUTContractSelectionState } from '../../model/session'
 import type { LUTContractView } from '../../services/look/lut-contract'
-import { toSelectableContract } from '../../services/look/lut-contract'
-import type { LUTOutputOption } from '../../services/look/lut-output-options'
-import { composeLUTOutputOption } from '../../services/look/lut-output-options'
+import type { LUTPickerOutput } from '../../services/look/lut-picker-model'
 import type { LookContractStep } from './MobileLookFooter'
 
 /**
@@ -32,26 +30,23 @@ export function useMobileLutContractEditor({
   lutProfileSelection,
   lutProfileResolution,
   onLutProfileSelect,
-  onComplete,
+  onClose,
 }: {
   lutProfileSelection?: LUTContractSelectionState | null
   lutProfileResolution?: LUTContractResolution | null
   onLutProfileSelect: (profile: LUTColorProfile) => void
-  /** The contract is complete; the editor's job is done. */
-  onComplete: () => void
+  /** Return to the Look strip after applying or leaving the draft. */
+  onClose: () => void
 }) {
   const [contractQuery, setContractQuery] = useState('')
   const summary = useLutContractSummary({
     lutProfileSelection,
     lutProfileResolution,
   })
-  const [draftInputProfile, setDraftInputProfile] =
-    useState<LUTColorProfile | null>(summary.resolvedProfile ?? null)
-  const { inputs, outputs } = useLutContractBrowserState({
+  const picker = useLutContractBrowserState({
     query: contractQuery,
     suggestions: summary.profileSuggestions,
     currentProfile: summary.resolvedProfile,
-    draftInputProfile,
   })
   const [contractStep, setContractStep] = useState<LookContractStep>(() =>
     initialContractStep(summary.contractView.status),
@@ -61,39 +56,31 @@ export function useMobileLutContractEditor({
     step: LookContractStep = initialContractStep(summary.contractView.status),
     draftOverride?: LUTColorProfile | null,
   ) => {
-    setDraftInputProfile(
-      draftOverride !== undefined
-        ? draftOverride
-        : (summary.resolvedProfile ?? null),
-    )
+    picker.reset(draftOverride)
     setContractQuery('')
     setContractStep(step)
   }
 
   const selectInput = (profile: LUTColorProfile) => {
-    setDraftInputProfile(profile)
+    picker.selectInput(profile)
     setContractQuery('')
     setContractStep('output')
   }
 
-  const selectOutput = (option: LUTOutputOption) => {
-    onLutProfileSelect(composeLUTOutputOption(option, draftInputProfile))
+  const close = () => {
+    picker.reset()
     setContractQuery('')
-    onComplete()
+    onClose()
   }
 
-  /**
-   * A recommendation that declares its output completes the contract in one
-   * tap; one that names only its input drafts it and moves on to the output.
-   */
-  const applyRecommendation = (profile: LUTColorProfile) => {
-    if (toSelectableContract(profile)) {
-      onLutProfileSelect(profile)
-      setContractQuery('')
-      onComplete()
-      return
-    }
-    selectInput(profile)
+  const apply = (profile: LUTColorProfile) => {
+    onLutProfileSelect(profile)
+    close()
+  }
+
+  const selectOutput = (option: LUTPickerOutput) => {
+    const { contract } = picker.selectOutput(option)
+    if (contract) apply(contract)
   }
 
   const back = () => {
@@ -103,16 +90,17 @@ export function useMobileLutContractEditor({
 
   return {
     ...summary,
-    inputs,
-    outputs,
+    inputs: picker.inputs,
+    outputs: picker.outputs,
     contractStep,
     contractQuery,
-    draftInputProfile,
+    draftInputProfile: picker.input,
     setContractQuery,
     start,
     back,
     selectInput,
     selectOutput,
-    applyRecommendation,
+    apply,
+    close,
   }
 }

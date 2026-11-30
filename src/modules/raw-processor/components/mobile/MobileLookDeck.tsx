@@ -100,9 +100,7 @@ export function MobileLookDeck(props: {
     lutProfileSelection: look.lutProfileSelection,
     lutProfileResolution: look.lutProfileResolution,
     onLutProfileSelect: look.onLutProfileSelect,
-    // A complete contract hands the deck back to the strip, whose footer
-    // then reads the confirmed line.
-    onComplete: () => onViewChange('strip'),
+    onClose: () => onViewChange('strip'),
   })
   const lutApplied = Boolean(look.currentLutName)
   const appliedName = lutApplied
@@ -240,7 +238,6 @@ export function MobileLookDeck(props: {
         <MobileLutContractView
           lutName={resolveAppliedLookTitle({ entries, applied, loaded }) ?? ''}
           editor={editor}
-          onExit={() => onViewChange('strip')}
         />
       </m.div>
     )

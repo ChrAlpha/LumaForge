@@ -16,7 +16,7 @@ describe('useMobileLutContractEditor', () => {
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
-        onComplete: vi.fn(),
+        onClose: vi.fn(),
         lutProfileSelection: {
           status: 'confirmed',
           fingerprint: 'lut-test',
@@ -72,7 +72,7 @@ describe('useMobileLutContractEditor', () => {
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
-        onComplete: vi.fn(),
+        onClose: vi.fn(),
         lutProfileResolution: {
           kind: 'confirmed',
           contract: toLUTContractSelection(confirmedProfile),

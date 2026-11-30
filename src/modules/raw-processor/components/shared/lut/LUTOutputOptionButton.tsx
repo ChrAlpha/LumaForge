@@ -1,41 +1,52 @@
+import type { UnsupportedLUTOutputCause } from '@lumaforge/luma-color-runtime'
 import { Monitor } from 'lucide-react'
+import { useId } from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
 import type {
-  LUTOutputOption,
-  LUTPickerOption,
-} from '../../../services/look/lut-output-options'
+  LUTPickerOutput,
+  LUTPickerOutputRow,
+} from '../../../services/look/lut-picker-model'
 
 export type LUTOutputOptionButtonSize = 'comfortable' | 'touch'
 export type LUTOutputOptionButtonSurface = 'paper' | 'on-photo'
 
+const reasonKeys = {
+  'output-transfer-linear': 'raw.lutContract.linearOutputNeedsDisplayLook',
+  'output-range-unknown': 'raw.lutContract.chooseKnownOutputRange',
+  'output-profile-missing': 'raw.lutContract.needsOutput',
+} as const satisfies Record<UnsupportedLUTOutputCause, string>
+
 export function LUTOutputOptionButton({
-  option: { value, selected },
+  option: { value, label, selected, reason },
   onSelect,
   highlighted = false,
   size = 'comfortable',
   surface = 'paper',
 }: {
-  option: LUTPickerOption<LUTOutputOption>
-  onSelect: (option: LUTOutputOption) => void
+  option: LUTPickerOutputRow
+  onSelect: (option: LUTPickerOutput) => void
   highlighted?: boolean
   size?: LUTOutputOptionButtonSize
   surface?: LUTOutputOptionButtonSurface
 }) {
   const { t } = useI18n()
+  const reasonId = useId()
   const isTouch = size === 'touch'
   const isOnPhoto = surface === 'on-photo'
 
   return (
     <button
       type="button"
-      aria-label={t('raw.lutContract.useOutput', { label: value.label })}
+      aria-label={t('raw.lutContract.useOutput', { label })}
+      aria-describedby={reason ? reasonId : undefined}
+      disabled={Boolean(reason)}
       aria-pressed={selected}
       onClick={() => onSelect(value)}
       className={clsxm(
-        'group/lut-row relative grid w-full min-w-0 items-center rounded-md text-left transition-colors duration-150 ease-out',
+        'group/lut-row relative grid w-full min-w-0 items-center rounded-md text-left transition-colors duration-150 ease-out disabled:cursor-not-allowed',
         isOnPhoto ? 'text-lf-on-photo-ink/76' : 'text-lf-on-surface/75',
         isOnPhoto
           ? 'hover:bg-lf-on-photo-bg-strong hover:text-lf-on-photo-ink'
@@ -89,7 +100,12 @@ export function LUTOutputOptionButton({
           selected ? 'font-semibold' : 'font-normal',
         )}
       >
-        {value.label}
+        {label}
+        {reason && (
+          <span id={reasonId} className="block font-normal">
+            {t(reasonKeys[reason])}
+          </span>
+        )}
       </span>
     </button>
   )

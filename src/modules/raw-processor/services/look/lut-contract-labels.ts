@@ -8,7 +8,9 @@ import type { KnownLUTContractOutput, LUTContractOutput } from './lut-contract'
 import { describeLUTContractOutput } from './lut-contract'
 
 /** Names a known contract output for the LUT surfaces. */
-export function formatLUTContractOutput(output: KnownLUTContractOutput) {
+export function formatLUTContractOutput(
+  output: Omit<KnownLUTContractOutput, 'kind'>,
+) {
   const gamut = getColorGamut(output.gamut)?.label ?? output.gamut
   const transfer =
     getTransferFunction(output.transfer)?.label ?? output.transfer
