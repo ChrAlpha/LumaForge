@@ -8,7 +8,13 @@ import {
 } from './hdr-reference'
 import type { HdrTransferFunctionId, TransferFunctionId } from './log-encoding'
 import { isHdrTransfer } from './log-encoding'
-import type { Look, LookContract, LookSignal, TableLookOperator } from './look'
+import type {
+  Look,
+  LookContract,
+  LookOperator,
+  LookSignal,
+  TableLookOperator,
+} from './look'
 import { validateLook } from './look'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
@@ -35,6 +41,14 @@ import {
 } from './selective-color'
 import { resolveToneParams } from './tone'
 import type { UserColorIntent } from './user-color-intent'
+
+/** Each parametric operator without the table fields its step already carries. */
+type ParametricDeclaration =
+  Exclude<LookOperator, TableLookOperator> extends infer Operator
+    ? Operator extends unknown
+      ? Omit<Operator, 'size' | 'domainMin' | 'domainMax' | 'data'>
+      : never
+    : never
 
 export type ExportColorGraphStep =
   | { kind: 'input-linear-prophoto' }
@@ -93,6 +107,8 @@ export type ExportColorGraphStep =
       data: Float32Array
       domainMin: TableLookOperator['domainMin']
       domainMax: TableLookOperator['domainMax']
+      /** What a parametric look declares beyond the table baked from it. */
+      parametric?: ParametricDeclaration
     }
   | {
       kind: 'lut-output-to-srgb'
@@ -308,7 +324,10 @@ export function resolveExportColorGraph(
     }
   }
 
-  const { contract, operator } = input.look
+  const {
+    contract,
+    operator: { size, data, domainMin, domainMax, ...declared },
+  } = input.look
   const sourceGamut =
     contract.role === 'display-look' ? OUTPUT_GAMUT : 'prophoto-rgb'
   const inputMatrix =
@@ -337,10 +356,11 @@ export function resolveExportColorGraph(
     },
     {
       kind: 'lut3d',
-      size: operator.size,
-      data: operator.data,
-      domainMin: operator.domainMin,
-      domainMax: operator.domainMax,
+      size,
+      data,
+      domainMin,
+      domainMax,
+      ...(declared.kind !== 'table3d' && { parametric: declared }),
     },
   ]
 

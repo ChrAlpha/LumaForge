@@ -112,9 +112,9 @@ accepts and nothing looser:
 - Every manifest must pass the render-engine `parseRenderManifest`:
   `manifest_sha256` over the whole file, then the complete `RenderManifest`
   v2 structure. The reader rebuilds the look hash from color-graph
-  descriptor v3 and checks it against `look.look_sha256`. It validates the
-  table declaration, source provenance and agreement between the contract
-  and graph steps. Render the source
+  descriptor v4 and checks it against `look.look_sha256`. It validates the
+  table or recipe declaration, source provenance and agreement between the
+  contract and graph steps. Render the source
   again before using a version 1 manifest with these tools.
 - `lmfg_export_detail` opens `exports/<export_name>.jpg` and its manifest,
   requires a full-resolution export (kind `export`, policy `export-full`),

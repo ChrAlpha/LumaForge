@@ -57,7 +57,7 @@ it('pins the stored RGB band and every continuous boundary statistic across JS e
     '562a69f03c800bf06be41729ce468df51d7da83942b9af3953f72dac808c0fe7',
   )
   expect(report.reference.color_graph_fingerprint).toBe(
-    'a1e87053f487c96586c4361abe72109a33ee857a61b29ae69261dda00fc77a06',
+    'b31422b5cd56ec8cf389090602161a1ad8d43cd9cdcc95b8f4bec643d7a8b1dc',
   )
   expect(report.verdict).toBe('close')
   compareStats(report.encoding!, boundaryStats)

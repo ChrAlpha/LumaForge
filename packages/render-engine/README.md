@@ -56,10 +56,13 @@ included, then the v2 structure without coercing anything. Everything a
 replay executes must be recorded the way the current writers record it, with a
 color-graph descriptor of `COLOR_GRAPH_DESCRIPTOR_VERSION` whose fingerprint
 hashes it, and complete tone, color balance, saturation, strength, and RAW
-render exposure fields. Descriptor version 3 records declared inputs,
-operators, literal constants and the LUT table identity.
-`lookIdentity` projects the effective contract and the declared table.
-`lookIdentityFromDescriptor` reconstructs the same record from descriptor v3.
+render exposure fields. Descriptor version 4 records declared inputs,
+operators, literal constants and the look's operator. A table operator is
+identified by its float32 table digest. A parametric `recipe-rbf` operator
+is identified by its version, grid size and control points, and its baked
+table is left out, since executors recompute it.
+`lookIdentity` projects the effective contract and the declared operator.
+`lookIdentityFromDescriptor` reconstructs the same record from the descriptor.
 `fingerprintLook` hashes its canonical JSON. The manifest reader verifies
 `look.look_sha256` against that digest and requires `look: null` for a plain
 graph. It checks the contract and table declaration against the color runtime
@@ -71,7 +74,7 @@ from it. The browser compares the snapshot with the hash carried by
 `IdentifiedLook` before starting the export. The JPEG can then be delivered
 while the source file is being hashed for the manifest.
 Render again to replace a version 1 manifest. The reader refuses
-descriptors of versions 1 and 2 and reports each issue with its field path.
+descriptors of versions 1 to 3 and reports each issue with its field path.
 
 `checkRecordedExportGeometry` then says whether a structurally valid manifest
 records an export the engine can produce, with a typed refusal when it does

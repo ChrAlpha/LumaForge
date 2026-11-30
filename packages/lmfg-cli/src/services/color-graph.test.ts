@@ -171,7 +171,7 @@ describe('color graph fingerprints', () => {
 
   it('freezes the neutral graph', () => {
     expect(fingerprintOf({})).toBe(
-      '89664876c0de3a5f8c5527e6181aac8c0b11ee13844e074334b565c638527edc',
+      '36606f4f9b41b34426cc07a66e86146c15e979329a9516b1098a18700f4120a5',
     )
   })
 
@@ -194,7 +194,7 @@ describe('color graph fingerprints', () => {
           blue: { saturation: -30, lightness: 5 },
         },
       }),
-    ).toBe('a153c46c3b9ced2501115bd87fe3ecda63ada19698f0ec5ecf1bbb50381971fc')
+    ).toBe('78af03ffdaf9429ddc41a2e343c5ba4fb3f183c73ce27907733508dc738274d3')
   })
 
   it('builds the same graph for absent, null and all-neutral HSL', () => {

@@ -47,7 +47,7 @@ const cases = [
 ] as const
 
 it.each(cases)(
-  'reconstructs the $name golden from its v3 descriptor',
+  'reconstructs the $name golden from its descriptor',
   (example) => {
     const table = generateIdentityLUT(example.size)
     // A display table with a declared red-channel bias, in red-fastest CUBE order.

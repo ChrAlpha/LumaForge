@@ -347,15 +347,29 @@ export const LookShowResultSchema = z.object({
       }),
     )
     .optional(),
-  operator: z.object({
-    kind: z.literal('table3d'),
-    size: z.int().positive(),
-    domain_min: tuple3.readonly(),
-    domain_max: tuple3.readonly(),
-    data_length: z.int().positive(),
-    data_sha256: sha256,
-    data_encoding: z.literal('float32-le'),
-  }),
+  operator: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('table3d'),
+      size: z.int().positive(),
+      domain_min: tuple3.readonly(),
+      domain_max: tuple3.readonly(),
+      data_length: z.int().positive(),
+      data_sha256: sha256,
+      data_encoding: z.literal('float32-le'),
+    }),
+    z.object({
+      kind: z.literal('recipe-rbf'),
+      operator_version: z.literal(1),
+      size: z.int().positive(),
+      params: z.object({
+        control_points: z
+          .array(
+            z.object({ source: tuple3.readonly(), target: tuple3.readonly() }),
+          )
+          .readonly(),
+      }),
+    }),
+  ]),
   contract: lookContract,
   assumptions,
   authored_for: z

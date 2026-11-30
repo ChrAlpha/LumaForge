@@ -80,7 +80,7 @@ export interface CalibrationIdentity {
   readonly converged: boolean
 }
 
-export const COLOR_GRAPH_DESCRIPTOR_VERSION = 3 as const
+export const COLOR_GRAPH_DESCRIPTOR_VERSION = 4 as const
 
 export interface DescriptorTableStep {
   readonly kind: 'lut3d'
@@ -92,13 +92,32 @@ export interface DescriptorTableStep {
   readonly data_sha256: string
 }
 
+/** A recipe's control points as the descriptor and identity record write them. */
+export interface RecipeRbfDescriptorParams {
+  readonly control_points: readonly {
+    readonly source: readonly [number, number, number]
+    readonly target: readonly [number, number, number]
+  }[]
+}
+
+/** A parametric look's step: its declared operator, not its baked table. */
+export interface DescriptorRecipeStep {
+  readonly kind: 'lut3d'
+  readonly operator: 'recipe-rbf'
+  readonly operator_version: 1
+  readonly size: number
+  readonly params: RecipeRbfDescriptorParams
+}
+
+export type DescriptorLookStep = DescriptorTableStep | DescriptorRecipeStep
+
 export type ColorGraphDescriptor = {
   descriptor_version: typeof COLOR_GRAPH_DESCRIPTOR_VERSION
   output_gamut: string
   output_transfer: string
   lut_profile: LookContract | null
   steps: Array<
-    | DescriptorTableStep
+    | DescriptorLookStep
     | ({ kind: Exclude<ExportColorGraphStep['kind'], 'lut3d'> } & Record<
         string,
         unknown

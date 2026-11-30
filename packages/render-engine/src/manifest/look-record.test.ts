@@ -64,6 +64,7 @@ it('binds the Adobe profile origin and LumaForge display base to the file format
   }
   expect(parseLookRecord(adobe)).toEqual({ ok: true, record: adobe })
   const { contract, operator } = adobe.identity
+  if (operator.kind !== 'table3d') throw new Error('Expected a table operator.')
   const unsupported = { ...contract.input, gamut: 'v-gamut' as const }
   for (const [changed, path] of [
     [
