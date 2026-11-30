@@ -307,6 +307,69 @@ describeWithDist('lmfg-mcp over stdio', () => {
     })
   }, 10_000)
 
+  it('compiles a Camera Raw profile with a target option and verifies it over stdio', async () => {
+    const file = 'neon.xmp'
+    await writeFile(
+      join(cwd, file),
+      await readFile(
+        new URL(
+          '../../../look-compiler/src/testing/neon-pink-and-blue.xmp',
+          import.meta.url,
+        ),
+      ),
+    )
+    const compiled = await client.callTool({
+      name: 'lmfg_look_compile',
+      arguments: {
+        look: file,
+        target: 'adobe-rgbtable-xmp',
+        target_options: { grid: 64 },
+      },
+    })
+    expect(compiled.structuredContent).toMatchObject({
+      ok: true,
+      schema: 'lmfg.look.compile.v1',
+      result: {
+        target: { id: 'adobe-rgbtable-xmp' },
+        artifact: { media_type: 'application/rdf+xml' },
+        delivery: { kind: 'camera-raw-profiles', path: null },
+      },
+    })
+    const {
+      result: {
+        artifact: { path },
+      },
+    } = z
+      .object({
+        result: z.object({ artifact: z.object({ path: z.string() }) }),
+      })
+      .parse(compiled.structuredContent)
+    expect(
+      (
+        await client.callTool({
+          name: 'lmfg_look_verify',
+          arguments: { artifact: path },
+        })
+      ).structuredContent,
+    ).toMatchObject({
+      ok: true,
+      schema: 'lmfg.look.verify.v1',
+      result: { results: [{ comparison: { status: 'match' } }] },
+    })
+    expect(
+      (
+        await client.callTool({
+          name: 'lmfg_look_compile',
+          arguments: {
+            look: file,
+            target: 'adobe-rgbtable-xmp',
+            target_options: { grid: 48 },
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ ok: false, error: { code: 'args.invalid' } })
+  }, 20_000)
+
   it('forwards mixed-case SHA-256 and invalid digests to the CLI fetch protocol', async () => {
     const bytes = [
       '# LUMAFORGE_ROLE=display-look',

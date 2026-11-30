@@ -1,11 +1,12 @@
 import type { CompileTarget } from '../compile'
+import { adobeRgbTableXmp } from './adobe-rgbtable-xmp'
 import { panasonicLumixCube } from './panasonic-lumix'
 
 /** A compile target of any parameter and interpolation type. */
 export type AnyCompileTarget = CompileTarget<any, any>
 
 /** The targets the compiler implements, in the order capabilities list them. */
-export const COMPILE_TARGETS = [panasonicLumixCube] as const
+export const COMPILE_TARGETS = [panasonicLumixCube, adobeRgbTableXmp] as const
 
 export type RegisteredCompileTarget = (typeof COMPILE_TARGETS)[number]
 

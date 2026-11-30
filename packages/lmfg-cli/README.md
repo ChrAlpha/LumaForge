@@ -77,8 +77,8 @@ stderr; `--quiet` silences them.
 | `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
 | `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a CUBE or Camera Raw Look XMP, or store its confirmed look and original bytes |
 | `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
-| `look compile <look> --target panasonic-lumix-cube` | Compile an SDR camera artifact and measure the decoded file |
-| `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Re-measure an artifact and compare its fidelity with the recorded report |
+| `look compile <look> --target <panasonic-lumix-cube or adobe-rgbtable-xmp> [--target-option <name=value>]` | Compile an SDR camera or Camera Raw artifact and measure the decoded file |
+| `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Recognize the artifact's target from its bytes, re-measure it and compare its fidelity with the recorded report |
 | `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]` | Fetch verified source bytes and ingest their look |
 | `render preview --params`                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
 | `render candidate --plan`, `render sweep --plan`                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
@@ -262,11 +262,63 @@ names and delivery tries a hash suffix. Directory access failures and device
 I/O errors stop delivery. The model assumes ideal capture. Chart agreement
 on a LUMIX body remains unverified. [Panasonic LUT Library](https://eww.pavc.panasonic.co.jp/dscoi/DC-L10/html/DC-L10_DVQP3497_eng/0077.html)
 
+### Camera Raw profiles
+
+`--target adobe-rgbtable-xmp` writes a Camera Raw Look profile: XMP with
+one 3D RGB table, gamut clip, Amount bounds 0–2, `crs:Name` from the look
+title and `crs:Group` `LumaForge`. The bytes depend only on the table and
+the title. A `.xmp` path can be compiled directly; its table space is its
+contract.
+
+- **Display looks** measure under `acr-rgbtable-display` (spec). The model
+  evaluates the table as the DNG SDK does (matrix, clip, gamma encode,
+  tetrahedral interpolation) on the display image the look reads in
+  LumaForge.
+- **Copy path.** At full strength, a display look keeps its own nodes and
+  table space when:
+  - its input and output are one signal an RGB table can name;
+  - its range is full;
+  - every node lies in [0, 1];
+  - its grid fits the limit.
+  Only 16-bit quantization changes the nodes, so it can measure `exact`.
+- **Other display looks** are computed at the grid limit and carry
+  `resampled-<n>-to-<grid>`. LumaForge compresses a display look's input in
+  the look's own encoding, so the table uses the space the look's input
+  names (for example Display P3) when an RGB table can name it. Otherwise
+  it uses sRGB.
+- **Other roles** (camera log, scene-linear, or display input read as scene
+  light) measure under `acr-base-naive-v1` (unverified) in a
+  ProPhoto/gamma 1.8 table. Camera Raw renders its own base before the
+  table, so these looks have no encoding layer and score at most `close`.
+  Highlights above display white are lost by construction, so most of
+  them measure `approximate` or `refused`.
+- **HDR-signal inputs** are refused.
+- **Grid limit.** `--target-option grid=64` raises the limit from 32, the
+  largest table the DNG SDK reads, to 64. A table above 32 divisions carries
+  `requires-camera-raw-18.7`.
+- **Amount.** Camera Raw's Amount slider equals LumaForge's strength only for
+  a display look in an sRGB table. Every other compile carries
+  `amount-differs-from-strength`.
+
+`--out <folder>` delivers `<title>.xmp`, the title's ASCII letters and
+digits, to the folder, for example Camera Raw's Settings folder, and
+creates the folder when it is missing. The file is hard-linked from a
+flushed temporary file, so it never appears partially written, and delivery
+never replaces a file.
+
+- A file with the same bytes is reused.
+- A different file under that name returns `compile.out_conflict` (exit 8),
+  with the stored report path, and stays untouched.
+- A filesystem without hard links, such as FAT32 or exFAT, returns
+  `args.invalid`.
+
+Agreement with Camera Raw itself is unverified.
+
 `look show` and `look list` include the accepted reports for each compiled
-artifact. Each measurement is stored immutably under its report SHA-256.
+artifact, for every target. Each measurement is stored immutably under its report SHA-256.
 Several looks or strengths can produce identical artifact bytes. Denials
-return their report path in the error details. Delivery chooses a card name
-after measuring the bytes, so a filename collision leaves the report hash
+return their report path in the error details. LUMIX delivery chooses a card
+name after measuring the bytes, so a filename collision leaves the report hash
 stable. The writer normalizes the look title to printable Basic Latin,
 removes title delimiters and directive markers, and fits the quoted
 `TITLE` line into the CUBE format’s 250-byte limit.
@@ -277,16 +329,23 @@ Automatic verification opens only the artifact’s associated reports, restricte
 to the requested look when one is supplied. `--report` selects a single report,
 including a denied measurement.
 `look verify` selects the target from the artifact's bytes. Bytes that no
-target recognizes return `look.format_unsupported`, unless they sit at a
-workspace store path or a claimed card name, which name the target to decode
-them as.
-Verification checks a workspace-assigned card name against its claimed
-digest first. A basename the writer cannot claim uses the file’s byte digest.
+single target recognizes return `look.format_unsupported`, unless one of
+these names the target to decode them as:
+
+- a workspace store path;
+- a claimed card name;
+- an explicit cube `--format`.
+
+A codec failure returns `verify.mismatch` with the codec's issue and the
+repair action.
+For a LUMIX card file, verification checks a workspace-assigned card name
+against its claimed digest first. A basename the writer cannot claim uses the file’s byte digest.
 A swap of assigned files returns `verify.mismatch` with the expected and actual
 SHA-256. An explicit `--look` selects its own accepted reports for the
 artifact. If it has none, the command measures it afresh. Use `--format lumix-cube` for an untagged camera file. A fresh
 measurement has a null recorded digest and comparison. It compares the decoded
-grid and each float32 node with the look. A difference withholds `exact`
+grid and each node with the look: float32 values for a cube, and the look's
+nodes quantized to 16 bits for an RGB table. A difference withholds `exact`
 and adds `nodes-differ-from-look`. A recorded compile can also identify a
 resampling step. Verification checks
 identities and reproduces the statistics within 0.02 ΔE00. It reports
@@ -380,7 +439,7 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
 .lmfg/looks/<look_sha256>/look.json
 .lmfg/looks/<look_sha256>/source.cube   (source.xmp for a Camera Raw profile)
 .lmfg/compiled/panasonic-lumix-cube/names/<uppercase card filename>/sha256
-.lmfg/looks/<look_sha256>/compiled/<target>/<artifact_sha256>.<target extension>
+.lmfg/looks/<look_sha256>/compiled/<target>/<artifact_sha256>.<CUBE or xmp>
 .lmfg/looks/<look_sha256>/compiled/<target>/reports/<report_sha256>/fidelity.json
 .lmfg/looks/<look_sha256>/compiled/<target>/<artifact_sha256>.accepted/<report_sha256>.<delivered filename>
 .lmfg/sources/<sha256>.cube

@@ -32,16 +32,22 @@ export interface TargetOptionDeclaration {
 export type TargetOptions = Readonly<Record<string, number>>
 
 /** Where a compiled artifact goes, what holds it there, and how it is named. */
-export type TargetDelivery = {
-  readonly kind: 'card-root'
-  readonly constraints: readonly string[]
-  /** A card name for the title, avoiding names `occupied` by other digests. */
-  readonly cardFilename: (
-    title: string,
-    digest: string,
-    occupied?: ReadonlyMap<string, string | null>,
-  ) => string
-}
+export type TargetDelivery =
+  | {
+      readonly kind: 'card-root'
+      readonly constraints: readonly string[]
+      /** A card name for the title, avoiding names `occupied` by other digests. */
+      readonly cardFilename: (
+        title: string,
+        digest: string,
+        occupied?: ReadonlyMap<string, string | null>,
+      ) => string
+    }
+  | {
+      readonly kind: 'camera-raw-profiles'
+      readonly constraints: readonly string[]
+      readonly filename: (title: string, lookSha256: string) => string
+    }
 
 /** A model and the look roles it measures. */
 export interface TargetModelDeclaration {

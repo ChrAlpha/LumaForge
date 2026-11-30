@@ -38,8 +38,8 @@ accept `workspace`.
 | `lmfg_session_init`, `lmfg_session_status`, `lmfg_session_list`             | `session …`                       | `session_init` takes a RAW path                    |
 | `lmfg_inspect`                                                              | `inspect [file]`                  |                                                    |
 | `lmfg_look_inspect`, `lmfg_look_ingest` | `look inspect`, `look ingest` | CUBE or Camera Raw Look XMP file, optional inline contract for ingest |
-| `lmfg_look_compile` | `look compile` | look ID, record or CUBE with contract, target, optional intensity, approximate opt-in and card-root directory |
-| `lmfg_look_verify` | `look verify` | artifact, optional format, reference look and single report. Checks the assigned card name and returns the selected look’s comparisons or a fresh measurement |
+| `lmfg_look_compile` | `look compile` | look ID, record, Camera Raw XMP, or CUBE with contract; target (`panasonic-lumix-cube` or `adobe-rgbtable-xmp`) with optional `target_options` such as `{ "grid": 64 }`; optional intensity, approximate opt-in and delivery directory (card root or Camera Raw profiles folder) |
+| `lmfg_look_verify` | `look verify` | artifact, optional cube format, reference look and single report. Recognizes the target from the bytes, checks a LUMIX card file's assigned name, and returns the selected look’s comparisons or a fresh measurement |
 | `lmfg_look_show`, `lmfg_look_list` | `look show`, `look list` | stored contracts, assumptions and renditions |
 | `lmfg_look_fetch` | `look fetch` | accepts mixed-case hexadecimal SHA-256, verifies source bytes and ingests with an optional inline contract |
 | `lmfg_render_preview`                                                       | `render preview`                  | `params` is an inline `lmfg.params.v2` object      |

@@ -6,6 +6,7 @@ import { buffer } from 'node:stream/consumers'
 
 import {
   AdobeRgbTableError,
+  adobeXmpPrefixBytes,
   hasAdobeXmpPrefix,
   maxAdobeXmpBytes,
   readAdobeXmpLut,
@@ -82,7 +83,7 @@ export function requireCubeFormat(
 }
 
 async function hasXmpPrefix(file: FileHandle): Promise<boolean> {
-  const prefix = Buffer.alloc(4096)
+  const prefix = Buffer.alloc(adobeXmpPrefixBytes)
   const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
   return hasAdobeXmpPrefix(prefix.subarray(0, bytesRead))
 }

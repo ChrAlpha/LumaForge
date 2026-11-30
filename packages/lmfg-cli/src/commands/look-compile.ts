@@ -1,5 +1,6 @@
 import type { Command } from 'commander'
 
+import { LmfgError } from '../protocol/errors'
 import {
   compileStoredLook,
   planLookCompilation,
@@ -10,13 +11,36 @@ import { runCommand } from './context'
 import type { ContractOptions } from './look-contract-input'
 import { readContract, withContract } from './look-contract-input'
 
+/** `--target-option name=value`, each name at most once. */
+function readTargetOptions(entries: readonly string[] = []) {
+  const options: Record<string, string> = {}
+  for (const entry of entries) {
+    const split = entry.indexOf('=')
+    const name = entry.slice(0, split)
+    if (split < 1 || Object.hasOwn(options, name))
+      throw new LmfgError('args.invalid', {
+        message: `Expected one --target-option name=value per name, got "${entry}".`,
+      })
+    options[name] = entry.slice(split + 1)
+  }
+  return options
+}
+
 export function registerLookCompileCommands(group: Command, host: CommandHost) {
   withContract(group.command('compile'))
     .argument(
       '<look>',
-      'look SHA-256, record path, or CUBE path with a contract',
+      'look SHA-256, record path, Camera Raw XMP path, or CUBE path with a contract',
     )
-    .requiredOption('--target <id>', 'compile target')
+    .requiredOption(
+      '--target <id>',
+      'compile target (panasonic-lumix-cube or adobe-rgbtable-xmp)',
+    )
+    .option(
+      '--target-option <name=value>',
+      'a target option, such as grid=64 for adobe-rgbtable-xmp; repeatable',
+      (value: string, previous: string[] = []) => [...previous, value],
+    )
     .option('--intensity <value>', 'look strength to bake, from 0 to 1')
     .option(
       '--accept-approximate',
@@ -24,14 +48,17 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
     )
     .option(
       '--out <directory>',
-      'also deliver the camera-named artifact to this directory',
+      'also deliver the artifact under its delivered name to this directory',
     )
-    .description('Compile a stored look and measure the decoded artifact')
+    .description(
+      'Compile a look for a camera or editor and measure the decoded artifact',
+    )
     .action(async function (
       this: Command,
       look: string,
       options: ContractOptions & {
         target: string
+        targetOption?: string[]
         intensity?: string
         acceptApproximate?: boolean
         out?: string
@@ -40,6 +67,7 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
       const ctx = host.context(this)
       const input = async () => ({
         ...options,
+        targetOptions: readTargetOptions(options.targetOption),
         contract: await readContract(ctx, options),
         look,
         root: ctx.workspaceRoot,
@@ -68,10 +96,11 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
           },
           async () => {
             const request = await input()
-            const { record } = await planLookCompilation(request)
+            const { record, targetOptions } = await planLookCompilation(request)
             return {
               look_sha256: record.look_sha256,
               target: request.target,
+              target_options: targetOptions,
               intensity: request.intensity ?? 1,
               out: request.out ?? null,
             }
@@ -81,8 +110,14 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
     })
   group
     .command('verify')
-    .requiredOption('--artifact <file>', 'compiled LUMIX CUBE')
-    .option('--format <format>', 'artifact format (cube or lumix-cube)')
+    .requiredOption(
+      '--artifact <file>',
+      'compiled artifact: a LUMIX CUBE or a Camera Raw Look XMP',
+    )
+    .option(
+      '--format <format>',
+      'cube artifact format (cube or lumix-cube); XMP takes none',
+    )
     .option('--look <look>', 'reference look ID or record path')
     .option(
       '--report <file>',
