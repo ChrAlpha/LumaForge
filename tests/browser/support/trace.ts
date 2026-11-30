@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 
+import type { PreviewPipelineRegistry } from '~/modules/raw-processor/hooks/preview/usePreviewPipelineLifecycle'
+
 /** The RAW worker bridge ends an unleased runtime after this long. */
 export const RAW_RUNTIME_IDLE_MS = 10_000
 /**
@@ -71,13 +73,6 @@ export type PageTrace = {
   /** Whether GPU backing-store settle timers are kept from running for now. */
   holdSettleTimers: boolean
   heldSettleTimers: number
-  /** Image rows written to GPU textures: RGBA16 bands of a decoded frame. */
-  gpuUploads: Array<{ width: number; y: number; rows: number; at: number }>
-  /** Whether GPU completions are kept from the page for now. */
-  holdGpuCompletions: boolean
-  /** When each completion held so far was asked for, and how many still wait. */
-  heldGpuCompletions: number[]
-  pendingGpuCompletions: number
   /** Every toast the page showed, once each, in order. */
   toasts: Array<{ text: string; at: number }>
   exportEvents: ExportDebugEvent[]
@@ -95,8 +90,8 @@ export type PageTrace = {
  * when the page ended it, and the sources, renders and frames the CPU preview
  * worker handled. It can keep one RAW request type or the Transform renders
  * from their worker until released, hold the worker bridges' idle timers and
- * the GPU canvases' backing-store settle timers, hold answers to submitted GPU
- * work and CPU preview frames, and hold JPEG reads from export storage.
+ * the GPU canvases' backing-store settle timers, hold CPU preview frames,
+ * and hold JPEG reads from export storage.
  * Toasts and export debug events are recorded too.
  */
 export function installPageTrace({
@@ -112,7 +107,6 @@ export function installPageTrace({
   const heldRaw: Array<{ worker: Worker; send: () => void }> = []
   const heldTransform: Array<() => void> = []
   const heldDeliveries: Array<() => void> = []
-  const heldGpuCompletions: Array<() => void> = []
   const heldCpuFrames: Array<{ at: number; deliver: () => void }> = []
   const trace: PageTrace = {
     workers: [],
@@ -131,10 +125,6 @@ export function installPageTrace({
     releasedIdleTimers: 0,
     holdSettleTimers: false,
     heldSettleTimers: 0,
-    gpuUploads: [],
-    holdGpuCompletions: false,
-    heldGpuCompletions: [],
-    pendingGpuCompletions: 0,
     toasts: [],
     exportEvents: [],
     delivery: { armed: false, held: 0 },
@@ -234,24 +224,6 @@ export function installPageTrace({
       trace.delivery.armed = false
       for (const release of heldDeliveries.splice(0)) release()
     },
-    /**
-     * Answers the oldest `count` held completions and keeps holding later
-     * ones; with no count, answers all of them and stops holding.
-     */
-    gpuCompletions(count?: number) {
-      if (count === undefined) trace.holdGpuCompletions = false
-      const released = heldGpuCompletions.splice(
-        0,
-        count ?? heldGpuCompletions.length,
-      )
-      trace.pendingGpuCompletions = heldGpuCompletions.length
-      for (const release of released) release()
-    },
-    /**
-     * Hands the page the CPU frames that arrived before `before`, or all of
-     * them and stops holding. A frame is handed over even when its worker
-     * has ended since: it arrives late, as a reply already sent would.
-     */
     cpuFrames(before?: number) {
       if (before === undefined) trace.holdCpuFrames = false
       const due = heldCpuFrames.filter(
@@ -264,50 +236,12 @@ export function installPageTrace({
       for (const frame of due) frame.deliver()
     },
   }
-  Object.assign(window, { __labTrace: trace, __labRelease: controls })
-
-  // The GPU queue: which decoded rows reach a texture and, while held, when
-  // the page learns that submitted work completed. A held completion still
-  // completes on the GPU; only its answer waits.
-  const queue = typeof GPUQueue === 'undefined' ? null : GPUQueue.prototype
-  if (queue) {
-    const writeTexture = queue.writeTexture
-    queue.writeTexture = function (
-      this: GPUQueue,
-      ...args: Parameters<GPUQueue['writeTexture']>
-    ) {
-      const [destination, , layout, size] = args
-      const extent = Array.isArray(size) ? (size as number[]) : null
-      const origin = Array.isArray(destination.origin)
-        ? (destination.origin as number[])
-        : null
-      // A decoded frame goes up as RGBA16 bands, eight bytes a pixel.
-      if (extent && extent[0]! > 1 && layout.bytesPerRow === extent[0]! * 8) {
-        trace.gpuUploads.push({
-          width: extent[0]!,
-          y: origin?.[1] ?? 0,
-          rows: extent[1] ?? 1,
-          at: performance.now(),
-        })
-      }
-      return Reflect.apply(writeTexture, this, args)
-    } as GPUQueue['writeTexture']
-    const onSubmittedWorkDone = queue.onSubmittedWorkDone
-    queue.onSubmittedWorkDone = function (this: GPUQueue) {
-      const done = Reflect.apply(
-        onSubmittedWorkDone,
-        this,
-        [],
-      ) as Promise<undefined>
-      if (!trace.holdGpuCompletions) return done
-      trace.heldGpuCompletions.push(performance.now())
-      const released = new Promise<void>((resolve) => {
-        heldGpuCompletions.push(resolve)
-      })
-      trace.pendingGpuCompletions = heldGpuCompletions.length
-      return Promise.all([done, released]).then(() => undefined)
-    }
-  }
+  const pipelines: PreviewPipelineRegistry = new Map()
+  Object.assign(window, {
+    __LUMAFORGE_PREVIEW_PIPELINES__: pipelines,
+    __labTrace: trace,
+    __labRelease: controls,
+  })
 
   const rawRequests = new Set([
     'openSession',
@@ -581,7 +515,6 @@ export async function setTrace(
       | 'holdTransformRenders'
       | 'holdIdleTimers'
       | 'holdSettleTimers'
-      | 'holdGpuCompletions'
       | 'holdCpuFrames'
       | 'delivery'
     >
@@ -601,14 +534,9 @@ type Releasable =
   | 'rawRequests'
   | 'transformRenders'
   | 'deliveries'
-  | 'gpuCompletions'
   | 'cpuFrames'
 
-/**
- * Lets what the trace held go on. `gpuCompletions` with an argument answers
- * that many of the oldest; `cpuFrames` with one hands over those that arrived
- * before that time; both keep holding the rest.
- */
+/** Releases held work. With a cutoff, only earlier CPU frames are delivered. */
 export async function release(page: Page, what: Releasable, arg?: number) {
   await page.evaluate(
     ({ name, value }) => {

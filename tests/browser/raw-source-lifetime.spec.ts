@@ -4,6 +4,8 @@ import { basename } from 'node:path'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
+import type { WebGPUProcessingPipeline } from '~/lib/webgpu/pipeline'
+
 import { QUICK_PREVIEW_MAX_PIXELS } from '../../packages/render-engine/src/preview/preview-plan'
 import { downloadJpeg, downloadManifest } from './support/files'
 import {
@@ -12,7 +14,7 @@ import {
   PUBLIC_DNG,
   PUBLIC_DNG_SIZE,
 } from './support/fixtures'
-import { settledCpuFrame } from './support/frames'
+import { settledCpuFrame, settledGpuScreenshot } from './support/frames'
 import {
   chooseRaw,
   chooseReplacement,
@@ -93,29 +95,50 @@ function expectAliveOrIdled(worker: TracedWorker) {
   ).toBeGreaterThanOrEqual(IDLE_GAP_MIN_MS)
 }
 
-type UploadedFrame = { width: number; height: number; uploadedAt: number }
+type PreviewWithDimensions = Pick<
+  WebGPUProcessingPipeline,
+  'waitForGpu' | 'getInputDimensions'
+>
 
 /**
- * The decoded frames written to GPU textures after `since`, in order. A
- * frame goes up in one task as bands from row 0 down, so every frame read
- * between tasks is whole.
+ * Keep the readiness answer for the current processed canvas's next frame
+ * and the first frame on its replacement. Each hold is one-shot, so probes
+ * still drain the same live pipeline while the app awaits its answer.
  */
-function uploadedFrames(trace: PageTrace, since: number) {
-  const frames: UploadedFrame[] = []
-  for (const band of trace.gpuUploads.filter((upload) => upload.at > since)) {
-    const last = frames.at(-1)
-    if (band.y === 0 || !last || last.width !== band.width) {
-      frames.push({
-        width: band.width,
-        height: band.y + band.rows,
-        uploadedAt: band.at,
-      })
-    } else {
-      last.height = band.y + band.rows
-      last.uploadedAt = band.at
+function holdReplacementReadiness(page: Page) {
+  return gpuCanvas(page).evaluateHandle((element) => {
+    const registry = window.__LUMAFORGE_PREVIEW_PIPELINES__!
+    const held: Array<{
+      width: number
+      height: number
+      requestedAt: number
+      answer: () => void
+    }> = []
+
+    function holdNext(pipeline: Pick<PreviewWithDimensions, 'waitForGpu'>) {
+      const wait = pipeline.waitForGpu
+      pipeline.waitForGpu = async () => {
+        pipeline.waitForGpu = wait
+        const size = (pipeline as PreviewWithDimensions).getInputDimensions()
+        const requestedAt = performance.now()
+        await wait.call(pipeline)
+        await new Promise<void>((answer) =>
+          held.push({ ...size, requestedAt, answer }),
+        )
+      }
     }
-  }
-  return frames
+
+    holdNext(registry.get(element as HTMLCanvasElement)!)
+    const set = registry.set
+    registry.set = function (canvas, pipeline) {
+      if (canvas.matches('canvas.raw-preview-canvas')) {
+        holdNext(pipeline)
+        registry.set = set
+      }
+      return set.call(this, canvas, pipeline)
+    }
+    return held
+  })
 }
 
 /**
@@ -259,22 +282,30 @@ const PROCESSED_LAYER_ONLY_STYLE = `${LAYERS_UNCLIPPED_STYLE}
  * from script once presented, so the capture is a screenshot.
  */
 async function captureGpuPhoto(page: Page, style = '') {
-  const box = await gpuCanvas(page).evaluate((element) => {
-    const rect = element.getBoundingClientRect()
-    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
-  })
-  const viewport = page.viewportSize()!
-  const x = Math.ceil(box.x) + 3
-  const y = Math.ceil(box.y) + 3
-  const clip = {
-    x,
-    y,
-    width: Math.floor(Math.min(box.x + box.width, viewport.width)) - 3 - x,
-    height: Math.floor(Math.min(box.y + box.height, viewport.height)) - 3 - y,
+  const screenshot = async () => {
+    const box = await gpuCanvas(page).evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    })
+    const viewport = page.viewportSize()!
+    const x = Math.ceil(box.x) + 3
+    const y = Math.ceil(box.y) + 3
+    const clip = {
+      x,
+      y,
+      width: Math.floor(Math.min(box.x + box.width, viewport.width)) - 3 - x,
+      height: Math.floor(Math.min(box.y + box.height, viewport.height)) - 3 - y,
+    }
+    expect(clip.width, 'the photo has a box to capture').toBeGreaterThan(64)
+    expect(clip.height, 'the photo has a box to capture').toBeGreaterThan(48)
+    return page.screenshot({ clip, style: PHOTO_ONLY_STYLE + style })
   }
-  expect(clip.width, 'the photo has a box to capture').toBeGreaterThan(64)
-  expect(clip.height, 'the photo has a box to capture').toBeGreaterThan(48)
-  const png = await page.screenshot({ clip, style: PHOTO_ONLY_STYLE + style })
+  // The style hides the embedded covers: this measures the GPU layers.
+  const png = await settledGpuScreenshot(page, {
+    screenshot,
+    includeOriginal: style !== PROCESSED_LAYER_ONLY_STYLE,
+    underlay: true,
+  })
   return readPhotoCapture(page, png)
 }
 
@@ -1120,24 +1151,16 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
   // preview its HQ frame is drawn and waits for the GPU to answer that it
   // was; on the CPU preview a render it asked for is answered by the worker
   // and kept from the page.
-  const owedFrom = await now(page)
-  if (gpu) {
-    await setTrace(page, { holdGpuCompletions: true })
+  const gpuAnswers = gpu ? await holdReplacementReadiness(page) : null
+  if (gpuAnswers) {
     await release(page, 'rawRequests')
     await expect
-      .poll(
-        async () => {
-          const traced = await readTrace(page)
-          const hq = uploadedFrames(traced, owedFrom).at(-1)
-          return Boolean(
-            hq &&
-            hq.width * hq.height > QUICK_PREVIEW_MAX_PIXELS &&
-            traced.heldGpuCompletions.some((at) => at > hq.uploadedAt),
-          )
-        },
-        { timeout: 120_000 },
-      )
-      .toBe(true)
+      .poll(() => gpuAnswers.evaluate((held) => held.length), {
+        timeout: 120_000,
+      })
+      .toBe(1)
+    const hqPixels = await gpuAnswers.evaluate(([hq]) => hq.width * hq.height)
+    expect(hqPixels).toBeGreaterThan(QUICK_PREVIEW_MAX_PIXELS)
     await waitForLoaded(page, first.name)
     // Marks the surface that drew the first RAW.
     await gpuCanvas(page).evaluate((element) => {
@@ -1153,8 +1176,7 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
       .toBeGreaterThanOrEqual(1)
   }
   trace = await readTrace(page)
-  const owed = gpu ? trace.pendingGpuCompletions : trace.pendingCpuFrames
-  expect(owed, 'the replaced RAW is owed an answer').toBeGreaterThanOrEqual(1)
+  if (!gpuAnswers) expect(trace.pendingCpuFrames).toBeGreaterThanOrEqual(1)
 
   // The replacement's bounded HQ is held, so only its quick frame can show.
   const heldHq = trace.heldRawRequests + 1
@@ -1179,7 +1201,7 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
   const handoff = page.locator('[data-raw-preview-handoff-preview]')
   const track = page.locator('[data-raw-compare-track="image"]')
 
-  if (gpu) {
+  if (gpuAnswers) {
     // The replacement's quick frame reaches the GPU after its session
     // opened, and is drawn after it arrived; the GPU's answer is held.
     await expectWebGPUPreview(page, testInfo)
@@ -1188,35 +1210,26 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
       'quick',
       { timeout: 60_000 },
     )
-    let quickFrame: UploadedFrame | undefined
     await expect
-      .poll(
-        async () => {
-          quickFrame = uploadedFrames(
-            await readTrace(page),
-            replacementOpenedAt,
-          ).at(-1)
-          return quickFrame !== undefined
-        },
-        { timeout: 60_000 },
-      )
-      .toBe(true)
-    expect(quickFrame!.width * quickFrame!.height).toBeLessThanOrEqual(
+      .poll(() => gpuAnswers.evaluate((held) => held.length), {
+        timeout: 60_000,
+      })
+      .toBe(2)
+    const quick = await gpuAnswers.evaluate(
+      ([, { width, height, requestedAt }]) => ({
+        width,
+        height,
+        requestedAt,
+      }),
+    )
+    expect(quick.requestedAt).toBeGreaterThan(replacementOpenedAt)
+    expect(quick.width * quick.height).toBeLessThanOrEqual(
       QUICK_PREVIEW_MAX_PIXELS,
     )
-    expect(quickFrame!.width / quickFrame!.height).toBeCloseTo(
+    expect(quick.width / quick.height).toBeCloseTo(
       PUBLIC_DNG_SIZE.width / PUBLIC_DNG_SIZE.height,
       2,
     )
-    await expect
-      .poll(
-        async () =>
-          (await readTrace(page)).heldGpuCompletions.filter(
-            (at) => at > quickFrame!.uploadedAt,
-          ).length,
-        { timeout: 60_000 },
-      )
-      .toBeGreaterThanOrEqual(1)
     // It draws on a surface of its own: the canvas that drew the first RAW,
     // with the frame and readiness it held, has left the stage.
     await expect(gpuCanvas(page)).toHaveCount(1)
@@ -1228,15 +1241,6 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
       reference,
       'drawn, not yet answered',
     )
-    trace = await readTrace(page)
-    // Every answer the replaced RAW was owed was asked for before the
-    // replacement's frame went up; the rest are the replacement's.
-    const owedNow = trace.heldGpuCompletions.filter(
-      (at) => at < quickFrame!.uploadedAt,
-    ).length
-    expect(owedNow).toBeGreaterThanOrEqual(owed)
-    expect(trace.pendingGpuCompletions).toBeGreaterThan(owedNow)
-    const replacementOwed = trace.pendingGpuCompletions - owedNow
     // The embedded JPEG covers the stage for as long as the quick frame on
     // screen does not count as drawn.
     await expect(handoff).toBeVisible()
@@ -1244,9 +1248,9 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
     // The replaced RAW's answers arrive late, the replacement's still held:
     // nothing becomes ready for the replacement, though the first RAW's
     // frames had the same size.
-    await release(page, 'gpuCompletions', owedNow)
+    await gpuAnswers.evaluate((held) => held.shift()!.answer())
     await page.waitForTimeout(1_500)
-    expect((await readTrace(page)).pendingGpuCompletions).toBe(replacementOwed)
+    expect(await gpuAnswers.evaluate((held) => held.length)).toBe(1)
     await expect(handoff).toBeVisible()
     await expect(previewFrame(page)).toHaveAttribute(
       'data-display-source',
@@ -1255,7 +1259,7 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
 
     // Once the GPU answers for the replacement, its quick frame takes the
     // stage while its bounded HQ is still held.
-    await release(page, 'gpuCompletions')
+    await gpuAnswers.evaluate((held) => held.shift()!.answer())
     await expect(handoff).toHaveCount(0, { timeout: 30_000 })
     await expect(track).toHaveAttribute('data-preview-track-ready', 'true', {
       timeout: 60_000,
@@ -1334,7 +1338,12 @@ test('equal-sized replacement: a RAW the size of the one it replaces shows its o
   expect(toastsMentioning(trace, first.name)).toHaveLength(1)
   if (gpu) {
     // The HQ frame on screen went up to the GPU for the replacement too.
-    const hq = uploadedFrames(trace, replacementOpenedAt).at(-1)!
+    const hq = await gpuCanvas(page).evaluate((element) => {
+      const pipeline = window.__LUMAFORGE_PREVIEW_PIPELINES__!.get(
+        element as HTMLCanvasElement,
+      )
+      return (pipeline as PreviewWithDimensions).getInputDimensions()
+    })
     expect(hq.width * hq.height).toBeGreaterThan(QUICK_PREVIEW_MAX_PIXELS)
   } else {
     const last = trace.cpuRenders.at(-1)!
