@@ -277,12 +277,13 @@ const lookContract = z.object({
 })
 const assumptions = z.array(z.literal('input-range-assumed-full')).readonly()
 
-const cubeFormats = z.enum(['cube', 'lumix-cube'])
 const lookFileFormats = z.enum(['cube', 'lumix-cube', 'adobe-xmp'])
 const adobeBase = z.literal(DISPLAY_BASE_RENDERING).optional()
 export const LookInspectResultSchema = z.object({
-  format: cubeFormats,
+  format: lookFileFormats,
   contract_source: z.literal('format-rule').optional(),
+  authored_for: z.literal('adobe-camera-raw').optional(),
+  base_rendering: adobeBase,
   path: z.string(),
   filename: z.string(),
   sha256,

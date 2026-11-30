@@ -13,7 +13,7 @@ function base85Length(bytes: number): number {
 // stream with a destination capacity of n + floor(n / 256) + 64 bytes.
 const maxFrameBytes =
   4 + maxAdobeTableBytes + Math.floor(maxAdobeTableBytes / 256) + 64
-const maxTableTextLength = base85Length(maxFrameBytes)
+export const maxTableTextLength = base85Length(maxFrameBytes)
 
 export function encodeAdobeBase85(bytes: Uint8Array): string {
   const ascii = new Uint8Array(base85Length(bytes.length))
