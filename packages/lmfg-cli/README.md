@@ -196,7 +196,8 @@ repair or replace the file.
 and title can change the file SHA-256 while retaining the same look SHA-256.
 `stored_source_sha256` is the original byte digest in that record. Ingest
 reports `same-source` after verifying the retained bytes. When those bytes
-are missing or damaged, submitting the exact original restores `source.cube`
+are missing or damaged, submitting the exact original restores the stored
+source (`source.cube`, or `source.xmp` for a Camera Raw profile)
 atomically and reports `repaired`. A byte-distinct submission reports
 `different-source` and leaves the stored files as found. `look show` accepts
 the look ID or the path to a shareable `look.json`.
@@ -275,6 +276,10 @@ the fresh report and its comparison for each matching accepted measurement.
 Automatic verification opens only the artifact’s associated reports, restricted
 to the requested look when one is supplied. `--report` selects a single report,
 including a denied measurement.
+`look verify` selects the target from the artifact's bytes. Bytes that no
+target recognizes return `look.format_unsupported`, unless they sit at a
+workspace store path or a claimed card name, which name the target to decode
+them as.
 Verification checks a workspace-assigned card name against its claimed
 digest first. A basename the writer cannot claim uses the file’s byte digest.
 A swap of assigned files returns `verify.mismatch` with the expected and actual
@@ -373,11 +378,11 @@ wrote (`lmfg_image_read` for previews, candidates, and contact sheets;
   replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}
 .lmfg/replays/<manifest-sha256 prefix or --name>/{output.jpg, manifest.json}   (replay without --session)
 .lmfg/looks/<look_sha256>/look.json
-.lmfg/looks/<look_sha256>/source.cube
+.lmfg/looks/<look_sha256>/source.cube   (source.xmp for a Camera Raw profile)
 .lmfg/compiled/panasonic-lumix-cube/names/<uppercase card filename>/sha256
-.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.CUBE
-.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/reports/<report_sha256>/fidelity.json
-.lmfg/looks/<look_sha256>/compiled/panasonic-lumix-cube/<artifact_sha256>.accepted/<report_sha256>.<card filename>
+.lmfg/looks/<look_sha256>/compiled/<target>/<artifact_sha256>.<target extension>
+.lmfg/looks/<look_sha256>/compiled/<target>/reports/<report_sha256>/fidelity.json
+.lmfg/looks/<look_sha256>/compiled/<target>/<artifact_sha256>.accepted/<report_sha256>.<delivered filename>
 .lmfg/sources/<sha256>.cube
 ```
 

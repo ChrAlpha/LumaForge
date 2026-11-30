@@ -78,15 +78,19 @@ it.each([2, 17, 33])(
     expect(rebuilt.ok && fingerprintLook(lookIdentity(rebuilt.look))).toBe(
       report!.look_sha256,
     )
-    const verified = verifyArtifact(look, artifact!.bytes, {
+    const verified = await verifyArtifact(look, artifact!.bytes, {
       report: report!,
     })
     expect(verified.comparison?.status).toBe('match')
-    expect(
-      verifyArtifact(look, new TextEncoder().encode(`${text}\n`), {
-        report: report!,
-      }).comparison,
-    ).toMatchObject({ status: 'mismatch', mismatches: ['artifact'] })
+    const edited = await verifyArtifact(
+      look,
+      new TextEncoder().encode(`${text}\n`),
+      { report: report! },
+    )
+    expect(edited.comparison).toMatchObject({
+      status: 'mismatch',
+      mismatches: ['artifact'],
+    })
   },
 )
 
@@ -177,22 +181,25 @@ it.each([
   ['one edited scalar', 2, 1e-5],
   ['a signed zero', 2, -0],
   ['a different grid', 3, 0],
-] as const)('verifies %s without attributing resampling', (_, size, value) => {
-  const look = fixture(2, vlog, () => 0)
-  const data = new Float32Array(size ** 3 * 3)
-  data[0] = value
-  const bytes = target.encode({ size, data }, 'Black')
-  const { report } = verifyArtifact(look, bytes)
-  expect(report.exact_eligibility).toEqual({ nodes: 'different' })
-  expect(report.verdict).toBe('close')
-  expect(report.labels).toContain('nodes-differ-from-look')
-  expect(report.labels.some((label) => label.startsWith('resampled-'))).toBe(
-    false,
-  )
-  expect(verifyArtifact(look, bytes, { report }).comparison?.status).toBe(
-    'match',
-  )
-})
+] as const)(
+  'verifies %s without attributing resampling',
+  async (_, size, value) => {
+    const look = fixture(2, vlog, () => 0)
+    const data = new Float32Array(size ** 3 * 3)
+    data[0] = value
+    const bytes = target.encode({ size, data }, 'Black')
+    const { report } = await verifyArtifact(look, bytes)
+    expect(report.exact_eligibility).toEqual({ nodes: 'different' })
+    expect(report.verdict).toBe('close')
+    expect(report.labels).toContain('nodes-differ-from-look')
+    expect(report.labels.some((label) => label.startsWith('resampled-'))).toBe(
+      false,
+    )
+    expect(
+      (await verifyArtifact(look, bytes, { report })).comparison?.status,
+    ).toBe('match')
+  },
+)
 
 it('reproduces a recorded fit even when resampling yields bit-identical nodes', async () => {
   const look = fixture(
@@ -202,10 +209,12 @@ it('reproduces a recorded fit even when resampling yields bit-identical nodes', 
   )
   const compiled = await compileLook(look, target, { title: 'Black' })
   const bytes = compiled.artifact!.bytes
-  const fresh = verifyArtifact(look, bytes).report
+  const fresh = (await verifyArtifact(look, bytes)).report
   expect(fresh.exact_eligibility).toEqual({ nodes: 'copied' })
   expect(fresh.verdict).toBe('exact')
-  const reproduced = verifyArtifact(look, bytes, { report: compiled.report! })
+  const reproduced = await verifyArtifact(look, bytes, {
+    report: compiled.report!,
+  })
   expect(reproduced.comparison?.status).toBe('match')
   expect(reproduced.report.exact_eligibility).toEqual({
     nodes: 'resampled',
@@ -284,7 +293,7 @@ it('measures a display-look encoding on all scene samples under each interpolati
     role: 'display-look',
     inputProfile: 'display-srgb',
   })
-  const table = target.fit(look, 1)
+  const table = target.fit(look, 1, {})
   const set = copyLookTestSet()
   for (const mode of target.interpolations) {
     const report = measureLookFidelity({
@@ -295,7 +304,7 @@ it('measures a display-look encoding on all scene samples under each interpolati
       exact_eligibility: target.describe(table, look, 1).eligibility,
       encoding: target.renderEncoding(table, set, mode),
       pipeline: {
-        model: target.model,
+        model: target.modelFor(),
         encodedSrgb: target.renderPipeline(table, set, mode),
       },
     })
@@ -310,7 +319,7 @@ it('measures a display-look encoding on all scene samples under each interpolati
 it('exposes peak compression versus per-channel clipping at the two over-range blue highlights', async () => {
   const look = fixture(33)
   const reference = renderLookReference(look, 1).encodedSrgb
-  const table = target.fit(look, 1)
+  const table = target.fit(look, 1, {})
   const set = copyLookTestSet()
   const cases = [
     {

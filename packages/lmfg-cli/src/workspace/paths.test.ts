@@ -29,7 +29,16 @@ describe('workspace artifact segments', () => {
     ['session replay', (value) => paths.replayOutputFile(root, sid, value)],
     ['workspace replay', (value) => paths.replayOutputFile(root, null, value)],
     ['look record', (value) => paths.lookRecordFile(root, value)],
-    ['look source', (value) => paths.lookSourceFile(root, value)],
+    [
+      'look source',
+      (value) =>
+        paths.lookSourceFile(root, value, {
+          kind: 'file',
+          format: 'cube',
+          filename: 'look.cube',
+          sha256: '0'.repeat(64),
+        }),
+    ],
     ['source cache', (value) => paths.sourceCacheFile(root, value)],
   ]
 

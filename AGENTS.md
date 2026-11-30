@@ -288,7 +288,11 @@ image-editor assumptions.
   and refuses gamut extension. The color runtime maps the Adobe RGBTable
   primaries and gamma codes to registry signals in both directions. The codec,
   XMP ingest and look record reader use that mapping. The codec preserves the
-  amount bounds and supported flags and verifies the embedded table's MD5. The Panasonic target in
+  amount bounds and supported flags and verifies the embedded table's MD5.
+  `packages/look-compiler/src/targets/registry.ts` lists the compile targets.
+  Compile looks a target up by its ID, and verify recognizes it from the
+  artifact's bytes. Each target declares its extension, media type,
+  delivery kind, delivered-filename rule, options and models. The Panasonic target in
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
   full-strength V-Log/V-Gamut to sRGB grids when their domains match,
   bakes other supported looks through the SDR export graph at 33³ and measures

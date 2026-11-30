@@ -448,7 +448,11 @@ describe('candidate export input integrity', () => {
           },
           {
             location: 'store',
-            path: workspacePaths.lookSourceFile(root, recorded.look_sha256),
+            path: workspacePaths.lookSourceFile(
+              root,
+              recorded.look_sha256,
+              recorded.source,
+            ),
             code: 'hash.mismatch',
             details: {
               expected_sha256: differentHash,

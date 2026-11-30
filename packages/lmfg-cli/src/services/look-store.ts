@@ -123,7 +123,7 @@ export async function storeLook(
     try {
       const stageId = basename(staged)
       await writeFile(
-        workspacePaths.lookSourceFile(root, stageId),
+        workspacePaths.lookSourceFile(root, stageId, record.provenance.source),
         loaded.bytes,
       )
       await writeFile(
@@ -145,7 +145,7 @@ export async function storeLook(
   const status = stored
     ? 'stored'
     : await retainLookSource(
-        workspacePaths.lookSourceFile(root, id),
+        workspacePaths.lookSourceFile(root, id, first.provenance.source),
         firstHash,
         loaded,
       )
@@ -159,7 +159,7 @@ export async function storeLook(
 async function readLookPair(path: string, id?: string) {
   const record = await readRecord(path, id)
   const loaded = await loadLookFile(
-    workspacePaths.lookSourceForRecord(path),
+    workspacePaths.lookSourceForRecord(path, record.provenance.source),
     dirname(path),
     {
       expectedSha256: lookSourceSha256(record.provenance.source),

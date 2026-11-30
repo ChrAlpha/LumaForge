@@ -91,6 +91,7 @@ export async function resolveReplayLook(input: {
       path: workspacePaths.lookSourceFile(
         input.workspaceRoot,
         recorded.look_sha256,
+        recorded.source,
       ),
       absent: 'look.not_found',
       load: () => loadStoredLook(input.workspaceRoot, recorded.look_sha256),

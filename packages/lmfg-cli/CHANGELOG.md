@@ -69,7 +69,11 @@ follows Keep a Changelog; versions follow semver.
 
 - `look inspect` and `look ingest` read Camera Raw Look XMP profiles, report their display table spaces and retain their original source bytes for replay.
 
-- `look compile` emits a measured SDR LUMIX artifact. `look verify` reproduces its fidelity report. Capabilities identifies the target, its model and accepted inputs.
+- `look compile` emits a measured SDR LUMIX artifact. `look verify`
+  recognizes the target from the artifact's bytes and reproduces its
+  fidelity report. Capabilities lists each target with its media type,
+  delivery, options and models, with each model's input classes. A look
+  ingested from XMP keeps its source as `source.xmp`.
 
 - Ingest tagged LUMIX cubes, or pass `--format lumix-cube` for the untagged SDR VLOG default. Inspect reports the input rule before the user confirms the output.
 

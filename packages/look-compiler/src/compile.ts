@@ -23,20 +23,49 @@ export type TargetAcceptance =
       readonly message: string
     }
 
+/** A target option takes one of the declared values; the first is its default. */
+export interface TargetOptionDeclaration {
+  readonly values: readonly [number, ...number[]]
+  readonly description: string
+}
+
+export type TargetOptions = Readonly<Record<string, number>>
+
+/** Where a compiled artifact goes and what holds it there. */
+export interface TargetDelivery {
+  readonly kind: 'card-root'
+  readonly constraints: readonly string[]
+}
+
 export interface CompileTarget<Params, Interpolation extends string> {
   readonly id: CompileTargetId
   readonly version: number
   readonly mediaType: string
-  readonly model: TargetModelRef
+  /** The extension of the workspace copy, after the artifact digest. */
+  readonly extension: string
+  readonly delivery: TargetDelivery
+  /** Whether a delivered artifact may carry this file name. */
+  readonly isDeliveredFilename: (name: string) => boolean
+  readonly options: Readonly<Record<string, TargetOptionDeclaration>>
+  /** Every model the target measures with, and the input classes each serves. */
+  readonly models: readonly {
+    readonly model: TargetModelRef
+    readonly inputClasses: readonly string[]
+  }[]
   readonly interpolations: readonly [Interpolation, ...Interpolation[]]
+  /** Whether these bytes are this target's artifact format. */
+  recognizes: (bytes: Uint8Array) => boolean
   accepts: (look: Look) => TargetAcceptance
+  /** The model that renders this look's pipeline layer. */
+  modelFor: (look: Look) => TargetModelRef
   fit: (
     look: Look,
     intensity: number,
+    options: TargetOptions,
     signal?: AbortSignal,
   ) => Params | Promise<Params>
   encode: (params: Params, title: string) => Uint8Array
-  decode: (bytes: Uint8Array) => Params
+  decode: (bytes: Uint8Array) => Params | Promise<Params>
   describe: (
     params: Params,
     look: Look,
@@ -45,6 +74,8 @@ export interface CompileTarget<Params, Interpolation extends string> {
     options: LookFidelityReport['target']['options']
     eligibility: ExactEligibility
   }
+  /** Facts about this artifact for this look that the report names. */
+  labels: (params: Params, look: Look) => readonly string[]
   renderPipeline: (
     params: Params,
     set: LookTestSet,
@@ -54,7 +85,39 @@ export interface CompileTarget<Params, Interpolation extends string> {
     params: Params,
     set: LookTestSet,
     interpolation: Interpolation,
+    look: Look,
   ) => Float64Array | null
+}
+
+export class TargetOptionError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TargetOptionError'
+  }
+}
+
+/** Resolve named option values against the target's declaration, with defaults. */
+export function resolveTargetOptions(
+  target: Pick<CompileTarget<unknown, string>, 'id' | 'options'>,
+  requested: Readonly<Record<string, string | number>> = {},
+): TargetOptions {
+  const resolved: Record<string, number> = {}
+  for (const name of Object.keys(requested)) {
+    if (!Object.hasOwn(target.options, name))
+      throw new TargetOptionError(
+        `The ${target.id} target has no option "${name}".`,
+      )
+  }
+  for (const [name, declaration] of Object.entries(target.options)) {
+    const raw = Object.hasOwn(requested, name) ? requested[name] : undefined
+    const value = raw === undefined ? declaration.values[0] : Number(raw)
+    if (!declaration.values.includes(value))
+      throw new TargetOptionError(
+        `The ${target.id} option ${name} takes ${declaration.values.join(' or ')}.`,
+      )
+    resolved[name] = value
+  }
+  return Object.freeze(resolved)
 }
 
 function higherLoss(a: LookFidelityReport, b: LookFidelityReport): boolean {
@@ -68,12 +131,12 @@ function higherLoss(a: LookFidelityReport, b: LookFidelityReport): boolean {
   return p95(a) > p95(b)
 }
 
-export function decodeArtifact<Params>(
+export async function decodeArtifact<Params>(
   bytes: Uint8Array,
-  decode: (bytes: Uint8Array) => Params,
+  decode: (bytes: Uint8Array) => Params | Promise<Params>,
 ) {
   return {
-    params: decode(bytes),
+    params: await decode(bytes),
     identity: { sha256: sha256Hex(bytes), byte_size: bytes.byteLength },
   }
 }
@@ -95,6 +158,8 @@ export function measureArtifact<Params, Mode extends string>(
     knownFit ? intensity : undefined,
   )
   const samples = copyLookTestSet()
+  const model = target.modelFor(look)
+  const artifactLabels = target.labels(params, look)
   const reports = target.interpolations.map((mode) =>
     measureLookFidelity({
       look,
@@ -102,13 +167,17 @@ export function measureArtifact<Params, Mode extends string>(
       artifact,
       target: { id: target.id, version: target.version, options },
       exact_eligibility: eligibility,
-      encoding: target.renderEncoding(params, samples, mode),
+      encoding: target.renderEncoding(params, samples, mode, look),
       pipeline: {
         encodedSrgb: target.renderPipeline(params, samples, mode),
-        model: target.model,
+        model,
       },
-      labels:
-        target.interpolations.length > 1 ? ['interpolation-assumed', mode] : [],
+      labels: [
+        ...(target.interpolations.length > 1
+          ? ['interpolation-assumed', mode]
+          : []),
+        ...artifactLabels,
+      ],
     }),
   )
   return reports.reduce((worst, next) =>
@@ -134,6 +203,8 @@ export async function compileLook<Params, Mode extends string>(
     readonly title: string
     readonly intensity?: number
     readonly acceptApproximate?: boolean
+    /** Resolved through `resolveTargetOptions`; the declared defaults otherwise. */
+    readonly targetOptions?: TargetOptions
   },
   signal?: AbortSignal,
 ): Promise<CompileResult> {
@@ -163,10 +234,15 @@ export async function compileLook<Params, Mode extends string>(
     return { report, artifact: null, refusal: acceptance }
   }
   const snapshot = new IdentifiedLook(look)
-  const params = await target.fit(snapshot, intensity, signal)
+  const params = await target.fit(
+    snapshot,
+    intensity,
+    options.targetOptions ?? resolveTargetOptions(target),
+    signal,
+  )
   signal?.throwIfAborted()
   const bytes = target.encode(params, options.title)
-  const decoded = decodeArtifact(bytes, target.decode)
+  const decoded = await decodeArtifact(bytes, target.decode)
   const report = measureArtifact(snapshot, target, decoded, {
     intensity,
     knownFit: true,
