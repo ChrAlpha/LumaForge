@@ -281,6 +281,8 @@
   "raw.lutContract.noOutput": "No matching LUT output.",
   "raw.lutContract.useInput": "Use {{label}} as LUT input",
   "raw.lutContract.useOutput": "Use {{label}} as LUT output",
+  "raw.lutContract.linearOutputNeedsDisplayLook": "Linear output requires a display-look input.",
+  "raw.lutContract.chooseKnownOutputRange": "Choose an output with a known signal range.",
   "raw.lutContract.unsupportedOutput": "This LUT output is not supported yet. Use a Rec.709 display LUT for this build.",
   "raw.lutContract.inputTerm": "LUT input:",
   "raw.lutContract.outputTerm": "LUT output:",

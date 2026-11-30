@@ -29,10 +29,13 @@ export type FullResExportCapabilityState =
   | { status: 'supported'; width: number; height: number }
   | { status: 'unsupported'; reason: string }
 
-export type LUTContractSelectionState =
+export type LUTContractSelectionState = {
+  fingerprint: string
+  /** The file's suggestions stay available after its contract is confirmed. */
+  recommendations?: LUTColorProfile[]
+} & (
   | {
       status: 'confirmed'
-      fingerprint: string
       profileId: string
       confidence: Extract<
         LUTContractResolution,
@@ -40,25 +43,17 @@ export type LUTContractSelectionState =
       >['confidence']
     }
   | {
-      status: 'recommended'
-      fingerprint: string
+      status: 'recommended' | 'unsupported-output'
       title: string
       sourceName?: string
       recommendations: LUTColorProfile[]
     }
   | {
       status: 'unknown'
-      fingerprint: string
       title: string
       sourceName?: string
     }
-  | {
-      status: 'unsupported-output'
-      fingerprint: string
-      title: string
-      sourceName?: string
-      recommendations: LUTColorProfile[]
-    }
+)
 
 export type PreviewAsset = {
   status: PreviewStatus

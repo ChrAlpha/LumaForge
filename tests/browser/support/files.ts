@@ -34,6 +34,32 @@ export function createCube(
   return lines.join('\n')
 }
 
+/** The complete contract saved by the two-step picker for this local CUBE. */
+export async function expectStoredP3Contract(
+  page: Page,
+  role: 'display-look' | 'combined-look-output',
+  outputGamut: 'display-p3' | 'srgb-rec709',
+  outputTransfer: 'srgb' | 'linear' | 'gamma24',
+) {
+  const selections = await page.evaluate(() =>
+    Object.values(
+      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
+    ),
+  )
+  expect(selections).toEqual([
+    {
+      inputProfile: 'display-p3-srgb',
+      role,
+      inputGamut: 'display-p3',
+      inputTransfer: 'srgb',
+      inputRange: 'full',
+      outputGamut,
+      outputTransfer,
+      outputRange: 'full',
+    },
+  ])
+}
+
 /** Libjpeg's baseline luminance table, in natural order. */
 const LIBJPEG_LUMINANCE_TABLE = [
   16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16,

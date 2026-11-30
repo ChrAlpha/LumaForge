@@ -137,15 +137,14 @@ export function MobileLookFooter(props: {
     }
 
     if (view.status === 'confirmed') {
+      const label = `${view.profile.label} → ${formatLUTContractOutput(view.output)}`
       return (
         <button
           type="button"
           data-look-footer="confirmed"
           data-look-contract-button
           disabled={props.disabled}
-          aria-label={t('raw.mobile.lut.editContractAria', {
-            label: view.profile.label,
-          })}
+          aria-label={t('raw.mobile.lut.editContractAria', { label })}
           onClick={() => props.onOpenContract('input')}
           className={clsxm(
             footerTextButton,
@@ -153,10 +152,7 @@ export function MobileLookFooter(props: {
           )}
         >
           <Check aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="min-w-0 truncate">
-            {view.profile.label}
-            {` → ${formatLUTContractOutput(view.output)}`}
-          </span>
+          <span className="min-w-0 truncate">{label}</span>
         </button>
       )
     }

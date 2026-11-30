@@ -16,33 +16,46 @@ describe('useMobileLutContractEditor', () => {
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
-        onComplete: vi.fn(),
+        onClose: vi.fn(),
         lutProfileSelection: {
           status: 'confirmed',
           fingerprint: 'lut-test',
           profileId: resolved.id,
           confidence: 'user',
+          recommendations: [recommendation],
         },
         lutProfileResolution: {
-          kind: 'recommended',
-          recommendations: [recommendation],
+          kind: 'confirmed',
+          contract: toLUTContractSelection(resolved),
+          confidence: 'user',
         },
       }),
     )
     act(() => result.current.setContractQuery('sony'))
 
     expect(result.current.resolvedProfile?.id).toBe(resolved.id)
-    expect(
-      result.current.visibleSuggestions.map((profile) => profile.id),
-    ).toContain(recommendation.id)
+    expect(result.current.inputs.suggested.map((row) => row.value)).toContain(
+      recommendation,
+    )
     expect(result.current.contractView).toEqual({
       status: 'confirmed',
       profile: resolved,
-      output: { kind: 'display-implied' },
+      output: {
+        kind: 'display-implied',
+        gamut: 'srgb-rec709',
+        transfer: 'srgb',
+        range: 'full',
+      },
     })
-    expect(result.current.activeOutputOptionId).toBeUndefined()
-    expect(result.current.hasInputMatches).toBe(true)
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(
+      result.current.outputs.groups
+        .flatMap((group) => group.items)
+        .filter((row) => row.selected),
+    ).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.inputs.hasMatches).toBe(true)
+    expect(result.current.outputs.hasMatches).toBe(true)
   })
 
   it('keeps the active output option for a confirmed full output contract', () => {
@@ -59,7 +72,7 @@ describe('useMobileLutContractEditor', () => {
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
-        onComplete: vi.fn(),
+        onClose: vi.fn(),
         lutProfileResolution: {
           kind: 'confirmed',
           contract: toLUTContractSelection(confirmedProfile),
@@ -78,12 +91,15 @@ describe('useMobileLutContractEditor', () => {
         gamut: 'srgb-rec709',
         transfer: 'srgb',
         range: 'full',
-        displayLike: true,
       },
     })
-    expect(result.current.activeOutputOptionId).toBe(
-      `${profile.id}:declared-output`,
-    )
-    expect(result.current.hasOutputMatches).toBe(true)
+    expect(
+      result.current.outputs.groups
+        .flatMap((group) => group.items)
+        .filter((row) => row.selected),
+    ).toMatchObject([
+      { value: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' } },
+    ])
+    expect(result.current.outputs.hasMatches).toBe(true)
   })
 })

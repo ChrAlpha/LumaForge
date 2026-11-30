@@ -9,7 +9,6 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { clsxm } from '~/lib/cn'
 import { surfaceFade } from '~/lib/spring'
 
-import { useLutContractSummary } from '../../hooks/useLutContractSummary'
 import { useOnlineLutEntryLoader } from '../../hooks/useOnlineLutEntryLoader'
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { useRawToolIntensity } from '../../hooks/useRawToolState'
@@ -97,17 +96,11 @@ export function MobileLookDeck(props: {
     loadOnlineLutEntry,
     cancelOnlineLutEntry,
   } = useOnlineLutEntryLoader(sources, { replace: true })
-  const summary = useLutContractSummary({
-    lutProfileSelection: look.lutProfileSelection,
-    lutProfileResolution: look.lutProfileResolution,
-  })
   const editor = useMobileLutContractEditor({
     lutProfileSelection: look.lutProfileSelection,
     lutProfileResolution: look.lutProfileResolution,
     onLutProfileSelect: look.onLutProfileSelect,
-    // A complete contract hands the deck back to the strip, whose footer
-    // then reads the confirmed line.
-    onComplete: () => onViewChange('strip'),
+    onClose: () => onViewChange('strip'),
   })
   const lutApplied = Boolean(look.currentLutName)
   const appliedName = lutApplied
@@ -184,7 +177,7 @@ export function MobileLookDeck(props: {
   const appliedIdentity = applied
     ? `${applied.sha256 ?? ''}|${applied.name}`
     : null
-  const contractStatus = summary.contractView.status
+  const contractStatus = editor.contractView.status
   useEffect(() => {
     const baseline = importBaseline.current
     if (baseline === undefined || !appliedIdentity) return
@@ -217,7 +210,7 @@ export function MobileLookDeck(props: {
   // as much as an open one does.
   const appliedNeedsContract =
     lutApplied &&
-    (summary.contractView.status !== 'confirmed' ||
+    (contractStatus !== 'confirmed' ||
       previewLookReasonContractSide(look.previewLookReason) !== null)
 
   const failedEntry =
@@ -245,7 +238,6 @@ export function MobileLookDeck(props: {
         <MobileLutContractView
           lutName={resolveAppliedLookTitle({ entries, applied, loaded }) ?? ''}
           editor={editor}
-          onExit={() => onViewChange('strip')}
         />
       </m.div>
     )
@@ -325,7 +317,7 @@ export function MobileLookDeck(props: {
       >
         <MobileLookFooter
           lutApplied={lutApplied}
-          contractView={summary.contractView}
+          contractView={editor.contractView}
           previewLookReason={look.previewLookReason}
           failure={
             failedEntry
