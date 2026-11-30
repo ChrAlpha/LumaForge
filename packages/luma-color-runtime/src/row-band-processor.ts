@@ -372,7 +372,7 @@ function compileLutSampler(
   const inputMatrix = inputStep.matrix
   const encodeTransfer = getTransferFunction(encodeStep.transfer)
   if (!encodeTransfer) throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
-  const readsDisplay = outputStep.role === 'display-look' || !inputMatrix
+  const readsDisplay = outputStep.role === 'display-look'
   const inputIsLegalRange = encodeStep.range === 'legal'
   const outputIsLegalRange = outputStep.range === 'legal'
   const domainMin = lutStep.domainMin
@@ -395,24 +395,15 @@ function compileLutSampler(
     baseDisplayLinearB,
     out,
   ) => {
-    let lutInputLinearR = baseDisplayLinearR
-    let lutInputLinearG = baseDisplayLinearG
-    let lutInputLinearB = baseDisplayLinearB
-
-    if (!readsDisplay) {
-      lutInputLinearR =
-        inputMatrix[0] * sceneR +
-        inputMatrix[1] * sceneG +
-        inputMatrix[2] * sceneB
-      lutInputLinearG =
-        inputMatrix[3] * sceneR +
-        inputMatrix[4] * sceneG +
-        inputMatrix[5] * sceneB
-      lutInputLinearB =
-        inputMatrix[6] * sceneR +
-        inputMatrix[7] * sceneG +
-        inputMatrix[8] * sceneB
-    }
+    const r = readsDisplay ? baseDisplayLinearR : sceneR
+    const g = readsDisplay ? baseDisplayLinearG : sceneG
+    const b = readsDisplay ? baseDisplayLinearB : sceneB
+    const lutInputLinearR =
+      inputMatrix[0] * r + inputMatrix[1] * g + inputMatrix[2] * b
+    const lutInputLinearG =
+      inputMatrix[3] * r + inputMatrix[4] * g + inputMatrix[5] * b
+    const lutInputLinearB =
+      inputMatrix[6] * r + inputMatrix[7] * g + inputMatrix[8] * b
 
     lutInputEncoded[0] = applySignalRangeForLutInput(
       encodeTransfer.encode(lutInputLinearR),

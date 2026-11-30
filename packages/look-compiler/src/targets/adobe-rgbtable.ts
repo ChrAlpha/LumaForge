@@ -1,16 +1,18 @@
-// DNG SDK 1.7.1, dng_big_table.h: dng_rgb_table enums. The constructor of
-// dng_rgb_to_rgb_table_data in dng_big_table.cpp chooses Display P3 (D65).
-const primaries = ['srgb', 'adobe-rgb', 'prophoto', 'p3', 'rec2020'] as const
-const gammas = ['linear', 'srgb', 'gamma18', 'gamma22', 'rec2020-sdk'] as const
+import type { AdobeRgbTableSpace } from '@lumaforge/luma-color-runtime'
+import {
+  ADOBE_RGB_TABLE_GAMMAS,
+  ADOBE_RGB_TABLE_PRIMARIES,
+} from '@lumaforge/luma-color-runtime'
+
+const primaries = ADOBE_RGB_TABLE_PRIMARIES.map((entry) => entry.id)
+const gammas = ADOBE_RGB_TABLE_GAMMAS.map((entry) => entry.id)
 const gamuts = ['clip', 'extend'] as const
 
-export interface AdobeRgbTable {
+export interface AdobeRgbTable extends AdobeRgbTableSpace {
   readonly dimensions: 1 | 3
   readonly divisions: number
   /** Absolute RGB triplets, red coordinate varying fastest in a 3D grid. */
   readonly samples: Uint16Array
-  readonly primaries: (typeof primaries)[number]
-  readonly gamma: (typeof gammas)[number]
   readonly gamut: (typeof gamuts)[number]
   readonly minAmount: number
   readonly maxAmount: number

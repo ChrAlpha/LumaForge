@@ -1,5 +1,7 @@
 import type { LookAssumption } from '@lumaforge/luma-color-runtime'
 import {
+  adobeRgbTableSpace,
+  DISPLAY_BASE_RENDERING,
   hasValidLUTDomain,
   isSupportedLUTSize,
   LOOK_SIGNAL_RANGES,
@@ -23,7 +25,8 @@ export interface LookRecord {
     readonly source: LookSource
     readonly contract_source:
       'file-metadata' | 'format-rule' | 'catalog' | 'user'
-    readonly authored_for?: 'panasonic-photo-style'
+    readonly authored_for?: 'panasonic-photo-style' | 'adobe-camera-raw'
+    readonly base_rendering?: typeof DISPLAY_BASE_RENDERING
     readonly assumptions: readonly LookAssumption[]
   }
 }
@@ -100,17 +103,22 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
       issues: [{ path: 'look', message: 'must be an object.' }],
     }
 
-  const { provenance, ...fields } = value
+  const { provenance: rawProvenance, ...fields } = value
   checkRecord(fields, RECORD_FIELDS, 'look', report)
-  if (!isFields(provenance)) report('look.provenance', 'must be an object.')
+  if (!isFields(rawProvenance)) report('look.provenance', 'must be an object.')
   else {
-    const { source, assumptions, ...rest } = provenance
+    const { source, assumptions, ...rest } = rawProvenance
     checkLookSource(source, 'look.provenance.source', report)
     checkRecord(
       rest,
       {
         ...(Object.hasOwn(rest, 'authored_for') && {
-          authored_for: { oneOf: ['panasonic-photo-style'] },
+          authored_for: {
+            oneOf: ['panasonic-photo-style', 'adobe-camera-raw'],
+          },
+        }),
+        ...(Object.hasOwn(rest, 'base_rendering') && {
+          base_rendering: { oneOf: [DISPLAY_BASE_RENDERING] },
         }),
         contract_source: {
           oneOf: ['file-metadata', 'format-rule', 'catalog', 'user'],
@@ -138,7 +146,7 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
     report('look.identity.contract', issue.message)
   checkRecordedTable(operator, 'look.identity.operator', report)
   if (
-    record.provenance.authored_for &&
+    record.provenance.authored_for === 'panasonic-photo-style' &&
     (record.provenance.source.kind !== 'file' ||
       record.provenance.source.format !== 'lumix-cube' ||
       contract.role !== 'display-look' ||
@@ -148,6 +156,63 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
       'look.provenance.authored_for',
       'requires a LUMIX file with a user-confirmed display contract.',
     )
+  const { provenance } = record
+  const adobe =
+    provenance.source.kind === 'file' &&
+    provenance.source.format === 'adobe-xmp'
+  if (adobe) {
+    if (
+      provenance.authored_for !== 'adobe-camera-raw' ||
+      provenance.base_rendering !== DISPLAY_BASE_RENDERING ||
+      provenance.contract_source !== 'format-rule' ||
+      provenance.assumptions.length
+    )
+      report(
+        'look.provenance',
+        'an Adobe XMP source requires the Camera Raw format rule, LumaForge base rendering and no assumptions.',
+      )
+    if (contract.role !== 'display-look')
+      report(
+        'look.identity.contract.role',
+        'an Adobe RGBTable requires the display-look role.',
+      )
+    if (contract.input.range !== 'full' || contract.output.range !== 'full')
+      report(
+        'look.identity.contract',
+        'an Adobe RGBTable requires full input and output ranges.',
+      )
+    if (
+      contract.input.gamut !== contract.output.gamut ||
+      contract.input.transfer !== contract.output.transfer
+    )
+      report(
+        'look.identity.contract.output',
+        'an Adobe RGBTable has the same input and output signal.',
+      )
+    if (!adobeRgbTableSpace(contract.input))
+      report(
+        'look.identity.contract.input',
+        `Adobe RGBTable cannot represent ${contract.input.gamut} / ${contract.input.transfer}.`,
+      )
+    if (operator.domain_min.some((value) => value !== 0))
+      report(
+        'look.identity.operator.domain_min',
+        'an Adobe RGBTable domain starts at 0 on each channel.',
+      )
+    if (operator.domain_max.some((value) => value !== 1))
+      report(
+        'look.identity.operator.domain_max',
+        'an Adobe RGBTable domain ends at 1 on each channel.',
+      )
+  } else if (
+    provenance.authored_for === 'adobe-camera-raw' ||
+    provenance.base_rendering !== undefined
+  ) {
+    report(
+      'look.provenance',
+      'Adobe profile provenance requires an Adobe XMP file source.',
+    )
+  }
   if (record.provenance.assumptions.length && contract.input.range !== 'full')
     report(
       'look.provenance.assumptions',

@@ -169,7 +169,7 @@ describe('generic LUT contract validation', () => {
     })
   })
 
-  it('names a stored contract profile by its canonical input profile, or by its input when it names none', () => {
+  it('names a stored contract by its canonical input profile', () => {
     const contract: StoredLUTContractSelection = {
       inputProfile: 'sony-sgamut3cine-slog3',
       role: 'combined-look-output',
@@ -191,13 +191,34 @@ describe('generic LUT contract validation', () => {
         inputProfile: 'S-Gamut3.Cine S-Log3',
       }).id,
     ).toBe('sony-sgamut3cine-slog3')
-
-    const { inputProfile: _named, ...unnamed } = contract
-    expect(describeContractInput(unnamed)).toMatchObject({
-      id: 's-gamut3-cine-s-log3',
-      label: 's-gamut3-cine / s-log3',
-    })
   })
+
+  it.each([
+    ['display-look', 'display-p3', 'srgb', 'Display P3 / sRGB'],
+    [
+      'display-look',
+      'adobe-rgb',
+      'gamma22',
+      'Adobe RGB (1998) / Adobe RGBTable Gamma 2.2',
+    ],
+    ['scene-creative', 'v-gamut', 'v-log', 'V-Gamut / V-Log'],
+    ['scene-creative', 's-gamut3-cine', 's-log3', 'S-Gamut3.Cine / S-Log3'],
+  ] as const)(
+    'labels a %s input declared as %s / %s without a profile ID',
+    (role, inputGamut, inputTransfer, label) => {
+      expect(
+        describeContractInput({
+          role,
+          inputGamut,
+          inputTransfer,
+          inputRange: 'full',
+          outputGamut: inputGamut,
+          outputTransfer: inputTransfer,
+          outputRange: 'full',
+        }),
+      ).toEqual({ id: `${inputGamut}-${inputTransfer}`, label })
+    },
+  )
 
   it('round-trips resolved profiles into editable selections', () => {
     const profile = getLUTColorProfile('sony-sgamut3cine-slog3')
@@ -445,4 +466,43 @@ describe('trusted LUT metadata mapping', () => {
       ],
     })
   })
+})
+
+describe('display table spaces', () => {
+  it.each([
+    ['srgb-rec709', 'linear'],
+    ['display-p3', 'srgb'],
+    ['adobe-rgb', 'gamma22'],
+    ['prophoto-rgb', 'gamma18'],
+    ['rec2020', 'rec2020'],
+  ] as const)(
+    'honours the declared display role for %s/%s',
+    (gamut, transfer) => {
+      for (const outputTransfer of [
+        'linear',
+        'srgb',
+        'gamma18',
+        'gamma22',
+        'rec2020',
+        'v-log',
+        'pq',
+        'hlg',
+      ] as const) {
+        const selection = {
+          role: 'display-look',
+          inputGamut: gamut,
+          inputTransfer: transfer,
+          inputRange: 'full',
+          outputGamut: 'rec2020',
+          outputTransfer,
+          outputRange: 'full',
+        } as const
+        const direct = buildStoredContractSelection(selection)
+        expect(direct).toMatchObject({ ok: true, value: selection })
+        expect(
+          mapProfileLUTContract({ ...selection, intent: selection.role }),
+        ).toEqual(direct)
+      }
+    },
+  )
 })

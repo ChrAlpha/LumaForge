@@ -39,4 +39,7 @@ export const LUT_TRANSFER_UNIFORMS: Record<TransferFunctionId, number> = {
   'dji-d-log': 21,
   pq: 22,
   hlg: 23,
+  gamma18: 24,
+  gamma22: 25,
+  rec2020: 26,
 }

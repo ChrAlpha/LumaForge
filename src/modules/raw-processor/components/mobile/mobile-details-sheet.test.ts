@@ -226,6 +226,7 @@ describe('buildMobileDetailsSheet', () => {
   it('names the look the preview leaves out instead of a confirmed contract', () => {
     const linear = {
       ...displayLook,
+      role: 'technical-output' as const,
       outputGamut: 'rec2020' as const,
       outputTransfer: 'linear' as const,
     }

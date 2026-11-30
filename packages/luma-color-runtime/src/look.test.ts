@@ -139,6 +139,7 @@ describe('createTableLook', () => {
     [
       {
         ...display,
+        role: 'technical-output',
         outputGamut: 'rec2020',
         outputTransfer: 'linear',
         outputRange: 'legal',

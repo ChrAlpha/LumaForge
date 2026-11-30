@@ -51,9 +51,10 @@ for (const patch of [
   { size: 66, data: new Float32Array(66 ** 3 * 3) }, { kind: 'unknown' },
   { domainMin: [0, 1, 0] }, { data: new Float32Array(3) },
 ]) refused({ ...look, operator: { ...look.operator, ...patch } })
-for (const [side, patch] of [['input', { range: 'unknown'}], ['input', { gamut: 'Display sRGB'}], ['output', { range: '' }], ['output', { transfer: 'linear' }]]) {
+for (const [side, patch] of [['input', { range: 'unknown'}], ['input', { gamut: 'Display sRGB'}], ['output', { range: '' }]]) {
   refused({ ...look, contract: { ...look.contract, [side]: { ...look.contract[side], ...patch } } })
 }
+refused({ ...look, contract: { ...look.contract, role: 'technical-output', output: { ...look.contract.output, transfer: 'linear' } } })
 refused({ ...look, contract: { ...look.contract, role: 'unknown' } })
 assert.deepEqual(validateLook(look), [])
 assert.equal(resolveExportColorGraph({...intent, look}).supported, true)

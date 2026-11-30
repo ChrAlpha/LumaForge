@@ -477,6 +477,7 @@ describe('mobileLookDeck', () => {
       reason: 'lut-output-transfer-linear',
       resolution: confirmed({
         ...confirmedDisplayLook,
+        role: 'technical-output',
         outputGamut: 'rec2020',
         outputTransfer: 'linear',
       }),

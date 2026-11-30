@@ -50,3 +50,75 @@ describe('parseLookRecord', () => {
       expect(parseLookRecord(changed).ok).toBe(false)
   })
 })
+
+it('binds the Adobe profile origin and LumaForge display base to the file format', () => {
+  const adobe = {
+    ...record,
+    provenance: {
+      source: fileLookSource('profile.xmp', 'b'.repeat(64), 'adobe-xmp'),
+      contract_source: 'format-rule',
+      authored_for: 'adobe-camera-raw',
+      base_rendering: 'linear-clip-srgb',
+      assumptions: [],
+    },
+  }
+  expect(parseLookRecord(adobe)).toEqual({ ok: true, record: adobe })
+  const { contract, operator } = adobe.identity
+  const unsupported = { ...contract.input, gamut: 'v-gamut' as const }
+  for (const [changed, path] of [
+    [
+      { ...identity, contract: { ...contract, role: 'scene-creative' } },
+      'look.identity.contract.role',
+    ],
+    [
+      {
+        ...identity,
+        contract: { ...contract, input: { ...contract.input, range: 'legal' } },
+      },
+      'look.identity.contract',
+    ],
+    [
+      {
+        ...identity,
+        contract: {
+          ...contract,
+          output: { ...contract.output, gamut: 'display-p3' },
+        },
+      },
+      'look.identity.contract.output',
+    ],
+    [
+      {
+        ...identity,
+        contract: { ...contract, input: unsupported, output: unsupported },
+      },
+      'look.identity.contract.input',
+    ],
+    [
+      { ...identity, operator: { ...operator, domain_min: [-1, 0, 0] } },
+      'look.identity.operator.domain_min',
+    ],
+  ] as const) {
+    const result = parseLookRecord({
+      ...adobe,
+      identity: changed,
+      look_sha256: fingerprintLook(changed),
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      issues: expect.arrayContaining([expect.objectContaining({ path })]),
+    })
+  }
+  for (const change of [
+    { source: record.provenance.source },
+    { authored_for: undefined },
+    { base_rendering: undefined },
+    { contract_source: 'user' },
+  ])
+    expect(
+      parseLookRecord({
+        ...adobe,
+        provenance: { ...adobe.provenance, ...change },
+      }).ok,
+    ).toBe(false)
+})

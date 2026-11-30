@@ -66,6 +66,11 @@ describe('color registry', () => {
   })
 
   it('stores color gamuts with legacy aliases', () => {
+    expect(getColorGamut('Adobe RGB (1998)')).toMatchObject({
+      id: 'adobe-rgb',
+      primaries: { green: [0.21, 0.71] },
+      whitePoint: [0.3127, 0.329],
+    })
     expect(getColorGamut('N-Gamut')?.id).toBe('rec2020')
   })
 

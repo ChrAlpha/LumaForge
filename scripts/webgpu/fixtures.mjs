@@ -1,5 +1,7 @@
 import { createTableLook, parseCubeLUT } from '@lumaforge/luma-color-runtime'
 
+import { displaySpaceRgb8 } from './display-space-vectors.mjs'
+
 export const LIMITS = Object.freeze({
   // Presented canvas vs the processed texture it samples.
   maxByteError: 2,
@@ -227,7 +229,14 @@ export function scenarios(transferIds = []) {
   })
   for (const transfer of transferIds) {
     const input = makeLut(
-      ['srgb', 'bt709', 'gamma24'].includes(transfer)
+      [
+        'srgb',
+        'bt709',
+        'gamma24',
+        'gamma18',
+        'gamma22',
+        'rec2020',
+      ].includes(transfer)
         ? 'display-look'
         : 'technical-output',
       transfer,
@@ -244,10 +253,55 @@ export function scenarios(transferIds = []) {
         name: `transfer-output-${transfer}`,
         lut: output,
         params: { intensity: 1 },
-        // Export refuses a linear LUT output.
-        ...(transfer === 'linear' ? { exportRefused: true } : {}),
       },
     )
+  }
+  const linearDisplay = makeLut('display-look', 'srgb')
+  linearDisplay.selection.outputTransfer = 'linear'
+  result.push({
+    name: 'lut-display-linear-output',
+    lut: linearDisplay,
+    params: { ...ADJUSTED_USER_COLOR, intensity: 0.63 },
+  })
+  // Each display input reads the clipped sRGB base in its own table space.
+  // Every role decodes an output in these spaces back to display light.
+  for (const [gamut, transfer] of [
+    ['display-p3', 'srgb'],
+    ['adobe-rgb', 'gamma22'],
+    ['prophoto-rgb', 'gamma18'],
+    ['rec2020', 'rec2020'],
+    ['srgb-rec709', 'linear'],
+  ]) {
+    for (const role of [
+      'display-look',
+      'technical-output',
+      'combined-look-output',
+      'scene-creative',
+    ]) {
+      if (transfer === 'linear' && role !== 'display-look') continue
+      const display = role === 'display-look'
+      const lut = makeLut(role, display ? transfer : 'v-log')
+      if (display) lut.selection.inputGamut = gamut
+      lut.selection.outputGamut = gamut
+      lut.selection.outputTransfer = transfer
+      result.push({
+        name: `space-${role}-${gamut}-${transfer}`,
+        lut,
+        params: { intensity: 0.71 },
+        ...(display && { referenceRgb8: displaySpaceRgb8[gamut] }),
+      })
+    }
+  }
+  for (const transfer of ['pq', 'hlg']) {
+    const lut = makeLut('display-look', 'gamma22')
+    lut.selection.inputGamut = 'adobe-rgb'
+    lut.selection.outputGamut = 'rec2020'
+    lut.selection.outputTransfer = transfer
+    result.push({
+      name: `space-display-adobe-to-${transfer}`,
+      lut,
+      params: { intensity: 1 },
+    })
   }
   result.push(...refusedLutScenarios())
   return result
@@ -267,8 +321,6 @@ export function makeHdrOutputLut(transfer) {
  * RAW render exposure, and export keeps refusing the selection.
  */
 export function refusedLutScenarios() {
-  const linearDisplay = makeLut('display-look', 'srgb')
-  linearDisplay.selection.outputTransfer = 'linear'
   const linearTechnical = makeLut('technical-output', 'acescct')
   linearTechnical.selection.outputGamut = 'rec2020'
   linearTechnical.selection.outputTransfer = 'linear'
@@ -279,7 +331,6 @@ export function refusedLutScenarios() {
   const unconfirmed = makeLut('scene-creative', 'n-log')
   unconfirmed.selection = null
   return [
-    ['display-linear-output', linearDisplay, 0.63],
     ['technical-linear-output', linearTechnical, 0.37],
     ['output-range-unknown', unknownRange, 0.81],
     ['output-profile-missing', missingOutput, 0.52],

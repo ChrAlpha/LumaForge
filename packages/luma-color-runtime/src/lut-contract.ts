@@ -59,14 +59,24 @@ export function resolveTransferFunctionId(
   return getTransferFunction(value)?.id
 }
 
+const DISPLAY_GAMUTS = new Set<ColorGamutId>([
+  'srgb-rec709',
+  'adobe-rgb',
+  'display-p3',
+  'prophoto-rgb',
+  'rec2020',
+])
+
 export function hasDisplayLikeInput(selection: {
   inputGamut?: ColorGamutId
   inputTransfer?: TransferFunctionId
 }): boolean {
   return Boolean(
-    selection.inputGamut === 'srgb-rec709' &&
+    selection.inputGamut &&
+    DISPLAY_GAMUTS.has(selection.inputGamut) &&
     selection.inputTransfer &&
-    isDisplayTransfer(selection.inputTransfer),
+    (isDisplayTransfer(selection.inputTransfer) ||
+      selection.inputTransfer === 'linear'),
   )
 }
 
@@ -249,6 +259,13 @@ export function toLUTContractSelection(
   }
 }
 
+export function formatLUTSignalLabel(
+  gamut: ColorGamutId,
+  transfer: TransferFunctionId,
+): string {
+  return `${getColorGamut(gamut)!.label} / ${getTransferFunction(transfer)!.label}`
+}
+
 export function describeContractInput(contract: StoredLUTContractSelection): {
   id: string
   label: string
@@ -259,7 +276,10 @@ export function describeContractInput(contract: StoredLUTContractSelection): {
     ? { id: profile.id, label: profile.label }
     : {
         id: `${contract.inputGamut}-${contract.inputTransfer}`,
-        label: `${contract.inputGamut} / ${contract.inputTransfer}`,
+        label: formatLUTSignalLabel(
+          contract.inputGamut,
+          contract.inputTransfer,
+        ),
       }
 }
 

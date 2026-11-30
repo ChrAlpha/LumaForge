@@ -1,3 +1,4 @@
+import { displaySpacePixels } from './display-space-vectors.mjs'
 import {
   ADJUSTED_USER_COLOR,
   LIMITS,
@@ -237,12 +238,15 @@ export async function runAcceptance({ iterations, unfilterable }) {
           )
         } else {
           // The linear ProPhoto RAW path must agree with the export executor.
-          check(
-            `${name}/reference`,
-            processed,
-            referenceFrame(fixture, params, look),
-            REFERENCE,
-          )
+          const cpu = referenceFrame(fixture, params, look)
+          check(`${name}/reference`, processed, cpu, REFERENCE)
+          if (scenario.referenceRgb8) {
+            for (const [executor, frame, tolerance] of [['cpu', cpu, 0], ['webgpu', processed, REFERENCE.max]]) {
+              const actual = displaySpacePixels.flatMap(pixel => Array.from(frame.slice(4 * pixel, 4 * pixel + 3)))
+              const max = Math.max(...actual.map((v, i) => Math.abs(v - scenario.referenceRgb8[i])))
+              add(`${name}/${executor}-independent`, max <= tolerance, { max, samples: actual.length })
+            }
+          }
         }
       } catch (error) {
         add(name, false, { error: String(error), stack: error.stack })

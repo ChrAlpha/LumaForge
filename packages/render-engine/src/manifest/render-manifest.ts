@@ -35,7 +35,7 @@ export type LookSource =
     }
   | {
       readonly kind: 'file'
-      readonly format: CubeFormat
+      readonly format: CubeFormat | 'adobe-xmp'
       /** Basename only. */
       readonly filename: string
       readonly sha256: string

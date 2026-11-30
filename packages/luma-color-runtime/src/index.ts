@@ -1,3 +1,4 @@
+export * from './adobe-rgbtable-space'
 export * from './color-balance'
 export * from './color-difference'
 export * from './color-graph'
