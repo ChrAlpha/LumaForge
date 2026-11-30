@@ -987,6 +987,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   await expect(gpu ? gpuCanvas(page) : cpuCanvas(page)).toBeVisible({
     timeout: 120_000,
   })
+  await expectWebGPUPreview(page, testInfo)
   trace = await readTrace(page)
   const restored = sessionWorker(trace)!
   expect(restored.index).not.toBe(loadedOn.index)
@@ -1186,6 +1187,7 @@ test('a RAW without a DNG baseline keeps its quick frame’s exposure through th
   await expect(gpu ? gpuCanvas(page) : cpuCanvas(page)).toBeVisible({
     timeout: 120_000,
   })
+  await expectWebGPUPreview(page, testInfo)
   for (const name of ['Look', 'Adjust', 'Transform'] as const) {
     await expect(dockTab(page, name)).toBeEnabled({ timeout: 60_000 })
   }

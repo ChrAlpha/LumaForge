@@ -1,3 +1,4 @@
+import type { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 
 import type { Locator, Page } from '@playwright/test'
@@ -93,19 +94,45 @@ export async function nextCpuFrame(page: Page, from: CanvasDigest) {
 }
 
 /**
- * The GPU canvas as the page composites it, once two captures in a row agree.
- * A WebGPU canvas cannot be read back from script once presented, so the
- * capture is a screenshot of the canvas element alone.
+ * Drain the pipelines drawing the photo before each compositor capture.
+ * A presented WebGPU canvas has no script-readable drawing buffer.
  */
-export async function settledGpuFrame(page: Page) {
-  await expect(gpuCanvas(page)).toBeVisible({ timeout: 60_000 })
-  let previous = await gpuCanvas(page).screenshot({ animations: 'disabled' })
+export async function settledGpuScreenshot(
+  page: Page,
+  screenshot = (): Promise<Buffer> =>
+    gpuCanvas(page).screenshot({ animations: 'disabled' }),
+  includeOriginal = true,
+) {
+  const capture = async () => {
+    // evaluateAll also runs with an empty match after a CPU fallback.
+    await gpuCanvas(page).evaluateAll(async ([element], includeOriginal) => {
+      const registry = window.__LUMAFORGE_PREVIEW_PIPELINES__
+      const canvas = element as HTMLCanvasElement | undefined
+      const processed = canvas && registry?.get(canvas)
+      if (!processed)
+        throw new Error('No live preview pipeline for the processed canvas')
+
+      const pipelines = [processed]
+      if (includeOriginal && canvas.closest('[data-compare-mode="dual-gpu"]')) {
+        const original = canvas
+          .closest('[data-raw-preview-surface]')
+          ?.querySelector<HTMLCanvasElement>(
+            'canvas.raw-preview-original-gpu-canvas',
+          )
+        const pipeline = original && registry?.get(original)
+        if (!pipeline)
+          throw new Error('No live preview pipeline for the original canvas')
+        pipelines.push(pipeline)
+      }
+      await Promise.all(pipelines.map((pipeline) => pipeline.waitForGpu()))
+    }, includeOriginal)
+    return screenshot()
+  }
+  let previous = await capture()
   await expect
     .poll(
       async () => {
-        const next = await gpuCanvas(page).screenshot({
-          animations: 'disabled',
-        })
+        const next = await capture()
         const settled = next.equals(previous)
         previous = next
         return settled
@@ -113,7 +140,13 @@ export async function settledGpuFrame(page: Page) {
       { intervals: [400], timeout: 30_000 },
     )
     .toBe(true)
-  return createHash('sha256').update(previous).digest('hex')
+  return previous
+}
+
+export async function settledGpuFrame(page: Page) {
+  return createHash('sha256')
+    .update(await settledGpuScreenshot(page))
+    .digest('hex')
 }
 
 /** The hash of the settled photo on the project's own preview executor. */

@@ -23,6 +23,26 @@ function deferred() {
 beforeEach(() => vi.resetAllMocks())
 
 describe('webGPU asynchronous program selection', () => {
+  it('requests the specialized redraw before a waiting caller resumes', async () => {
+    const compile = deferred()
+    vi.mocked(getWebGPUPrograms).mockReturnValueOnce(compile.promise)
+    const events: string[] = []
+    const selection = new WebGPUProgramSelection(
+      {} as GPUDevice,
+      'rgba8unorm',
+      {} as WebGPUPrograms,
+      () => events.push('redraw'),
+    )
+    void selection.select(getShaderSpecialization(DEFAULT_PARAMS, null))
+    const drained = selection.wait().then(() => events.push('drained'))
+    await Promise.resolve()
+    expect(events).toEqual([])
+
+    compile.resolve({} as WebGPUPrograms)
+    await drained
+    expect(events).toEqual(['redraw', 'drained'])
+  })
+
   it('drains a newer category requested while waiting for the previous compilation', async () => {
     const a = deferred()
     const b = deferred()
