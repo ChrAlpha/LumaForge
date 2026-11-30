@@ -304,7 +304,7 @@ const lookContract = z.object({
 })
 const assumptions = z.array(z.literal('input-range-assumed-full')).readonly()
 
-const lookFileFormats = z.enum(['cube', 'lumix-cube', 'adobe-xmp'])
+const lookFileFormats = z.enum(['cube', 'lumix-cube', 'adobe-xmp', 'recipe'])
 const adobeBase = z.literal(DISPLAY_BASE_RENDERING).optional()
 export const LookInspectResultSchema = z.object({
   format: lookFileFormats,

@@ -67,6 +67,16 @@ follows Keep a Changelog; versions follow semver.
 
 ### Added
 
+- `look inspect` and `look ingest` read `lumaforge.recipe.v1` documents, by
+  their `.json` extension or `--format recipe`. A recipe's contract is its
+  format's own, display sRGB to display sRGB; the store keeps it as
+  `source.json`, and stored recipes render, replay, compile and verify like
+  other looks. `look show` and `look list` report a recipe's `recipe-rbf`
+  operator with its size and control points. `look compile` takes a
+  recipe path without a contract.
+  Malformed documents exit 2 with `look.parse_failed` and the member paths
+  in `details.issues`.
+
 - `look inspect` and `look ingest` read Camera Raw Look XMP profiles, report their display table spaces and retain their original source bytes for replay.
 
 - `look compile` emits a measured SDR LUMIX artifact or a Camera Raw Look

@@ -29,6 +29,9 @@ follows Keep a Changelog; versions follow semver.
 
 ### Added
 
+- `lmfg_look_inspect` and `lmfg_look_ingest` accept `format: "recipe"` for
+  `lumaforge.recipe.v1` documents.
+
 - `lmfg_look_compile` and `lmfg_look_verify` expose LUMIX and Camera Raw Look XMP compilation and artifact verification through the CLI envelopes. `lmfg_look_compile` takes `target_options` (for example `{ "grid": 64 }`). The look inspection and ingestion tools accept LUMIX cubes and Camera Raw Look XMP profiles.
 
 - `lmfg_render_export` takes `hdr` (`render export --hdr`): also write an

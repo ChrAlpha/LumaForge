@@ -75,7 +75,7 @@ stderr; `--quiet` silences them.
 | `version`, `capabilities`, `schema list`, `schema show <id>`                               | Introspection; schemas are JSON Schema draft 2020-12                                                                             |
 | `session init --source <raw>`, `session status`, `session list`                            | `.lmfg/` workspace sessions (full-file SHA-256 identity)                                                                         |
 | `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
-| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a CUBE or Camera Raw Look XMP, or store its confirmed look and original bytes |
+| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a CUBE, Camera Raw Look XMP or recipe document, or store its confirmed look and original bytes |
 | `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
 | `look compile <look> --target <panasonic-lumix-cube or adobe-rgbtable-xmp> [--target-option <name=value>]` | Compile an SDR camera or Camera Raw artifact and measure the decoded file |
 | `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Recognize the artifact's target from its bytes, re-measure it and compare its fidelity with the recorded report |
@@ -197,8 +197,8 @@ and title can change the file SHA-256 while retaining the same look SHA-256.
 `stored_source_sha256` is the original byte digest in that record. Ingest
 reports `same-source` after verifying the retained bytes. When those bytes
 are missing or damaged, submitting the exact original restores the stored
-source (`source.cube`, or `source.xmp` for a Camera Raw profile)
-atomically and reports `repaired`. A byte-distinct submission reports
+source (`source.cube`, `source.xmp` for a Camera Raw profile or
+`source.json` for a recipe) atomically and reports `repaired`. A byte-distinct submission reports
 `different-source` and leaves the stored files as found. `look show` accepts
 the look ID or the path to a shareable `look.json`.
 
@@ -209,6 +209,38 @@ use HTTPS or loopback HTTP. The CUBE parser reads the verified bytes. A URL
 basename ending in `.cube` supplies the filename for provenance and contract
 hints. Other endpoints use `<source SHA-256>.cube`. The fetch result includes
 the source cache path and the ingested look's ID and contract.
+
+### Recipe documents
+
+A recipe states a display look as color control points: each moves an
+sRGB-encoded `source` color to its `target`. `look inspect` and
+`look ingest` read a `.json` file, or any file with `--format recipe`, as a
+`lumaforge.recipe.v1` document:
+
+```json
+{
+  "schema": "lumaforge.recipe.v1",
+  "title": "Warm skin",
+  "size": 33,
+  "control_points": [
+    { "source": [0.8, 0.6, 0.5], "target": [0.84, 0.6, 0.46] }
+  ]
+}
+```
+
+`title` defaults to the file name without `.json`, and `size`, the grid the
+look is baked at, to 33 (2–65). A recipe holds at most 256 points with every
+channel within [0, 1]. Unknown members and out-of-range values exit 2 with
+`look.parse_failed`, and `details.issues` names each member path. The schema
+declares the `recipe-rbf` operator, version 1: a cubic radial basis with
+affine terms through the points. Its look identity records the size and the
+control points rather than the baked table. The contract is the format's own,
+display sRGB to display sRGB at full range, recorded as `format-rule`; a
+supplied contract may restate it but not change it. Stored recipes render,
+replay, compile and verify like any stored look. `look compile` also takes a
+recipe path without a contract; a `.json` path names a recipe when it
+declares the recipe schema and a look record otherwise. `look fetch` reads
+tables only.
 
 ### Panasonic LUMIX cubes
 

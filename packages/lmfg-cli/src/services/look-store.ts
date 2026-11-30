@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import {
   isSupportedLUT,
+  RECIPE_DOCUMENT_SCHEMA,
   resolveLookRenditions,
 } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
@@ -190,6 +191,19 @@ export async function loadStoredLook(
   return { look, record }
 }
 
+/** A JSON path names a recipe document when it declares the recipe schema, and a look record otherwise. */
+async function isRecipeDocument(path: string): Promise<boolean> {
+  if (!/\.json$/i.test(path)) return false
+  try {
+    const document = JSON.parse(await readFile(path, 'utf8')) as {
+      schema?: unknown
+    } | null
+    return document?.schema === RECIPE_DOCUMENT_SCHEMA
+  } catch {
+    return false
+  }
+}
+
 /** Validate the entire incoming pair before a compile may publish anything in the chosen workspace. */
 export async function prepareCompileLook(
   root: string,
@@ -197,10 +211,11 @@ export async function prepareCompileLook(
   cwd: string,
   contract?: LutContractInput,
 ) {
-  // A Camera Raw profile states its own table space; a CUBE needs its contract.
-  const xmp = /\.xmp$/i.test(ref)
-  if (xmp || isSupportedLUT(ref)) {
-    if (!contract && !xmp)
+  // A Camera Raw profile and a recipe state their own contracts; a CUBE needs one.
+  const ownContract =
+    /\.xmp$/i.test(ref) || (await isRecipeDocument(resolve(cwd, ref)))
+  if (ownContract || isSupportedLUT(ref)) {
+    if (!contract && !ownContract)
       throw new LmfgError('look.contract.incomplete', {
         message:
           'Compiling a CUBE path requires --contract or --contract-json.',
@@ -210,7 +225,7 @@ export async function prepareCompileLook(
   }
   if (contract)
     throw new LmfgError('args.invalid', {
-      message: 'Pass --contract with a CUBE or XMP path.',
+      message: 'Pass --contract with a CUBE, XMP or recipe path.',
     })
   const { path, id } = locateLook(ref, root, cwd)
   const { look, record, loaded } = await readLookPair(path, id)

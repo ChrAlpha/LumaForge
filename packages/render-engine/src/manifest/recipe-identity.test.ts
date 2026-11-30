@@ -12,6 +12,7 @@ import {
   fingerprintColorGraph,
 } from './color-graph-descriptor'
 import { checkColorGraphIdentity } from './color-graph-validation'
+import { tableLook } from './look.fixture'
 import {
   fingerprintLook,
   IdentifiedLook,
@@ -205,11 +206,11 @@ describe('a recipe look identity', () => {
       provenance: {
         source: {
           kind: 'file',
-          format: 'cube',
-          filename: 'recipe.cube',
+          format: 'recipe',
+          filename: 'recipe.json',
           sha256: '0'.repeat(64),
         },
-        contract_source: 'file-metadata',
+        contract_source: 'format-rule',
         assumptions: [],
       },
     }
@@ -247,5 +248,49 @@ describe('a recipe look identity', () => {
       ok: false,
       issues: [{ path: 'look.identity.operator.data_sha256' }],
     })
+  })
+
+  it('ties a recipe operator to a recipe source and its format rule', () => {
+    const identity = lookIdentity(recipe())
+    const source = {
+      kind: 'file',
+      format: 'recipe',
+      filename: 'recipe.json',
+      sha256: '0'.repeat(64),
+    }
+    const record = {
+      schema: 'lumaforge.look.v1',
+      look_sha256: fingerprintLook(identity),
+      title: 'Recipe',
+      identity,
+      provenance: { source, contract_source: 'format-rule', assumptions: [] },
+    }
+    const table = lookIdentity(tableLook())
+    const paths = (value: unknown) => {
+      const result = parseLookRecord(value)
+      return result.ok ? [] : result.issues.map((issue) => issue.path)
+    }
+    expect(
+      paths({
+        ...record,
+        identity: table,
+        look_sha256: fingerprintLook(table),
+      }),
+    ).toEqual(['look.identity.operator.kind'])
+    expect(
+      paths({
+        ...record,
+        provenance: {
+          ...record.provenance,
+          source: { ...source, format: 'cube', filename: 'recipe.cube' },
+        },
+      }),
+    ).toEqual(['look.identity.operator.kind'])
+    expect(
+      paths({
+        ...record,
+        provenance: { ...record.provenance, contract_source: 'user' },
+      }),
+    ).toEqual(['look.provenance'])
   })
 })

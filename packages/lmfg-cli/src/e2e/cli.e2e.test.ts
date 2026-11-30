@@ -1356,4 +1356,145 @@ describeWithFixture('lmfg agent loop', () => {
       manifest.output.sha256,
     )
   }, 120_000)
+
+  it('ingests a recipe and renders, verifies, replays and compiles it', async () => {
+    const recipe = {
+      schema: 'lumaforge.recipe.v1',
+      title: 'Warm Skin',
+      control_points: [
+        { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+        { source: [0.2, 0.4, 0.7], target: [0.16, 0.42, 0.74] },
+        { source: [0.5, 0.5, 0.5], target: [0.52, 0.5, 0.48] },
+      ],
+    }
+    const file = join(cwd, 'warm-skin.json')
+    await writeFile(file, JSON.stringify(recipe))
+    const added = await cli.run('look', 'ingest', file)
+    expect(added.code, added.stdout).toBe(0)
+    const source = {
+      kind: 'file',
+      format: 'recipe',
+      filename: 'warm-skin.json',
+    }
+    expect(added.envelope.result).toMatchObject({
+      title: 'Warm Skin',
+      contract_source: 'format-rule',
+      source,
+    })
+    const id = added.envelope.result!.look_sha256 as string
+    const init = await cli.run('session', 'init', '--source', FIXTURE_PATH)
+    expect(init.code, init.stdout).toBe(0)
+    const session = init.envelope.result!.id as string
+    const contract = {
+      role: 'display-look',
+      input_profile: 'display-srgb',
+      output_gamut: 'srgb-rec709',
+      output_transfer: 'srgb',
+      output_range: 'full',
+    }
+    const preview = await cli.run(
+      'render',
+      'preview',
+      '--session',
+      session,
+      '--params-json',
+      JSON.stringify({ look: { path: file, contract } }),
+    )
+    expect(preview.code, preview.stdout).toBe(0)
+    const previewPath = fileURLToPath(
+      preview.envelope.result!.manifest_uri as string,
+    )
+    const exported = await cli.run(
+      'render',
+      'export',
+      '--session',
+      session,
+      '--params-json',
+      JSON.stringify({ look: { id } }),
+      '--output',
+      'warm-skin',
+    )
+    expect(exported.code, exported.stdout).toBe(0)
+    const exportPath = fileURLToPath(
+      exported.envelope.result!.manifest_uri as string,
+    )
+    for (const path of [previewPath, exportPath]) {
+      const manifest = JSON.parse(await readFile(path, 'utf8'))
+      expect(manifest.look).toMatchObject({ look_sha256: id, source })
+      expect(
+        manifest.color_graph.descriptor.steps.find(
+          (step: { kind: string }) => step.kind === 'lut3d',
+        ),
+      ).toMatchObject({
+        operator: 'recipe-rbf',
+        operator_version: 1,
+        size: 33,
+        params: { control_points: recipe.control_points },
+      })
+      const verify = await cli.run('manifest', 'verify', path)
+      expect(verify.code, verify.stdout).toBe(0)
+      expect(verify.envelope.result).toMatchObject({ valid: true })
+      const show = await cli.run('manifest', 'show', path)
+      expect(show.code, show.stdout).toBe(0)
+    }
+    const replayed = await cli.run(
+      'render',
+      'replay',
+      '--session',
+      session,
+      '--manifest',
+      previewPath,
+      '--name',
+      'warm-skin-replay',
+    )
+    expect(replayed.code, replayed.stdout).toBe(0)
+    expect(replayed.envelope.result).toMatchObject({
+      reproduced: true,
+      look_source_reproduced: true,
+    })
+    // Another workspace holds neither the store nor the cache: the recipe
+    // file given beside the manifest must reproduce the recorded look.
+    const elsewhere = await createTempDir('lmfg-recipe-elsewhere-')
+    try {
+      await copyFile(file, join(elsewhere, 'warm-skin.json'))
+      const foreign = await createCliHarness(elsewhere).run(
+        'render',
+        'replay',
+        '--manifest',
+        previewPath,
+        '--source',
+        FIXTURE_PATH,
+        '--lut',
+        'warm-skin.json',
+      )
+      expect(foreign.code, foreign.stdout).toBe(0)
+      expect(foreign.envelope.result).toMatchObject({ reproduced: true })
+    } finally {
+      await rm(elsewhere, { recursive: true, force: true })
+    }
+    for (const target of ['panasonic-lumix-cube', 'adobe-rgbtable-xmp']) {
+      const compiled = await cli.run(
+        'look',
+        'compile',
+        id,
+        '--target',
+        target,
+        '--accept-approximate',
+      )
+      expect(compiled.code, compiled.stdout).toBe(0)
+      const artifact = compiled.envelope.result!.artifact as { path: string }
+      const verified = await cli.run(
+        'look',
+        'verify',
+        '--artifact',
+        artifact.path,
+        '--look',
+        id,
+      )
+      expect(verified.code, verified.stdout).toBe(0)
+      expect(verified.envelope.result).toMatchObject({
+        results: [{ comparison: { status: 'match' } }],
+      })
+    }
+  }, 240_000)
 })

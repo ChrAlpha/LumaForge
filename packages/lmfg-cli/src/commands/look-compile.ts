@@ -30,7 +30,7 @@ export function registerLookCompileCommands(group: Command, host: CommandHost) {
   withContract(group.command('compile'))
     .argument(
       '<look>',
-      'look SHA-256, record path, Camera Raw XMP path, or CUBE path with a contract',
+      'look SHA-256, record path, Camera Raw XMP or recipe path, or CUBE path with a contract',
     )
     .requiredOption(
       '--target <id>',

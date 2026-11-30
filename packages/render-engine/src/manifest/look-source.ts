@@ -5,7 +5,7 @@ import type { LookSource } from './render-manifest'
 const LOOK_SOURCE_FIELDS = {
   file: {
     kind: { oneOf: ['file'] },
-    format: { oneOf: ['cube', 'lumix-cube', 'adobe-xmp'] },
+    format: { oneOf: ['cube', 'lumix-cube', 'adobe-xmp', 'recipe'] },
     filename: 'basename',
     sha256: 'sha256',
   },

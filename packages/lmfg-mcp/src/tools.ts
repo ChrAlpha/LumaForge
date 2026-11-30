@@ -185,7 +185,7 @@ export const TOOLS = [
     title: 'lmfg look inspect',
     resultSchema: 'lmfg.look.inspect.v1',
     description:
-      'Inspect a CUBE or Camera Raw Look XMP, its contract candidates, effective contract and look identity.',
+      'Inspect a CUBE, Camera Raw Look XMP or lumaforge.recipe.v1 document, its contract candidates, effective contract and look identity.',
     inputShape: { file: z.string(), format: z.string().optional() },
     argv: (args) => [
       'look',
@@ -199,7 +199,7 @@ export const TOOLS = [
     title: 'lmfg look ingest',
     resultSchema: 'lmfg.look.ingest.v1',
     description:
-      'Store a CUBE or Camera Raw Look XMP with its confirmed contract, provenance and source bytes.',
+      'Store a CUBE, Camera Raw Look XMP or lumaforge.recipe.v1 document with its confirmed contract, provenance and source bytes.',
     inputShape: {
       file: z.string(),
       format: z.string().optional(),
