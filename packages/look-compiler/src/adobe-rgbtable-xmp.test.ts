@@ -20,7 +20,6 @@ import {
   panasonicLumixCube,
   prepareArtifactVerification,
   readAdobeXmp,
-  readAdobeXmpLut,
   resolveTargetOptions,
   TargetOptionError,
 } from './index'
@@ -28,6 +27,7 @@ import {
   decodeAdobeTableText,
   encodeAdobeTableText,
 } from './targets/adobe-table-text'
+import { readAdobeXmpLut } from './targets/adobe-xmp-ingest'
 
 const displaySrgb: LUTContractSelection = {
   role: 'display-look',

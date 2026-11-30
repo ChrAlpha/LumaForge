@@ -10,7 +10,8 @@ import {
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it } from 'vitest'
 
-import { readAdobeXmp, readAdobeXmpLut, writeAdobeXmp } from '../index'
+import { readAdobeXmp, writeAdobeXmp } from '../index'
+import { readAdobeXmpLut } from './adobe-xmp-ingest'
 
 const profile = {
   dimensions: 3,

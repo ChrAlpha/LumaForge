@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import {
   exposureMultiplierFromEv,
@@ -42,7 +43,6 @@ import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
 } from './jpeg-file-sink'
-import type { ResolvedLook } from './look'
 import {
   buildRenderManifest,
   percentToQuality,

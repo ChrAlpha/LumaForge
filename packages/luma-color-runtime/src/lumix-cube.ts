@@ -1,6 +1,7 @@
+import type { UncheckedContractSelection } from './lut-contract'
 import { buildStoredContractSelection } from './lut-contract'
 import { getLUTColorProfile } from './registry'
-import type { LUTContractResolution, LUTContractSelection } from './types'
+import type { LUTContractResolution } from './types'
 
 export type CubeFormat = 'cube' | 'lumix-cube'
 
@@ -154,7 +155,7 @@ export function lumixProfileResolution(style: string): LUTContractResolution {
 }
 
 export function buildCubeContractSelection(
-  selection: Readonly<Partial<Record<keyof LUTContractSelection, unknown>>>,
+  selection: UncheckedContractSelection,
   style?: string,
 ): ReturnType<typeof buildStoredContractSelection> {
   const contract = buildStoredContractSelection(

@@ -1,6 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
+import type { ResolvedLook } from '@lumaforge/look-compiler'
+import { isLookRecordText } from '@lumaforge/look-compiler'
 import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
@@ -22,13 +24,12 @@ import {
 import { workspacePaths } from '../workspace/paths'
 import { storedRecordError } from '../workspace/record-validation'
 import { listedCompilations } from './compiled-reports'
-import type { LoadedLookFile, ResolvedLook } from './look'
+import type { LoadedLookFile } from './look'
 import {
-  contractInputFromLook,
-  isLookRecordText,
   loadLookFile,
   readLookSourceBytes,
   resolveFileLook,
+  resolveRecordedLook,
 } from './look'
 
 const LOOK_ID = /^[0-9a-f]{64}$/
@@ -167,10 +168,7 @@ async function readLookPair(path: string, id?: string) {
           : undefined,
     },
   )
-  const rebuilt = resolveFileLook(
-    loaded,
-    contractInputFromLook(record.identity.contract),
-  )
+  const rebuilt = resolveRecordedLook(loaded, record.identity.contract)
   if (rebuilt.record.look_sha256 !== record.look_sha256)
     throw new LmfgError('look.identity_mismatch', {
       message: `The stored source does not match look ${record.look_sha256}.`,
