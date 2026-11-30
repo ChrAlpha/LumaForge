@@ -32,6 +32,11 @@ describe('color registry', () => {
     ['aces-ap1-acescct', 'aces-ap1', 'acescct'],
     ['display-srgb', 'srgb-rec709', 'srgb'],
     ['rec709-gamma24', 'srgb-rec709', 'gamma24'],
+    ['display-p3-srgb', 'display-p3', 'srgb'],
+    ['adobe-rgb-gamma22', 'adobe-rgb', 'gamma22'],
+    ['prophoto-gamma18', 'prophoto-rgb', 'gamma18'],
+    ['rec2020-sdk-rec709', 'rec2020', 'rec2020'],
+    ['srgb-linear', 'srgb-rec709', 'linear'],
   ] as const
 
   it('ships the required Tier 1 profile catalog with stable ids', () => {

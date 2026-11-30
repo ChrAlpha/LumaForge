@@ -7,7 +7,7 @@ import {
   getColorGamut,
   getLUTColorProfile,
   getTransferFunction,
-  TIER1_LUT_COLOR_PROFILES,
+  STORED_IMPLICIT_INPUT_PROFILES,
 } from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
 
@@ -94,7 +94,7 @@ function resolveInputProfileId(input: {
 
   if (!input.inputGamut || !input.inputTransfer) return undefined
 
-  const matches = TIER1_LUT_COLOR_PROFILES.filter(
+  const matches = STORED_IMPLICIT_INPUT_PROFILES.filter(
     (profile) =>
       profile.inputGamut === input.inputGamut &&
       profile.inputTransfer === input.inputTransfer,
@@ -241,8 +241,9 @@ export function buildStoredContractSelection(
 export function toLUTContractSelection(
   profile: LUTColorProfile,
 ): StoredLUTContractSelection {
+  // A declared signal can have a display label without a registry profile.
   return {
-    inputProfile: profile.id,
+    ...(getLUTColorProfile(profile.id) && { inputProfile: profile.id }),
     role: profile.role,
     inputGamut: profile.inputGamut,
     inputTransfer: profile.inputTransfer,

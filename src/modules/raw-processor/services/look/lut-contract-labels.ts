@@ -7,14 +7,10 @@ import {
 import type { KnownLUTContractOutput, LUTContractOutput } from './lut-contract'
 import { describeLUTContractOutput } from './lut-contract'
 
-const DISPLAY_OUTPUT_LABEL = 'Rec.709 display'
-
 /** Names a known contract output for the LUT surfaces. */
-export function formatLUTContractOutput(output: KnownLUTContractOutput) {
-  if (output.kind === 'display-implied' || output.displayLike) {
-    return DISPLAY_OUTPUT_LABEL
-  }
-
+export function formatLUTContractOutput(
+  output: Omit<KnownLUTContractOutput, 'kind'>,
+) {
   const gamut = getColorGamut(output.gamut)?.label ?? output.gamut
   const transfer =
     getTransferFunction(output.transfer)?.label ?? output.transfer
@@ -59,8 +55,4 @@ export function groupByProfile<Item>(
     groups.set(label, [...(groups.get(label) ?? []), item])
   }
   return Array.from(groups, ([label, grouped]) => ({ label, items: grouped }))
-}
-
-export function groupProfiles(profiles: LUTColorProfile[]) {
-  return groupByProfile(profiles, (profile) => profile)
 }

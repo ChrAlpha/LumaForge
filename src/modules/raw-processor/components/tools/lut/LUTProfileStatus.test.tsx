@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
 
+import { displayOutputCases } from '../../../services/look/display-output.fixture'
 import {
   DEFAULT_OPEN_TOOL_CARDS,
   toolCardOpenAtom,
@@ -161,7 +162,9 @@ describe('desktop LUT contract status', () => {
     ).not.toBeInTheDocument()
     // Full suggestion list not rendered inline - only the top recommendation is shown
     expect(
-      screen.queryByText('Sony S-Gamut3.Cine / S-Log3 -> Rec.709 display'),
+      screen.queryByText(
+        'Sony S-Gamut3.Cine / S-Log3 -> sRGB / Rec.709 primaries / Gamma 2.4',
+      ),
     ).not.toBeInTheDocument()
 
     await user.click(
@@ -179,11 +182,14 @@ describe('desktop LUT contract status', () => {
     expect(
       within(browser).getByLabelText('Search LUT contract'),
     ).toBeInTheDocument()
-    expect(
-      within(browser).getByRole('button', {
-        name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
-      }),
-    ).toBeInTheDocument()
+    for (const name of ['Recommended input', 'Sony input']) {
+      const group = within(browser).getByRole('group', { name })
+      expect(
+        within(group).getByRole('button', {
+          name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
+        }),
+      ).toBeInTheDocument()
+    }
   })
 
   it('closes the LUT contract browser from the outside layer and restores focus', async () => {
@@ -274,6 +280,25 @@ describe('desktop LUT contract status', () => {
     getRect.mockRestore()
   })
 
+  it.each(displayOutputCases)(
+    'shows the $kind $gamut/$transfer on the output row',
+    ({ contract, label }) => {
+      renderRawToolSurface(
+        surfaceProps({
+          currentLutName: 'Print.cube',
+          lutProfileResolution: {
+            kind: 'confirmed',
+            confidence: 'metadata',
+            contract,
+          },
+        }),
+      )
+      expect(
+        screen.getByText('LUT output:').nextElementSibling,
+      ).toHaveTextContent(label)
+    },
+  )
+
   it('shows resolved LUT input and output contracts', () => {
     const profile = {
       ...getLUTColorProfile('panasonic-vgamut-vlog')!,
@@ -303,7 +328,9 @@ describe('desktop LUT contract status', () => {
     expect(screen.getByText('LUT input:')).toBeInTheDocument()
     expect(screen.getByText('Panasonic V-Gamut / V-Log')).toBeInTheDocument()
     expect(screen.getByText('LUT output:')).toBeInTheDocument()
-    expect(screen.getByText('Rec.709 display')).toBeInTheDocument()
+    expect(
+      screen.getByText('sRGB / Rec.709 primaries / Gamma 2.4'),
+    ).toBeInTheDocument()
     expect(
       screen.queryByLabelText('Search LUT contract'),
     ).not.toBeInTheDocument()
@@ -447,7 +474,7 @@ describe('desktop LUT contract status', () => {
     expect(vLogInputButton).toBeInTheDocument()
     expect(
       within(browser).queryByRole('button', {
-        name: 'Panasonic V-Gamut / V-Log -> Rec.709 display',
+        name: 'Panasonic V-Gamut / V-Log -> sRGB / Rec.709 primaries / Gamma 2.4',
       }),
     ).not.toBeInTheDocument()
 
@@ -512,14 +539,17 @@ describe('desktop LUT contract status', () => {
     )
 
     const browser = screen.getByRole('dialog', { name: 'LUT contract browser' })
+    const recommended = within(browser).getByRole('group', {
+      name: 'Recommended input',
+    })
     await user.click(
-      within(browser).getByRole('button', {
+      within(recommended).getByRole('button', {
         name: 'Use Sony S-Gamut3.Cine / S-Log3 as LUT input',
       }),
     )
     await user.click(
       within(browser).getByRole('button', {
-        name: 'Use Rec.709 display as LUT output',
+        name: 'Use sRGB / Rec.709 primaries / BT.709 as LUT output',
       }),
     )
 
@@ -589,7 +619,7 @@ describe('desktop LUT contract status', () => {
 
     expect(
       within(browser).getByRole('button', {
-        name: 'Use Rec.709 display as LUT output',
+        name: 'Use Display sRGB as LUT output',
       }),
     ).toHaveAttribute('aria-pressed', 'true')
   })
@@ -635,7 +665,7 @@ describe('desktop LUT contract status', () => {
 
     expect(
       within(browser).getAllByRole('button', {
-        name: 'Use Rec.709 display as LUT output',
+        name: 'Use sRGB / Rec.709 primaries / sRGB as LUT output',
       }),
     ).toHaveLength(1)
   })

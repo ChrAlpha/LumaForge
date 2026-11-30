@@ -10,6 +10,7 @@ import {
   createCube,
   downloadJpeg,
   downloadManifest,
+  expectStoredP3Contract,
   EXPORT_JPEG_QUALITY_PERCENT,
   sha256,
 } from './support/files'
@@ -264,11 +265,18 @@ function contractInput(page: Page) {
   return page.getByRole('region', { name: /: input$/ })
 }
 
-/** The recommended pair completes an open contract in one tap. */
-async function applyRecommendedContract(page: Page) {
+/** The filename suggests Display sRGB as input; confirm its matching output. */
+async function applyDisplaySrgbContract(page: Page) {
   await contractInput(page)
     .getByRole('group', { name: 'Recommended input' })
-    .getByRole('button', { name: 'Display sRGB · Apply' })
+    .getByRole('button', { name: 'Use Display sRGB as LUT input' })
+    .click()
+  await page
+    .getByRole('region', { name: /: output$/ })
+    .getByRole('button', {
+      name: 'Use Display sRGB as LUT output',
+      pressed: true,
+    })
     .click()
   await expect(lookStrip(page)).toBeVisible()
   await expect(
@@ -689,7 +697,7 @@ test('the More menu holds real actions; support and measured facts read in the t
   )
   await closeFileDetails(page)
 
-  await applyRecommendedContract(page)
+  await applyDisplaySrgbContract(page)
   const strength = strengthSlider(page)
   await expect(strength).not.toHaveAttribute('data-disabled')
   await expect(strength).toHaveAttribute('aria-valuetext', '70%')
@@ -769,7 +777,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
   await expect(contractInput(page)).toBeVisible({ timeout: 60_000 })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const table = await observeConfirmedTable(page)
-  await applyRecommendedContract(page)
+  await applyDisplaySrgbContract(page)
   const at70 = await settledFrameHash(page, gpu)
   const strength = strengthSlider(page)
   await expect(strength).toHaveAttribute('aria-valuetext', '70%')
@@ -1144,7 +1152,7 @@ test('a RAW without a DNG baseline keeps its quick frame’s exposure through th
   )
   await importCube(page, cubePath)
   await expect(contractInput(page)).toBeVisible({ timeout: 60_000 })
-  await applyRecommendedContract(page)
+  await applyDisplaySrgbContract(page)
   await settledFrameHash(page, gpu)
 
   await exportFullResolution(page)
@@ -1485,12 +1493,11 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
   await chooseRaw(page, rawPath)
   await expect(loadedLab(page)).toBeVisible({ timeout: 90_000 })
 
-  const cubePath = testInfo.outputPath('inline-contract.cube')
+  const cubePath = testInfo.outputPath('Display P3 to Rec709.cube')
   await writeFile(cubePath, createCube('Inline Contract'), 'utf8')
   await page.locator('[data-mobile-lut-import-input]').setInputFiles(cubePath)
 
-  // Nothing resolved this file, so its contract opens by itself, in the
-  // deck: no sheet over the photo.
+  // The filename suggests a contract. The deck opens for confirmation.
   const input = contractInput(page)
   await expect(input).toBeVisible({ timeout: 60_000 })
   await expect(input).toContainText('1 / 2')
@@ -1516,16 +1523,34 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     })
     .toBeGreaterThanOrEqual(-1)
 
-  await page.getByLabel('Search LUT contract').fill('display srgb')
-  await page
-    .getByRole('button', { name: 'Use Display sRGB as LUT input', exact: true })
-    .click()
+  await page.getByLabel('Search LUT contract').fill('Display P3')
+  const registry = input
+    .locator('[data-raw-mobile-lut="contract-list"]')
+    .getByRole('button', {
+      name: 'Use Display P3 / sRGB as LUT input',
+      exact: true,
+    })
+  const suggested = input
+    .getByRole('group', { name: 'Recommended input' })
+    .getByRole('button', { name: /Display P3 \/ sRGB/ })
+  await registry.click()
   const output = page.getByRole('region', { name: /: output$/ })
   await expect(output).toContainText('2 / 2')
-  await page.getByLabel('Search LUT contract').fill('display srgb')
+  await output.getByRole('button', { name: 'Back to input' }).click()
+  await expect(input.getByRole('button', { pressed: true })).toHaveCount(1)
+  await expect(registry).toHaveAttribute('aria-pressed', 'true')
+  await expect(suggested).toHaveAttribute('aria-pressed', 'false')
+  await input.getByLabel('Search LUT contract').fill('Display')
+  await registry.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('mobile-look-input.png'),
+    animations: 'disabled',
+  })
+  await registry.click()
+  await page.getByLabel('Search LUT contract').fill('sRGB Linear')
   await page
     .getByRole('button', {
-      name: 'Use Display sRGB as LUT output',
+      name: 'Use sRGB / Linear as LUT output',
       exact: true,
     })
     .click()
@@ -1535,7 +1560,72 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
   await expect(
     lookStrip(page).locator('[data-mobile-lut-tile="custom"]'),
   ).toHaveAttribute('data-state', 'applied')
-  await expect(
-    page.getByRole('button', { name: /^Edit color contract for/ }),
-  ).toBeVisible()
+  const contractLabel = 'Display P3 / sRGB → sRGB / Rec.709 primaries / Linear'
+  const footer = page.getByRole('button', {
+    name: `Edit color contract for ${contractLabel}`,
+    exact: true,
+  })
+  await expect(footer).toHaveText(contractLabel)
+  await expectStoredP3Contract(page, 'display-look', 'srgb-rec709', 'linear')
+  await page.screenshot({
+    path: testInfo.outputPath('mobile-look-contract.png'),
+    animations: 'disabled',
+  })
+
+  for (const from of ['registry', 'suggestion'] as const) {
+    await page.getByRole('button', { name: /^Edit color contract for/ }).click()
+    await expect(input.getByRole('button', { pressed: true })).toHaveCount(1)
+    await input.getByLabel('Search LUT contract').fill('Display P3')
+    const fromRegistry = from === 'registry'
+    await expect(registry).toHaveAttribute('aria-pressed', String(fromRegistry))
+    await expect(suggested).toHaveAttribute(
+      'aria-pressed',
+      String(!fromRegistry),
+    )
+    await expect(suggested).toHaveAccessibleName(
+      fromRegistry
+        ? 'Display P3 / sRGB · Apply'
+        : 'Use Display P3 / sRGB as LUT input',
+    )
+    await registry.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath(`mobile-${from}-reopened.png`),
+      animations: 'disabled',
+    })
+    if (!fromRegistry) {
+      await suggested.click()
+      await expect(
+        output.getByRole('button', { pressed: true }),
+      ).toHaveAccessibleName(
+        'Use sRGB / Rec.709 primaries / Gamma 2.4 as LUT output',
+      )
+      await output.getByRole('button', { name: 'Back to input' }).click()
+    }
+    await registry.click()
+    const pressed = output.getByRole('button', { pressed: true })
+    await expect(pressed).toHaveCount(1)
+    if (fromRegistry) {
+      await expect(pressed).toHaveAccessibleName(
+        'Use sRGB / Linear as LUT output',
+      )
+      await output.getByRole('button', { name: 'Back to input' }).click()
+      await suggested.click()
+      await expect(lookStrip(page)).toBeVisible()
+      await expectStoredP3Contract(
+        page,
+        'combined-look-output',
+        'srgb-rec709',
+        'gamma24',
+      )
+    } else {
+      await expect(pressed).toHaveAccessibleName(
+        'Use sRGB / Rec.709 primaries / Gamma 2.4 as LUT output',
+      )
+      await output
+        .getByRole('button', { name: 'Use Display P3 / sRGB as LUT output' })
+        .click()
+      await expect(lookStrip(page)).toBeVisible()
+      await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
+    }
+  }
 })
