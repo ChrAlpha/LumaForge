@@ -142,8 +142,9 @@ describe('checkColorGraphIdentity refusals', () => {
     ['a missing version', undefined],
     ['version 1', 1],
     ['version 2', 2],
-    ['a later version', 4],
-    ['a string version', '3'],
+    ['version 3', 3],
+    ['a later version', 5],
+    ['a string version', '4'],
   ])('refuses a descriptor with %s', (_label, version) => {
     const graph = refingerprinted((descriptor) => {
       if (version === undefined) delete descriptor.descriptor_version
@@ -151,7 +152,7 @@ describe('checkColorGraphIdentity refusals', () => {
     })
     expect(issuesOf(graph)).toEqual([
       expect.stringMatching(
-        /^color_graph\.descriptor\.descriptor_version: must be 3, /,
+        /^color_graph\.descriptor\.descriptor_version: must be 4, /,
       ),
     ])
   })

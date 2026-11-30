@@ -1,5 +1,7 @@
 // @vitest-environment node
+import type { Look } from '@lumaforge/luma-color-runtime'
 import {
+  createRecipeLook,
   HSL_BAND_IDS,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
@@ -111,10 +113,13 @@ function issuePaths(value: unknown): string[] {
   return result.ok ? [] : result.issues.map((issue) => issue.path)
 }
 
-function exportWithLook(source: NonNullable<RenderManifest['look']>['source']) {
+function exportWithLook(
+  source: NonNullable<RenderManifest['look']>['source'],
+  look: Look = tableLook(),
+) {
   const lutGraph = resolveExportColorGraph({
     intensity: 0.37,
-    look: tableLook(),
+    look,
     ...userColor,
     selectiveColor: NEUTRAL_USER_COLOR_INTENT.selectiveColor,
     rawRenderExposure: {
@@ -238,6 +243,31 @@ describe('parseRenderManifest', () => {
       })
     },
   )
+
+  it('accepts a recipe look and recovers its hash from the recorded parameters', () => {
+    const recipe = createRecipeLook(
+      {
+        controlPoints: [
+          { source: [0.8, 0.3, 0.2], target: [0.85, 0.35, 0.18] },
+          { source: [0.2, 0.4, 0.7], target: [0.15, 0.42, 0.75] },
+        ],
+      },
+      9,
+    )
+    if (!recipe.ok) throw new Error(recipe.issues[0].message)
+    const record = JSON.parse(
+      JSON.stringify(exportWithLook(file, recipe.look)),
+    ) as Json
+    expect(parseRenderManifest(record)).toEqual({ ok: true, manifest: record })
+    expect(record.look.look_sha256).toBe(
+      fingerprintLook(
+        lookIdentityFromDescriptor(record.color_graph.descriptor)!,
+      ),
+    )
+    expect(record.look.look_sha256).not.toBe(
+      exportWithLook(file).look!.look_sha256,
+    )
+  })
 
   it.each<[string, (record: Json) => void, string]>([
     [
@@ -522,7 +552,7 @@ describe('parseRenderManifest', () => {
 
   it('keeps the hash of an ordinary sealed manifest', () => {
     expect(sealed().manifest_sha256).toBe(
-      '7c7180a8a5942a7d2e9fe59b14afc870fe1a6b4e219fab6ff086b047fcf9a3b0',
+      '1e957423e9700c59dd4fbdda686b93632fb9a19ec01851065394b81f440a4f1f',
     )
   })
 
@@ -639,7 +669,7 @@ describe('parseRenderManifest', () => {
     ],
     [
       'a string descriptor version',
-      (m) => (m.color_graph.descriptor.descriptor_version = '3'),
+      (m) => (m.color_graph.descriptor.descriptor_version = '4'),
       ['color_graph.descriptor.descriptor_version'],
     ],
     [
@@ -946,7 +976,7 @@ describe('sealed records of the current version with a malformed graph', () => {
   const malformed: [string, (descriptor: Json) => void, string[]][] = [
     [
       'a later descriptor version',
-      (d) => (d.descriptor_version = 4),
+      (d) => (d.descriptor_version = 5),
       ['color_graph.descriptor.descriptor_version'],
     ],
     [

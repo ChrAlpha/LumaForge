@@ -1,23 +1,39 @@
 import type {
   Look,
   LookContract,
+  LookOperator,
   LookSignal,
-  TableLookOperator,
+  RecipeRbfParams,
 } from '@lumaforge/luma-color-runtime'
+import { ownRecipeParams } from '@lumaforge/luma-color-runtime'
 
 import { canonicalizeJson } from './canonicalize'
 import type {
   ColorGraphDescriptor,
+  DescriptorLookStep,
+  DescriptorRecipeStep,
   DescriptorTableStep,
 } from './render-manifest'
 import { createStreamingSha256, sha256Hex } from './streaming-sha256'
 
+/**
+ * A look's declared operator: a table by its float32 digest, or a parametric
+ * operator by its parameters, whose bake executors recompute.
+ */
+export type TableIdentityOperator = Omit<DescriptorTableStep, 'kind'> & {
+  readonly kind: 'table3d'
+}
+export type RecipeIdentityOperator = Omit<
+  DescriptorRecipeStep,
+  'kind' | 'operator'
+> & { readonly kind: 'recipe-rbf' }
+export type LookIdentityOperator =
+  TableIdentityOperator | RecipeIdentityOperator
+
 export interface LookIdentityRecord {
   readonly look_identity_version: 1
   readonly contract: LookContract
-  readonly operator: Omit<DescriptorTableStep, 'kind'> & {
-    readonly kind: 'table3d'
-  }
+  readonly operator: LookIdentityOperator
 }
 
 /** Hash the LUT in float32-le order with a bounded encoding buffer. */
@@ -41,7 +57,7 @@ function describeSignal({ gamut, transfer, range }: LookSignal): LookSignal {
   return { gamut, transfer, range }
 }
 
-/** Copy the declared identifiers that descriptor v3 hashes. */
+/** Copy the declared identifiers that the color graph descriptor hashes. */
 export function describeLutProfile(contract: LookContract): LookContract
 export function describeLutProfile(
   contract: LookContract | null,
@@ -57,21 +73,49 @@ export function describeLutProfile(
   }
 }
 
-/** The projection of declared look data shared with the v3 color graph. */
+function describeRecipeParams(
+  params: RecipeRbfParams,
+): DescriptorRecipeStep['params'] {
+  return {
+    control_points: params.controlPoints.map(({ source, target }) => ({
+      source: [source[0], source[1], source[2]],
+      target: [target[0], target[1], target[2]],
+    })),
+  }
+}
+
+/** The projection of declared look data shared with the color graph. */
 export function lookIdentity({ contract, operator }: Look): LookIdentityRecord {
   return {
     look_identity_version: 1,
     contract: describeLutProfile(contract),
-    operator: {
-      kind: operator.kind,
-      size: operator.size,
-      domain_min: [...operator.domainMin],
-      domain_max: [...operator.domainMax],
-      data_length: operator.data.length,
-      data_encoding: 'float32-le',
-      data_sha256: lutTableSha256(operator.data),
-    },
+    operator:
+      operator.kind === 'recipe-rbf'
+        ? {
+            kind: operator.kind,
+            operator_version: operator.operatorVersion,
+            size: operator.size,
+            params: describeRecipeParams(operator.params),
+          }
+        : {
+            kind: operator.kind,
+            size: operator.size,
+            domain_min: [...operator.domainMin],
+            domain_max: [...operator.domainMax],
+            data_length: operator.data.length,
+            data_encoding: 'float32-le',
+            data_sha256: lutTableSha256(operator.data),
+          },
   }
+}
+
+/** The descriptor's lut3d step for a look's declared operator. */
+export function descriptorLookStep(
+  operator: LookIdentityOperator,
+): DescriptorLookStep {
+  if (operator.kind === 'table3d') return { ...operator, kind: 'lut3d' }
+  const { kind, ...declared } = operator
+  return { ...declared, kind: 'lut3d', operator: kind }
 }
 
 /** Recover the record from a written or verified descriptor, without its table bytes. */
@@ -79,8 +123,18 @@ export function lookIdentityFromDescriptor(
   descriptor: ColorGraphDescriptor,
 ): LookIdentityRecord | null {
   if (descriptor.lut_profile === null) return null
-  const step = descriptor.steps.find((step) => step.kind === 'lut3d')
+  const step = descriptor.steps.find(
+    (step): step is DescriptorLookStep => step.kind === 'lut3d',
+  )
   if (!step) throw new Error('The look descriptor is missing its lut3d step.')
+  if ('operator' in step) {
+    const { operator, ...declared } = step
+    return {
+      look_identity_version: 1,
+      contract: descriptor.lut_profile,
+      operator: { ...declared, kind: operator },
+    }
+  }
   return {
     look_identity_version: 1,
     contract: descriptor.lut_profile,
@@ -105,25 +159,41 @@ export function lookSha256FromDescriptor(
 /** The browser's owned copy of a confirmed look and its identity at acquisition. */
 export class IdentifiedLook implements Look {
   readonly contract: LookContract
-  readonly operator: TableLookOperator
+  readonly operator: LookOperator
   readonly lookSha256: string
 
   constructor(look: Look) {
-    const data = new Float32Array(look.operator.data)
-    const record = lookIdentity({
-      contract: look.contract,
-      operator: { ...look.operator, data },
-    })
+    const source = look.operator
+    const domain = {
+      domainMin: Object.freeze([...source.domainMin]) as [
+        number,
+        number,
+        number,
+      ],
+      domainMax: Object.freeze([...source.domainMax]) as [
+        number,
+        number,
+        number,
+      ],
+    }
+    const data = new Float32Array(source.data)
+    const operator: LookOperator = Object.freeze(
+      source.kind === 'recipe-rbf'
+        ? {
+            kind: source.kind,
+            operatorVersion: source.operatorVersion,
+            params: ownRecipeParams(source.params),
+            size: source.size,
+            ...domain,
+            data,
+          }
+        : { kind: source.kind, size: source.size, ...domain, data },
+    )
+    const record = lookIdentity({ contract: look.contract, operator })
     Object.freeze(record.contract.input)
     Object.freeze(record.contract.output)
     this.contract = Object.freeze(record.contract)
-    this.operator = Object.freeze({
-      kind: record.operator.kind,
-      size: look.operator.size,
-      domainMin: Object.freeze(record.operator.domain_min),
-      domainMax: Object.freeze(record.operator.domain_max),
-      data,
-    })
+    this.operator = operator
     this.lookSha256 = fingerprintLook(record)
     Object.freeze(this)
   }

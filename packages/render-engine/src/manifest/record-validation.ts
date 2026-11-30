@@ -22,7 +22,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
-type FieldRule =
+export type FieldRule =
   | number
   | 'number'
   | 'count'
@@ -33,8 +33,16 @@ type FieldRule =
   | 'nonempty-string'
   | 'sha256'
   | 'vec3'
+  | 'unit-vec3'
   | { readonly oneOf: readonly string[] }
   | { readonly record: FieldRules }
+  /** An array of at most `max` items, each held to `item`. */
+  | { readonly list: FieldRule; readonly max: number }
+  /** A record whose `variant` field (or its absence, keyed '') selects its rules. */
+  | {
+      readonly variant: string
+      readonly records: Readonly<Record<string, FieldRules>>
+    }
 
 export type FieldRules = Readonly<Record<string, FieldRule>>
 
@@ -52,6 +60,33 @@ export function checkField(
   if (typeof rule === 'object') {
     if ('record' in rule) {
       checkRecord(value, rule.record, path, report)
+    } else if ('list' in rule) {
+      if (!Array.isArray(value))
+        report(path, `must be an array, got ${describeValue(value)}.`)
+      else if (value.length > rule.max)
+        report(
+          path,
+          `must hold at most ${rule.max} items, got ${value.length}.`,
+        )
+      else
+        value.forEach((item, index) =>
+          checkField(item, rule.list, `${path}.${index}`, report),
+        )
+    } else if ('variant' in rule) {
+      const selector = isFields(value) ? value[rule.variant] : undefined
+      const key = selector === undefined ? '' : selector
+      const rules =
+        typeof key === 'string' && Object.hasOwn(rule.records, key)
+          ? rule.records[key]
+          : undefined
+      if (rules) checkRecord(value, rules, path, report)
+      else
+        report(
+          `${path}.${rule.variant}`,
+          `must be one of ${Object.keys(rule.records)
+            .map((name) => (name ? `"${name}"` : 'absent'))
+            .join(', ')}, got ${describeValue(selector)}.`,
+        )
     } else if (typeof value !== 'string' || !rule.oneOf.includes(value)) {
       report(
         path,
@@ -122,6 +157,15 @@ export function checkField(
         !value.every(isFiniteNumber)
       ) {
         report(path, 'must be an array of 3 finite numbers.')
+      }
+      return
+    case 'unit-vec3':
+      if (
+        !Array.isArray(value) ||
+        value.length !== 3 ||
+        !value.every((item) => isFiniteNumber(item) && item >= 0 && item <= 1)
+      ) {
+        report(path, 'must be an array of 3 numbers within [0, 1].')
       }
   }
 }

@@ -5,6 +5,7 @@ import type {
   Look,
 } from '@lumaforge/luma-color-runtime'
 import {
+  createRecipeLook,
   getLUTColorProfile,
   normalizeColorGraphIntent,
   resolveExportColorGraph,
@@ -15,8 +16,10 @@ import { colorGraphIdentity } from './color-graph-descriptor'
 import { tableLook } from './look.fixture'
 import { fingerprintLook, lookIdentityFromDescriptor } from './look-identity'
 
-// These paths name the numeric inputs that descriptor v3 records. Any
+// These paths name the numeric inputs that the descriptor records. Any
 // other numeric value an executor carries must have no effect on identity.
+// A parametric look's step records its operator and parameters instead of
+// its table, so its declared numbers are listed per look below.
 const triple = (key: string) => [0, 1, 2].map((i) => `${key}.${i}`)
 const bands = [
   'red',
@@ -131,6 +134,33 @@ const logLut = tableLook({
   outputRange: 'full',
 })
 
+const recipe = createRecipeLook(
+  {
+    controlPoints: [
+      { source: [0.8, 0.3, 0.2], target: [0.85, 0.35, 0.18] },
+      { source: [0.2, 0.4, 0.7], target: [0.15, 0.42, 0.75] },
+      { source: [0.5, 0.5, 0.5], target: [0.52, 0.5, 0.47] },
+    ],
+  },
+  17,
+)
+if (!recipe.ok) throw new Error(recipe.issues[0].message)
+
+/** A recipe step declares its size, its operator version and every control point coordinate. */
+function recipeDeclaredNumbers(
+  step: Extract<ExportColorGraphStep, { kind: 'lut3d' }>,
+): readonly string[] {
+  if (!step.parametric) return declaredNumbers.lut3d
+  return [
+    'size',
+    'parametric.operatorVersion',
+    ...Array.from(
+      numericFields(step.parametric.params, false, 'parametric.params'),
+      ({ path }) => path,
+    ),
+  ]
+}
+
 const cases: {
   name: string
   intent?: ColorGraphIntentInput
@@ -185,6 +215,7 @@ const cases: {
     intent: { intensity: 0.37 },
   })),
   { name: 'a nonzero recorded RAW exposure', rawEv: -0.25 },
+  { name: 'a parametric recipe look', lut: recipe.look },
 ]
 
 it.each(cases)(
@@ -210,7 +241,11 @@ it.each(cases)(
     const record = lookIdentityFromDescriptor(baseline.descriptor)
     const lookHash = record && fingerprintLook(record)
     for (const step of probe.steps) {
-      const declared = new Set(declaredNumbers[step.kind])
+      const declared = new Set(
+        step.kind === 'lut3d'
+          ? recipeDeclaredNumbers(step)
+          : declaredNumbers[step.kind],
+      )
       const visited = new Set<string>()
       for (const field of numericFields(step, step.kind === 'lut3d')) {
         for (const direction of [-1, 1] as const) {
@@ -237,6 +272,17 @@ it.each(cases)(
         field.owner[field.key] = field.value
       }
       expect(visited, step.kind).toEqual(declared)
+      // A parametric look's table is its bake: engines may round it
+      // differently, and no baked value enters its identity.
+      if (step.kind === 'lut3d' && step.parametric) {
+        for (const index of [0, step.data.length >> 1, step.data.length - 1]) {
+          const value = step.data[index]
+          step.data[index] = adjacentFloat(value, value > 0.5 ? -1 : 1, true)
+          const actual = colorGraphIdentity(probe)
+          expect(actual, `lut3d.data.${index}`).toEqual(baseline)
+          step.data[index] = value
+        }
+      }
     }
   },
 )

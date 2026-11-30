@@ -35,7 +35,7 @@ function graphFor(input: { contrast?: number; lut?: boolean }) {
 describe('color-graph descriptor', () => {
   it('writes the current version with every executable step', () => {
     const descriptor = describeColorGraph(graphFor({ contrast: 10 }))
-    expect(COLOR_GRAPH_DESCRIPTOR_VERSION).toBe(3)
+    expect(COLOR_GRAPH_DESCRIPTOR_VERSION).toBe(4)
     expect(Object.keys(descriptor).sort()).toEqual([
       'descriptor_version',
       'lut_profile',
@@ -98,7 +98,7 @@ describe('color-graph descriptor', () => {
   it('keeps the fingerprint of a current descriptor', () => {
     expect(
       fingerprintColorGraph(describeColorGraph(graphFor({ contrast: 10 }))),
-    ).toBe('ec606a800bb402daf1a4a6bc544246ebabb11ea8e898a8ce63637b55773e7d12')
+    ).toBe('c689fd3963455a3b6b0660b44b25c3c4cdcad593a95c605e2e21287fd8a7edf2')
   })
 
   it('is stable for equal graphs and differs when a step changes', () => {

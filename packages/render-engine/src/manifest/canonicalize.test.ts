@@ -256,7 +256,7 @@ describe('sealRenderManifest / verifyManifestSha256 roundtrip', () => {
         '"tone_curve":{"blacks":0,"contrast":0,"highlights":0,"shadows":0,"whites":0}}',
     )
     expect(sealed.manifest_sha256).toBe(
-      'a798049e4ffc275899ba7c6ddfa585812d838c0ff417529e6b44b3076536f041',
+      'c505926ced4dd1aace1fc4e45059f2059ab135735a853565493d293d31d7683a',
     )
     expect(sealed.manifest_sha256).toBe(
       nodeSha256OfText(canonicalizeJson(buildExampleManifest())),

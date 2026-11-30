@@ -11,6 +11,14 @@ import {
   resolveTransferFunctionId,
 } from './lut-contract'
 import { getGamutMatrix } from './matrix'
+import type { RecipeRbfParams } from './recipe-rbf'
+import {
+  bakeRecipeRbf,
+  ownRecipeParams,
+  RECIPE_RBF_DEFAULT_SIZE,
+  RECIPE_RBF_VERSION,
+  recipeRbfIssues,
+} from './recipe-rbf'
 import { isRecord } from './record'
 import type { LUTRole } from './registry'
 import type { LUTContractSelection, StoredLUTContractSelection } from './types'
@@ -37,7 +45,21 @@ export interface TableLookOperator {
   readonly data: Float32Array
 }
 
-export type LookOperator = TableLookOperator
+/**
+ * A parametric look: its declared parameters and grid size are its identity,
+ * and `data` is their bake, which executors read as they read a table.
+ */
+export interface RecipeLookOperator {
+  readonly kind: 'recipe-rbf'
+  readonly operatorVersion: typeof RECIPE_RBF_VERSION
+  readonly params: RecipeRbfParams
+  readonly size: LUTGridSize
+  readonly domainMin: readonly [number, number, number]
+  readonly domainMax: readonly [number, number, number]
+  readonly data: Float32Array
+}
+
+export type LookOperator = TableLookOperator | RecipeLookOperator
 
 export interface Look {
   readonly contract: LookContract
@@ -297,17 +319,97 @@ export function validateLook(look: unknown): readonly LookIssue[] {
   const { contract, operator } = isRecord(look) ? look : {}
   const contractIssues = validateLookContract(contract)
   if (contractIssues.length) return contractIssues
-  if (!isRecord(operator) || operator.kind !== 'table3d')
+  if (
+    !isRecord(operator) ||
+    (operator.kind !== 'table3d' && operator.kind !== 'recipe-rbf')
+  )
     return [
       {
         code: 'invalid-table',
-        message: 'A table3d look operator is required.',
+        message: 'A table3d or recipe-rbf look operator is required.',
       },
     ]
-  return validateLUT(operator).errors.map((message) => ({
+  const issues =
+    operator.kind === 'recipe-rbf'
+      ? recipeOperatorIssues(contract as LookContract, operator)
+      : []
+  return [...issues, ...validateLUT(operator).errors].map((message) => ({
     code: 'invalid-table',
     message,
   }))
+}
+
+/** Version 1 recipes move sRGB display colors over the unit cube. */
+const RECIPE_SIGNAL: LookSignal = {
+  gamut: 'srgb-rec709',
+  transfer: 'srgb',
+  range: 'full',
+}
+
+const isRecipeSignal = ({ gamut, transfer, range }: LookSignal) =>
+  gamut === RECIPE_SIGNAL.gamut &&
+  transfer === RECIPE_SIGNAL.transfer &&
+  range === RECIPE_SIGNAL.range
+
+/** Whether a contract is the one a version 1 recipe look declares. */
+export function isRecipeLookContract(contract: LookContract): boolean {
+  return (
+    contract.role === 'display-look' &&
+    isRecipeSignal(contract.input) &&
+    isRecipeSignal(contract.output)
+  )
+}
+
+function recipeOperatorIssues(
+  contract: LookContract,
+  operator: Record<string, unknown>,
+): string[] {
+  const issues = recipeRbfIssues(operator.params, operator.size)
+  if (operator.operatorVersion !== RECIPE_RBF_VERSION)
+    issues.push(
+      `Recipe operator version ${String(operator.operatorVersion)} is not supported.`,
+    )
+  if (!isRecipeLookContract(contract))
+    issues.push('A recipe look maps display sRGB to display sRGB.')
+  const unit = (bounds: unknown, value: number) =>
+    Array.isArray(bounds) && bounds.every((bound) => bound === value)
+  if (!unit(operator.domainMin, 0) || !unit(operator.domainMax, 1))
+    issues.push('A recipe look covers the unit domain.')
+  return issues
+}
+
+/** A confirmed recipe look: display sRGB to display sRGB, baked at its declared size. */
+export function createRecipeLook(
+  params: RecipeRbfParams,
+  size: number = RECIPE_RBF_DEFAULT_SIZE,
+): LookResult {
+  const declared = recipeRbfIssues(params, size)
+  if (declared.length)
+    return {
+      ok: false,
+      issues: declared.map((message) => ({ code: 'invalid-table', message })),
+    }
+  const grid = size as LUTGridSize
+  const owned = ownRecipeParams(params)
+  const look: Look = {
+    contract: {
+      role: 'display-look',
+      input: RECIPE_SIGNAL,
+      output: RECIPE_SIGNAL,
+    },
+    operator: {
+      kind: 'recipe-rbf',
+      operatorVersion: RECIPE_RBF_VERSION,
+      params: owned,
+      size: grid,
+      domainMin: [0, 0, 0],
+      domainMax: [1, 1, 1],
+      data: bakeRecipeRbf(owned, grid),
+    },
+  }
+  const issues = validateLook(look)
+  if (issues.length) return { ok: false, issues }
+  return { ok: true, look, assumptions: [] }
 }
 
 export function createTableLook(

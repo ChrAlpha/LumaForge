@@ -9,7 +9,11 @@ import { HSL_BAND_IDS } from '@lumaforge/luma-color-runtime'
 
 import { canonicalizeJson } from './canonicalize'
 import type { LookIdentityRecord } from './look-identity'
-import { describeLutProfile, lookIdentity } from './look-identity'
+import {
+  describeLutProfile,
+  descriptorLookStep,
+  lookIdentity,
+} from './look-identity'
 import type {
   ColorGraphDescriptor,
   ColorGraphIdentity,
@@ -92,7 +96,7 @@ function describeStep(
       return { kind, transfer: step.transfer, range: step.range }
     case 'lut3d':
       if (!look) throw new Error('The LUT step requires a look contract.')
-      return { ...look.operator, kind }
+      return descriptorLookStep(look.operator)
     case 'lut-output-to-srgb':
       return {
         kind,
@@ -126,7 +130,21 @@ export function describeColorGraph(
     graph.lookContract && table
       ? lookIdentity({
           contract: graph.lookContract,
-          operator: { ...table, kind: 'table3d' },
+          operator: table.parametric
+            ? {
+                ...table.parametric,
+                size: table.size,
+                domainMin: table.domainMin,
+                domainMax: table.domainMax,
+                data: table.data,
+              }
+            : {
+                kind: 'table3d',
+                size: table.size,
+                domainMin: table.domainMin,
+                domainMax: table.domainMax,
+                data: table.data,
+              },
         })
       : null
   return {
@@ -159,6 +177,9 @@ export function captureRenderGraph(
             data: new Float32Array(step.data),
             domainMin: [...step.domainMin],
             domainMax: [...step.domainMax],
+            ...(step.parametric && {
+              parametric: structuredClone(step.parametric),
+            }),
           }
         : structuredClone(step),
     ),

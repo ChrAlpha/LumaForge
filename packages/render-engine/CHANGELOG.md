@@ -24,17 +24,20 @@ predates this file.
   reports contract failures. Removed `PreviewColorPlanReason`,
   `PREVIEW_COLOR_PLAN_REASONS`, the plan's selection and refusal fields,
   `PreviewHistogramPlan`, `PreviewColorExecutor` and the executor field.
-- Descriptor v3 writes the effective `LookContract` to `lut_profile`.
+- Descriptor v4 writes the effective `LookContract` to `lut_profile`.
   `describeLutProfile` takes a look contract. Its return type replaces
   `ColorGraphLutProfileDescriptor`.
   An unknown input range now records full in the encode step as well as
   the profile. This changes that graph's fingerprint with identical pixels.
   The v2 manifest identifies the look by its effective contract.
-- Color-graph descriptor version 3 fingerprints the declared parameters,
-  operator identifiers, literal constants and LUT table identity. The table
-  digest covers its float32 values in little-endian order. Executors
-  recompute exposure multipliers, color-balance gains, the contrast factor
-  and gamut matrices. `parseRenderManifest` refuses version 2 descriptors.
+- Color-graph descriptor version 4 fingerprints the declared parameters,
+  operator identifiers, literal constants and the look's declared operator.
+  A table look's `lut3d` step records the table identity, whose digest
+  covers its float32 values in little-endian order. A parametric look's step
+  records its operator, operator version, size and parameters, not its
+  baked table. Executors recompute exposure multipliers, color-balance
+  gains, the contrast factor, gamut matrices and a parametric look's table.
+  `parseRenderManifest` refuses descriptor versions 2 and 3.
 - `runFullResolutionJpegExport` no longer takes `onCheckpoint`. No host
   persisted the per-strip checkpoint it reported; `onProgress` still reports
   each committed strip.
@@ -93,6 +96,15 @@ predates this file.
 
 ### Added
 
+- Look identity records and the descriptor's `lut3d` step take the
+  parametric `recipe-rbf` operator: `operator_version` 1, the grid `size`
+  and the `control_points` its table is baked from, with no table digest,
+  so the same parameters give the same `look_sha256` whatever the baked
+  values. `lookIdentity`, `lookIdentityFromDescriptor`, `IdentifiedLook`,
+  `parseLookRecord` and `parseRenderManifest` handle both operator forms.
+  The readers refuse a recipe operator that carries a table digest and a
+  table operator without one. A table look's `look_sha256` is unchanged.
+
 - File look sources can record `lumix-cube` or `adobe-xmp`. Look records retain `authored_for: panasonic-photo-style` for confirmed rendered Photo Styles. Camera Raw profiles record `authored_for: adobe-camera-raw` and the LumaForge display base `linear-clip-srgb`.
 
 - The manifest entry exports `LookRecord` and `parseLookRecord` for shareable
@@ -103,7 +115,7 @@ predates this file.
   signal: the `EXPORT_HDR_LUT_STEP_KINDS` sequence, its
   `lut-hdr-output-to-srgb` step recording the `pq` or `hlg` transfer,
   range, role, intensity, reference white and nominal peak in cd/m², HLG
-  system gamma, and the `bt2390-eetf-maxrgb` tone map. Descriptor version 3
+  system gamma, and the `bt2390-eetf-maxrgb` tone map. Descriptor version 4
   identifies the gamut through the LUT profile and omits the executor's matrix.
 - `renderCpuPreviewFrame` takes an optional `hdrView` (`above-sdr` or
   `stop-down`) and draws that view of the gain-map export's HDR rendition
