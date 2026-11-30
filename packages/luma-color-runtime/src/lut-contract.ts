@@ -113,13 +113,18 @@ export function hasCompleteOutputContract(selection: {
   )
 }
 
+/** A contract as a user or agent states it: fields the contract rules check. */
+export type UncheckedContractSelection = Readonly<
+  Partial<Record<keyof LUTContractSelection, unknown>>
+>
+
 /**
  * The contract a selection stores, or every reason it cannot be stored. An
  * input profile supplies the input gamut, transfer, and range the selection
  * leaves out and must agree with the ones it states.
  */
 export function buildStoredContractSelection(
-  selection: Readonly<Partial<Record<keyof LUTContractSelection, unknown>>>,
+  selection: UncheckedContractSelection,
 ): LUTContractResult<StoredLUTContractSelection> {
   if (!isRecord(selection))
     return { ok: false, issues: [issue('A LUT contract is required.')] }

@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type {
   LookManifestIdentity,
   RenderManifest,
@@ -7,8 +8,7 @@ import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { LmfgError, toLmfgError } from '../protocol/errors'
 import type { ReplayResult } from '../schemas/results'
 import { workspacePaths } from '../workspace/paths'
-import type { ResolvedLook } from './look'
-import { contractInputFromLook, loadLookFile, resolveFileLook } from './look'
+import { loadLookFile, resolveRecordedLook } from './look'
 import { loadStoredLook } from './look-store'
 
 export type ReplayLookSelection = {
@@ -63,12 +63,12 @@ export async function resolveReplayLook(input: {
   const recorded = input.manifest.look
   if (!recorded) return { lut: null, skippedLookSources }
   const loadFile = async (path: string) =>
-    resolveFileLook(
+    resolveRecordedLook(
       await loadLookFile(path, input.cwd, {
         recordedFormat:
           recorded.source.kind === 'file' ? recorded.source.format : undefined,
       }),
-      contractInputFromLook(input.manifest.color_graph.descriptor.lut_profile!),
+      input.manifest.color_graph.descriptor.lut_profile!,
     )
   if (input.lutPath !== undefined) {
     return {

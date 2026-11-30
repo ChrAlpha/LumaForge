@@ -1,3 +1,4 @@
+import type { ResolvedLook } from '@lumaforge/look-compiler'
 import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import type { Command } from 'commander'
 
@@ -23,7 +24,6 @@ import {
 } from '../services/candidate-pool'
 import { publishExport, requireHdrRendition } from '../services/export'
 import { runIteration } from '../services/iteration'
-import type { ResolvedLook } from '../services/look'
 import { resolveLookReference } from '../services/look-store'
 import { requireVerifiedManifest } from '../services/manifest'
 import { clampMaxPixels, publishPreview } from '../services/preview'

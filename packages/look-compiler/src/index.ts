@@ -17,6 +17,25 @@ export type {
   FidelityStats,
   TargetModelRef,
 } from './fidelity-layer'
+export {
+  checkLookSourceSize,
+  type IngestOutcome,
+  type IngestRefusal,
+  type IngestRefusalCode,
+  inspectLookSource,
+  isLookRecordText,
+  LOOK_SOURCE_PREFIX_BYTES,
+  lookContractSelection,
+  type LookFileFormat,
+  lookFileFormat,
+  type LookSourceBytes,
+  type LookSourceInspection,
+  maxLookSourceBytes,
+  type ParsedLookSource,
+  parseLookSource,
+  type ResolvedLook,
+  resolveLookSource,
+} from './ingest'
 export { renderLookReference } from './reference'
 export {
   type LookFidelityInput,
@@ -41,12 +60,6 @@ export {
   cameraRawFilename,
 } from './targets/adobe-rgbtable-xmp'
 export { writeAdobeXmp } from './targets/adobe-xmp'
-export { readAdobeXmpLut } from './targets/adobe-xmp-ingest'
-export {
-  adobeXmpPrefixBytes,
-  hasAdobeXmpPrefix,
-  maxAdobeXmpBytes,
-} from './targets/adobe-xmp-packet'
 export { readAdobeXmp } from './targets/adobe-xmp-reader'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'

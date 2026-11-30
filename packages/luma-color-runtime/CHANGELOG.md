@@ -128,6 +128,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `UncheckedContractSelection` names the unchecked contract fields that
+  `buildStoredContractSelection` and `buildCubeContractSelection` validate.
+
 - `parseRecipeDocument` reads a `lumaforge.recipe.v1` document
   (`RECIPE_DOCUMENT_SCHEMA`): an optional title and grid size (33 by
   default) and up to 256 control points. Every member is closed, and each

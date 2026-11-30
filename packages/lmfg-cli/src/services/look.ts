@@ -4,42 +4,35 @@ import { open, stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 
+import type {
+  IngestOutcome,
+  IngestRefusal,
+  LookFileFormat,
+  ParsedLookSource,
+  ResolvedLook,
+} from '@lumaforge/look-compiler'
 import {
-  AdobeRgbTableError,
-  adobeXmpPrefixBytes,
-  hasAdobeXmpPrefix,
-  maxAdobeXmpBytes,
-  readAdobeXmpLut,
+  checkLookSourceSize,
+  inspectLookSource,
+  LOOK_SOURCE_PREFIX_BYTES,
+  lookContractSelection,
+  lookFileFormat,
+  maxLookSourceBytes,
+  parseLookSource,
+  resolveLookSource,
 } from '@lumaforge/look-compiler'
 import type {
   CubeFormat,
-  Look,
   LookContract,
   LUTContractResolution,
-  ParsedLUT,
-  RecipeDocument,
   StoredLUTContractSelection,
+  UncheckedContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import {
-  buildCubeContractSelection,
-  createRecipeLook,
-  createTableLook,
   describeContractInput,
-  DISPLAY_BASE_RENDERING,
-  getLUTColorProfile,
   isSupportedLUT,
-  LumixPhotoStyleError,
-  parseCubeLUT,
-  parseRecipeDocument,
-  validateLUT,
 } from '@lumaforge/luma-color-runtime'
-import type { LookRecord, LookSource } from '@lumaforge/render-engine/manifest'
-import {
-  fileLookSource,
-  fingerprintLook,
-  lookIdentity,
-  sha256Hex,
-} from '@lumaforge/render-engine/manifest'
+import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 import type { LutContractInput } from '../schemas/params'
@@ -50,27 +43,14 @@ import type {
   LutResolutionOutput,
 } from '../schemas/results'
 
-type FileFormat = Extract<LookSource, { kind: 'file' }>['format']
-
-/** A read look source: a parsed table, or a recipe document. */
-export type LoadedLookFile = {
-  absolutePath: string
-  filename: string
-  sha256: string
-  bytes: Uint8Array
-} & (
-  | { format: Exclude<FileFormat, 'recipe'>; parsed: ParsedLUT }
-  | { format: 'recipe'; recipe: RecipeDocument }
-)
-
-export type ResolvedLook = {
-  look: Look
-  record: LookRecord
-}
+/** A parsed look source and the path it was read from. */
+export type LoadedLookFile = ParsedLookSource & { absolutePath: string }
 
 const inspectAction = (path: string) => `lmfg look inspect "${path}"`
 export const repairAction = 'Repair or replace the .cube file.'
 const repairRecipeAction = 'Repair the lumaforge.recipe.v1 document.'
+const repairXmpAction =
+  'Supply a Camera Raw Look profile containing only a supported RGB table.'
 
 export function requireCubeFormat(
   filename: string,
@@ -86,215 +66,6 @@ export function requireCubeFormat(
     })
   }
   return format === 'lumix-cube' ? format : 'cube'
-}
-
-async function hasXmpPrefix(file: FileHandle): Promise<boolean> {
-  const prefix = Buffer.alloc(adobeXmpPrefixBytes)
-  const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
-  return hasAdobeXmpPrefix(prefix.subarray(0, bytesRead))
-}
-
-function lookFormat(
-  filename: string,
-  declared?: string,
-  xmp = false,
-): FileFormat {
-  if (declared === 'adobe-xmp' || (declared === undefined && xmp))
-    return 'adobe-xmp'
-  if (declared === 'cube' || declared === 'lumix-cube') return declared
-  // A recipe document is the only JSON look source.
-  if (
-    declared === 'recipe' ||
-    (declared === undefined && /\.json$/i.test(filename))
-  )
-    return 'recipe'
-  if (declared === undefined && isSupportedLUT(filename)) return 'cube'
-  throw new LmfgError('look.format_unsupported', {
-    message: `Unsupported look format for ${filename}. The supported formats are cube, lumix-cube, adobe-xmp and recipe.`,
-  })
-}
-
-async function openLookSource(path: string) {
-  try {
-    if (!(await stat(path)).isFile()) {
-      throw new LmfgError('args.invalid', {
-        message: `Look source is not a file: ${path}`,
-      })
-    }
-    return await open(path, 'r')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw error
-  }
-}
-
-function checkXmpSize(size: number) {
-  if (size > maxAdobeXmpBytes)
-    throw new LmfgError('look.format_unsupported', {
-      message: `Adobe XMP packet exceeds the ${maxAdobeXmpBytes} byte size limit.`,
-      details: { max_bytes: maxAdobeXmpBytes },
-    })
-}
-
-async function readXmpBytes(file: FileHandle) {
-  checkXmpSize((await file.stat()).size)
-  // The end offset is inclusive. Reading one extra byte detects a file
-  // that grows past the limit after stat without admitting a truncated packet.
-  const bytes = await buffer(
-    file.createReadStream({
-      autoClose: false,
-      start: 0,
-      end: maxAdobeXmpBytes,
-    }),
-  )
-  checkXmpSize(bytes.length)
-  return bytes
-}
-
-async function readAndHash(file: FileHandle, format?: FileFormat) {
-  const bytes =
-    format === 'adobe-xmp' ? await readXmpBytes(file) : await file.readFile()
-  return { bytes, sha256: sha256Hex(bytes) }
-}
-
-/** Read and hash one snapshot. An absent source has no bytes to verify. */
-export async function readLookSourceBytes(path: string) {
-  const file = await openLookSource(path)
-  if (!file) return null
-  try {
-    return await readAndHash(file)
-  } finally {
-    await file.close()
-  }
-}
-
-export async function loadLookFile(
-  path: string,
-  cwd: string,
-  options: {
-    format?: string
-    recordedFormat?: FileFormat
-    expectedSha256?: string
-  } = {},
-): Promise<LoadedLookFile> {
-  const absolutePath = resolve(cwd, path)
-  const filename = basename(absolutePath)
-  const declared = options.recordedFormat ?? options.format
-  const explicit =
-    declared === undefined ? undefined : lookFormat(filename, declared)
-  const file = await openLookSource(absolutePath)
-  let format: FileFormat
-  let source: Awaited<ReturnType<typeof readAndHash>>
-  try {
-    format =
-      explicit ??
-      lookFormat(
-        filename,
-        undefined,
-        file
-          ? await hasXmpPrefix(file)
-          : filename.toLowerCase().endsWith('.xmp'),
-      )
-    if (!file)
-      throw new LmfgError('file.not_found', {
-        message: `Look source not found: ${absolutePath}`,
-      })
-    source = await readAndHash(file, format)
-  } finally {
-    await file?.close()
-  }
-  if (options.expectedSha256 && options.expectedSha256 !== source.sha256)
-    throw new LmfgError('look.identity_mismatch', {
-      message: 'The stored source bytes do not match the look record.',
-      details: {
-        expected_sha256: options.expectedSha256,
-        actual_sha256: source.sha256,
-      },
-    })
-  return parseLookBytes(
-    absolutePath,
-    filename,
-    source.bytes,
-    source.sha256,
-    format,
-    options.recordedFormat,
-  )
-}
-
-/** Whether text is a JSON look record, which only lmfg writes and no reader ingests. */
-export function isLookRecordText(text: string): boolean {
-  if (!text.trimStart().startsWith('{')) return false
-  try {
-    const value = JSON.parse(text) as { schema?: unknown } | null
-    return (
-      value?.schema === ('lumaforge.look.v1' satisfies LookRecord['schema'])
-    )
-  } catch {
-    return false
-  }
-}
-
-/** Parse the same bytes the local reader or fetch verifier hashed. */
-export async function parseLookBytes(
-  absolutePath: string,
-  filename: string,
-  bytes: Uint8Array,
-  sha256: string,
-  format: FileFormat,
-  recordedFormat?: FileFormat,
-): Promise<LoadedLookFile> {
-  const source = { absolutePath, filename, sha256, bytes }
-  if (format === 'recipe') {
-    const text = new TextDecoder().decode(bytes)
-    const read = parseRecipeDocument(text, { sourceName: filename })
-    if (!read.ok && isLookRecordText(text))
-      throw new LmfgError('look.format_unsupported', {
-        message: `${filename} is a look record, not a look source.`,
-        suggestedNextActions: [
-          `lmfg look show "${absolutePath}"`,
-          `lmfg look compile "${absolutePath}" --target <target>`,
-        ],
-      })
-    if (!read.ok)
-      throw new LmfgError('look.parse_failed', {
-        message: `Failed to parse ${filename}: ${read.issues.join(' ')}`,
-        suggestedNextActions: [repairRecipeAction],
-        details: { issues: read.issues },
-      })
-    return { ...source, format, recipe: read.recipe }
-  }
-  let parsed: ParsedLUT
-  try {
-    parsed =
-      format === 'adobe-xmp'
-        ? await readAdobeXmpLut(bytes, filename)
-        : parseCubeLUT(new TextDecoder().decode(bytes), {
-            sourceName: filename,
-            format,
-            recordedFormat: recordedFormat === undefined ? undefined : format,
-          })
-    const table = validateLUT(parsed)
-    if (!table.valid) throw new Error(table.errors.join(' '))
-  } catch (error) {
-    throw new LmfgError('look.parse_failed', {
-      suggestedNextActions: [
-        format === 'adobe-xmp'
-          ? 'Supply a Camera Raw Look profile containing only a supported RGB table.'
-          : repairAction,
-      ],
-      ...((error instanceof LumixPhotoStyleError ||
-        error instanceof AdobeRgbTableError) && {
-        details: { issue: error.code },
-      }),
-      message: `Failed to parse ${filename}: ${error instanceof Error ? error.message : String(error)}`,
-      cause: error,
-    })
-  }
-  return {
-    ...source,
-    format: parsed.lumixPhotoStyle ? 'lumix-cube' : format,
-    parsed,
-  }
 }
 
 function profileToOutput(
@@ -314,22 +85,21 @@ function profileToOutput(
   }
 }
 
-function profileToContractInput(
-  profile: StoredLUTContractSelection,
-  id = profile.inputProfile,
+/** A candidate contract in the CLI's contract input shape. */
+function candidateInput(
+  contract: StoredLUTContractSelection,
 ): LutContractInput {
-  const registered = id ? getLUTColorProfile(id) : undefined
   return LutContractInputSchema.parse({
-    role: profile.role,
-    ...(registered ? { input_profile: registered.id } : {}),
-    input_gamut: profile.inputGamut,
-    input_transfer: profile.inputTransfer,
-    input_range: profile.inputRange,
-    ...(profile.outputGamut ? { output_gamut: profile.outputGamut } : {}),
-    ...(profile.outputTransfer
-      ? { output_transfer: profile.outputTransfer }
+    role: contract.role,
+    ...(contract.inputProfile ? { input_profile: contract.inputProfile } : {}),
+    input_gamut: contract.inputGamut,
+    input_transfer: contract.inputTransfer,
+    input_range: contract.inputRange,
+    ...(contract.outputGamut ? { output_gamut: contract.outputGamut } : {}),
+    ...(contract.outputTransfer
+      ? { output_transfer: contract.outputTransfer }
       : {}),
-    ...(profile.outputRange ? { output_range: profile.outputRange } : {}),
+    ...(contract.outputRange ? { output_range: contract.outputRange } : {}),
   })
 }
 
@@ -359,331 +129,306 @@ function resolutionToOutput(
   }
 }
 
-type AppliedContract =
-  | { ok: true; contract: StoredLUTContractSelection }
-  | { ok: false; issues: string[] }
-
-function applyContractSelection(
+/** The color runtime's selection for the fields a contract input states. */
+function contractSelection(
   input: LutContractInput,
-  photoStyle?: string,
-): AppliedContract {
-  const contract = buildCubeContractSelection(
-    {
-      role: input.role,
-      ...(Object.hasOwn(input, 'input_profile') && {
-        inputProfile: input.input_profile,
-      }),
-      ...(Object.hasOwn(input, 'input_gamut') && {
-        inputGamut: input.input_gamut,
-      }),
-      ...(Object.hasOwn(input, 'input_transfer') && {
-        inputTransfer: input.input_transfer,
-      }),
-      ...(Object.hasOwn(input, 'input_range') && {
-        inputRange: input.input_range,
-      }),
-      ...(Object.hasOwn(input, 'output_gamut') && {
-        outputGamut: input.output_gamut,
-      }),
-      ...(Object.hasOwn(input, 'output_transfer') && {
-        outputTransfer: input.output_transfer,
-      }),
-      ...(Object.hasOwn(input, 'output_range') && {
-        outputRange: input.output_range,
-      }),
-    },
-    photoStyle,
-  )
-  if (!contract.ok)
-    return {
-      ok: false,
-      issues: contract.issues.map((issue) => issue.message),
-    }
-  return { ok: true, contract: contract.value }
-}
-
-function candidates(resolution: LUTContractResolution): LutContractInput[] {
-  if (resolution.kind === 'confirmed')
-    return [profileToContractInput(resolution.contract)]
-  if (resolution.kind === 'unknown') return []
-  return resolution.recommendations.map((p) => profileToContractInput(p, p.id))
-}
-
-/**
- * Apply a supplied contract. Where the format fixes the contract, the
- * supplied one may restate it but not change it.
- */
-function supplyContract(
-  input: LutContractInput,
-  path: string,
-  candidateInputs: LutContractInput[],
-  fixed?: { contract: StoredLUTContractSelection; conflict: string },
-  photoStyle?: string,
-): StoredLUTContractSelection {
-  const applied = applyContractSelection(
-    fixed ? { ...profileToContractInput(fixed.contract), ...input } : input,
-    photoStyle,
-  )
-  if (!applied.ok)
-    throw new LmfgError('look.contract.invalid', {
-      message: applied.issues.join(' '),
-      retryable: true,
-      suggestedNextActions: [inspectAction(path)],
-      details: { issues: applied.issues, candidates: candidateInputs },
-    })
-  if (
-    fixed &&
-    (Object.keys(fixed.contract) as (keyof StoredLUTContractSelection)[]).some(
-      (key) => applied.contract[key] !== fixed.contract[key],
-    )
-  )
-    throw new LmfgError('look.contract.invalid', {
-      message: fixed.conflict,
-      details: { candidates: candidateInputs },
-    })
-  return applied.contract
-}
-
-type RecipeLookFile = Extract<LoadedLookFile, { format: 'recipe' }>
-
-/** A recipe's look and the one contract its format fixes. */
-function buildRecipeLook({ recipe }: RecipeLookFile) {
-  const built = createRecipeLook(recipe.params, recipe.size)
-  if (!built.ok)
-    throw new LmfgError('look.parse_failed', {
-      message: built.issues.map((issue) => issue.message).join(' '),
-      suggestedNextActions: [repairRecipeAction],
-      details: { issues: built.issues },
-    })
-  const fixed = applyContractSelection(
-    contractInputFromLook(built.look.contract),
-  )
-  if (!fixed.ok) throw new Error(fixed.issues.join(' '))
-  return { ...built, contract: fixed.contract }
-}
-
-function recipeRecord(
-  loaded: RecipeLookFile,
-  look: Look,
-  assumptions: LookRecord['provenance']['assumptions'],
-): LookRecord {
-  const identity = lookIdentity(look)
+): UncheckedContractSelection {
   return {
-    schema: 'lumaforge.look.v1',
-    look_sha256: fingerprintLook(identity),
-    identity,
-    title: loaded.recipe.title,
-    provenance: {
-      source: fileLookSource(loaded.filename, loaded.sha256, loaded.format),
-      contract_source: 'format-rule',
-      assumptions,
-    },
-  }
-}
-
-function resolveRecipeLook(
-  loaded: RecipeLookFile,
-  contractInput?: LutContractInput,
-): ResolvedLook {
-  const { look, assumptions, contract } = buildRecipeLook(loaded)
-  if (contractInput)
-    supplyContract(
-      contractInput,
-      loaded.absolutePath,
-      [profileToContractInput(contract)],
-      {
-        contract,
-        conflict:
-          'A recipe maps display sRGB to display sRGB; the supplied contract differs.',
-      },
-    )
-  return { look, record: recipeRecord(loaded, look, assumptions) }
-}
-
-function inspectRecipe(loaded: RecipeLookFile): LookInspectResult {
-  const { look, assumptions, contract } = buildRecipeLook(loaded)
-  const record = recipeRecord(loaded, look, assumptions)
-  return {
-    path: loaded.absolutePath,
-    format: loaded.format,
-    contract_source: 'format-rule',
-    filename: loaded.filename,
-    sha256: loaded.sha256,
-    byte_size: loaded.bytes.byteLength,
-    title: record.title,
-    size: look.operator.size,
-    domain_min: [...look.operator.domainMin],
-    domain_max: [...look.operator.domainMax],
-    comments: [],
-    valid: true,
-    validation_errors: [],
-    resolution: resolutionToOutput({
-      kind: 'confirmed',
-      confidence: 'metadata',
-      contract,
+    role: input.role,
+    ...(Object.hasOwn(input, 'input_profile') && {
+      inputProfile: input.input_profile,
     }),
-    candidates: [profileToContractInput(contract)],
-    look_sha256: record.look_sha256,
-    contract: record.identity.contract,
-    assumptions,
+    ...(Object.hasOwn(input, 'input_gamut') && {
+      inputGamut: input.input_gamut,
+    }),
+    ...(Object.hasOwn(input, 'input_transfer') && {
+      inputTransfer: input.input_transfer,
+    }),
+    ...(Object.hasOwn(input, 'input_range') && {
+      inputRange: input.input_range,
+    }),
+    ...(Object.hasOwn(input, 'output_gamut') && {
+      outputGamut: input.output_gamut,
+    }),
+    ...(Object.hasOwn(input, 'output_transfer') && {
+      outputTransfer: input.output_transfer,
+    }),
+    ...(Object.hasOwn(input, 'output_range') && {
+      outputRange: input.output_range,
+    }),
   }
+}
+
+/** The CLI's error for an ingest refusal of the source at `path`. */
+function refusalError(
+  refusal: IngestRefusal,
+  path: string,
+  format?: LookFileFormat,
+): LmfgError {
+  const candidates = refusal.candidates?.map(candidateInput)
+  switch (refusal.code) {
+    case 'format-unsupported':
+      return new LmfgError('look.format_unsupported', {
+        message: refusal.message,
+        ...(refusal.maxBytes !== undefined && {
+          details: { max_bytes: refusal.maxBytes },
+        }),
+      })
+    case 'look-record':
+      return new LmfgError('look.format_unsupported', {
+        message: refusal.message,
+        suggestedNextActions: [
+          `lmfg look show "${path}"`,
+          `lmfg look compile "${path}" --target <target>`,
+        ],
+      })
+    case 'parse-failed':
+      return new LmfgError('look.parse_failed', {
+        message: refusal.message,
+        suggestedNextActions: [
+          format === 'recipe'
+            ? repairRecipeAction
+            : format === 'adobe-xmp'
+              ? repairXmpAction
+              : repairAction,
+        ],
+        ...((refusal.issue !== undefined || refusal.issues !== undefined) && {
+          details: {
+            ...(refusal.issue !== undefined && { issue: refusal.issue }),
+            ...(refusal.issues !== undefined && { issues: refusal.issues }),
+          },
+        }),
+        cause: refusal.cause,
+      })
+    case 'contract-invalid':
+      return new LmfgError('look.contract.invalid', {
+        message: refusal.message,
+        retryable: true,
+        suggestedNextActions: [inspectAction(path)],
+        details: { issues: refusal.issues, candidates },
+      })
+    case 'contract-conflict':
+      return new LmfgError('look.contract.invalid', {
+        message: refusal.message,
+        details: { candidates },
+      })
+    case 'contract-incomplete':
+    case 'unsupported-output':
+      return new LmfgError(
+        refusal.code === 'unsupported-output'
+          ? 'look.contract.unsupported_output'
+          : 'look.contract.incomplete',
+        {
+          message: refusal.message,
+          retryable: true,
+          suggestedNextActions: [inspectAction(path)],
+          details: refusal.resolution
+            ? {
+                resolution: resolutionToOutput(refusal.resolution),
+                candidates,
+              }
+            : { issues: refusal.issues, candidates },
+        },
+      )
+  }
+}
+
+function accept<T>(
+  outcome: IngestOutcome<T>,
+  path: string,
+  format?: LookFileFormat,
+): T {
+  if (!outcome.ok) throw refusalError(outcome.refusal, path, format)
+  return outcome.value
+}
+
+async function readPrefix(file: FileHandle): Promise<Uint8Array> {
+  const prefix = Buffer.alloc(LOOK_SOURCE_PREFIX_BYTES)
+  const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
+  return prefix.subarray(0, bytesRead)
+}
+
+async function openLookSource(path: string) {
+  try {
+    if (!(await stat(path)).isFile()) {
+      throw new LmfgError('args.invalid', {
+        message: `Look source is not a file: ${path}`,
+      })
+    }
+    return await open(path, 'r')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
+async function readAndHash(
+  file: FileHandle,
+  path: string,
+  format?: LookFileFormat,
+) {
+  const limit = format === undefined ? null : maxLookSourceBytes(format)
+  let bytes: Uint8Array
+  if (limit === null || format === undefined) bytes = await file.readFile()
+  else {
+    accept(checkLookSourceSize(format, (await file.stat()).size), path)
+    // The end offset is inclusive. Reading one extra byte detects a file
+    // that grows past the limit after stat without admitting a truncated packet.
+    bytes = await buffer(
+      file.createReadStream({ autoClose: false, start: 0, end: limit }),
+    )
+    accept(checkLookSourceSize(format, bytes.length), path)
+  }
+  return { bytes, sha256: sha256Hex(bytes) }
+}
+
+/** Read and hash one snapshot. An absent source has no bytes to verify. */
+export async function readLookSourceBytes(path: string) {
+  const file = await openLookSource(path)
+  if (!file) return null
+  try {
+    return await readAndHash(file, path)
+  } finally {
+    await file.close()
+  }
+}
+
+export async function loadLookFile(
+  path: string,
+  cwd: string,
+  options: {
+    format?: string
+    recordedFormat?: LookFileFormat
+    expectedSha256?: string
+  } = {},
+): Promise<LoadedLookFile> {
+  const absolutePath = resolve(cwd, path)
+  const filename = basename(absolutePath)
+  const declared = options.recordedFormat ?? options.format
+  const explicit =
+    declared === undefined
+      ? undefined
+      : accept(lookFileFormat(filename, { declared }), absolutePath)
+  const file = await openLookSource(absolutePath)
+  let format: LookFileFormat
+  let source: Awaited<ReturnType<typeof readAndHash>>
+  try {
+    // A missing file is reported as missing once its name could be a look:
+    // a `.xmp` name stands in for the Camera Raw packet it cannot show.
+    format =
+      explicit ??
+      accept(
+        lookFileFormat(
+          filename,
+          file
+            ? { prefix: await readPrefix(file) }
+            : /\.xmp$/i.test(filename)
+              ? { declared: 'adobe-xmp' }
+              : {},
+        ),
+        absolutePath,
+      )
+    if (!file)
+      throw new LmfgError('file.not_found', {
+        message: `Look source not found: ${absolutePath}`,
+      })
+    source = await readAndHash(file, absolutePath, format)
+  } finally {
+    await file?.close()
+  }
+  if (options.expectedSha256 && options.expectedSha256 !== source.sha256)
+    throw new LmfgError('look.identity_mismatch', {
+      message: 'The stored source bytes do not match the look record.',
+      details: {
+        expected_sha256: options.expectedSha256,
+        actual_sha256: source.sha256,
+      },
+    })
+  return parseLookBytes(
+    absolutePath,
+    filename,
+    source.bytes,
+    source.sha256,
+    format,
+    options.recordedFormat,
+  )
+}
+
+/** Parse the same bytes the local reader or fetch verifier hashed. */
+export async function parseLookBytes(
+  absolutePath: string,
+  filename: string,
+  bytes: Uint8Array,
+  sha256: string,
+  format: LookFileFormat,
+  recordedFormat?: LookFileFormat,
+): Promise<LoadedLookFile> {
+  const parsed = accept(
+    await parseLookSource({ filename, sha256, bytes }, format, {
+      reopen: recordedFormat !== undefined,
+    }),
+    absolutePath,
+    format,
+  )
+  return { ...parsed, absolutePath }
 }
 
 export function resolveFileLook(
   loaded: LoadedLookFile,
   contractInput?: LutContractInput,
 ): ResolvedLook {
-  if (loaded.format === 'recipe')
-    return resolveRecipeLook(loaded, contractInput)
-  const { parsed } = loaded
-  const resolution = parsed.profileResolution
-  const adobeContract =
-    loaded.format === 'adobe-xmp' && resolution.kind === 'confirmed'
-      ? resolution.contract
-      : undefined
-  let profile: StoredLUTContractSelection
-  if (contractInput) {
-    profile = supplyContract(
-      contractInput,
-      loaded.absolutePath,
-      candidates(resolution),
-      adobeContract && {
-        contract: adobeContract,
-        conflict:
-          'The supplied contract conflicts with the Adobe RGBTable color space.',
-      },
-      parsed.lumixPhotoStyle,
-    )
-  } else if (resolution.kind === 'confirmed') {
-    profile = resolution.contract
-  } else {
-    throw new LmfgError(
-      resolution.kind === 'unsupported-output'
-        ? 'look.contract.unsupported_output'
-        : 'look.contract.incomplete',
-      {
-        message:
-          (resolution.kind === 'unknown' && resolution.issues?.join(' ')) ||
-          `${loaded.filename} requires a confirmed color contract.`,
-        retryable: true,
-        suggestedNextActions: [inspectAction(loaded.absolutePath)],
-        details: {
-          resolution: resolutionToOutput(resolution),
-          candidates: candidates(resolution),
-        },
-      },
-    )
-  }
-  const result = createTableLook(parsed, profile)
-  if (!result.ok) {
-    const issue = result.issues[0]
-    if (issue.code === 'invalid-table')
-      throw new LmfgError('look.parse_failed', {
-        message: issue.message,
-        suggestedNextActions: [repairAction],
-        details: { issues: result.issues },
-      })
-    throw new LmfgError(
-      issue.code === 'output-transfer-linear'
-        ? 'look.contract.unsupported_output'
-        : 'look.contract.incomplete',
-      {
-        message: issue.message,
-        retryable: true,
-        suggestedNextActions: [inspectAction(loaded.absolutePath)],
-        details: { issues: result.issues, candidates: candidates(resolution) },
-      },
-    )
-  }
+  return accept(
+    resolveLookSource(loaded, {
+      ...(contractInput && { contract: contractSelection(contractInput) }),
+    }),
+    loaded.absolutePath,
+    loaded.format,
+  )
+}
 
-  const identity = lookIdentity(result.look)
-  return {
-    look: result.look,
-    record: {
-      schema: 'lumaforge.look.v1',
-      look_sha256: fingerprintLook(identity),
-      identity,
-      title: parsed.title,
-      provenance: {
-        source: fileLookSource(loaded.filename, loaded.sha256, loaded.format),
-        ...(adobeContract && {
-          authored_for: 'adobe-camera-raw' as const,
-          base_rendering: DISPLAY_BASE_RENDERING,
-        }),
-        ...(parsed.lumixPhotoStyle &&
-          parsed.lumixPhotoStyle !== 'VLOG' && {
-            authored_for: 'panasonic-photo-style',
-          }),
-        contract_source:
-          adobeContract || parsed.lumixPhotoStyle === 'VLOG'
-            ? 'format-rule'
-            : contractInput
-              ? 'user'
-              : 'file-metadata',
-        assumptions: result.assumptions,
-      },
-    },
-  }
+/** Rebuild a stored or recorded look under the contract its record states. */
+export function resolveRecordedLook(
+  loaded: LoadedLookFile,
+  contract: LookContract,
+): ResolvedLook {
+  return accept(
+    resolveLookSource(loaded, { contract: lookContractSelection(contract) }),
+    loaded.absolutePath,
+    loaded.format,
+  )
 }
 
 export function inspectLook(loaded: LoadedLookFile): LookInspectResult {
-  if (loaded.format === 'recipe') return inspectRecipe(loaded)
-  const { parsed } = loaded
-  const resolution = parsed.profileResolution
-  const errors =
-    resolution.kind === 'unknown' ? [...(resolution.issues ?? [])] : []
-  let record: LookRecord | undefined
-  if (!errors.length && resolution.kind === 'confirmed') {
-    try {
-      record = resolveFileLook(loaded).record
-    } catch (error) {
-      if (!(error instanceof LmfgError) || error.code === 'look.parse_failed')
-        throw error
-      errors.push(error.message)
-    }
-  }
+  const inspection = accept(
+    inspectLookSource(loaded),
+    loaded.absolutePath,
+    loaded.format,
+  )
+  const { record } = inspection
   return {
     path: loaded.absolutePath,
-    format: loaded.format,
-    ...(record?.provenance.authored_for === 'adobe-camera-raw' && {
-      authored_for: record.provenance.authored_for,
-      base_rendering: record.provenance.base_rendering,
+    format: inspection.format,
+    ...(inspection.authoredFor && {
+      authored_for: inspection.authoredFor,
+      base_rendering: inspection.baseRendering,
     }),
-    ...((loaded.format === 'adobe-xmp' ||
-      parsed.lumixPhotoStyle === 'VLOG') && {
-      contract_source: 'format-rule' as const,
+    ...(inspection.contractSource && {
+      contract_source: inspection.contractSource,
     }),
-    filename: loaded.filename,
-    sha256: loaded.sha256,
-    byte_size: loaded.bytes.byteLength,
-    title: parsed.title,
-    size: parsed.size,
-    domain_min: parsed.domainMin,
-    domain_max: parsed.domainMax,
-    comments: parsed.comments,
-    valid: errors.length === 0,
-    validation_errors: errors,
-    resolution: resolutionToOutput(resolution),
-    candidates: candidates(resolution),
+    filename: inspection.filename,
+    sha256: inspection.sha256,
+    byte_size: inspection.byteSize,
+    title: inspection.title,
+    size: inspection.size,
+    domain_min: [...inspection.domainMin],
+    domain_max: [...inspection.domainMax],
+    comments: [...inspection.comments],
+    valid: inspection.validationErrors.length === 0,
+    validation_errors: [...inspection.validationErrors],
+    resolution: resolutionToOutput(inspection.resolution),
+    candidates: inspection.candidates.map(candidateInput),
     look_sha256: record?.look_sha256 ?? null,
     contract: record?.identity.contract ?? null,
     assumptions: record?.provenance.assumptions ?? [],
-  }
-}
-
-/** Reapply the effective contract recorded in the verified descriptor. */
-export function contractInputFromLook({
-  role,
-  input,
-  output,
-}: LookContract): LutContractInput {
-  return {
-    role,
-    input_gamut: input.gamut,
-    input_transfer: input.transfer,
-    input_range: input.range,
-    output_gamut: output.gamut,
-    output_transfer: output.transfer,
-    output_range: output.range,
   }
 }

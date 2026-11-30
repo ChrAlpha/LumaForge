@@ -273,7 +273,8 @@ image-editor assumptions.
     `parseRenderManifest` (the hash over the whole
     file, then the v2 structure and descriptor-derived look hash), which `lmfg` and `lmfg-mcp` read
     manifests through.
-- `packages/look-compiler` measures SDR fidelity in the browser and Node.
+- `packages/look-compiler` ingests look sources and compiles, measures and
+  verifies looks, in the browser and Node.
   `packages/look-compiler/src/test-set-definition.ts` declares the versioned
   scene samples and their overlapping classes. `measureLookFidelity` owns
   them and renders one continuous encoded sRGB reference through the export
@@ -282,10 +283,16 @@ image-editor assumptions.
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
-  XMP through `readAdobeXmp` and `writeAdobeXmp`. CLI and MCP look inspect/ingest
-  use `readAdobeXmpLut` to resolve a table-only profile into a full-range
-  display look on LumaForge's base. It names unsupported Camera Raw settings
-  and refuses gamut extension. The color runtime maps the Adobe RGBTable
+  XMP through `readAdobeXmp` and `writeAdobeXmp`.
+  `packages/look-compiler/src/ingest.ts` resolves look sources from bytes
+  for every surface: it detects the format (a declared format, the Camera
+  Raw prefix, `.json` for a recipe, a cube extension), parses cubes, LUMIX
+  cubes, recipe documents and Camera Raw profiles, and builds the look and
+  its record under each format's contract rules. Its outcomes are values
+  with neutral refusal codes; `lmfg` reads the files and maps them to its
+  protocol. `readAdobeXmpLut` resolves a table-only profile into a
+  full-range display look on LumaForge's base. It names unsupported Camera
+  Raw settings and refuses gamut extension. The color runtime maps the Adobe RGBTable
   primaries and gamma codes to registry signals in both directions. The codec,
   XMP ingest and look record reader use that mapping. The codec preserves the
   amount bounds and supported flags and verifies the embedded table's MD5.
@@ -326,7 +333,7 @@ image-editor assumptions.
 - `packages/lmfg-cli` is the `lmfg` agent-facing CLI (cpu-wasm tier). It
   composes `@lumaforge/render-engine` and the Node entries of the RAW/JPEG
   runtimes. `packages/lmfg-cli/src/services/` holds the look store, source
-  cache, confirmed contracts, color graph descriptors, preview, iterations, fail-closed export, and
+  cache, look source reading, color graph descriptors, preview, iterations, fail-closed export, and
   manifests. `packages/lmfg-cli/src/commands/` holds the protocol adapters, and
   `packages/lmfg-cli/src/protocol/` owns the JSON/NDJSON envelope and spec exit
   codes. The browser bridge tier is not shipped; keep `capabilities` honest
@@ -363,8 +370,10 @@ from the packages.
   Fidelity reports declare its 0.0001-degree antipode convention. On the
   wrapped side, the metric blends the complete unwrapped and wrapped
   distances to meet the standard value at an exact tie.
-- Look test sets, reference evaluations, fidelity reports, and the compile
-  targets and codecs that use them belong to `packages/look-compiler`.
+- Look test sets, reference evaluations, fidelity reports, the compile
+  targets and codecs that use them, and look-source ingest (format
+  detection, parsing, contract resolution, records and inspection) belong to
+  `packages/look-compiler`.
 - Full-resolution export, export geometry planning and resampling, CPU preview
   rendering and the preview plan, policy and resource budgets, and render
   manifests: `packages/render-engine`.

@@ -9,7 +9,7 @@ import {
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-import { maxAdobeXmpBytes, writeAdobeXmp } from '@lumaforge/look-compiler'
+import { maxLookSourceBytes, writeAdobeXmp } from '@lumaforge/look-compiler'
 import {
   fingerprintLook,
   lookSourceSha256,
@@ -34,6 +34,7 @@ const full = {
   input_profile: 'display-srgb',
   input_range: 'full',
 }
+const maxAdobeXmpBytes = maxLookSourceBytes('adobe-xmp')!
 const daylightXml = new TextDecoder().decode(
   writeAdobeXmp(
     {

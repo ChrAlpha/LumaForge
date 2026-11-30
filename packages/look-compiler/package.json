@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "SDR reference evaluation and fidelity measurement for compiled LumaForge looks.",
+  "description": "Look-source ingest, compile targets, and SDR fidelity measurement and verification for LumaForge looks.",
   "sideEffects": false,
   "exports": {
     ".": {
