@@ -19,7 +19,7 @@ import {
   parseCubeLUT,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
-import type { LookRecord } from '@lumaforge/render-engine/manifest'
+import type { LookRecord, LookSource } from '@lumaforge/render-engine/manifest'
 import {
   fileLookSource,
   fingerprintLook,
@@ -35,6 +35,8 @@ import type {
   LutProfileOutput,
   LutResolutionOutput,
 } from '../schemas/results'
+
+type FileFormat = Extract<LookSource, { kind: 'file' }>['format']
 
 export type LoadedLookFile = {
   absolutePath: string
@@ -89,7 +91,7 @@ export async function loadLookFile(
   cwd: string,
   options: {
     format?: string
-    recordedFormat?: CubeFormat
+    recordedFormat?: FileFormat
     expectedSha256?: string
   } = {},
 ): Promise<LoadedLookFile> {
@@ -129,7 +131,7 @@ export function parseLookBytes(
   bytes: Uint8Array,
   sha256: string,
   format?: string,
-  recordedFormat?: CubeFormat,
+  recordedFormat?: FileFormat,
 ): LoadedLookFile {
   const cubeFormat = requireCubeFormat(filename, format)
   const content = new TextDecoder().decode(bytes)
@@ -138,7 +140,7 @@ export function parseLookBytes(
     parsed = parseCubeLUT(content, {
       sourceName: filename,
       format: cubeFormat,
-      recordedFormat,
+      recordedFormat: recordedFormat === undefined ? undefined : cubeFormat,
     })
     const table = validateLUT(parsed)
     if (!table.valid) throw new Error(table.errors.join(' '))

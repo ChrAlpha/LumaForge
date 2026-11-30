@@ -446,3 +446,42 @@ describe('trusted LUT metadata mapping', () => {
     })
   })
 })
+
+describe('display table spaces', () => {
+  it.each([
+    ['srgb-rec709', 'linear'],
+    ['display-p3', 'srgb'],
+    ['adobe-rgb', 'gamma22'],
+    ['prophoto-rgb', 'gamma18'],
+    ['rec2020', 'rec2020'],
+  ] as const)(
+    'honours the declared display role for %s/%s',
+    (gamut, transfer) => {
+      for (const outputTransfer of [
+        'linear',
+        'srgb',
+        'gamma18',
+        'gamma22',
+        'rec2020',
+        'v-log',
+        'pq',
+        'hlg',
+      ] as const) {
+        const selection = {
+          role: 'display-look',
+          inputGamut: gamut,
+          inputTransfer: transfer,
+          inputRange: 'full',
+          outputGamut: 'rec2020',
+          outputTransfer,
+          outputRange: 'full',
+        } as const
+        const direct = buildStoredContractSelection(selection)
+        expect(direct).toMatchObject({ ok: true, value: selection })
+        expect(
+          mapProfileLUTContract({ ...selection, intent: selection.role }),
+        ).toEqual(direct)
+      }
+    },
+  )
+})

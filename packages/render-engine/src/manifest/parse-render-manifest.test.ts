@@ -356,8 +356,9 @@ describe('parseRenderManifest', () => {
       'lut_profile.output.range',
     ],
     [
-      'linear output',
+      'linear technical output',
       (d) => {
+        d.lut_profile.role = d.steps[11].role = 'technical-output'
         d.lut_profile.output.transfer = d.steps[11].transfer = 'linear'
       },
       'lut_profile',

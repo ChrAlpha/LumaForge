@@ -309,10 +309,12 @@ export function resolveExportColorGraph(
   }
 
   const { contract, operator } = input.look
+  const sourceGamut =
+    contract.role === 'display-look' ? OUTPUT_GAMUT : 'prophoto-rgb'
   const inputMatrix =
-    contract.input.gamut === 'prophoto-rgb'
+    contract.input.gamut === sourceGamut
       ? mat3Identity()
-      : getGamutMatrix('prophoto-rgb', contract.input.gamut)
+      : getGamutMatrix(sourceGamut, contract.input.gamut)
   const {
     gamut: outputGamut,
     range: outputRange,

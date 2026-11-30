@@ -154,7 +154,8 @@ function resolveLookOutput(
     }
   }
 
-  if (transfer === 'linear') return { ...LINEAR_OUTPUT_REASON }
+  if (profile.role !== 'display-look' && transfer === 'linear')
+    return { ...LINEAR_OUTPUT_REASON }
 
   return { gamut, transfer, range }
 }
@@ -280,7 +281,7 @@ export function validateLookContract(contract: unknown): readonly LookIssue[] {
       },
     ]
   }
-  if (output.transfer === 'linear') {
+  if (role !== 'display-look' && output.transfer === 'linear') {
     return [
       {
         code: LINEAR_OUTPUT_REASON.cause,

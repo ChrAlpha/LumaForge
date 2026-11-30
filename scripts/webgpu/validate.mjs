@@ -75,6 +75,7 @@ async function fingerprintHarness() {
     'validate.mjs',
     'browser-suite.mjs',
     'fixtures.mjs',
+    'display-space-vectors.mjs',
     'performance.mjs',
   ]) {
     harnessHash.update(name)

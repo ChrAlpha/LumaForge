@@ -26,6 +26,7 @@ import {
   hlgDecode,
   hlgEncode,
   isHdrTransfer,
+  isSceneLogTransfer,
   lLogDecode,
   lLogEncode,
   log3G10Encode,
@@ -89,6 +90,21 @@ describe('transfer function registry', () => {
       expect(transfer.source, id).toMatch(/^https:\/\//)
       expect(transfer.referencePoints.length, id).toBeGreaterThan(0)
     }
+  })
+
+  // Adobe DNG SDK 1.7.1, dng_color_space.cpp: the halfway point in each
+  // Hermite toe, followed by one point in its power section.
+  it.each([
+    ['gamma18', 0.00082118790552 / 2, 0.011599145800544658],
+    ['gamma18', 0.18, 0.3857114247511376],
+    ['gamma22', 0.0034800731 / 2, 0.047736282015685444],
+    ['gamma22', 0.18, 0.4586564468643811],
+    ['rec2020', 0.01803, 4.5 * 0.01803],
+    ['rec2020', 0.18, 0.40884810889122347],
+  ] as const)('resolves RGBTable transfer %s at %s', (id, linear, encoded) => {
+    expect(TRANSFER_FUNCTIONS[id].encode(linear)).toBeCloseTo(encoded, 11)
+    expect(TRANSFER_FUNCTIONS[id].decode(encoded)).toBeCloseTo(linear, 11)
+    expect(isSceneLogTransfer(id)).toBe(false)
   })
 
   it('keeps F-Log2C as a metadata alias over the F-Log2 curve', () => {

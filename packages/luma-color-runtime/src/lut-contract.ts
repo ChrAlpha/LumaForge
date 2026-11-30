@@ -59,14 +59,24 @@ export function resolveTransferFunctionId(
   return getTransferFunction(value)?.id
 }
 
+const DISPLAY_GAMUTS = new Set<ColorGamutId>([
+  'srgb-rec709',
+  'adobe-rgb',
+  'display-p3',
+  'prophoto-rgb',
+  'rec2020',
+])
+
 export function hasDisplayLikeInput(selection: {
   inputGamut?: ColorGamutId
   inputTransfer?: TransferFunctionId
 }): boolean {
   return Boolean(
-    selection.inputGamut === 'srgb-rec709' &&
+    selection.inputGamut &&
+    DISPLAY_GAMUTS.has(selection.inputGamut) &&
     selection.inputTransfer &&
-    isDisplayTransfer(selection.inputTransfer),
+    (isDisplayTransfer(selection.inputTransfer) ||
+      selection.inputTransfer === 'linear'),
   )
 }
 

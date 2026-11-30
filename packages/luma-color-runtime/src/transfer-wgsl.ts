@@ -1,4 +1,10 @@
 import {
+  adobeGamma18,
+  adobeGamma22,
+  rec2020Alpha,
+  rec2020Beta,
+} from './adobe-transfer'
+import {
   HLG_A,
   HLG_B,
   HLG_C,
@@ -12,8 +18,36 @@ import {
 } from './log-encoding'
 import { LUT_TRANSFER_UNIFORMS } from './shader-uniforms'
 
+function adobeGammaWGSL(name: string, curve: typeof adobeGamma18) {
+  const [a, b, c] = curve.coefficients
+  return /* wgsl */ `
+fn ${name}Toe(t: f32) -> f32 {
+  return ((${a} * t + ${b}) * t + ${c}) * t;
+}
+
+fn encode${name}(x: f32) -> f32 {
+  if (x <= 0.0) { return 0.0; }
+  if (x <= ${curve.linearEnd}) { return ${name}Toe(x / ${curve.linearEnd}); }
+  return pow(x, 1.0 / ${curve.exponent});
+}
+
+fn decode${name}(y: f32) -> f32 {
+  if (y <= 0.0) { return 0.0; }
+  if (y >= ${curve.encodedEnd}) { return pow(y, ${curve.exponent}); }
+  var t = y / ${curve.encodedEnd};
+  for (var i = 0; i < 5; i++) {
+    t -= (${name}Toe(t) - y) / ((3.0 * ${a} * t + 2.0 * ${b}) * t + ${c});
+  }
+  return t * ${curve.linearEnd};
+}
+`
+}
+
 export const LUMA_COLOR_TRANSFER_WGSL = /* wgsl */ `
 const TRANSFER_SRGB: i32 = ${LUT_TRANSFER_UNIFORMS.srgb};
+const TRANSFER_GAMMA18: i32 = ${LUT_TRANSFER_UNIFORMS.gamma18};
+const TRANSFER_GAMMA22: i32 = ${LUT_TRANSFER_UNIFORMS.gamma22};
+const TRANSFER_REC2020: i32 = ${LUT_TRANSFER_UNIFORMS.rec2020};
 const TRANSFER_BT709: i32 = ${LUT_TRANSFER_UNIFORMS.bt709};
 const TRANSFER_GAMMA24: i32 = ${LUT_TRANSFER_UNIFORMS.gamma24};
 const TRANSFER_S_LOG2: i32 = ${LUT_TRANSFER_UNIFORMS['s-log2']};
@@ -79,6 +113,8 @@ fn decodeSrgbTransfer(encodedValue: f32) -> f32 {
   return pow(max((encodedValue + 0.055) / 1.055, 0.0), 2.4);
 }
 
+${adobeGammaWGSL('Gamma18', adobeGamma18)}
+${adobeGammaWGSL('Gamma22', adobeGamma22)}
 fn encodeBT709(linearValue: f32) -> f32 {
   if (linearValue <= 0.018) {
     return 4.5 * linearValue;
@@ -397,6 +433,12 @@ fn encodeTransferChannel(linearValue: f32, transfer: i32) -> f32 {
   if (transfer == TRANSFER_LINEAR) { return linearValue; }
   if (transfer == TRANSFER_SRGB) { return encodeSrgbTransfer(linearValue); }
   if (transfer == TRANSFER_BT709) { return encodeBT709(linearValue); }
+  if (transfer == TRANSFER_GAMMA18) { return encodeGamma18(linearValue); }
+  if (transfer == TRANSFER_GAMMA22) { return encodeGamma22(linearValue); }
+  if (transfer == TRANSFER_REC2020) {
+    if (linearValue <= ${rec2020Beta}) { return 4.5 * linearValue; }
+    return ${rec2020Alpha} * pow(linearValue, 0.45) - ${rec2020Alpha - 1};
+  }
   if (transfer == TRANSFER_GAMMA24) { return pow(max(linearValue, 0.0), 1.0 / 2.4); }
   if (transfer == TRANSFER_S_LOG2) { return encodeSLog2(linearValue); }
   if (transfer == TRANSFER_S_LOG3) { return encodeSLog3(linearValue); }
@@ -425,6 +467,12 @@ fn decodeTransferChannel(encodedValue: f32, transfer: i32) -> f32 {
   if (transfer == TRANSFER_LINEAR) { return encodedValue; }
   if (transfer == TRANSFER_SRGB) { return decodeSrgbTransfer(encodedValue); }
   if (transfer == TRANSFER_BT709) { return decodeBT709(encodedValue); }
+  if (transfer == TRANSFER_GAMMA18) { return decodeGamma18(encodedValue); }
+  if (transfer == TRANSFER_GAMMA22) { return decodeGamma22(encodedValue); }
+  if (transfer == TRANSFER_REC2020) {
+    if (encodedValue <= ${4.5 * rec2020Beta}) { return encodedValue / 4.5; }
+    return pow((encodedValue + ${rec2020Alpha - 1}) / ${rec2020Alpha}, 1.0 / 0.45);
+  }
   if (transfer == TRANSFER_GAMMA24) { return pow(max(encodedValue, 0.0), 2.4); }
   if (transfer == TRANSFER_S_LOG2) { return decodeSLog2(encodedValue); }
   if (transfer == TRANSFER_S_LOG3) { return decodeSLog3(encodedValue); }
