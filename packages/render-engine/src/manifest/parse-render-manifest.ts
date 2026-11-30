@@ -31,8 +31,11 @@ import { invertMatrix, isMatrix3 } from '../export/geometry/matrix'
 import { computeManifestSha256 } from './canonicalize'
 import { checkColorGraphIdentity, HSL_BANDS } from './color-graph-validation'
 import { OUTPUT_HDR_GAIN_MAP } from './hdr-gain-map-identity'
-import { lookSha256FromDescriptor } from './look-identity'
-import { checkLookSource } from './look-source'
+import {
+  lookIdentityFromDescriptor,
+  lookSha256FromDescriptor,
+} from './look-identity'
+import { checkLookSource, checkRecipeSourcePairing } from './look-source'
 import type { FieldRules, Fields } from './record-validation'
 import {
   checkRecord,
@@ -40,7 +43,11 @@ import {
   isFields,
   SHA256_HEX,
 } from './record-validation'
-import type { ColorGraphDescriptor, RenderManifest } from './render-manifest'
+import type {
+  ColorGraphDescriptor,
+  LookSource,
+  RenderManifest,
+} from './render-manifest'
 
 export interface RenderManifestIssue {
   /** Dotted path of the offending field; `manifest` for the whole value. */
@@ -237,7 +244,16 @@ function checkLook(
   if (!look) return
   const { source, ...identity } = look
   checkRecord(identity, { look_sha256: 'sha256' }, 'look', list.add)
+  const before = list.issues.length
   checkLookSource(source, 'look.source', list.add)
+  const recorded = descriptor && lookIdentityFromDescriptor(descriptor)
+  if (recorded && list.issues.length === before)
+    checkRecipeSourcePairing(
+      source as LookSource,
+      recorded.operator.kind,
+      'look.source.format',
+      list.add,
+    )
 }
 
 /** The executable color sections, each recorded complete. */

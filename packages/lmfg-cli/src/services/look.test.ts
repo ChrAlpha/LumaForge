@@ -34,6 +34,12 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+async function loadTable(path: string, cwd: string) {
+  const loaded = await loadLookFile(path, cwd)
+  if (loaded.format === 'recipe') throw new Error(`${path} is a recipe.`)
+  return loaded
+}
+
 describe('look source contracts', () => {
   it('refuses a render when its CUBE samples differ from the confirmed look', async () => {
     await writeFile(
@@ -277,7 +283,7 @@ describe('look source contracts', () => {
       join(dir, 'cineon.cube'),
       cube(['TITLE "Sony S-Log3 to Cineon"']),
     )
-    const loaded = await loadLookFile('cineon.cube', dir)
+    const loaded = await loadTable('cineon.cube', dir)
     expect(loaded.parsed.profileResolution.kind).toBe('unsupported-output')
     expect(() => resolveFileLook(loaded)).toThrow(
       expect.objectContaining({ code: 'look.contract.unsupported_output' }),
@@ -347,7 +353,7 @@ describe('look source contracts', () => {
   })
   it('directs a table changed after parsing to file repair', async () => {
     await writeFile(join(dir, 'invalid.cube'), cube([]))
-    const loaded = await loadLookFile('invalid.cube', dir)
+    const loaded = await loadTable('invalid.cube', dir)
     loaded.parsed.domainMax[0] = loaded.parsed.domainMin[0]
     expect(() =>
       resolveFileLook(loaded, {
@@ -361,5 +367,106 @@ describe('look source contracts', () => {
         suggestedNextActions: [expect.stringMatching(/repair or replace/i)],
       }),
     )
+  })
+})
+
+const recipeDocument = {
+  schema: 'lumaforge.recipe.v1',
+  size: 9,
+  control_points: [
+    { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+    { source: [0.2, 0.4, 0.7], target: [0.16, 0.42, 0.74] },
+  ],
+}
+const srgb = { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' }
+
+describe('recipe look sources', () => {
+  it('reads a recipe by its extension or declared format, under its format rule', async () => {
+    await writeFile(join(dir, 'Warm.json'), JSON.stringify(recipeDocument))
+    await writeFile(join(dir, 'warm.txt'), JSON.stringify(recipeDocument))
+    const named = await loadLookFile('Warm.json', dir)
+    const declared = await loadLookFile('warm.txt', dir, { format: 'recipe' })
+    expect(named.format).toBe('recipe')
+    const resolved = resolveFileLook(named)
+    expect(resolved.look.operator).toMatchObject({
+      kind: 'recipe-rbf',
+      size: 9,
+    })
+    expect(resolved.record).toMatchObject({
+      title: 'Warm',
+      identity: {
+        contract: { role: 'display-look', input: srgb, output: srgb },
+        operator: { kind: 'recipe-rbf', operator_version: 1, size: 9 },
+      },
+      provenance: {
+        source: { kind: 'file', format: 'recipe', filename: 'Warm.json' },
+        contract_source: 'format-rule',
+        assumptions: [],
+      },
+    })
+    expect(resolveFileLook(declared).record.look_sha256).toBe(
+      resolved.record.look_sha256,
+    )
+    expect(inspectLook(named)).toMatchObject({
+      format: 'recipe',
+      contract_source: 'format-rule',
+      title: 'Warm',
+      size: 9,
+      domain_min: [0, 0, 0],
+      domain_max: [1, 1, 1],
+      valid: true,
+      resolution: { kind: 'confirmed' },
+      candidates: [contractInputFromLook(resolved.look.contract)],
+      look_sha256: resolved.record.look_sha256,
+    })
+  })
+
+  it('accepts its own contract and refuses another', async () => {
+    await writeFile(join(dir, 'warm.json'), JSON.stringify(recipeDocument))
+    const loaded = await loadLookFile('warm.json', dir)
+    const { look, record } = resolveFileLook(loaded)
+    expect(
+      resolveFileLook(loaded, contractInputFromLook(look.contract)).record,
+    ).toEqual(record)
+    expect(
+      resolveFileLook(loaded, {
+        role: 'display-look',
+        input_profile: 'display-srgb',
+      }).record,
+    ).toEqual(record)
+    expect(() =>
+      resolveFileLook(loaded, {
+        ...contractInputFromLook(look.contract),
+        output_gamut: 'display-p3',
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'look.contract.invalid',
+        details: {
+          candidates: [
+            {
+              ...contractInputFromLook(look.contract),
+              input_profile: 'display-srgb',
+            },
+          ],
+        },
+      }),
+    )
+  })
+
+  it('names the members of a malformed recipe', async () => {
+    await writeFile(
+      join(dir, 'bad.json'),
+      JSON.stringify({
+        ...recipeDocument,
+        control_points: [{ source: [0, 0, 2], target: [0, 0, 0] }],
+      }),
+    )
+    await expect(loadLookFile('bad.json', dir)).rejects.toMatchObject({
+      code: 'look.parse_failed',
+      details: {
+        issues: [expect.stringMatching(/^control_points\.0\.source/)],
+      },
+    })
   })
 })

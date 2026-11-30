@@ -75,13 +75,21 @@ const look = (root: string, id: string) =>
 
 const lookCompiled = (root: string, id: string, target: string) =>
   join(look(root, id), 'compiled', assertPortablePathSegment(target))
-/** A stored look source keeps its format's extension. */
+/** A stored look source keeps its format's extension; catalog assets are cubes. */
+const SOURCE_FILENAMES: Record<
+  Extract<LookSource, { kind: 'file' }>['format'],
+  string
+> = {
+  cube: 'source.cube',
+  'lumix-cube': 'source.cube',
+  'adobe-xmp': 'source.xmp',
+  recipe: 'source.json',
+}
+
 const lookSourceForRecord = (path: string, source: LookSource) =>
   join(
     dirname(path),
-    source.kind === 'file' && source.format === 'adobe-xmp'
-      ? 'source.xmp'
-      : 'source.cube',
+    source.kind === 'file' ? SOURCE_FILENAMES[source.format] : 'source.cube',
   )
 export const workspacePaths = {
   lookCompiled,

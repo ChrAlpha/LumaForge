@@ -336,7 +336,7 @@ image-editor assumptions.
   session and iteration record schemas (`packages/lmfg-cli/src/schemas/results.ts`).
   The shared look record and its verifying reader live in
   `packages/render-engine/src/manifest/look-record.ts`. Render params v2
-  take a stored look ID or a cube path and an explicit contract. Replay
+  take a stored look ID or a look file path and an explicit contract. Replay
   verifies both the look hash and the original source bytes.
 - `packages/lmfg-mcp` is the `lmfg-mcp` stdio MCP server. Its look tools expose the same seven commands as `lmfg look`. The tools declared in
   `packages/lmfg-mcp/src/tools.ts` map one-to-one to `lmfg` commands: each runs
@@ -392,14 +392,16 @@ variant:
   Its control points and grid size are its identity, and its table is
   their bake, which executors read as they read a table. The
   public preview and export graph entries run this same check on each look
-  they receive. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
+  they receive. `packages/luma-color-runtime/src/recipe-document.ts` reads
+  the `lumaforge.recipe.v1` documents `lmfg` ingests as `recipe` file
+  sources. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB
   rows with finite float32 samples, and finite values for every supplied
   domain bound. Each size or domain directive may appear once, before
   the first RGB row. A malformed color-contract declaration leaves the look
   unconfirmed and names the field until the user supplies a valid contract. The browser
   retains the declaration for contract editing. The manifest hashes the effective
   contract and declared operator (a table, or a recipe's parameters) through `packages/render-engine/src/manifest/look-identity.ts`.
-  Its `look.source` holds the CUBE or XMP basename, file format and byte hash or the catalog and
+  Its `look.source` holds the CUBE, XMP or recipe basename, file format and byte hash or the catalog and
   entry URLs, entry ID and version, license, and verified asset hash. An entry
   opened directly records a null catalog URL. Loading a catalog look requires
   its entry document to resolve and declare an asset and contract. A failed

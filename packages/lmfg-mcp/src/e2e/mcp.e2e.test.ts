@@ -227,6 +227,62 @@ describeWithDist('lmfg-mcp over stdio', () => {
     })
   })
 
+  it('inspects, ingests and shows a recipe document over stdio', async () => {
+    const file = 'warm.recipe'
+    const controlPoints = [
+      { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+    ]
+    await writeFile(
+      join(cwd, file),
+      JSON.stringify({
+        schema: 'lumaforge.recipe.v1',
+        size: 9,
+        control_points: controlPoints,
+      }),
+    )
+    const view = {
+      format: 'recipe',
+      contract_source: 'format-rule',
+      title: 'warm.recipe',
+    }
+    const inspected = await client.callTool({
+      name: 'lmfg_look_inspect',
+      arguments: { file, format: 'recipe' },
+    })
+    expect(inspected.structuredContent).toMatchObject({
+      ok: true,
+      result: { ...view, size: 9 },
+    })
+    const ingested = await client.callTool({
+      name: 'lmfg_look_ingest',
+      arguments: { file, format: 'recipe' },
+    })
+    expect(ingested.structuredContent).toMatchObject({
+      ok: true,
+      result: { source: { format: 'recipe', filename: file } },
+    })
+    const {
+      result: { look_sha256 },
+    } = z
+      .object({ result: z.object({ look_sha256: z.string() }) })
+      .parse(ingested.structuredContent)
+    const shown = await client.callTool({
+      name: 'lmfg_look_show',
+      arguments: { look: look_sha256 },
+    })
+    expect(shown.structuredContent).toMatchObject({
+      ok: true,
+      result: {
+        look_sha256,
+        operator: {
+          kind: 'recipe-rbf',
+          size: 9,
+          params: { control_points: controlPoints },
+        },
+      },
+    })
+  })
+
   it('compiles an explicitly declared LUMIX file and verifies the physical artifact over stdio', async () => {
     const file = 'card.cube'
     await writeFile(

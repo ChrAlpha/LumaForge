@@ -255,8 +255,13 @@ describe('parseRenderManifest', () => {
       9,
     )
     if (!recipe.ok) throw new Error(recipe.issues[0].message)
+    const recipeFile = {
+      ...file,
+      format: 'recipe',
+      filename: 'warm.json',
+    } as const
     const record = JSON.parse(
-      JSON.stringify(exportWithLook(file, recipe.look)),
+      JSON.stringify(exportWithLook(recipeFile, recipe.look)),
     ) as Json
     expect(parseRenderManifest(record)).toEqual({ ok: true, manifest: record })
     expect(record.look.look_sha256).toBe(
@@ -267,6 +272,12 @@ describe('parseRenderManifest', () => {
     expect(record.look.look_sha256).not.toBe(
       exportWithLook(file).look!.look_sha256,
     )
+    expect(issuePaths(exportWithLook(file, recipe.look))).toEqual([
+      'look.source.format',
+    ])
+    expect(issuePaths(exportWithLook(recipeFile))).toEqual([
+      'look.source.format',
+    ])
   })
 
   it.each<[string, (record: Json) => void, string]>([

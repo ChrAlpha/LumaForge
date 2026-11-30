@@ -36,10 +36,10 @@ export function registerLookCommands(
     .argument('<file>', 'look source file')
     .option(
       '--format <format>',
-      'source format (cube, lumix-cube or adobe-xmp)',
+      'source format (cube, lumix-cube, adobe-xmp or recipe)',
     )
     .description(
-      'Inspect a CUBE or Camera Raw Look XMP and report its contract and look identity',
+      'Inspect a CUBE, Camera Raw Look XMP or lumaforge.recipe.v1 document and report its contract and look identity',
     )
     .action(async function (
       this: Command,
@@ -64,7 +64,7 @@ export function registerLookCommands(
       .argument('<file>', 'look source file')
       .option(
         '--format <format>',
-        'source format (cube, lumix-cube or adobe-xmp)',
+        'source format (cube, lumix-cube, adobe-xmp or recipe)',
       ),
   )
     .description('Store the look and its original source in the workspace')

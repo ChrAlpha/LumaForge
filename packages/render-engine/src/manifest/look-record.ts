@@ -21,7 +21,7 @@ import type {
   TableIdentityOperator,
 } from './look-identity'
 import { fingerprintLook } from './look-identity'
-import { checkLookSource } from './look-source'
+import { checkLookSource, checkRecipeSourcePairing } from './look-source'
 import type { FieldRules, IssueReporter } from './record-validation'
 import { checkRecord, isFields } from './record-validation'
 import type { LookSource } from './render-manifest'
@@ -189,6 +189,22 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
   if (operator.kind === 'recipe-rbf')
     checkRecordedRecipe(operator, contract, 'look.identity.operator', report)
   else checkRecordedTable(operator, 'look.identity.operator', report)
+  checkRecipeSourcePairing(
+    record.provenance.source,
+    operator.kind,
+    'look.identity.operator.kind',
+    report,
+  )
+  if (
+    record.provenance.source.kind === 'file' &&
+    record.provenance.source.format === 'recipe' &&
+    (record.provenance.contract_source !== 'format-rule' ||
+      record.provenance.assumptions.length)
+  )
+    report(
+      'look.provenance',
+      'a recipe source requires the recipe format rule and no assumptions.',
+    )
   if (
     record.provenance.authored_for === 'panasonic-photo-style' &&
     (record.provenance.source.kind !== 'file' ||
@@ -238,23 +254,22 @@ export function parseLookRecord(value: unknown): ParseLookRecordResult {
         'look.identity.contract.input',
         `Adobe RGBTable cannot represent ${contract.input.gamut} / ${contract.input.transfer}.`,
       )
-    if (operator.kind !== 'table3d')
+    if (
+      operator.kind === 'table3d' &&
+      operator.domain_min.some((value) => value !== 0)
+    )
       report(
-        'look.identity.operator.kind',
-        'an Adobe XMP source records a table operator.',
+        'look.identity.operator.domain_min',
+        'an Adobe RGBTable domain starts at 0 on each channel.',
       )
-    else {
-      if (operator.domain_min.some((value) => value !== 0))
-        report(
-          'look.identity.operator.domain_min',
-          'an Adobe RGBTable domain starts at 0 on each channel.',
-        )
-      if (operator.domain_max.some((value) => value !== 1))
-        report(
-          'look.identity.operator.domain_max',
-          'an Adobe RGBTable domain ends at 1 on each channel.',
-        )
-    }
+    if (
+      operator.kind === 'table3d' &&
+      operator.domain_max.some((value) => value !== 1)
+    )
+      report(
+        'look.identity.operator.domain_max',
+        'an Adobe RGBTable domain ends at 1 on each channel.',
+      )
   } else if (
     provenance.authored_for === 'adobe-camera-raw' ||
     provenance.base_rendering !== undefined

@@ -1,10 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import {
-  isSupportedLUT,
-  resolveLookRenditions,
-} from '@lumaforge/luma-color-runtime'
+import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
   lookSourceSha256,
@@ -28,6 +25,7 @@ import { listedCompilations } from './compiled-reports'
 import type { LoadedLookFile, ResolvedLook } from './look'
 import {
   contractInputFromLook,
+  isLookRecordText,
   loadLookFile,
   readLookSourceBytes,
   resolveFileLook,
@@ -190,6 +188,19 @@ export async function loadStoredLook(
   return { look, record }
 }
 
+/**
+ * A compile path names a look record when it holds JSON declaring the record
+ * schema, which only lmfg writes. Every other path is a look source, read by
+ * the same rules as ingest.
+ */
+async function isLookRecordFile(path: string): Promise<boolean> {
+  try {
+    return isLookRecordText(new TextDecoder().decode(await readFile(path)))
+  } catch {
+    return false
+  }
+}
+
 /** Validate the entire incoming pair before a compile may publish anything in the chosen workspace. */
 export async function prepareCompileLook(
   root: string,
@@ -197,20 +208,22 @@ export async function prepareCompileLook(
   cwd: string,
   contract?: LutContractInput,
 ) {
-  // A Camera Raw profile states its own table space; a CUBE needs its contract.
-  const xmp = /\.xmp$/i.test(ref)
-  if (xmp || isSupportedLUT(ref)) {
-    if (!contract && !xmp)
+  if (!LOOK_ID.test(ref) && !(await isLookRecordFile(resolve(cwd, ref)))) {
+    const incoming = await loadLookFile(ref, cwd)
+    // A Camera Raw profile and a recipe state their own contracts; a CUBE needs one.
+    if (
+      !contract &&
+      (incoming.format === 'cube' || incoming.format === 'lumix-cube')
+    )
       throw new LmfgError('look.contract.incomplete', {
         message:
           'Compiling a CUBE path requires --contract or --contract-json.',
       })
-    const incoming = await loadLookFile(ref, cwd)
     return { ...resolveFileLook(incoming, contract), incoming }
   }
   if (contract)
     throw new LmfgError('args.invalid', {
-      message: 'Pass --contract with a CUBE or XMP path.',
+      message: 'Pass --contract with a look source path, not a look record.',
     })
   const { path, id } = locateLook(ref, root, cwd)
   const { look, record, loaded } = await readLookPair(path, id)

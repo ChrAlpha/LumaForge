@@ -96,6 +96,11 @@ predates this file.
 
 ### Added
 
+- File look sources take the `recipe` format. `parseLookRecord` and
+  `parseRenderManifest` require a recipe source and a `recipe-rbf` operator
+  together; a recipe record also needs the `format-rule` contract source and
+  no assumptions.
+
 - Look identity records and the descriptor's `lut3d` step take the
   parametric `recipe-rbf` operator: `operator_version` 1, the grid `size`
   and the `control_points` its table is baked from, with no table digest,

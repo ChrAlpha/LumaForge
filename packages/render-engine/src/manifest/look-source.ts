@@ -5,7 +5,7 @@ import type { LookSource } from './render-manifest'
 const LOOK_SOURCE_FIELDS = {
   file: {
     kind: { oneOf: ['file'] },
-    format: { oneOf: ['cube', 'lumix-cube', 'adobe-xmp'] },
+    format: { oneOf: ['cube', 'lumix-cube', 'adobe-xmp', 'recipe'] },
     filename: 'basename',
     sha256: 'sha256',
   },
@@ -33,6 +33,23 @@ export function checkLookSource(
   } else {
     report(`${path}.kind`, 'must be "file" or "catalog".')
   }
+}
+
+/** A recipe source and a recipe-rbf operator come only together. */
+export function checkRecipeSourcePairing(
+  source: LookSource,
+  operator: 'table3d' | 'recipe-rbf',
+  path: string,
+  report: IssueReporter,
+): void {
+  const recipe = source.kind === 'file' && source.format === 'recipe'
+  if (recipe !== (operator === 'recipe-rbf'))
+    report(
+      path,
+      recipe
+        ? 'a recipe source records a recipe-rbf operator.'
+        : 'a recipe-rbf operator requires a recipe source.',
+    )
 }
 
 export function fileLookSource(

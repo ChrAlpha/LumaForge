@@ -509,6 +509,143 @@ describe('workspace looks', () => {
   })
 })
 
+describe('recipe looks', () => {
+  const recipe = {
+    schema: 'lumaforge.recipe.v1',
+    title: 'Warm',
+    size: 9,
+    control_points: [
+      { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+      { source: [0.2, 0.4, 0.7], target: [0.16, 0.42, 0.74] },
+    ],
+  }
+  const recipeSource = {
+    kind: 'file',
+    format: 'recipe',
+    filename: 'warm.json',
+    sha256: '0'.repeat(64),
+  } as const
+
+  it('stores a recipe once, rebuilds it from its source and refuses a changed source', async () => {
+    const text = JSON.stringify(recipe, null, 2)
+    await writeFile(join(cwd, 'warm.json'), text)
+    await writeFile(join(cwd, 'copy.json'), JSON.stringify(recipe))
+    const inspection = await cli.run('look', 'inspect', 'warm.json')
+    expect(inspection.envelope.result).toMatchObject({
+      format: 'recipe',
+      contract_source: 'format-rule',
+      title: 'Warm',
+      size: 9,
+      valid: true,
+    })
+    const id = inspection.envelope.result!.look_sha256 as string
+    const added = await cli.run('look', 'ingest', 'warm.json')
+    expect(added.envelope.result).toMatchObject({
+      look_sha256: id,
+      source: { kind: 'file', format: 'recipe', filename: 'warm.json' },
+      source_status: 'stored',
+      renditions: { hdr: 'none' },
+    })
+    expect(
+      (await cli.run('look', 'ingest', 'warm.json')).envelope.result,
+    ).toMatchObject({ look_sha256: id, source_status: 'same-source' })
+    const copied = await cli.run('look', 'ingest', 'copy.json')
+    expect(copied.envelope.result).toMatchObject({
+      look_sha256: id,
+      source_status: 'different-source',
+    })
+    expect((await cli.run('look', 'show', id)).envelope.result).toMatchObject({
+      title: 'Warm',
+      operator: {
+        kind: 'recipe-rbf',
+        operator_version: 1,
+        size: 9,
+        params: { control_points: recipe.control_points },
+      },
+    })
+    expect((await cli.run('look', 'list')).envelope.result!.looks).toHaveLength(
+      1,
+    )
+    const root = join(cwd, '.lmfg')
+    expect((await loadStoredLook(root, id)).record.look_sha256).toBe(id)
+    const source = workspacePaths.lookSourceFile(root, id, recipeSource)
+    expect(source).toBe(
+      join(dirname(workspacePaths.lookRecordFile(root, id)), 'source.json'),
+    )
+    expect(await readFile(source, 'utf8')).toBe(text)
+    await writeFile(source, JSON.stringify({ ...recipe, size: 17 }))
+    await expect(loadStoredLook(root, id)).rejects.toMatchObject({
+      code: 'look.identity_mismatch',
+    })
+  })
+
+  it('compiles a recipe path as ingest reads it, and a look record path as a record', async () => {
+    // A BOM, as Windows PowerShell 5.1 writes UTF-8, is read as ingest reads it.
+    await writeFile(join(cwd, 'warm.json'), `\uFEFF${JSON.stringify(recipe)}`)
+    const compile = (path: string) =>
+      cli.run('look', 'compile', path, '--target', 'adobe-rgbtable-xmp')
+    const compiled = await compile('warm.json')
+    expect(compiled.code, compiled.stdout).toBe(0)
+    const id = compiled.envelope.result!.look_sha256 as string
+    expect((await cli.run('look', 'show', id)).envelope.result).toMatchObject({
+      source: { format: 'recipe', filename: 'warm.json' },
+      operator: { kind: 'recipe-rbf' },
+    })
+    const record = workspacePaths.lookRecordFile(join(cwd, '.lmfg'), id)
+    expect((await compile(record)).envelope.result).toMatchObject({
+      look_sha256: id,
+    })
+    expect(
+      (await cli.run('look', 'ingest', record)).envelope.error,
+    ).toMatchObject({
+      code: 'look.format_unsupported',
+      suggested_next_actions: [
+        expect.stringContaining('lmfg look show'),
+        expect.stringContaining('lmfg look compile'),
+      ],
+    })
+    const { schema: _schema, ...schemaless } = recipe
+    await writeFile(join(cwd, 'schemaless.json'), JSON.stringify(schemaless))
+    expect((await compile('schemaless.json')).envelope.error).toMatchObject({
+      code: 'look.parse_failed',
+      details: { issues: [expect.stringMatching(/^schema: /)] },
+    })
+    await writeFile(join(cwd, 'warm.recipe'), JSON.stringify(recipe))
+    expect((await compile('warm.recipe')).envelope.error).toMatchObject({
+      code: 'look.format_unsupported',
+    })
+  }, 60_000)
+
+  it('refuses a malformed recipe and a contract that changes it', async () => {
+    await writeFile(
+      join(cwd, 'bad.json'),
+      JSON.stringify({ ...recipe, control_points: [{ source: [0, 0, 0] }] }),
+    )
+    const bad = await cli.run('look', 'ingest', 'bad.json')
+    expect(bad.code).toBe(2)
+    expect(bad.envelope.error).toMatchObject({
+      code: 'look.parse_failed',
+      details: {
+        issues: [
+          'control_points.0.target: must be three finite numbers within [0, 1].',
+        ],
+      },
+    })
+    await writeFile(join(cwd, 'warm.json'), JSON.stringify(recipe))
+    const changed = await cli.run(
+      'look',
+      'ingest',
+      'warm.json',
+      '--contract-json',
+      JSON.stringify({ role: 'scene-creative', input_profile: 'display-srgb' }),
+    )
+    expect(changed.envelope.error).toMatchObject({
+      code: 'look.contract.invalid',
+    })
+    expect((await cli.run('look', 'list')).envelope.result!.looks).toEqual([])
+  })
+})
+
 describe('lUMIX file contracts', () => {
   const output = {
     role: 'combined-look-output',

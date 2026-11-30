@@ -17,10 +17,12 @@ import type {
   LookContract,
   LUTContractResolution,
   ParsedLUT,
+  RecipeDocument,
   StoredLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import {
   buildCubeContractSelection,
+  createRecipeLook,
   createTableLook,
   describeContractInput,
   DISPLAY_BASE_RENDERING,
@@ -28,6 +30,7 @@ import {
   isSupportedLUT,
   LumixPhotoStyleError,
   parseCubeLUT,
+  parseRecipeDocument,
   validateLUT,
 } from '@lumaforge/luma-color-runtime'
 import type { LookRecord, LookSource } from '@lumaforge/render-engine/manifest'
@@ -49,14 +52,16 @@ import type {
 
 type FileFormat = Extract<LookSource, { kind: 'file' }>['format']
 
+/** A read look source: a parsed table, or a recipe document. */
 export type LoadedLookFile = {
-  format: FileFormat
   absolutePath: string
   filename: string
   sha256: string
   bytes: Uint8Array
-  parsed: ParsedLUT
-}
+} & (
+  | { format: Exclude<FileFormat, 'recipe'>; parsed: ParsedLUT }
+  | { format: 'recipe'; recipe: RecipeDocument }
+)
 
 export type ResolvedLook = {
   look: Look
@@ -65,6 +70,7 @@ export type ResolvedLook = {
 
 const inspectAction = (path: string) => `lmfg look inspect "${path}"`
 export const repairAction = 'Repair or replace the .cube file.'
+const repairRecipeAction = 'Repair the lumaforge.recipe.v1 document.'
 
 export function requireCubeFormat(
   filename: string,
@@ -96,9 +102,15 @@ function lookFormat(
   if (declared === 'adobe-xmp' || (declared === undefined && xmp))
     return 'adobe-xmp'
   if (declared === 'cube' || declared === 'lumix-cube') return declared
+  // A recipe document is the only JSON look source.
+  if (
+    declared === 'recipe' ||
+    (declared === undefined && /\.json$/i.test(filename))
+  )
+    return 'recipe'
   if (declared === undefined && isSupportedLUT(filename)) return 'cube'
   throw new LmfgError('look.format_unsupported', {
-    message: `Unsupported look format for ${filename}. The supported formats are cube, lumix-cube and adobe-xmp.`,
+    message: `Unsupported look format for ${filename}. The supported formats are cube, lumix-cube, adobe-xmp and recipe.`,
   })
 }
 
@@ -209,6 +221,19 @@ export async function loadLookFile(
   )
 }
 
+/** Whether text is a JSON look record, which only lmfg writes and no reader ingests. */
+export function isLookRecordText(text: string): boolean {
+  if (!text.trimStart().startsWith('{')) return false
+  try {
+    const value = JSON.parse(text) as { schema?: unknown } | null
+    return (
+      value?.schema === ('lumaforge.look.v1' satisfies LookRecord['schema'])
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Parse the same bytes the local reader or fetch verifier hashed. */
 export async function parseLookBytes(
   absolutePath: string,
@@ -218,6 +243,26 @@ export async function parseLookBytes(
   format: FileFormat,
   recordedFormat?: FileFormat,
 ): Promise<LoadedLookFile> {
+  const source = { absolutePath, filename, sha256, bytes }
+  if (format === 'recipe') {
+    const text = new TextDecoder().decode(bytes)
+    const read = parseRecipeDocument(text, { sourceName: filename })
+    if (!read.ok && isLookRecordText(text))
+      throw new LmfgError('look.format_unsupported', {
+        message: `${filename} is a look record, not a look source.`,
+        suggestedNextActions: [
+          `lmfg look show "${absolutePath}"`,
+          `lmfg look compile "${absolutePath}" --target <target>`,
+        ],
+      })
+    if (!read.ok)
+      throw new LmfgError('look.parse_failed', {
+        message: `Failed to parse ${filename}: ${read.issues.join(' ')}`,
+        suggestedNextActions: [repairRecipeAction],
+        details: { issues: read.issues },
+      })
+    return { ...source, format, recipe: read.recipe }
+  }
   let parsed: ParsedLUT
   try {
     parsed =
@@ -246,10 +291,7 @@ export async function parseLookBytes(
     })
   }
   return {
-    absolutePath,
-    filename,
-    sha256,
-    bytes,
+    ...source,
     format: parsed.lumixPhotoStyle ? 'lumix-cube' : format,
     parsed,
   }
@@ -367,10 +409,132 @@ function candidates(resolution: LUTContractResolution): LutContractInput[] {
   return resolution.recommendations.map((p) => profileToContractInput(p, p.id))
 }
 
+/**
+ * Apply a supplied contract. Where the format fixes the contract, the
+ * supplied one may restate it but not change it.
+ */
+function supplyContract(
+  input: LutContractInput,
+  path: string,
+  candidateInputs: LutContractInput[],
+  fixed?: { contract: StoredLUTContractSelection; conflict: string },
+  photoStyle?: string,
+): StoredLUTContractSelection {
+  const applied = applyContractSelection(
+    fixed ? { ...profileToContractInput(fixed.contract), ...input } : input,
+    photoStyle,
+  )
+  if (!applied.ok)
+    throw new LmfgError('look.contract.invalid', {
+      message: applied.issues.join(' '),
+      retryable: true,
+      suggestedNextActions: [inspectAction(path)],
+      details: { issues: applied.issues, candidates: candidateInputs },
+    })
+  if (
+    fixed &&
+    (Object.keys(fixed.contract) as (keyof StoredLUTContractSelection)[]).some(
+      (key) => applied.contract[key] !== fixed.contract[key],
+    )
+  )
+    throw new LmfgError('look.contract.invalid', {
+      message: fixed.conflict,
+      details: { candidates: candidateInputs },
+    })
+  return applied.contract
+}
+
+type RecipeLookFile = Extract<LoadedLookFile, { format: 'recipe' }>
+
+/** A recipe's look and the one contract its format fixes. */
+function buildRecipeLook({ recipe }: RecipeLookFile) {
+  const built = createRecipeLook(recipe.params, recipe.size)
+  if (!built.ok)
+    throw new LmfgError('look.parse_failed', {
+      message: built.issues.map((issue) => issue.message).join(' '),
+      suggestedNextActions: [repairRecipeAction],
+      details: { issues: built.issues },
+    })
+  const fixed = applyContractSelection(
+    contractInputFromLook(built.look.contract),
+  )
+  if (!fixed.ok) throw new Error(fixed.issues.join(' '))
+  return { ...built, contract: fixed.contract }
+}
+
+function recipeRecord(
+  loaded: RecipeLookFile,
+  look: Look,
+  assumptions: LookRecord['provenance']['assumptions'],
+): LookRecord {
+  const identity = lookIdentity(look)
+  return {
+    schema: 'lumaforge.look.v1',
+    look_sha256: fingerprintLook(identity),
+    identity,
+    title: loaded.recipe.title,
+    provenance: {
+      source: fileLookSource(loaded.filename, loaded.sha256, loaded.format),
+      contract_source: 'format-rule',
+      assumptions,
+    },
+  }
+}
+
+function resolveRecipeLook(
+  loaded: RecipeLookFile,
+  contractInput?: LutContractInput,
+): ResolvedLook {
+  const { look, assumptions, contract } = buildRecipeLook(loaded)
+  if (contractInput)
+    supplyContract(
+      contractInput,
+      loaded.absolutePath,
+      [profileToContractInput(contract)],
+      {
+        contract,
+        conflict:
+          'A recipe maps display sRGB to display sRGB; the supplied contract differs.',
+      },
+    )
+  return { look, record: recipeRecord(loaded, look, assumptions) }
+}
+
+function inspectRecipe(loaded: RecipeLookFile): LookInspectResult {
+  const { look, assumptions, contract } = buildRecipeLook(loaded)
+  const record = recipeRecord(loaded, look, assumptions)
+  return {
+    path: loaded.absolutePath,
+    format: loaded.format,
+    contract_source: 'format-rule',
+    filename: loaded.filename,
+    sha256: loaded.sha256,
+    byte_size: loaded.bytes.byteLength,
+    title: record.title,
+    size: look.operator.size,
+    domain_min: [...look.operator.domainMin],
+    domain_max: [...look.operator.domainMax],
+    comments: [],
+    valid: true,
+    validation_errors: [],
+    resolution: resolutionToOutput({
+      kind: 'confirmed',
+      confidence: 'metadata',
+      contract,
+    }),
+    candidates: [profileToContractInput(contract)],
+    look_sha256: record.look_sha256,
+    contract: record.identity.contract,
+    assumptions,
+  }
+}
+
 export function resolveFileLook(
   loaded: LoadedLookFile,
   contractInput?: LutContractInput,
 ): ResolvedLook {
+  if (loaded.format === 'recipe')
+    return resolveRecipeLook(loaded, contractInput)
   const { parsed } = loaded
   const resolution = parsed.profileResolution
   const adobeContract =
@@ -379,32 +543,17 @@ export function resolveFileLook(
       : undefined
   let profile: StoredLUTContractSelection
   if (contractInput) {
-    const applied = applyContractSelection(
-      adobeContract
-        ? { ...profileToContractInput(adobeContract), ...contractInput }
-        : contractInput,
+    profile = supplyContract(
+      contractInput,
+      loaded.absolutePath,
+      candidates(resolution),
+      adobeContract && {
+        contract: adobeContract,
+        conflict:
+          'The supplied contract conflicts with the Adobe RGBTable color space.',
+      },
       parsed.lumixPhotoStyle,
     )
-    if (!applied.ok)
-      throw new LmfgError('look.contract.invalid', {
-        message: applied.issues.join(' '),
-        retryable: true,
-        suggestedNextActions: [inspectAction(loaded.absolutePath)],
-        details: { issues: applied.issues, candidates: candidates(resolution) },
-      })
-    if (
-      adobeContract &&
-      (Object.keys(adobeContract) as (keyof StoredLUTContractSelection)[]).some(
-        (key) => applied.contract[key] !== adobeContract[key],
-      )
-    ) {
-      throw new LmfgError('look.contract.invalid', {
-        message:
-          'The supplied contract conflicts with the Adobe RGBTable color space.',
-        details: { candidates: candidates(resolution) },
-      })
-    }
-    profile = applied.contract
   } else if (resolution.kind === 'confirmed') {
     profile = resolution.contract
   } else {
@@ -478,6 +627,7 @@ export function resolveFileLook(
 }
 
 export function inspectLook(loaded: LoadedLookFile): LookInspectResult {
+  if (loaded.format === 'recipe') return inspectRecipe(loaded)
   const { parsed } = loaded
   const resolution = parsed.profileResolution
   const errors =
