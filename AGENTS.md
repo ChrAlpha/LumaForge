@@ -231,6 +231,18 @@ image-editor assumptions.
   GPU budget derived from them (`src/lib/runtime/preview-gpu-budget.ts`).
   Export and interactive policy decisions live in
   `packages/render-engine/src/policy`.
+- `src/lib/looks` is the browser look library.
+  `src/lib/looks/look-library.ts` keeps the `lumaforge.look.v1` records
+  `lmfg` writes and their original source bytes in the IndexedDB database
+  `lumaforge-looks`. It lists records without rebuilding them, apart from
+  damaged ones and ones that need a newer build, rebuilds a look on open
+  through the look compiler's `rebuildLook`, and exports a look as its
+  untouched source and an `lmfg.contract.v1` file. An unconfirmed source is
+  answered with its inspection and never stored.
+  `src/lib/looks/look-library.worker.ts` runs ingest and rebuild off the
+  main thread for `src/lib/looks/look-engine-client.ts`, cloning tables
+  rather than transferring them; other tabs relist on the `lumaforge-looks`
+  broadcast channel.
 - `src/lib/lut` runs the `@lumaforge/luma-color-runtime` `.cube` parser off
   the main thread (`src/lib/lut/cube-parse-async.ts`) and persists LUT
   contract choices in the browser. `src/lib/lut/profile-resolution.ts` computes
@@ -380,7 +392,8 @@ from the packages.
 - RAW decode, metadata, processed windows, and the RAW worker protocol:
   `packages/luma-raw-runtime`.
 - Browser fact detection: `src/lib/runtime` and `src/lib/preview`. Browser
-  storage, transport, and worker shells: `src/lib/export` and `src/lib/workers`.
+  storage, transport, and worker shells: `src/lib/export`, `src/lib/looks`
+  and `src/lib/workers`.
 - Agent protocol (commands, envelopes, exit codes, workspace layout):
   `packages/lmfg-cli`; `packages/lmfg-mcp` adapts it.
 
@@ -512,10 +525,13 @@ exist: the OPFS export outputs, including those written straight into the
 active export directory before outputs moved into per-tab directories, read
 by `src/lib/export/output-sink.ts` and `src/lib/export/opfs-output-lifetime.ts`;
 the online LUT source registry and its removed-default tombstones in
-`src/modules/raw-processor/services/look/online-lut-sources.ts`; and the LUT
+`src/modules/raw-processor/services/look/online-lut-sources.ts`; the LUT
 contract choices `src/lib/lut/profile-resolution.ts` stores, which it trusts
-only in the exact canonical form it writes. The retired API check also fails
-when the OPFS or online LUT source readers it lists disappear.
+only in the exact canonical form it writes; and the look library
+`src/lib/looks/look-library.ts` keeps in IndexedDB, whose records a build
+that cannot read yet lists as needing a newer build and never removes. The
+retired API check also fails when the OPFS, online LUT source or look library
+readers it lists disappear.
 
 Close the extraction. When you move code to its canonical owner, switch every
 consumer to the owner's export and delete the old copy in the same change: no
