@@ -73,6 +73,10 @@ export type PageTrace = {
   heldSettleTimers: number
   /** Image rows written to GPU textures: RGBA16 bands of a decoded frame. */
   gpuUploads: Array<{ width: number; y: number; rows: number; at: number }>
+  /** Native queue completions, including work whose answer the app is owed. */
+  gpuQueue: { submitted: number; completed: number; error: string | null }
+  /** An async pipeline creation can trigger another draw when it settles. */
+  gpuPipelines: { started: number; settled: number }
   /** Whether GPU completions are kept from the page for now. */
   holdGpuCompletions: boolean
   /** When each completion held so far was asked for, and how many still wait. */
@@ -93,7 +97,8 @@ export type PageTrace = {
  * Init script that records the page's workers (RAW runtime, Transform, CPU
  * preview, export), every message posted to them, when each last answered and
  * when the page ended it, and the sources, renders and frames the CPU preview
- * worker handled. It can keep one RAW request type or the Transform renders
+ * worker handled, and native WebGPU pipeline creations and queue work.
+ * It can keep one RAW request type or the Transform renders
  * from their worker until released, hold the worker bridges' idle timers and
  * the GPU canvases' backing-store settle timers, hold answers to submitted GPU
  * work and CPU preview frames, and hold JPEG reads from export storage.
@@ -132,6 +137,8 @@ export function installPageTrace({
     holdSettleTimers: false,
     heldSettleTimers: 0,
     gpuUploads: [],
+    gpuQueue: { submitted: 0, completed: 0, error: null },
+    gpuPipelines: { started: 0, settled: 0 },
     holdGpuCompletions: false,
     heldGpuCompletions: [],
     pendingGpuCompletions: 0,
@@ -266,6 +273,26 @@ export function installPageTrace({
   }
   Object.assign(window, { __labTrace: trace, __labRelease: controls })
 
+  if (typeof GPUDevice !== 'undefined') {
+    const device = GPUDevice.prototype
+    const observePipeline = <T>(creation: Promise<T>) => {
+      trace.gpuPipelines.started++
+      const settled = () => {
+        trace.gpuPipelines.settled++
+      }
+      void creation.then(settled, settled)
+      return creation
+    }
+    const createRenderPipeline = device.createRenderPipelineAsync
+    device.createRenderPipelineAsync = function (descriptor) {
+      return observePipeline(createRenderPipeline.call(this, descriptor))
+    }
+    const createComputePipeline = device.createComputePipelineAsync
+    device.createComputePipelineAsync = function (descriptor) {
+      return observePipeline(createComputePipeline.call(this, descriptor))
+    }
+  }
+
   // The GPU queue: which decoded rows reach a texture and, while held, when
   // the page learns that submitted work completed. A held completion still
   // completes on the GPU; only its answer waits.
@@ -293,6 +320,20 @@ export function installPageTrace({
       return Reflect.apply(writeTexture, this, args)
     } as GPUQueue['writeTexture']
     const onSubmittedWorkDone = queue.onSubmittedWorkDone
+    const submit = queue.submit
+    queue.submit = function (buffers) {
+      submit.call(this, buffers)
+      trace.gpuQueue.submitted++
+      // Observe the native fence independently of the app's held answers.
+      void onSubmittedWorkDone.call(this).then(
+        () => {
+          trace.gpuQueue.completed++
+        },
+        (error: unknown) => {
+          trace.gpuQueue.error = String(error)
+        },
+      )
+    }
     queue.onSubmittedWorkDone = function (this: GPUQueue) {
       const done = Reflect.apply(
         onSubmittedWorkDone,
@@ -664,4 +705,29 @@ export function cpuTraceIdle(trace: PageTrace) {
         frame.worker === last.worker && frame.requestId === last.requestId,
     ),
   )
+}
+
+/** Wait for pipelines and submissions to settle, then one frame with no new work. */
+export function gpuTraceIdle(page: Page) {
+  return page.evaluate(async () => {
+    const { gpuQueue, gpuPipelines } = (
+      window as unknown as { __labTrace: PageTrace }
+    ).__labTrace
+    let idleAt: number | undefined
+    for (;;) {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      )
+      if (gpuQueue.error !== null) throw new Error(gpuQueue.error)
+      if (
+        !gpuQueue.submitted ||
+        gpuQueue.completed !== gpuQueue.submitted ||
+        gpuPipelines.settled !== gpuPipelines.started
+      )
+        continue
+      const work = gpuQueue.submitted + gpuPipelines.started
+      if (idleAt === work) return
+      idleAt = work
+    }
+  })
 }

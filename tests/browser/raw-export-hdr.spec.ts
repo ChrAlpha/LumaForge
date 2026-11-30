@@ -23,6 +23,7 @@ import {
   previewFrame,
   waitForLoaded,
 } from './support/lab'
+import { gpuTraceIdle } from './support/trace'
 
 const ISO_21496_URN = 'urn:iso:std:iso:ts:21496:-1\0'
 const MP_ENTRY_TAG = 0xB0_02
@@ -111,6 +112,7 @@ const PHOTO_ONLY_STYLE = `
 async function photoLight(page: Page, testInfo: TestInfo) {
   if (!isChromium(testInfo))
     return (await readCanvas(cpuCanvas(page))).meanLight
+  await gpuTraceIdle(page)
   const png = await previewFrame(page).screenshot({
     animations: 'disabled',
     style: PHOTO_ONLY_STYLE,

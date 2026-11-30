@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
 import { cpuCanvas, gpuCanvas } from './lab'
-import { cpuTraceIdle, readTrace } from './trace'
+import { cpuTraceIdle, gpuTraceIdle, readTrace } from './trace'
 
 export type CanvasDigest = {
   width: number
@@ -93,12 +93,14 @@ export async function nextCpuFrame(page: Page, from: CanvasDigest) {
 }
 
 /**
- * The GPU canvas as the page composites it, once two captures in a row agree.
+ * The GPU canvas as the page composites it, once pipeline creation and
+ * queue work have settled and two captures in a row agree.
  * A WebGPU canvas cannot be read back from script once presented, so the
  * capture is a screenshot of the canvas element alone.
  */
 export async function settledGpuFrame(page: Page) {
   await expect(gpuCanvas(page)).toBeVisible({ timeout: 60_000 })
+  await gpuTraceIdle(page)
   let previous = await gpuCanvas(page).screenshot({ animations: 'disabled' })
   await expect
     .poll(

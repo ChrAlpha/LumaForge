@@ -45,6 +45,7 @@ import {
 } from './support/lab'
 import type { PageTrace, TracedWorker } from './support/trace'
 import {
+  gpuTraceIdle,
   IDLE_GAP_MIN_MS,
   installPageTrace,
   now,
@@ -259,6 +260,7 @@ const PROCESSED_LAYER_ONLY_STYLE = `${LAYERS_UNCLIPPED_STYLE}
  * from script once presented, so the capture is a screenshot.
  */
 async function captureGpuPhoto(page: Page, style = '') {
+  await gpuTraceIdle(page)
   const box = await gpuCanvas(page).evaluate((element) => {
     const rect = element.getBoundingClientRect()
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }

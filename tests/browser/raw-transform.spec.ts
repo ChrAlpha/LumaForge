@@ -45,7 +45,7 @@ import {
   waitForLoaded,
   waitForTransform,
 } from './support/lab'
-import { readTrace, release, setTrace } from './support/trace'
+import { gpuTraceIdle, readTrace, release, setTrace } from './support/trace'
 
 // Transform on both preview executors: the overlay the Transform worker
 // draws from the processed preview, the exports it allows or refuses, Upright
@@ -778,6 +778,7 @@ test('full-resolution export delivers the committed geometry, not a crop of the 
   // A WebGPU canvas's drawing buffer may be recycled after presentation.
   // Capture the visible, untransformed photo before the Transform overlay can
   // cover it, rather than treating an empty drawImage readback as a reference.
+  await gpuTraceIdle(page)
   const originalPng = await page.locator('.raw-preview-canvas').screenshot({
     animations: 'disabled',
     style:
