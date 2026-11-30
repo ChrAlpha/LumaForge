@@ -1,9 +1,16 @@
 import { readFile } from 'node:fs/promises'
-import { basename, resolve } from 'node:path'
+import { basename, relative, resolve, sep } from 'node:path'
 
+import type {
+  AnyCompileTarget,
+  CompileResult,
+  RegisteredCompileTarget,
+  TargetDelivery,
+} from '@lumaforge/look-compiler'
 import {
+  ArtifactRecognitionError,
   compileLook,
-  panasonicLumixCube as target,
+  compileTargetById,
   prepareArtifactVerification,
 } from '@lumaforge/look-compiler'
 import {
@@ -39,11 +46,21 @@ interface CompileRequest {
   signal: AbortSignal
 }
 
-export async function planLookCompilation(input: CompileRequest) {
-  if (input.target !== target.id)
+function requireTarget(id: string): RegisteredCompileTarget {
+  const target = compileTargetById(id)
+  if (!target)
     throw new LmfgError('compile.target_unsupported', {
-      message: `Unsupported compile target: ${input.target}.`,
+      message: `Unsupported compile target: ${id}.`,
     })
+  return target
+}
+
+export async function planLookCompilation(input: CompileRequest): Promise<
+  Awaited<ReturnType<typeof prepareCompileLook>> & {
+    target: RegisteredCompileTarget
+  }
+> {
+  const target = requireTarget(input.target)
   if (
     input.intensity !== undefined &&
     (!Number.isFinite(input.intensity) ||
@@ -53,11 +70,42 @@ export async function planLookCompilation(input: CompileRequest) {
     throw new LmfgError('args.invalid', {
       message: 'Look intensity must be between 0 and 1.',
     })
-  return prepareCompileLook(input.root, input.look, input.cwd, input.contract)
+  const prepared = await prepareCompileLook(
+    input.root,
+    input.look,
+    input.cwd,
+    input.contract,
+  )
+  return { ...prepared, target }
+}
+
+/** Deliver through the target's delivery kind, returning the delivered name. */
+async function deliverArtifact(
+  target: RegisteredCompileTarget,
+  input: CompileRequest,
+  record: { title: string; look_sha256: string },
+  artifact: NonNullable<CompileResult['artifact']>,
+) {
+  const directory =
+    input.out === undefined ? null : resolve(input.cwd, input.out)
+  const delivery: TargetDelivery = target.delivery
+  switch (delivery.kind) {
+    case 'card-root': {
+      const { claim, path } = await deliverCompiledCube(
+        input.root,
+        delivery.cardFilename,
+        record.title,
+        artifact,
+        directory,
+        input.signal,
+      )
+      return { filename: claim.filename, path }
+    }
+  }
 }
 
 export async function compileStoredLook(input: CompileRequest) {
-  const prepared = await planLookCompilation(input)
+  const { target, ...prepared } = await planLookCompilation(input)
   let reference = { look: prepared.look, record: prepared.record }
   if (prepared.incoming) {
     const stored = await storeLook(
@@ -72,7 +120,7 @@ export async function compileStoredLook(input: CompileRequest) {
   const id = record.look_sha256
   const { artifact, report, refusal } = await compileLook(
     look,
-    target,
+    target as AnyCompileTarget,
     {
       title: record.title,
       intensity: input.intensity,
@@ -108,24 +156,19 @@ export async function compileStoredLook(input: CompileRequest) {
       },
     )
   }
-  const path = workspacePaths.compiledCube(
+  const path = workspacePaths.compiledArtifact(
     input.root,
     id,
-    target.id,
+    target,
     artifact.sha256,
   )
   await writeFileAtomic(path, artifact.bytes)
-  const directory =
-    input.out === undefined ? null : resolve(input.cwd, input.out)
-  const { claim, path: cardPath } = await deliverCompiledCube(
-    input.root,
-    record.title,
-    artifact,
-    directory,
-    input.signal,
-  )
-  const { filename } = claim
-  await recordAcceptedCompilation(input.root, report, claim)
+  const delivered = await deliverArtifact(target, input, record, artifact)
+  const { filename } = delivered
+  await recordAcceptedCompilation(input.root, report, {
+    sha256: artifact.sha256,
+    filename,
+  })
   return {
     look_sha256: id,
     target: report.target,
@@ -146,13 +189,19 @@ export async function compileStoredLook(input: CompileRequest) {
     },
     labels: report.labels,
     delivery: {
-      kind: 'card-root',
-      constraints: [
-        'Use an alphanumeric basename of at most 8 characters on FAT32.',
-      ],
-      path: cardPath,
+      kind: target.delivery.kind,
+      constraints: target.delivery.constraints,
+      path: delivered.path,
     },
   }
+}
+
+/** The target a workspace store path names: looks/<look>/compiled/<target>/<file>. */
+function storedTarget(root: string, path: string) {
+  const parts = relative(workspacePaths.looks(root), path).split(sep)
+  return parts.length === 4 && parts[1] === 'compiled'
+    ? compileTargetById(parts[2])
+    : undefined
 }
 
 export async function verifyCompiledLook(input: {
@@ -171,7 +220,11 @@ export async function verifyCompiledLook(input: {
       : requireCubeFormat(basename(path), input.format)
   const assigned = await readCardNameClaim(input.root, basename(path))
   try {
-    const artifact = prepareArtifactVerification(bytes, format)
+    const artifact = await prepareArtifactVerification(
+      bytes,
+      format,
+      assigned?.target ?? storedTarget(input.root, path),
+    )
     if (assigned && artifact.sha256 !== assigned.sha256) {
       throw new LmfgError('verify.mismatch', {
         message:
@@ -191,6 +244,7 @@ export async function verifyCompiledLook(input: {
         ? [await readFidelityReport(resolve(input.cwd, input.report))]
         : await verificationReports(
             input.root,
+            artifact.target,
             path,
             artifact.sha256,
             reference?.record.look_sha256,
@@ -223,6 +277,14 @@ export async function verifyCompiledLook(input: {
     return { results }
   } catch (error) {
     if (error instanceof LmfgError) throw error
+    if (error instanceof ArtifactRecognitionError)
+      throw new LmfgError(
+        error.code === 'unrecognized-artifact'
+          ? 'look.format_unsupported'
+          : 'args.invalid',
+        { message: error.message, cause: error },
+      )
+    const issue = error instanceof LumixPhotoStyleError ? error.code : undefined
     throw new LmfgError('verify.mismatch', {
       message:
         error instanceof Error ? error.message : 'Invalid target artifact.',
@@ -233,11 +295,9 @@ export async function verifyCompiledLook(input: {
           expected_sha256: assigned.sha256,
           actual_sha256: sha256Hex(bytes),
         }),
-        ...(error instanceof LumixPhotoStyleError && { issue: error.code }),
+        ...(issue && { issue }),
       },
-      ...(error instanceof LumixPhotoStyleError && {
-        suggestedNextActions: [repairAction],
-      }),
+      ...(issue && { suggestedNextActions: [repairAction] }),
     })
   }
 }

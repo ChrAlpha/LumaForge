@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
+import type { RegisteredCompileTarget } from '@lumaforge/look-compiler'
 import {
   canonicalLumixCardFilename,
   panasonicLumixCube as target,
@@ -12,6 +13,8 @@ import { workspacePaths } from '../workspace/paths'
 export interface CardNameClaim {
   readonly filename: string
   readonly sha256: string
+  /** The target whose card delivery assigned the name. */
+  readonly target: RegisteredCompileTarget
 }
 
 export async function readCardNameClaim(
@@ -33,7 +36,7 @@ export async function readCardNameClaim(
       message: 'Invalid artifact digest in card name claim.',
       details: { path },
     })
-  return { filename, sha256 }
+  return { filename, sha256, target }
 }
 
 export async function claimCardName(

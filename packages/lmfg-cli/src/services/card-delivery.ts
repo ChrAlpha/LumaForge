@@ -1,11 +1,8 @@
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { CompileResult } from '@lumaforge/look-compiler'
-import {
-  canonicalLumixCardFilename,
-  panasonicLumixCube as target,
-} from '@lumaforge/look-compiler'
+import type { CompileResult, TargetDelivery } from '@lumaforge/look-compiler'
+import { canonicalLumixCardFilename } from '@lumaforge/look-compiler'
 
 import type { PublishCardFile } from './card-lock'
 import { withCardLock } from './card-lock'
@@ -56,6 +53,7 @@ async function resolveCardFile(
 
 export async function deliverCompiledCube(
   root: string,
+  cardFilename: Extract<TargetDelivery, { kind: 'card-root' }>['cardFilename'],
   title: string,
   artifact: NonNullable<CompileResult['artifact']>,
   directory: string | null,
@@ -68,7 +66,7 @@ export async function deliverCompiledCube(
     const entries = card ? await readdir(card.directory) : []
     const unavailable = new Map<string, null>()
     for (;;) {
-      const name = target.cardFilename(title, artifact.sha256, unavailable)
+      const name = cardFilename(title, artifact.sha256, unavailable)
       unavailable.set(name, null)
       const file = card
         ? await resolveCardFile(card.directory, entries, name, artifact.bytes)

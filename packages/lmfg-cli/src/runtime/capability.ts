@@ -1,4 +1,5 @@
-import { panasonicLumixCube } from '@lumaforge/look-compiler'
+import type { TargetOptionDeclaration } from '@lumaforge/look-compiler'
+import { COMPILE_TARGETS } from '@lumaforge/look-compiler'
 import {
   BOUNDED_HQ_PREVIEW_MAX_PIXELS,
   QUICK_PREVIEW_MAX_PIXELS,
@@ -41,14 +42,25 @@ export function detectCapabilities(input: {
   const artifacts = resolveNativeArtifacts(input.memoryProfile)
   const available = artifacts.raw_present && artifacts.jpeg_present
   return {
-    compile_targets: [
-      {
-        id: panasonicLumixCube.id,
-        version: panasonicLumixCube.version,
-        model: panasonicLumixCube.model,
-        accepted_input_classes: panasonicLumixCube.acceptedInputClasses,
-      },
-    ],
+    compile_targets: COMPILE_TARGETS.map((target) => ({
+      id: target.id,
+      version: target.version,
+      media_type: target.mediaType,
+      delivery: target.delivery,
+      options: Object.entries<TargetOptionDeclaration>(target.options).map(
+        ([name, option]) => ({
+          name,
+          values: option.values,
+          default: option.values[0],
+          description: option.description,
+        }),
+      ),
+      models: target.models.map(({ model, roles, inputClasses }) => ({
+        ...model,
+        roles,
+        input_classes: inputClasses,
+      })),
+    })),
     render_tiers: {
       cpu_wasm: {
         available,

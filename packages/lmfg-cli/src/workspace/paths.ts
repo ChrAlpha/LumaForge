@@ -2,6 +2,7 @@ import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { canonicalLumixCardFilename } from '@lumaforge/look-compiler'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 
@@ -74,7 +75,14 @@ const look = (root: string, id: string) =>
 
 const lookCompiled = (root: string, id: string, target: string) =>
   join(look(root, id), 'compiled', assertPortablePathSegment(target))
-const lookSourceForRecord = (path: string) => join(dirname(path), 'source.cube')
+/** A stored look source keeps its format's extension. */
+const lookSourceForRecord = (path: string, source: LookSource) =>
+  join(
+    dirname(path),
+    source.kind === 'file' && source.format === 'adobe-xmp'
+      ? 'source.xmp'
+      : 'source.cube',
+  )
 export const workspacePaths = {
   lookCompiled,
   compiledName: (root: string, target: string, name: string) => {
@@ -92,10 +100,16 @@ export const workspacePaths = {
       'sha256',
     )
   },
-  compiledCube: (root: string, id: string, target: string, hash: string) =>
+  /** The workspace copy of an artifact, named by its digest and the target's extension. */
+  compiledArtifact: (
+    root: string,
+    id: string,
+    target: { id: string; extension: string },
+    hash: string,
+  ) =>
     join(
-      lookCompiled(root, id, target),
-      `${assertPortablePathSegment(hash)}.CUBE`,
+      lookCompiled(root, id, target.id),
+      `${assertPortablePathSegment(hash)}.${assertPortablePathSegment(target.extension)}`,
     ),
   fidelityReport: (root: string, id: string, target: string, hash: string) =>
     join(
@@ -119,8 +133,8 @@ export const workspacePaths = {
   look,
   lookRecordFile: (root: string, id: string) =>
     join(look(root, id), 'look.json'),
-  lookSourceFile: (root: string, id: string) =>
-    lookSourceForRecord(join(look(root, id), 'look.json')),
+  lookSourceFile: (root: string, id: string, source: LookSource) =>
+    lookSourceForRecord(join(look(root, id), 'look.json'), source),
   sourceCacheFile: (root: string, sha256: string) =>
     join(root, 'sources', `${assertPortablePathSegment(sha256)}.cube`),
   sessions: (root: string) => join(root, 'sessions'),

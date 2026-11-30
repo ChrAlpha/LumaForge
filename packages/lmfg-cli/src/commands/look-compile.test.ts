@@ -195,7 +195,9 @@ it('retains the refusal report, writes approximate bytes on opt-in and advertise
       {
         id: target,
         version: 1,
-        model: { id: 'lumix-vlog-ideal', validation: 'spec' },
+        delivery: { kind: 'card-root' },
+        options: [],
+        models: [{ id: 'lumix-vlog-ideal', validation: 'spec' }],
       },
     ],
   })
@@ -459,7 +461,7 @@ it('preserves every immutable measurement and verifies only accepted reports for
   await writeFile(
     join(cwd, file),
     panasonicLumixCube.encode(
-      panasonicLumixCube.fit(original.look, 0),
+      panasonicLumixCube.fit(original.look, 0, {}),
       'Alias',
     ),
   )

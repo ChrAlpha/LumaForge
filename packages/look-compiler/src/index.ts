@@ -2,7 +2,14 @@ export {
   compileLook,
   type CompileResult,
   type CompileTarget,
+  modelForLook,
+  resolveTargetOptions,
   type TargetAcceptance,
+  type TargetDelivery,
+  type TargetModelDeclaration,
+  type TargetOptionDeclaration,
+  TargetOptionError,
+  type TargetOptions,
 } from './compile'
 export type {
   ExactEligibility,
@@ -36,6 +43,13 @@ export { readAdobeXmp } from './targets/adobe-xmp-reader'
 export { canonicalLumixCardFilename } from './targets/lumix-codec'
 export { panasonicLumixCube } from './targets/panasonic-lumix'
 export {
+  type AnyCompileTarget,
+  artifactTarget,
+  COMPILE_TARGETS,
+  compileTargetById,
+  type RegisteredCompileTarget,
+} from './targets/registry'
+export {
   copyLookTestSet,
   type LookTestSet,
   TEST_SET_CLASSES,
@@ -43,4 +57,8 @@ export {
 } from './test-set'
 export type { FidelityVerdict } from './verdict'
 export { fidelityVerdict, formatFidelityVerdict } from './verdict'
-export { prepareArtifactVerification, verifyArtifact } from './verify'
+export {
+  ArtifactRecognitionError,
+  prepareArtifactVerification,
+  verifyArtifact,
+} from './verify'

@@ -56,6 +56,14 @@ beforeEach(async () => {
 })
 afterEach(async () => rm(cwd, { recursive: true, force: true }))
 
+/** Only a source's kind and format name its stored file. */
+const cubeSource = {
+  kind: 'file',
+  format: 'cube',
+  filename: 'look.cube',
+  sha256: '0'.repeat(64),
+} as const
+
 describe('workspace looks', () => {
   it('detects a Camera Raw packet, stores its format rule and rebuilds its recorded look', async () => {
     const bytes = writeAdobeXmp(
@@ -355,7 +363,10 @@ describe('workspace looks', () => {
       inspect.envelope.result!.sha256,
     )
     expect(
-      await readFile(workspacePaths.lookSourceFile(root, id), 'utf8'),
+      await readFile(
+        workspacePaths.lookSourceFile(root, id, cubeSource),
+        'utf8',
+      ),
     ).toBe(cube)
     for (const ref of [id, path]) {
       const show = await cli.run('look', 'show', ref)
@@ -407,7 +418,7 @@ describe('workspace looks', () => {
       const root = join(cwd, '.lmfg')
       const id = first.look_sha256 as string
       const recordPath = workspacePaths.lookRecordFile(root, id)
-      const sourcePath = workspacePaths.lookSourceFile(root, id)
+      const sourcePath = workspacePaths.lookSourceFile(root, id, cubeSource)
       // A portable record can have its own formatting and artifacts beside it.
       const originalRecord = `${await readFile(recordPath, 'utf8')}\n`
       await writeFile(recordPath, originalRecord)
@@ -466,9 +477,9 @@ describe('workspace looks', () => {
     expect(await readdir(workspacePaths.looks(root))).toEqual([id])
     const winner = results.find((r) => r.source_status === 'stored')!
     const src = winner.source as { filename: string }
-    expect(await readFile(workspacePaths.lookSourceFile(root, id))).toEqual(
-      await readFile(join(cwd, src.filename)),
-    )
+    expect(
+      await readFile(workspacePaths.lookSourceFile(root, id, cubeSource)),
+    ).toEqual(await readFile(join(cwd, src.filename)))
   })
 
   it('returns candidates on exit 4 and creates no look for unconfirmed or unsupported files', async () => {

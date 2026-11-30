@@ -1,4 +1,8 @@
-import type { ColorTriplet, Look } from '@lumaforge/luma-color-runtime'
+import type {
+  ColorTriplet,
+  CubeFormat,
+  Look,
+} from '@lumaforge/luma-color-runtime'
 import {
   createD65RgbTransform,
   createRowBandProcessor,
@@ -15,9 +19,14 @@ import {
   validateLook,
 } from '@lumaforge/luma-color-runtime'
 
-import type { CompileTarget } from '../compile'
+import type { CompileTarget, TargetOptions } from '../compile'
 import type { LumixTable } from './lumix-codec'
-import { cardFilename, decodeLumixCube, encodeLumixCube } from './lumix-codec'
+import {
+  canonicalLumixCardFilename,
+  cardFilename,
+  decodeLumixCube,
+  encodeLumixCube,
+} from './lumix-codec'
 
 type Interpolation = 'trilinear' | 'tetrahedral'
 
@@ -52,7 +61,12 @@ function canCopy(look: Look, intensity: number): boolean {
   )
 }
 
-function fit(look: Look, intensity: number, signal?: AbortSignal): LumixTable {
+function fit(
+  look: Look,
+  intensity: number,
+  _options: TargetOptions,
+  signal?: AbortSignal,
+): LumixTable {
   if (canCopy(look, intensity))
     return { size: look.operator.size, data: look.operator.data.slice() }
   const size = LUMIX_MAX_GRID
@@ -108,14 +122,46 @@ function render(
   return out
 }
 
+const model = {
+  id: 'lumix-vlog-ideal',
+  version: 1,
+  validation: 'spec',
+} as const
+const decoder = new TextDecoder()
+
 export const panasonicLumixCube = {
   id: 'panasonic-lumix-cube',
   version: 1,
   mediaType: 'text/plain',
-  cardFilename,
-  model: { id: 'lumix-vlog-ideal', version: 1, validation: 'spec' },
-  acceptedInputClasses: ['camera-log', 'scene-linear', 'display-referred'],
+  extension: 'CUBE',
+  delivery: {
+    kind: 'card-root',
+    constraints: [
+      'Use an alphanumeric basename of at most 8 characters on FAT32.',
+    ],
+    cardFilename,
+  },
+  isDeliveredFilename: (name) => canonicalLumixCardFilename(name) === name,
+  options: {},
+  models: [
+    {
+      model,
+      roles: [
+        'display-look',
+        'scene-creative',
+        'technical-output',
+        'combined-look-output',
+      ],
+      inputClasses: ['camera-log', 'scene-linear', 'display-referred'],
+    },
+  ],
+  formats: ['cube', 'lumix-cube'],
   interpolations: ['trilinear', 'tetrahedral'],
+  // A cube declares its grid before its first row, so a size directive in
+  // the leading text identifies the format.
+  recognizes: (bytes) =>
+    /^[\t ]*LUT_3D_SIZE[\t ]/m.test(decoder.decode(bytes.subarray(0, 65536))),
+  labels: () => [],
   accepts(look) {
     const issues = validateLook(look)
     if (issues.length)
@@ -134,7 +180,9 @@ export const panasonicLumixCube = {
   },
   fit,
   encode: encodeLumixCube,
-  decode: decodeLumixCube,
+  // Verification passes only a format this target declares.
+  decode: (bytes: Uint8Array, format?: string) =>
+    decodeLumixCube(bytes, format as CubeFormat | undefined),
   describe(table, look, compiledIntensity?: number) {
     const options = { grid: table.size }
     if (
@@ -178,7 +226,4 @@ export const panasonicLumixCube = {
       mode,
     )
   },
-} as const satisfies CompileTarget<LumixTable, Interpolation> & {
-  readonly acceptedInputClasses: readonly string[]
-  readonly cardFilename: typeof cardFilename
-}
+} as const satisfies CompileTarget<LumixTable, Interpolation>

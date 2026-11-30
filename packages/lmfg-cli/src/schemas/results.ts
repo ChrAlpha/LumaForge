@@ -1,4 +1,8 @@
-import { lookFidelityReportSchema } from '@lumaforge/look-compiler'
+import type { TargetDelivery } from '@lumaforge/look-compiler'
+import {
+  COMPILE_TARGETS,
+  lookFidelityReportSchema,
+} from '@lumaforge/look-compiler'
 import { DISPLAY_BASE_RENDERING } from '@lumaforge/luma-color-runtime'
 import { z } from 'zod'
 
@@ -39,13 +43,36 @@ const targetModel = z.object({
   version: z.int().positive(),
   validation: z.enum(['spec', 'measured', 'unverified']),
 })
+const targetDelivery = z.object({
+  kind: z.enum(
+    COMPILE_TARGETS.map(({ delivery }) => delivery.kind) as [
+      TargetDelivery['kind'],
+      ...TargetDelivery['kind'][],
+    ],
+  ),
+  constraints: z.array(z.string()).readonly(),
+})
 export const CapabilitiesResultSchema = z.object({
   compile_targets: z.array(
     z.object({
       id: z.string(),
       version: z.int().positive(),
-      model: targetModel,
-      accepted_input_classes: z.array(z.string()).readonly(),
+      media_type: z.string(),
+      delivery: targetDelivery,
+      options: z.array(
+        z.object({
+          name: z.string(),
+          values: z.array(z.number()).readonly(),
+          default: z.number(),
+          description: z.string(),
+        }),
+      ),
+      models: z.array(
+        targetModel.extend({
+          roles: z.array(z.string()).readonly(),
+          input_classes: z.array(z.string()).readonly(),
+        }),
+      ),
     }),
   ),
   render_tiers: z.object({
@@ -375,31 +402,38 @@ export const LookFetchResultSchema = LookIngestResultSchema.extend({
   byte_size: z.int(),
   cached: z.boolean(),
 })
-export const LookCompileResultSchema = z.object({
-  look_sha256: sha256,
-  target: fidelityFields.target,
-  artifact: z.object({
-    path: z.string(),
-    uri: z.string(),
-    filename: z.string(),
-    sha256,
-    byte_size: z.int(),
-    media_type: z.literal('text/plain'),
-  }),
-  fidelity: z.object({
-    verdict: fidelityFields.verdict,
-    encoding: fidelityFields.encoding,
-    pipeline: fidelityFields.pipeline,
-    report_path: z.string(),
-    report_sha256: sha256,
-  }),
-  labels: z.array(z.string()).readonly(),
-  delivery: z.object({
-    kind: z.literal('card-root'),
-    constraints: z.array(z.string()),
-    path: nullableString,
-  }),
-})
+export const LookCompileResultSchema = z
+  .object({
+    look_sha256: sha256,
+    target: fidelityFields.target,
+    artifact: z.object({
+      path: z.string(),
+      uri: z.string(),
+      filename: z.string(),
+      sha256,
+      byte_size: z.int(),
+      media_type: z.string(),
+    }),
+    fidelity: z.object({
+      verdict: fidelityFields.verdict,
+      encoding: fidelityFields.encoding,
+      pipeline: fidelityFields.pipeline,
+      report_path: z.string(),
+      report_sha256: sha256,
+    }),
+    labels: z.array(z.string()).readonly(),
+    delivery: targetDelivery.extend({ path: nullableString }),
+  })
+  .refine(
+    ({ target, artifact, delivery }) => {
+      const owner = COMPILE_TARGETS.find(({ id }) => id === target.id)
+      return (
+        owner?.mediaType === artifact.media_type &&
+        owner.delivery.kind === delivery.kind
+      )
+    },
+    { message: "The media type and delivery kind are the target's own." },
+  )
 export const LookVerifyResultSchema = z.object({
   results: z.array(
     z.object({

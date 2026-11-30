@@ -8,16 +8,53 @@ import { decodeArtifact, measureArtifact } from './compile'
 import { parseLookFidelityReport } from './report'
 import type { LookFidelityReport } from './report-schema'
 import { checkFidelityReproduction } from './reproduction'
-import { panasonicLumixCube } from './targets/panasonic-lumix'
+import type {
+  AnyCompileTarget,
+  RegisteredCompileTarget,
+} from './targets/registry'
+import { artifactTarget, formatTarget } from './targets/registry'
 
-/** Decode and hash once, including when the same bytes have several reference reports. */
-export function prepareArtifactVerification(
+export class ArtifactRecognitionError extends Error {
+  constructor(
+    readonly code: 'unrecognized-artifact' | 'format-not-applicable',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ArtifactRecognitionError'
+  }
+}
+
+/**
+ * Select the target by the bytes, then decode and hash once, including when
+ * the same bytes have several reference reports. Bytes no target recognizes
+ * are still decoded by the target the caller expects (a cube format, a card
+ * name, a store path), so a damaged artifact fails as that artifact.
+ */
+export async function prepareArtifactVerification(
   bytes: Uint8Array,
   format?: CubeFormat,
+  expected?: RegisteredCompileTarget,
 ) {
-  const target = panasonicLumixCube
-  const decoded = decodeArtifact(bytes, (input) => target.decode(input, format))
+  const registered =
+    artifactTarget(bytes) ??
+    expected ??
+    (format === undefined ? undefined : formatTarget(format))
+  if (!registered)
+    throw new ArtifactRecognitionError(
+      'unrecognized-artifact',
+      'No compile target recognizes this file.',
+    )
+  const target: AnyCompileTarget = registered
+  if (format !== undefined && !target.formats.includes(format))
+    throw new ArtifactRecognitionError(
+      'format-not-applicable',
+      `The ${format} format does not apply to ${target.id} artifacts.`,
+    )
+  const decoded = await decodeArtifact(bytes, (input) =>
+    target.decode(input, format),
+  )
   return {
+    target: registered,
     sha256: decoded.identity.sha256,
     verify(look: Look, recorded?: LookFidelityReport) {
       const parsed = recorded && parseLookFidelityReport(recorded)
@@ -47,13 +84,16 @@ export function prepareArtifactVerification(
   }
 }
 
-export function verifyArtifact(
+export async function verifyArtifact(
   look: Look,
   bytes: Uint8Array,
-  options: { format?: CubeFormat; report?: LookFidelityReport } = {},
+  options: {
+    format?: CubeFormat
+    report?: LookFidelityReport
+    expected?: RegisteredCompileTarget
+  } = {},
 ) {
-  return prepareArtifactVerification(bytes, options.format).verify(
-    look,
-    options.report,
-  )
+  return (
+    await prepareArtifactVerification(bytes, options.format, options.expected)
+  ).verify(look, options.report)
 }
