@@ -282,11 +282,13 @@ image-editor assumptions.
   required for an accepted verdict. Reports also record encoding fidelity
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
-  XMP through `readAdobeXmp` and `writeAdobeXmp`. The color runtime maps the
-  Adobe RGBTable primaries and gamma codes to registry signals in both
-  directions. The codec and look record reader use that mapping. The codec
-  preserves the amount bounds and supported flags and verifies the embedded
-  table's MD5. The Panasonic target in
+  XMP through `readAdobeXmp` and `writeAdobeXmp`. `readAdobeXmpLut`
+  resolves a table-only profile into a full-range
+  display look on LumaForge's base. It names unsupported Camera Raw settings
+  and refuses gamut extension. The color runtime maps the Adobe RGBTable
+  primaries and gamma codes to registry signals in both directions. The codec,
+  XMP ingest and look record reader use that mapping. The codec preserves the
+  amount bounds and supported flags and verifies the embedded table's MD5. The Panasonic target in
   `packages/look-compiler/src/targets/panasonic-lumix.ts` retains native
   full-strength V-Log/V-Gamut to sRGB grids when their domains match,
   bakes other supported looks through the SDR export graph at 33³ and measures
