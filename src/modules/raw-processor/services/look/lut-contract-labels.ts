@@ -1,24 +1,14 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import {
-  getColorGamut,
-  getTransferFunction,
-} from '@lumaforge/luma-color-runtime'
+import { formatLUTSignalLabel } from '@lumaforge/luma-color-runtime'
 
 import type { KnownLUTContractOutput, LUTContractOutput } from './lut-contract'
 import { describeLUTContractOutput } from './lut-contract'
 
-const DISPLAY_OUTPUT_LABEL = 'Rec.709 display'
-
 /** Names a known contract output for the LUT surfaces. */
-export function formatLUTContractOutput(output: KnownLUTContractOutput) {
-  if (output.kind === 'display-implied' || output.displayLike) {
-    return DISPLAY_OUTPUT_LABEL
-  }
-
-  const gamut = getColorGamut(output.gamut)?.label ?? output.gamut
-  const transfer =
-    getTransferFunction(output.transfer)?.label ?? output.transfer
-  return `${gamut} / ${transfer}`
+export function formatLUTContractOutput(
+  output: Omit<KnownLUTContractOutput, 'kind'>,
+) {
+  return formatLUTSignalLabel(output.gamut, output.transfer)
 }
 
 function formatOutput(output: LUTContractOutput) {
@@ -59,8 +49,4 @@ export function groupByProfile<Item>(
     groups.set(label, [...(groups.get(label) ?? []), item])
   }
   return Array.from(groups, ([label, grouped]) => ({ label, items: grouped }))
-}
-
-export function groupProfiles(profiles: LUTColorProfile[]) {
-  return groupByProfile(profiles, (profile) => profile)
 }

@@ -1,5 +1,6 @@
 import type {
   LookResult,
+  LUTColorProfile,
   LUTContractResolution,
   LUTContractSelection,
   ParsedLUT,
@@ -23,6 +24,8 @@ const LUT_PROFILE_SELECTIONS_STORAGE_KEY = 'lumaforge.lutProfileSelections.v1'
 export interface BrowserParsedLUT extends ParsedLUT {
   /** The deployed browser key for this source's contract choice. */
   readonly fingerprint: string
+  /** Suggestions from the file, retained when a choice replaces its resolution. */
+  readonly fileRecommendations?: LUTColorProfile[]
 }
 
 /** The deployed key includes the exact decoded cube text and its literal title. */
@@ -47,7 +50,14 @@ export function parseBrowserCube(
     hash ^= key.charCodeAt(i)
     hash = Math.imul(hash, 0x0100_0193)
   }
-  return { ...parsed, fingerprint: `lut-${(hash >>> 0).toString(36)}` }
+  return {
+    ...parsed,
+    fingerprint: `lut-${(hash >>> 0).toString(36)}`,
+    fileRecommendations:
+      'recommendations' in parsed.profileResolution
+        ? parsed.profileResolution.recommendations
+        : undefined,
+  }
 }
 
 const STORED_CONTRACT_FIELDS = [

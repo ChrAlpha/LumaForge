@@ -132,7 +132,9 @@ function profile(
   }
 }
 
-export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
+// These profiles supplied implicit IDs in deployed contract selections. Keep
+// that projection stable when new explicitly selectable profiles are added.
+export const STORED_IMPLICIT_INPUT_PROFILES: LUTColorProfile[] = [
   profile(
     'arri-awg4-logc4',
     'ARRI Wide Gamut 4 / LogC4',
@@ -275,6 +277,55 @@ export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
   ),
 ]
 
+export const TIER1_LUT_COLOR_PROFILES: LUTColorProfile[] = [
+  ...STORED_IMPLICIT_INPUT_PROFILES,
+  profile(
+    'display-p3-srgb',
+    'Display P3 / sRGB',
+    'display-p3',
+    'srgb',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'adobe-rgb-gamma22',
+    'Adobe RGB / Gamma 2.2',
+    'adobe-rgb',
+    'gamma22',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'prophoto-gamma18',
+    'ProPhoto RGB / Gamma 1.8',
+    'prophoto-rgb',
+    'gamma18',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'rec2020-sdk-rec709',
+    'Rec.2020 / SDK Rec.709',
+    'rec2020',
+    'rec2020',
+    [],
+    undefined,
+    'display-look',
+  ),
+  profile(
+    'srgb-linear',
+    'sRGB / Linear',
+    'srgb-rec709',
+    'linear',
+    [],
+    undefined,
+    'display-look',
+  ),
+]
+
 const LUT_PROFILE_BY_ID = new Map<string, LUTColorProfile>()
 const COLOR_GAMUT_BY_ALIAS = new Map<string, ColorGamut>()
 const TRANSFER_BY_ALIAS = new Map<string, TransferFunctionMetadata>()
@@ -377,13 +428,17 @@ export function getLUTColorProfile(id: string): LUTColorProfile | undefined {
   return LUT_PROFILE_BY_ID.get(aliasKey(id))
 }
 
-export function searchLUTColorProfiles(query: string): LUTColorProfile[] {
-  if (!query.trim()) return [...TIER1_LUT_COLOR_PROFILES]
+export function searchLUTColorProfiles(
+  query: string,
+  profiles: readonly LUTColorProfile[] = TIER1_LUT_COLOR_PROFILES,
+): LUTColorProfile[] {
+  if (!query.trim()) return [...profiles]
 
-  return TIER1_LUT_COLOR_PROFILES.map((profileEntry) => ({
-    profile: profileEntry,
-    score: profileScore(profileEntry, query),
-  }))
+  return profiles
+    .map((profileEntry) => ({
+      profile: profileEntry,
+      score: profileScore(profileEntry, query),
+    }))
     .filter((result) => result.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((result) => result.profile)

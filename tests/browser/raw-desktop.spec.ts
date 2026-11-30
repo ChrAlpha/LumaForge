@@ -4,9 +4,13 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 import { AUDIT_CATALOG_URL, serveAuditCatalog } from './support/catalog'
-import { createCube } from './support/files'
+import { createCube, expectStoredP3Contract } from './support/files'
 import { gateRawFixture, PUBLIC_DNG, RAW_FIXTURE } from './support/fixtures'
-import { nextCpuFrame, settledCpuFrame } from './support/frames'
+import {
+  nextCpuFrame,
+  settledCpuFrame,
+  settledGpuFrame,
+} from './support/frames'
 import {
   chooseRaw,
   expectWebGPUPreview,
@@ -210,6 +214,119 @@ test('closes the LUT contract browser on a second click and keeps its options in
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })
 
+test('applies the registry Display P3 contract despite a filename suggesting Rec.709 output', async ({
+  page,
+}, testInfo) => {
+  const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
+  testInfo.setTimeout(240_000)
+  await openLab(page, testInfo, { surface: 'desktop' })
+  await loadRaw(page, rawPath)
+  await expectWebGPUPreview(page, testInfo)
+  const path = testInfo.outputPath('Display P3 to Rec709.cube')
+  await writeFile(
+    path,
+    createCube('Print', (value) => value * 0.45),
+  )
+  await page
+    .locator('input[type="file"][accept=".cube"]')
+    .first()
+    .setInputFiles(path)
+
+  const change = page.getByRole('button', { name: 'Change LUT contract' })
+  await expect(change).toBeVisible()
+  const before = await settledGpuFrame(page)
+  await change.click()
+  const picker = page.getByRole('dialog', { name: 'LUT contract browser' })
+  const search = picker.getByLabel('Search LUT contract')
+  await search.fill('Display P3')
+  const input = {
+    name: 'Use Display P3 / sRGB as LUT input',
+  }
+  const suggested = picker
+    .getByRole('group', { name: 'Recommended input' })
+    .getByRole('button', input)
+  const registry = picker
+    .getByRole('group', { name: 'Output input' })
+    .getByRole('button', input)
+  await registry.click()
+  await picker.getByRole('tab', { name: 'Input', exact: true }).click()
+  await search.clear()
+  await expect(picker.getByRole('button', { pressed: true })).toHaveCount(1)
+  await expect(registry).toHaveAttribute('aria-pressed', 'true')
+  await expect(suggested).toHaveAttribute('aria-pressed', 'false')
+  await search.fill('Display')
+  await registry.scrollIntoViewIfNeeded()
+  await page.screenshot({
+    path: testInfo.outputPath('display-p3-picker.png'),
+    animations: 'disabled',
+  })
+  await picker.getByRole('tab', { name: 'Output', exact: true }).click()
+  const p3Output = picker.getByRole('button', {
+    name: 'Use Display P3 / sRGB as LUT output',
+  })
+  await expect(p3Output).toHaveCount(1)
+  await search.clear()
+  await p3Output.click()
+  await expect(picker).toHaveCount(0)
+  const output = page
+    .locator('p')
+    .filter({ has: page.getByText('LUT output:', { exact: true }) })
+  await expect(output).toHaveText('LUT output:Display P3 / sRGB')
+  await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
+  await expect
+    .poll(() => settledGpuFrame(page), { timeout: 60_000 })
+    .not.toBe(before)
+  await page.screenshot({
+    path: testInfo.outputPath('display-p3-contract.png'),
+    animations: 'disabled',
+  })
+
+  const pressed = picker.getByRole('button', { pressed: true })
+  const inputTab = picker.getByRole('tab', { name: 'Input', exact: true })
+  const outputTab = picker.getByRole('tab', { name: 'Output', exact: true })
+  const rec709Output = picker.getByRole('button', {
+    name: 'Use sRGB / Rec.709 primaries / Gamma 2.4 as LUT output',
+  })
+  for (const from of ['registry', 'suggestion'] as const) {
+    await change.click()
+    await expect(pressed).toHaveCount(1)
+    await search.fill('Display P3')
+    const fromRegistry = from === 'registry'
+    await expect(registry).toHaveAttribute('aria-pressed', String(fromRegistry))
+    await expect(suggested).toHaveAttribute(
+      'aria-pressed',
+      String(!fromRegistry),
+    )
+    await registry.scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: testInfo.outputPath(`desktop-${from}-reopened.png`),
+      animations: 'disabled',
+    })
+    await search.clear()
+    await outputTab.click()
+    await expect(pressed).toHaveCount(1)
+    await expect(fromRegistry ? p3Output : rec709Output).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await inputTab.click()
+    await (fromRegistry ? suggested : registry).click()
+    await (fromRegistry ? rec709Output : p3Output).click()
+    await expect(picker).toHaveCount(0)
+    if (fromRegistry) {
+      await expectStoredP3Contract(
+        page,
+        'combined-look-output',
+        'srgb-rec709',
+        'gamma24',
+      )
+    } else {
+      await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
+    }
+  }
+})
+
 test('keeps sparse online LUT resource entries compact on desktop', async ({
   page,
 }) => {
@@ -264,5 +381,7 @@ test('keeps sparse online LUT resource entries compact on desktop', async ({
   await expect(page.getByText('LUT input:')).toBeVisible()
   await expect(page.getByText('Sony S-Gamut3.Cine / S-Log3')).toBeVisible()
   await expect(page.getByText('LUT output:')).toBeVisible()
-  await expect(page.getByText('Rec.709 display')).toBeVisible()
+  await expect(
+    page.getByText('sRGB / Rec.709 primaries / Gamma 2.4'),
+  ).toBeVisible()
 })

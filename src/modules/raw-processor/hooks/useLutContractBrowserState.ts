@@ -1,112 +1,54 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { searchLUTColorProfiles } from '@lumaforge/luma-color-runtime'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
-import { groupProfiles } from '../services/look/lut-contract-labels'
-import type { LUTOutputOption } from '../services/look/lut-output-options'
+import type {
+  LUTPickerOutput,
+  LUTPickerState,
+} from '../services/look/lut-picker-model'
 import {
-  dedupeOutputOptions,
-  dedupeProfiles,
-  groupOutputOptions,
-  isExportableOutputOption,
-  toDeclaredOutputOption,
-  toSearchOutputOption,
-} from '../services/look/lut-output-options'
-
-type UseLutContractBrowserStateInput = {
-  query: string
-  suggestions: LUTColorProfile[]
-  currentProfile?: LUTColorProfile | null
-}
+  clear,
+  deriveLUTPicker,
+  pickerApplication,
+  selectInput,
+  selectOutput,
+} from '../services/look/lut-picker-model'
 
 export function useLutContractBrowserState({
   query,
   suggestions,
-  currentProfile,
-}: UseLutContractBrowserStateInput) {
-  const searchResults = useMemo(() => searchLUTColorProfiles(query), [query])
-  const hasQuery = query.trim().length > 0
-  const resultIds = useMemo(
-    () => new Set(searchResults.map((profile) => profile.id)),
-    [searchResults],
+  currentProfile: applied,
+}: {
+  query: string
+  suggestions: readonly LUTColorProfile[]
+  currentProfile?: LUTColorProfile
+}) {
+  const [draft, setDraft] = useState<LUTPickerState['draft']>({})
+  const state = useMemo(() => ({ applied, draft }), [applied, draft])
+  const model = useMemo(
+    () => deriveLUTPicker(state, suggestions, query),
+    [state, suggestions, query],
   )
-  const visibleSuggestions = useMemo(
-    () =>
-      dedupeProfiles(suggestions).filter(
-        (profile) => !hasQuery || resultIds.has(profile.id),
-      ),
-    [hasQuery, resultIds, suggestions],
-  )
-  const suggestionIds = useMemo(
-    () => new Set(visibleSuggestions.map((profile) => profile.id)),
-    [visibleSuggestions],
-  )
-  const groupedInputProfiles = useMemo(
-    () =>
-      groupProfiles(
-        dedupeProfiles(searchResults).filter(
-          (profile) => !suggestionIds.has(profile.id),
-        ),
-      ),
-    [searchResults, suggestionIds],
-  )
-  const currentOutputOption = useMemo(
-    () => (currentProfile ? toDeclaredOutputOption(currentProfile) : undefined),
-    [currentProfile],
-  )
-  const suggestedOutputOptions = useMemo(
-    () =>
-      dedupeOutputOptions(
-        [
-          currentOutputOption,
-          ...visibleSuggestions
-            .map(
-              (profile) =>
-                toDeclaredOutputOption(profile) ??
-                toSearchOutputOption(profile),
-            )
-            .filter(isExportableOutputOption),
-        ].filter(Boolean) as LUTOutputOption[],
-      ),
-    [currentOutputOption, visibleSuggestions],
-  )
-  const groupedOutputOptions = useMemo(
-    () =>
-      groupOutputOptions(
-        dedupeOutputOptions(
-          searchResults
-            .filter((profile) => !suggestionIds.has(profile.id))
-            .map(toSearchOutputOption)
-            .filter(isExportableOutputOption),
-        ),
-      ),
-    [searchResults, suggestionIds],
-  )
-  const activeOutputOptionId = useMemo(() => {
-    if (
-      !currentProfile?.outputGamut ||
-      !currentProfile.outputTransfer ||
-      !currentProfile.outputRange
-    ) {
-      return undefined
-    }
 
-    return `${currentProfile.id}:declared-output`
-  }, [currentProfile])
-  const hasInputMatches =
-    visibleSuggestions.length > 0 || groupedInputProfiles.length > 0
-  const hasOutputMatches =
-    suggestedOutputOptions.length > 0 || groupedOutputOptions.length > 0
+  const reset = useCallback(
+    (input?: LUTColorProfile | null) => {
+      setDraft((previous) => {
+        const start = clear({ applied, draft: previous })
+        return input ? selectInput(start, input).draft : start.draft
+      })
+    },
+    [applied],
+  )
 
   return {
-    searchResults,
-    hasQuery,
-    visibleSuggestions,
-    groupedInputProfiles,
-    suggestedOutputOptions,
-    groupedOutputOptions,
-    activeOutputOptionId,
-    hasInputMatches,
-    hasOutputMatches,
+    ...model,
+    reset,
+    selectInput(input: LUTColorProfile) {
+      setDraft(selectInput(state, input).draft)
+    },
+    selectOutput(output: LUTPickerOutput) {
+      const next = selectOutput(state, output)
+      setDraft(next.draft)
+      return pickerApplication(next)
+    },
   }
 }

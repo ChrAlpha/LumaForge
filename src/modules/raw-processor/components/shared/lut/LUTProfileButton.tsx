@@ -2,41 +2,35 @@ import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { Aperture } from 'lucide-react'
 
 import { clsxm } from '~/lib/cn'
+import { useI18n } from '~/lib/i18n'
 
-import { getProfileContractLabel } from '../../../services/look/lut-contract-labels'
+import type { LUTPickerRow } from '../../../services/look/lut-picker-model'
 
 export type LUTProfileButtonSize = 'comfortable' | 'touch'
 export type LUTProfileButtonSurface = 'paper' | 'on-photo'
 
 export function LUTProfileButton({
-  profile,
-  activeProfileId,
+  option: { value: profile, label: buttonLabel, selected },
   onSelect,
-  label,
-  ariaLabel,
   highlighted = false,
   size = 'comfortable',
   surface = 'paper',
 }: {
-  profile: LUTColorProfile
-  activeProfileId?: string
+  option: LUTPickerRow<LUTColorProfile>
   onSelect: (profile: LUTColorProfile) => void
-  label?: string
-  ariaLabel?: string
   highlighted?: boolean
   size?: LUTProfileButtonSize
   surface?: LUTProfileButtonSurface
 }) {
-  const isActive = activeProfileId === profile.id
-  const buttonLabel = label ?? getProfileContractLabel(profile)
+  const { t } = useI18n()
   const isTouch = size === 'touch'
   const isOnPhoto = surface === 'on-photo'
 
   return (
     <button
       type="button"
-      aria-label={ariaLabel ?? buttonLabel}
-      aria-pressed={isActive}
+      aria-label={t('raw.lutContract.useInput', { label: buttonLabel })}
+      aria-pressed={selected}
       onClick={() => onSelect(profile)}
       className={clsxm(
         'group/lut-row relative grid w-full min-w-0 items-center rounded-md text-left transition-colors duration-150 ease-out',
@@ -49,11 +43,11 @@ export function LUTProfileButton({
           ? 'min-h-[44px] grid-cols-[28px_minmax(0,1fr)] gap-2.5 px-2 py-2'
           : 'grid-cols-[22px_minmax(0,1fr)] gap-2 px-1.5 py-1.5',
         highlighted &&
-          !isActive &&
+          !selected &&
           (isOnPhoto
             ? 'bg-lf-amber/10 text-lf-amber-soft'
             : 'bg-[oklch(from_var(--color-lf-amber)_l_c_h_/_0.10)] text-lf-on-surface/90'),
-        isActive &&
+        selected &&
           (isOnPhoto
             ? 'bg-lf-on-photo-bg-strong text-lf-green-soft'
             : 'bg-[oklch(from_var(--color-lf-green)_l_c_h_/_0.12)] text-lf-green-deep'),
@@ -66,7 +60,7 @@ export function LUTProfileButton({
         className={clsxm(
           'inline-grid place-items-center rounded-md transition-colors duration-150',
           isTouch ? 'size-[28px]' : 'size-[22px]',
-          isActive
+          selected
             ? isOnPhoto
               ? 'bg-lf-green/20 text-lf-green-soft'
               : 'bg-[oklch(from_var(--color-lf-green)_l_c_h_/_0.18)] text-lf-green-deep'
@@ -90,7 +84,7 @@ export function LUTProfileButton({
         className={clsxm(
           'block min-w-0 break-words leading-[1.35]',
           isTouch ? 'text-[0.82rem]' : 'text-[0.74rem]',
-          isActive ? 'font-semibold' : 'font-normal',
+          selected ? 'font-semibold' : 'font-normal',
         )}
       >
         {buttonLabel}
