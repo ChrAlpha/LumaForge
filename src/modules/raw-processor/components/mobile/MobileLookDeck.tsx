@@ -35,8 +35,8 @@ export interface MobileLookControls {
   /** Processing or exporting: the look cannot change. */
   disabled: boolean
   /** Resolves once the load settles, applied or not. */
-  onLutLoad: (files: File[]) => void | Promise<unknown>
-  onLutClear: () => void
+  onLookLoad: (files: File[]) => void | Promise<unknown>
+  onLookClear: () => void
   /** The applied look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */
@@ -268,7 +268,7 @@ export function MobileLookDeck(props: {
             setDismissedFailureId(failedEntryId)
             // A look still on its way must not land after the Original.
             cancelOnlineLutEntry()
-            if (lutApplied) look.onLutClear()
+            if (lutApplied) look.onLookClear()
           }}
           onSelectEntry={(entryId) => {
             const item = items
@@ -284,7 +284,7 @@ export function MobileLookDeck(props: {
             importBaseline.current = appliedIdentity
             const attempt = {}
             importAttempt.current = attempt
-            const settling = look.onLutLoad(files)
+            const settling = look.onLookLoad(files)
             // Without a promise there is no settle to wait for; the next
             // strip tap disarms it instead.
             if (settling) {

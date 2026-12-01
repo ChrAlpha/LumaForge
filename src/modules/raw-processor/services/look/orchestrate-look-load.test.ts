@@ -133,7 +133,7 @@ async function harness({
     services: {
       notify: vi.fn(),
       invalidateExportGraph: vi.fn(),
-      canApplyLoadedLut: vi.fn(() => true),
+      canChangeLook: vi.fn(() => true),
     },
   }
   return {
@@ -366,7 +366,7 @@ describe('a look file', () => {
 
   it('waits while an export holds the preview', async () => {
     const h = await harness()
-    vi.mocked(h.ctx.services.canApplyLoadedLut).mockReturnValue(false)
+    vi.mocked(h.ctx.services.canChangeLook).mockReturnValue(false)
 
     await expect(
       loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx),
@@ -512,7 +512,7 @@ describe('a contract choice', () => {
     await loadLookFile(vlogFile(), h.ctx)
     const before = h.active()
     vi.mocked(h.ctx.services.invalidateExportGraph).mockClear()
-    vi.mocked(h.ctx.services.canApplyLoadedLut).mockReturnValue(false)
+    vi.mocked(h.ctx.services.canChangeLook).mockReturnValue(false)
 
     await chooseLookContract(vlogProfile, h.ctx)
 

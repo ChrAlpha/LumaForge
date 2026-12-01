@@ -32,8 +32,8 @@ export function useRawProcessorViewController({
     status,
     hasImage,
     loadFile,
-    loadLUT,
-    loadOnlineLUT,
+    loadLook,
+    loadOnlineEntry,
     resetCompareView,
     exportImage,
     reset,
@@ -44,8 +44,8 @@ export function useRawProcessorViewController({
   const onlineLutSources = useOnlineLutSources({
     search: rawRouteLocation.search,
     pathname: rawRouteLocation.pathname,
-    loadOnlineLUT,
-    appliedLutSha256: lookSourceSha256(workflow.activeLook?.source),
+    loadOnlineEntry,
+    appliedSourceSha256: lookSourceSha256(workflow.activeLook?.source),
   })
   const { runtimeReadinessState, triggerRawRuntimePrewarm } =
     useRawRuntimeReadiness(rawRuntimeHost)
@@ -65,9 +65,9 @@ export function useRawProcessorViewController({
     [loadFile],
   )
 
-  const handleLutDrop = useCallback(
-    (files: File[]) => (files.length > 0 ? loadLUT(files[0]) : undefined),
-    [loadLUT],
+  const handleLookDrop = useCallback(
+    (files: File[]) => (files.length > 0 ? loadLook(files[0]) : undefined),
+    [loadLook],
   )
 
   // The export command takes no choices. A surface that still hands over a
@@ -154,7 +154,7 @@ export function useRawProcessorViewController({
     previewFrameEl,
     setPreviewFrameEl,
     handleFileDrop,
-    handleLutDrop,
+    handleLookDrop,
     handleExport,
     handleReplaceFile,
     handleStatsUpdate,

@@ -252,10 +252,10 @@ describe('rawProcessorView GPU LUT upload failure', () => {
       throw new Error('Failed to create LUT texture')
     })
 
-    let outcome: Awaited<ReturnType<UseRawWorkflowReturn['loadLUT']>> | null =
+    let outcome: Awaited<ReturnType<UseRawWorkflowReturn['loadLook']>> | null =
       null
     await act(async () => {
-      outcome = await workflowHarness.latest!.loadLUT(
+      outcome = await workflowHarness.latest!.loadLook(
         new File(
           [
             `# LUMAFORGE_INPUT_PROFILE=display-srgb\n# LUMAFORGE_ROLE=display-look\n${createTestCube('Failing Look')}`,

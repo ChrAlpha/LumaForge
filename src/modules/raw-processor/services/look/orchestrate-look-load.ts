@@ -98,7 +98,7 @@ export interface LookLoadContext {
      * False while an export runs or holds the preview released: a look
      * landing then would cancel that export or discard its JPEG.
      */
-    canApplyLoadedLut: () => boolean
+    canChangeLook: () => boolean
   }
 }
 
@@ -176,7 +176,7 @@ export async function loadLookFile(
   const mayApply = () =>
     request === ctx.sequence.current &&
     !options?.signal?.aborted &&
-    ctx.services.canApplyLoadedLut()
+    ctx.services.canChangeLook()
   if (!mayApply()) return 'aborted'
 
   try {
@@ -263,7 +263,7 @@ export async function loadOnlineLook(
   const mayApply = () =>
     sequence === ctx.sequence.current &&
     !options?.signal?.aborted &&
-    ctx.services.canApplyLoadedLut()
+    ctx.services.canChangeLook()
   try {
     if (options?.signal?.aborted) return 'aborted'
 
@@ -371,7 +371,7 @@ export async function chooseLookContract(
   const lands = () =>
     sequence === ctx.sequence.current &&
     ctx.store.getActiveLook()?.request.bytes === active.request.bytes &&
-    ctx.services.canApplyLoadedLut()
+    ctx.services.canChangeLook()
   let outcome: IngestResult
   try {
     outcome = await ctx.looks.engine.ingest(request)
@@ -468,7 +468,7 @@ export async function openLibraryLook(
 ): Promise<LookLoadOutcome> {
   const sequence = ++ctx.sequence.current
   const mayApply = () =>
-    sequence === ctx.sequence.current && ctx.services.canApplyLoadedLut()
+    sequence === ctx.sequence.current && ctx.services.canChangeLook()
   if (!mayApply()) return 'aborted'
   try {
     // The look already on the page as kept stays as it is, strength

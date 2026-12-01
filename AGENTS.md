@@ -528,7 +528,7 @@ variant:
   maps the ingestion result to the reason the surface shows.
 - Surface availability:
   `src/modules/raw-processor/services/surface/derive-tool-availability.ts`
-  decides each tool action separately (edit, strength, LUT application,
+  decides each tool action separately (edit, strength, look changes,
   original view, split, export entry, full and HQ export, delivery, restore).
   The desktop rail, the mobile dock, and the compare lens read it through
   `src/modules/raw-processor/components/RawWorkflowToolProvider.tsx`; do not

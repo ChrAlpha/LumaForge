@@ -81,7 +81,7 @@ const CONTEXT_DEFAULTS: Omit<RawWorkflowSurfaceState, 'toolAvailability'> = {
   compareSupported: true,
   canExport: false,
   canPreviewExport: false,
-  exportBlockedByLutContract: false,
+  exportBlockedByLookContract: false,
   deliveredExportSize: null,
   previewSuspended: false,
   interruptionNote: null,
@@ -154,8 +154,8 @@ function createFixtureCommands(latest: {
     onSelectiveColorChange: (band, shift) =>
       latest.current.onSelectiveColorChange?.(band, shift),
     onSelectiveColorReset: () => latest.current.onSelectiveColorReset?.(),
-    onLutLoad: (files) => latest.current.onLutLoad?.(files),
-    onLutClear: () => latest.current.onLutClear?.(),
+    onLookLoad: (files) => latest.current.onLookLoad?.(files),
+    onLookClear: () => latest.current.onLookClear?.(),
     onLutProfileSelect: (profile) =>
       latest.current.onLutProfileSelect?.(profile),
     onLookContractTry: (profile) => latest.current.onLookContractTry?.(profile),

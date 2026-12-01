@@ -251,7 +251,7 @@ describe('rawToolSurface', () => {
                 ...open.desktop,
                 edit: refused,
                 strength: refused,
-                lutApplication: refused,
+                lookChange: refused,
                 splitReset: refused,
               },
             }

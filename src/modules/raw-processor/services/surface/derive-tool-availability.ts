@@ -18,13 +18,13 @@ export type ToolAction =
    * panel sits in, Transform's included.
    */
   | 'edit'
-  /** How much of the applied LUT reaches the photo. */
+  /** How much of the active look reaches the photo. */
   | 'strength'
   /**
    * Every look action: adding, opening, trying a contract, keeping,
    * removing, exporting or clearing a look, and loading a catalog entry.
    */
-  | 'lutApplication'
+  | 'lookChange'
   /** Showing the original in place of the processed photo: a peek or toggle. */
   | 'originalView'
   /** The RAW / final split and its handle. */
@@ -99,11 +99,11 @@ export interface ToolAvailabilityInput {
   transformOverlayShown: boolean
   /** Why full resolution cannot reproduce the Transform asked for yet. */
   transformExportBlock: TransformExportBlock | null
-  hasAppliedLut: boolean
+  hasAppliedLook: boolean
   /** The workflow's own full-resolution readiness, before Transform. */
   canExport: boolean
   /** The workflow's only full-resolution block is the LUT colour contract. */
-  lutContractBlocksExport: boolean
+  lookContractBlocksExport: boolean
   /** The workflow's own HQ preview readiness, before Transform. */
   canPreviewExport: boolean
   hasExportResult: boolean
@@ -169,7 +169,7 @@ const TRANSFORM_EXPORT_REASON: Record<TransformExportBlock, RawReasonCode> = {
  * The two surfaces differ while the pipeline decodes or processes. Desktop
  * keeps its controls and locks them only for an export; mobile hands the
  * stage over to the progress handoff and waits for any busy stage. Before a
- * source, desktop keeps the reference render's split, stages a LUT and
+ * source, desktop keeps the reference render's split, changes the look and
  * sets its strength, while mobile has no dock or lens to act through. Transform's actions follow
  * its own frame on both surfaces alike; on mobile the deck that holds the
  * Transform panel is still reached only where `edit` is available, so it
@@ -197,15 +197,15 @@ export function deriveToolAvailability(
   const edit = fromReason(
     !hasImage ? 'no-source' : previewSuspended ? 'preview-released' : editLock,
   )
-  const lutApplication =
+  const lookChange =
     mobile && !hasImage
       ? refused('no-source')
       : fromReason(previewSuspended ? 'preview-released' : editLock)
   // Strength goes with the look, not the photo: before a source the desktop
   // stage draws the look on the reference frame at this strength.
-  const strength = lutApplication.available
-    ? fromReason(input.hasAppliedLut ? null : 'no-lut')
-    : lutApplication
+  const strength = lookChange.available
+    ? fromReason(input.hasAppliedLook ? null : 'no-lut')
+    : lookChange
 
   // A committed Transform shows the processed photo alone, so neither the
   // original nor the split has anything to compare it with.
@@ -254,7 +254,7 @@ export function deriveToolAvailability(
     : busy
       ? refused(busy)
       : transformExportBlock &&
-          (input.canExport || input.lutContractBlocksExport)
+          (input.canExport || input.lookContractBlocksExport)
         ? refused(TRANSFORM_EXPORT_REASON[transformExportBlock])
         : input.canExport
           ? AVAILABLE
@@ -341,7 +341,7 @@ export function deriveToolAvailability(
   return {
     edit,
     strength,
-    lutApplication,
+    lookChange,
     originalView,
     split,
     splitReset,

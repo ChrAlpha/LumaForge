@@ -51,7 +51,7 @@ interface RawWorkflowToolProviderProps {
   onReplaceFile: () => void
   onResetSession: () => void
   onCompareReset: () => void
-  onLutDrop: (files: File[]) => void
+  onLookDrop: (files: File[]) => void
   onExport: RawToolCommands['onExport']
   onPrepareRuntime: () => void
   children: ReactNode
@@ -191,7 +191,7 @@ function unlessRefused<Args extends unknown[], Result>(
 /** What the tool commands call, as the provider last rendered it. */
 interface ToolCommandTargets {
   workflow: UseRawWorkflowReturn
-  onLutDrop: (files: File[]) => void
+  onLookDrop: (files: File[]) => void
   onExport: () => void
   onCompareReset: () => void
   onReplaceFile: () => void
@@ -237,8 +237,8 @@ function createToolCommands(
     onColorReset: edit((to) => to.workflow.resetColor),
     onSelectiveColorChange: edit((to) => to.workflow.setSelectiveColorBand),
     onSelectiveColorReset: edit((to) => to.workflow.resetSelectiveColor),
-    onLutLoad: edit((to) => to.onLutDrop),
-    onLutClear: edit((to) => to.workflow.clearLUT),
+    onLookLoad: edit((to) => to.onLookDrop),
+    onLookClear: edit((to) => to.workflow.clearLook),
     onLutProfileSelect: edit((to) => to.workflow.selectLUTProfile),
     onLookContractTry: edit((to) => to.workflow.tryLookContract),
     onLookKeep: edit((to) => to.workflow.keepLook),
@@ -294,7 +294,7 @@ export function RawWorkflowToolProvider({
   onReplaceFile,
   onResetSession,
   onCompareReset,
-  onLutDrop,
+  onLookDrop,
   onExport,
   onPrepareRuntime,
   children,
@@ -366,7 +366,7 @@ export function RawWorkflowToolProvider({
   // The workflow's refusal is the applied LUT's colour contract, and only
   // that: choosing a contract is then the way forward.
   const lutContractRefusal = deriveLutContractExportRefusal(workflow.activeLook)
-  const lutContractBlocksExport =
+  const lookContractBlocksExport =
     !workflowCanExport &&
     lutContractRefusal !== undefined &&
     exportRefusal?.code === lutContractRefusal.code
@@ -406,9 +406,9 @@ export function RawWorkflowToolProvider({
       transformActive,
       transformOverlayShown,
       transformExportBlock,
-      hasAppliedLut: hasAppliedLook,
+      hasAppliedLook,
       canExport: workflowCanExport,
-      lutContractBlocksExport,
+      lookContractBlocksExport,
       canPreviewExport: workflowCanPreviewExport,
       hasExportResult: exportResult != null,
       transformPreview,
@@ -422,7 +422,7 @@ export function RawWorkflowToolProvider({
     exportResult,
     hasImage,
     isCpuMode,
-    lutContractBlocksExport,
+    lookContractBlocksExport,
     previewSuspended,
     status,
     transformActive,
@@ -440,7 +440,7 @@ export function RawWorkflowToolProvider({
     toolAvailability.desktop
   commandTargetsRef.current = {
     workflow,
-    onLutDrop,
+    onLookDrop,
     onExport,
     onCompareReset,
     onReplaceFile,
@@ -527,8 +527,8 @@ export function RawWorkflowToolProvider({
     // Only when the contract is the reason export states; an earlier
     // gate (the source still loading, or Transform) would make the
     // action a detour.
-    exportBlockedByLutContract:
-      lutContractBlocksExport && disabledReason?.source === 'workflow',
+    exportBlockedByLookContract:
+      lookContractBlocksExport && disabledReason?.source === 'workflow',
     deliveredExportSize: workflow.deliveredExportSize ?? null,
     canPreviewExport: hqExport.available,
     previewExportDisabledReason,
