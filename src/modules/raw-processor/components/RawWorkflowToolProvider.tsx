@@ -1,5 +1,4 @@
 import type { PreviewHistogramState } from '@lumaforge/luma-color-runtime'
-import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { useAtomValue } from 'jotai'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -239,7 +238,6 @@ function createToolCommands(
     onSelectiveColorReset: edit((to) => to.workflow.resetSelectiveColor),
     onLookLoad: edit((to) => to.onLookDrop),
     onLookClear: edit((to) => to.workflow.clearLook),
-    onLutProfileSelect: edit((to) => to.workflow.selectLUTProfile),
     onLookContractTry: edit((to) => to.workflow.tryLookContract),
     onLookKeep: edit((to) => to.workflow.keepLook),
     onLookOpen: edit((to) => to.workflow.openLook),
@@ -396,6 +394,7 @@ export function RawWorkflowToolProvider({
     ],
   )
   // Strength acts on a look whose contract resolves, nothing else.
+  const hasActiveLook = workflow.activeLook !== null
   const hasAppliedLook = workflow.activeLook?.state.kind === 'look'
   const toolAvailability = useMemo(() => {
     const facts = {
@@ -406,6 +405,7 @@ export function RawWorkflowToolProvider({
       transformActive,
       transformOverlayShown,
       transformExportBlock,
+      hasActiveLook,
       hasAppliedLook,
       canExport: workflowCanExport,
       lookContractBlocksExport,
@@ -418,6 +418,7 @@ export function RawWorkflowToolProvider({
       mobile: deriveToolAvailability({ ...facts, surface: 'mobile' }),
     }
   }, [
+    hasActiveLook,
     hasAppliedLook,
     exportResult,
     hasImage,
@@ -481,17 +482,6 @@ export function RawWorkflowToolProvider({
   const previewLookReason = hasImage
     ? resolvePreviewLookReason(activeLook)
     : null
-  const appliedLut = useMemo(
-    () =>
-      activeLook
-        ? {
-            name: activeLook.title,
-            sha256: lookSourceSha256(activeLook.source),
-            sourceName: activeLook.request.filename,
-          }
-        : null,
-    [activeLook],
-  )
   const lookContract = useMemo(
     () => (activeLook ? lookContractState(activeLook) : null),
     [activeLook],
@@ -513,8 +503,6 @@ export function RawWorkflowToolProvider({
         ? 'processed'
         : workflow.viewMode,
     compareSupported: !isCpuMode,
-    currentLutName: workflow.currentLutName,
-    appliedLut,
     lookContract,
     lookPage,
     lookLibrary: workflow.lookLibrary,

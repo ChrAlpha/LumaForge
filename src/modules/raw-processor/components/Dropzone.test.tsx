@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { SUPPORTED_RAW_EXTENSIONS } from '~/lib/raw/decoder'
 
-import { Dropzone, LutDropzone, RAW_FILE_ACCEPT } from './Dropzone'
+import { Dropzone, LookDropzone, RAW_FILE_ACCEPT } from './Dropzone'
 
 const DECODER_EXTENSIONS = Array.from(SUPPORTED_RAW_EXTENSIONS)
 const DOTTED_DECODER_EXTENSIONS = new Set(
@@ -162,10 +162,10 @@ describe('raw file acceptance', () => {
   })
 })
 
-describe('lut file acceptance', () => {
+describe('look file acceptance', () => {
   it('keeps the look dropzone on look files: cubes, Camera Raw profiles and recipes', () => {
     const onFileDrop = vi.fn()
-    const { container } = render(<LutDropzone onFileDrop={onFileDrop} />)
+    const { container } = render(<LookDropzone onFileDrop={onFileDrop} />)
     const input =
       container.querySelector<HTMLInputElement>('input[type="file"]')!
     const frame = input.closest('label')!

@@ -17,7 +17,7 @@ describe('mobileMoreSheet', () => {
             detail: 'Sony α7 IV · Experimental support',
           },
         ]}
-        lutRows={[{ label: 'LUT', value: 'Not used' }]}
+        lookRows={[{ label: 'LUT', value: 'Not used' }]}
         fileRows={[{ label: 'Camera', value: 'Sony α7 IV' }]}
       />,
     )
@@ -39,7 +39,7 @@ describe('mobileMoreSheet', () => {
           { index: 1, label: 'RAW decode', detail: 'Experimental support' },
           { index: 2, label: 'Adjust', detail: '3 fields changed' },
         ]}
-        lutRows={[]}
+        lookRows={[]}
         fileRows={[{ label: 'Preview render', value: '42 ms' }]}
       />,
     )
@@ -58,7 +58,7 @@ describe('mobileMoreSheet', () => {
         open
         onClose={onClose}
         pipelineSteps={[]}
-        lutRows={[]}
+        lookRows={[]}
         fileRows={[]}
       />,
     )

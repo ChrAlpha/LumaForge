@@ -1,50 +1,74 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
+import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { m } from 'motion/react'
 import type { ComponentProps } from 'react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { surfaceFade } from '~/lib/spring'
 
+import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import { useOnlineLutEntryLoader } from '../../hooks/useOnlineLutEntryLoader'
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { useRawToolIntensity } from '../../hooks/useRawToolState'
-import type { LookContractState } from '../../services/look/active-look'
+import type {
+  LookContractState,
+  LookPageState,
+} from '../../services/look/active-look'
+import { canKeepLook } from '../../services/look/active-look'
+import type { ActionAvailability } from '../../services/surface/derive-tool-availability'
 import type { PreviewLookReason } from '../../services/surface/raw-reason'
-import { previewLookReasonContractSide } from '../../services/surface/raw-reason'
-import type { AppliedLut } from '../RawWorkflowContext'
+import {
+  previewLookReasonContractSide,
+  strengthLookReason,
+} from '../../services/surface/raw-reason'
 import type { ScrubFieldId } from './AdjustListPanel'
 import { handLostFocusTo } from './focus-handoff'
-import { buildLutStripItems, resolveAppliedLookTitle } from './mobile-lut-strip'
+import { buildLookStripItems } from './mobile-look-strip'
 import type { MobileLookView } from './mobile-stage-layout'
 import type { LookContractStep } from './MobileLookFooter'
 import { MobileLookFooter } from './MobileLookFooter'
 import { MobileLookStrength } from './MobileLookStrength'
+import { MobileLookStrip } from './MobileLookStrip'
 import { MobileLutContractView } from './MobileLutContractView'
-import { MobileLutStrip } from './MobileLutStrip'
 import { useMobileLutContractEditor } from './useMobileLutContractEditor'
 
 /** How long the Strength row's disabled reason stays in the footer. */
 const STRENGTH_REASON_MS = 2500
 
-/** Everything the mobile Look tool reads and drives. */
+/** Everything the mobile Look tool and the Looks sheet read and drive. */
 export interface MobileLookControls {
-  currentLutName?: string | null
-  /** The applied LUT's identity, for matching it to a strip tile. */
-  appliedLut?: AppliedLut | null
+  /** What the look page shows of the active look; null without one. */
+  page: LookPageState | null
+  /** The looks the library keeps. */
+  library: LookLibraryView
   /** Processing or exporting: the look cannot change. */
   disabled: boolean
   /** Resolves once the load settles, applied or not. */
   onLookLoad: (files: File[]) => void | Promise<unknown>
+  /** Resolves once the open settles, opened or not. */
+  onLookOpen: (lookSha256: string) => void | Promise<unknown>
   onLookClear: () => void
+  onLookKeep: () => void
+  onLookRemove: (lookSha256: string) => void
+  onLookExport: (lookSha256: string) => void
   /** The applied look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */
   previewLookReason?: PreviewLookReason | null
-  onLutProfileSelect: (profile: LUTColorProfile) => void
+  /** Try a contract on the applied look; Keep stores it. */
+  onLookContractTry: (profile: LUTColorProfile) => void
   onlineLutSources?: UseOnlineLutSourcesResult
   onIntensityChange?: (value: number) => void
-  strengthDisabled?: boolean
+  /** Whether Strength can move, and why not. */
+  strength: ActionAvailability
 }
 
 const EMPTY_RESOURCES: UseOnlineLutSourcesResult['state']['resources'] = []
@@ -52,14 +76,16 @@ const EMPTY_ENTRIES: UseOnlineLutSourcesResult['state']['entries'] = []
 
 /**
  * The Look tool: looks are tried on the photo. A strip of tiles (Original,
- * the applied file, every online look, Import look), the strength of the
- * applied LUT, and a footer that says where its colour contract stands.
+ * the active look, the user's looks, every online look, Import look), the
+ * strength of the applied look, and a footer that says where its colour
+ * contract stands, offers Keep, and leads to the Looks sheet.
  */
 export function MobileLookDeck(props: {
   look: MobileLookControls
-  onOpenSources: () => void
+  /** The Looks sheet: its overview, or the applied look's page. */
+  onOpenLooks: (view: 'overview' | 'look') => void
   /**
-   * The strip, or the LUT contract chosen inline. The chrome owns it: the
+   * The strip, or the look contract chosen inline. The chrome owns it: the
    * contract view takes list-tool sizing, so the photo stays above it.
    */
   view: MobileLookView
@@ -71,6 +97,7 @@ export function MobileLookDeck(props: {
   onScrubChange?: (field: ScrubFieldId | null) => void
 }) {
   const { look, view, onViewChange } = props
+  const { page } = look
   const [strengthScrubbing, setStrengthScrubbing] = useState(false)
   // Neighbours dim, they do not disappear: the look a scrub is weighing
   // stays in view.
@@ -81,11 +108,13 @@ export function MobileLookDeck(props: {
   const sources = look.onlineLutSources
   const strengthReasonId = useId()
   const [strengthReasonShown, setStrengthReasonShown] = useState(false)
+  const strengthReason = strengthLookReason(look.strength.reason)
   const [dismissedFailureId, setDismissedFailureId] = useState<string | null>(
     null,
   )
+  const [openingLookId, setOpeningLookId] = useState<string | null>(null)
   // Recorded by the LUT sources for every surface, so the applied tile
-  // survives this deck remounting and loads made from LUT sources count.
+  // survives this deck remounting and loads made from the Looks sheet count.
   const loaded = sources?.loadedEntry ?? null
   const {
     loadingEntryId,
@@ -95,37 +124,23 @@ export function MobileLookDeck(props: {
   } = useOnlineLutEntryLoader(sources, { replace: true })
   const editor = useMobileLutContractEditor({
     lookContract: look.lookContract,
-    onLutProfileSelect: look.onLutProfileSelect,
+    onLookContractTry: look.onLookContractTry,
     onClose: () => onViewChange('strip'),
   })
-  const lutApplied = Boolean(look.currentLutName)
-  const appliedName = lutApplied
-    ? (look.appliedLut?.name ?? look.currentLutName ?? null)
-    : null
-  const appliedSha = lutApplied ? (look.appliedLut?.sha256 ?? null) : null
-  const appliedSourceName = lutApplied
-    ? (look.appliedLut?.sourceName ?? null)
-    : null
-  const applied = useMemo<AppliedLut | null>(
-    () =>
-      appliedName
-        ? {
-            name: appliedName,
-            sha256: appliedSha,
-            sourceName: appliedSourceName,
-          }
-        : null,
-    [appliedName, appliedSha, appliedSourceName],
-  )
+  const lookApplied = page !== null
 
   // Opened here, the editor starts at the step and draft asked for. Opened
-  // from elsewhere (the export panel's blocked state), the deck mounts into
-  // the contract view and the editor starts where the contract stands.
+  // from elsewhere (the export panel's blocked state, the look's page), it
+  // starts where the contract stands, whether the deck mounts into the
+  // contract view or already sits under the Looks sheet with the editor
+  // left where an earlier edit ended.
+  const startedHere = useRef(false)
   const openContract = (
     step?: LookContractStep,
     draft?: LUTColorProfile | null,
   ) => {
     editor.start(step, draft)
+    startedHere.current = true
     onViewChange('contract')
   }
   const openContractRef = useRef(openContract)
@@ -133,10 +148,10 @@ export function MobileLookDeck(props: {
     openContractRef.current = openContract
   })
 
-  // No LUT, no contract to choose.
+  // No look, no contract to choose.
   useEffect(() => {
-    if (view === 'contract' && !lutApplied) onViewChange('strip')
-  }, [lutApplied, onViewChange, view])
+    if (view === 'contract' && !lookApplied) onViewChange('strip')
+  }, [lookApplied, onViewChange, view])
 
   // Leaving the contract view (complete, or back) removes the control that
   // had focus. The footer's contract button takes it, or the applied tile
@@ -144,7 +159,17 @@ export function MobileLookDeck(props: {
   // in.
   const rootRef = useRef<HTMLDivElement>(null)
   const shownView: MobileLookView =
-    view === 'contract' && lutApplied ? 'contract' : 'strip'
+    view === 'contract' && lookApplied ? 'contract' : 'strip'
+  const startEditor = useRef(editor.start)
+  useLayoutEffect(() => {
+    startEditor.current = editor.start
+  })
+  // Cleared on every move, so a deck-started entry that did not move the
+  // view (an import landing on an open contract) cannot skip the next one.
+  useLayoutEffect(() => {
+    if (shownView === 'contract' && !startedHere.current) startEditor.current()
+    startedHere.current = false
+  }, [shownView])
   const previousShownView = useRef(shownView)
   useEffect(() => {
     const previous = previousShownView.current
@@ -154,15 +179,15 @@ export function MobileLookDeck(props: {
     handLostFocusTo(
       root?.querySelector<HTMLElement>('[data-look-contract-button]') ??
         root?.querySelector<HTMLElement>(
-          '[data-mobile-lut-tile][aria-pressed="true"]',
+          '[data-mobile-look-tile][aria-pressed="true"]',
         ),
     )
   }, [shownView])
 
-  // A .cube the user imports opens its contract when nothing resolved it,
-  // once the session reports the new LUT. Armed by the import alone: a
-  // failed or no-op import, or a look chosen from the strip, disarms it,
-  // so a later unrelated look never opens a contract by surprise.
+  // A file the user imports opens its contract when nothing resolved it,
+  // once the page reports the new look. Armed by the import alone: a failed
+  // or no-op import, or a look chosen from the strip, disarms it, so a later
+  // unrelated look never opens a contract by surprise.
   const importBaseline = useRef<string | null | undefined>(undefined)
   const importAttempt = useRef<object | null>(null)
   const [importSettled, setImportSettled] = useState<object | null>(null)
@@ -170,8 +195,8 @@ export function MobileLookDeck(props: {
     importBaseline.current = undefined
     importAttempt.current = null
   }
-  const appliedIdentity = applied
-    ? `${applied.sha256 ?? ''}|${applied.name}`
+  const appliedIdentity = page
+    ? `${lookSourceSha256(page.source)}|${page.title}`
     : null
   const contractStatus = editor.contractView.status
   useEffect(() => {
@@ -183,7 +208,7 @@ export function MobileLookDeck(props: {
     if (contractStatus !== 'confirmed') openContractRef.current()
   }, [appliedIdentity, contractStatus])
   // Runs after the effect above in the commit that carries the import's
-  // result, so a LUT that did land has already been answered.
+  // result, so a look that did land has already been answered.
   useEffect(() => {
     if (!importSettled || importAttempt.current !== importSettled) return
     importBaseline.current = undefined
@@ -199,13 +224,20 @@ export function MobileLookDeck(props: {
   const resources = sources?.state.resources ?? EMPTY_RESOURCES
   const entries = sources?.state.entries ?? EMPTY_ENTRIES
   const items = useMemo(
-    () => buildLutStripItems({ resources, entries, applied, loaded }),
-    [resources, entries, applied, loaded],
+    () =>
+      buildLookStripItems({
+        resources,
+        entries,
+        page,
+        library: look.library,
+        loaded,
+      }),
+    [resources, entries, page, look.library, loaded],
   )
   // A confirmed contract the preview still leaves out needs another choice
   // as much as an open one does.
   const appliedNeedsContract =
-    lutApplied &&
+    lookApplied &&
     (contractStatus !== 'confirmed' ||
       previewLookReasonContractSide(look.previewLookReason) !== null)
 
@@ -220,7 +252,22 @@ export function MobileLookDeck(props: {
     void loadOnlineLutEntry(entryId)
   }
 
-  if (view === 'contract' && lutApplied) {
+  const openLook = (lookSha256: string) => {
+    disarmImport()
+    setDismissedFailureId(failedEntryId)
+    // A catalog look still on its way must not land after this one.
+    cancelOnlineLutEntry()
+    setOpeningLookId(lookSha256)
+    const settle = () =>
+      setOpeningLookId((current) => (current === lookSha256 ? null : current))
+    const opening = look.onLookOpen(lookSha256)
+    if (opening) opening.then(settle, settle)
+    else settle()
+  }
+
+  const canKeep = canKeepLook(page, look.library.status === 'ready')
+
+  if (view === 'contract' && page) {
     return (
       <m.div
         ref={rootRef}
@@ -231,10 +278,7 @@ export function MobileLookDeck(props: {
         animate={{ opacity: 1 }}
         transition={surfaceFade}
       >
-        <MobileLutContractView
-          lutName={resolveAppliedLookTitle({ entries, applied, loaded }) ?? ''}
-          editor={editor}
-        />
+        <MobileLutContractView lutName={page.title} editor={editor} />
       </m.div>
     )
   }
@@ -256,11 +300,12 @@ export function MobileLookDeck(props: {
         data-sibling-scrubbing={strengthScrubbing || undefined}
         className={siblingClass}
       >
-        <MobileLutStrip
+        <MobileLookStrip
           items={items}
           loadingEntryId={loadingEntryId}
           failedEntryId={failedEntryId}
           entryLoadProgress={sources?.entryLoadProgress ?? null}
+          openingLookId={openingLookId}
           disabled={look.disabled}
           appliedNeedsContract={appliedNeedsContract}
           onSelectOriginal={() => {
@@ -268,16 +313,12 @@ export function MobileLookDeck(props: {
             setDismissedFailureId(failedEntryId)
             // A look still on its way must not land after the Original.
             cancelOnlineLutEntry()
-            if (lutApplied) look.onLookClear()
+            if (lookApplied) look.onLookClear()
           }}
-          onSelectEntry={(entryId) => {
-            const item = items
-              .flatMap((entry) => (entry.kind === 'group' ? entry.entries : []))
-              .find((entry) => entry.entry.id === entryId)
-            if (item?.applied) return
-            loadEntry(entryId)
-          }}
+          onSelectEntry={loadEntry}
           onCancelEntry={cancelOnlineLutEntry}
+          onOpenLook={openLook}
+          onOpenPage={() => props.onOpenLooks('look')}
           onImport={(files) => {
             setDismissedFailureId(failedEntryId)
             cancelOnlineLutEntry()
@@ -296,10 +337,10 @@ export function MobileLookDeck(props: {
       </div>
       <LookStrengthRow
         onChange={look.onIntensityChange}
-        disabled={look.strengthDisabled ?? !lutApplied}
-        describedBy={lutApplied ? undefined : strengthReasonId}
+        disabled={!look.strength.available}
+        describedBy={strengthReason ? strengthReasonId : undefined}
         onBlockedPress={
-          lutApplied ? undefined : () => setStrengthReasonShown(true)
+          strengthReason ? () => setStrengthReasonShown(true) : undefined
         }
         activeScrub={strengthScrubbing}
         onScrubChange={(scrubbing) => {
@@ -312,7 +353,7 @@ export function MobileLookDeck(props: {
         className={siblingClass}
       >
         <MobileLookFooter
-          lutApplied={lutApplied}
+          lookApplied={lookApplied}
           contractView={editor.contractView}
           previewLookReason={look.previewLookReason}
           contractFixed={look.lookContract?.fixed ?? false}
@@ -324,12 +365,21 @@ export function MobileLookDeck(props: {
                 }
               : null
           }
-          strengthReasonShown={strengthReasonShown && !lutApplied}
+          strengthReason={strengthReason}
+          strengthReasonShown={strengthReasonShown}
           strengthReasonId={strengthReasonId}
+          keep={
+            canKeep && page
+              ? {
+                  changed: page.standing === 'changed',
+                  onKeep: look.onLookKeep,
+                }
+              : null
+          }
           disabled={look.disabled}
           onOpenContract={openContract}
-          onApplyRecommendation={look.onLutProfileSelect}
-          onOpenSources={props.onOpenSources}
+          onApplyRecommendation={look.onLookContractTry}
+          onOpenLooks={() => props.onOpenLooks('overview')}
         />
       </div>
     </m.div>

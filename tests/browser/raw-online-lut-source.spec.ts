@@ -330,19 +330,19 @@ test.describe('online LUT catalogs load on first use', () => {
 
     // The strip is the mobile browser: once it shows, its looks load.
     await loadRaw(page, rawPath)
-    const strip = page.getByRole('group', { name: 'Looks' })
+    const strip = page.getByRole('group', { name: 'Looks', exact: true })
     await expect(strip).toBeVisible()
     await expect(
-      strip.locator('[data-mobile-lut-tile="entry"]').first(),
+      strip.locator('[data-mobile-look-tile="entry"]').first(),
     ).toBeVisible({ timeout: 60_000 })
     expect(catalogs.count(DEFAULT_CATALOG_URL)).toBe(1)
 
     // Neither the sources sheet nor coming back to Look asks again.
-    await page.getByRole('button', { name: 'LUT sources' }).click()
-    const sources = page.getByRole('dialog', { name: 'LUT sources' })
+    await page.getByRole('button', { name: 'Looks', exact: true }).click()
+    const sources = page.getByRole('dialog', { name: 'Looks', exact: true })
     await expect(sources).toBeVisible()
     await expect(sources).toContainText(DEFAULT_SOURCE_LABEL)
-    await sources.getByRole('button', { name: 'Close LUT sources' }).click()
+    await sources.getByRole('button', { name: 'Close your looks' }).click()
     await expect(sources).toHaveCount(0)
     const dock = page.getByRole('tablist', { name: 'Lab modes' })
     await dock.getByRole('tab', { name: 'Adjust', exact: true }).click()

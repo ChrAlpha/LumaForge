@@ -25,11 +25,11 @@ export function initialContractStep(
  */
 export function useMobileLutContractEditor({
   lookContract,
-  onLutProfileSelect,
+  onLookContractTry,
   onClose,
 }: {
   lookContract: LookContractState | null
-  onLutProfileSelect: (profile: LUTColorProfile) => void
+  onLookContractTry: (profile: LUTColorProfile) => void
   /** Return to the Look strip after applying or leaving the draft. */
   onClose: () => void
 }) {
@@ -66,7 +66,7 @@ export function useMobileLutContractEditor({
   }
 
   const apply = (profile: LUTColorProfile) => {
-    onLutProfileSelect(profile)
+    onLookContractTry(profile)
     close()
   }
 

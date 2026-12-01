@@ -13,7 +13,7 @@ describe('useMobileLutContractEditor', () => {
 
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
-        onLutProfileSelect: vi.fn(),
+        onLookContractTry: vi.fn(),
         onClose: vi.fn(),
         lookContract: confirmedLookContract(resolved, {
           declared: { kind: 'recommended', recommendations: [recommendation] },
@@ -60,7 +60,7 @@ describe('useMobileLutContractEditor', () => {
 
     const { result } = renderHook(() =>
       useMobileLutContractEditor({
-        onLutProfileSelect: vi.fn(),
+        onLookContractTry: vi.fn(),
         onClose: vi.fn(),
         lookContract: confirmedLookContract(confirmedProfile),
       }),

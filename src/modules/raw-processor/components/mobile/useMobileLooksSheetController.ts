@@ -3,24 +3,30 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useOnlineLutResourceState } from '../../hooks/useOnlineLutResourceState'
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 
-type MobileLutView = 'overview' | 'catalog'
+/** What the Looks sheet shows: the user's looks, the applied look's page, or a catalog in full. */
+export type MobileLooksSheetView = 'overview' | 'look' | 'catalog'
 
-interface UseMobileLutBrowserControllerInput {
-  open: boolean
+interface UseMobileLooksSheetControllerInput {
+  /** The view the sheet opens on; null while it is closed. */
+  openOn: 'overview' | 'look' | null
+  /** A look is applied: without one there is no page to show. */
+  lookApplied: boolean
   onlineLutSources?: UseOnlineLutSourcesResult
 }
 
-export function useMobileLutBrowserController({
-  open,
+export function useMobileLooksSheetController({
+  openOn,
+  lookApplied,
   onlineLutSources,
-}: UseMobileLutBrowserControllerInput) {
+}: UseMobileLooksSheetControllerInput) {
   const onlineSourceInputId = useId()
-  const [view, setView] = useState<MobileLutView>('overview')
+  const [view, setView] = useState<MobileLooksSheetView>(openOn ?? 'overview')
   const [catalogResourceId, setCatalogResourceId] = useState<string | null>(
     null,
   )
   const overviewBodyRef = useRef<HTMLDivElement | null>(null)
   const catalogBodyRef = useRef<HTMLDivElement | null>(null)
+  const open = openOn !== null
 
   const resources = onlineLutSources?.state.resources
   const onlineResourceState = useOnlineLutResourceState({
@@ -28,11 +34,15 @@ export function useMobileLutBrowserController({
     resourceId: catalogResourceId,
   })
 
-  useEffect(() => {
-    if (open) return
-    setView('overview')
+  // Each opening starts on the view it was opened for.
+  const [openedOn, setOpenedOn] = useState(openOn)
+  if (openedOn !== openOn) {
+    setOpenedOn(openOn)
+    setView(openOn ?? 'overview')
     setCatalogResourceId(null)
-  }, [open])
+  }
+  // A look cleared under its page leaves the overview, which lists the rest.
+  if (view === 'look' && !lookApplied) setView('overview')
 
   useEffect(() => {
     if (!open) return
@@ -71,6 +81,8 @@ export function useMobileLutBrowserController({
     setView('catalog')
   }
 
+  const openLookPage = () => setView('look')
+
   return {
     view,
     onlineSourceInputId,
@@ -79,5 +91,6 @@ export function useMobileLutBrowserController({
     ...onlineResourceState,
     returnToOverview,
     openCatalogResource,
+    openLookPage,
   }
 }

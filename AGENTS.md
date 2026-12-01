@@ -152,12 +152,12 @@ image-editor assumptions.
   candidate, and the page follows the library's listing, so a look another
   tab removed is a candidate too. Loads, choices, Keep and Clear share one
   request sequence, so only the newest lands on the page; Keep is the
-  user's write and stores even when a newer request lands first. The mobile deck has no Keep yet: a choice there
-  confirms a file look at once. A look from another source starts at the
-  default strength; a contract choice keeps it. Nothing lands while an
-  export runs or holds the preview, and the desktop look controls are
-  disabled then. The page draws and exports its own `IdentifiedLook` copy, made
-  once as the look lands
+  user's write and stores even when a newer request lands first, and it is
+  offered only while the library is open. A look from another source
+  starts at the default strength; a contract choice keeps it. Nothing lands
+  while an export runs or holds the preview, and the look controls of both
+  surfaces are disabled then. The page draws and exports its own
+  `IdentifiedLook` copy, made once as the look lands
   (`src/modules/raw-processor/services/look/active-look.ts`).
 - Before a RAW opens, the desktop stage shows the active look's reference
   render (`src/modules/raw-processor/components/ReferenceRenderStage.tsx`):
@@ -209,10 +209,14 @@ image-editor assumptions.
   refuses it); they share through services, hooks, or this folder.
 - `src/modules/raw-processor/components/mobile/` is the mobile photo-first
   shell: a topbar with the Export action and a More menu of real actions, a
-  dock of tools over a deck, and the compare lens on the photo. `DESIGN.md`
-  "Mobile Shell: Tools, Lens, Action" is its spec. The histogram runs only
-  while More turns it on, and never in the CPU preview or over an applied
-  Transform;
+  dock of tools over a deck, the compare lens on the photo, and the Looks
+  sheet (`src/modules/raw-processor/components/mobile/MobileLooksSheet.tsx`:
+  the user's looks and the catalogs, and the active look's page, opened from
+  its strip tile). `DESIGN.md` "Mobile Shell: Tools, Lens, Action" is its
+  spec. The look page facts both surfaces show come from
+  `src/modules/raw-processor/services/look/look-page-facts.ts`. The
+  histogram runs only while More turns it on, and never in the CPU preview
+  or over an applied Transform;
   `src/modules/raw-processor/components/mobile/mobile-stage-layout.ts` fits
   the photo first and sizes the deck from what is left.
 - `src/modules/raw-processor/raw-lab.css`,
@@ -653,9 +657,9 @@ These are owner decisions. They override cleanup advice that says otherwise.
   when it mounts. A listed source (the default or a saved one) is requested
   when a surface that shows its catalog asks for it: opening that source in
   the desktop look library, the mobile Look strip coming on screen, or the
-  mobile LUT sources sheet opening. A `?luts=` link, adding a source, and Refresh request
-  at once; a failed source waits for Retry or Refresh. `?luts=` deep links and
-  Share stay.
+  mobile Looks sheet opening. A `?luts=` link, adding a source, and Refresh
+  request at once; a failed source waits for Retry or Refresh. `?luts=` deep
+  links and Share stay.
 - Export interruption is a hint, not a recovery.
   `src/modules/raw-processor/services/export/export-interruption.ts` writes a
   bounded, attempt-scoped marker per export, located by the source's file

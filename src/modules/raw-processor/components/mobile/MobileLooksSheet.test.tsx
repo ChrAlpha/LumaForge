@@ -1,3 +1,5 @@
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
@@ -5,13 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubResizeObserver } from '~/test/resize-observer'
 
+import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
-import { MobileLutBrowser } from './MobileLutBrowser'
+import type { LookPageState } from '../../services/look/active-look'
+import { confirmedLookContract } from '../../services/look/look-contract.fixture'
+import { mobileLookControlsFixture } from './mobile-look-controls.fixture'
+import { MobileLooksSheet } from './MobileLooksSheet'
 
 const baseProps = {
-  open: true,
+  openOn: 'overview' as const,
   onClose: vi.fn(),
-  disabled: false,
+  onChangeContract: vi.fn(),
+  look: mobileLookControlsFixture(),
 }
 
 function onlineLutSourcesFixture(
@@ -137,7 +144,7 @@ function withManyOnlineEntries(fixture: UseOnlineLutSourcesResult) {
   return fixture
 }
 
-describe('mobileLutBrowser', () => {
+describe('mobileLooksSheet', () => {
   beforeEach(() => stubResizeObserver())
 
   afterEach(() => {
@@ -145,14 +152,14 @@ describe('mobileLutBrowser', () => {
     vi.clearAllMocks()
   })
 
-  it('renders the LUT sources sheet and closes via the close button', async () => {
+  it('renders the Looks sheet and closes via the close button', async () => {
     const onClose = vi.fn()
-    render(<MobileLutBrowser {...baseProps} onClose={onClose} />)
+    render(<MobileLooksSheet {...baseProps} onClose={onClose} />)
 
     const dialog = screen.getByRole('dialog')
     expect(dialog).toBeInTheDocument()
     expect(dialog).toHaveAttribute('data-mobile-substrate', 'ink-sheet')
-    expect(dialog).toHaveAccessibleName('LUT sources')
+    expect(dialog).toHaveAccessibleName('Looks')
     // Choosing and tuning the look lives in the Look deck now: no current
     // LUT card, no Strength, no contract editor in the sheet.
     expect(screen.queryByText('Current LUT')).toBeNull()
@@ -160,7 +167,7 @@ describe('mobileLutBrowser', () => {
     expect(screen.queryByLabelText('Search LUT contract')).toBeNull()
 
     await userEvent.click(
-      screen.getByRole('button', { name: /close lut sources/i }),
+      screen.getByRole('button', { name: 'Close your looks' }),
     )
 
     expect(onClose).toHaveBeenCalled()
@@ -170,17 +177,19 @@ describe('mobileLutBrowser', () => {
     const onClose = vi.fn()
     const loadEntry = vi.fn().mockResolvedValue('loaded' as const)
     render(
-      <MobileLutBrowser
+      <MobileLooksSheet
         {...baseProps}
         onClose={onClose}
-        onlineLutSources={withManyOnlineEntries(
-          onlineLutSourcesFixture(loadEntry),
-        )}
+        look={mobileLookControlsFixture({
+          onlineLutSources: withManyOnlineEntries(
+            onlineLutSourcesFixture(loadEntry),
+          ),
+        })}
       />,
     )
 
     expect(screen.getByRole('dialog')).toHaveAttribute(
-      'data-mobile-lut-view',
+      'data-mobile-looks-view',
       'overview',
     )
     // The looks themselves are on the strip; the sheet lists none inline.
@@ -194,7 +203,7 @@ describe('mobileLutBrowser', () => {
     await userEvent.click(all)
 
     expect(screen.getByRole('dialog')).toHaveAttribute(
-      'data-mobile-lut-view',
+      'data-mobile-looks-view',
       'catalog',
     )
 
@@ -211,9 +220,11 @@ describe('mobileLutBrowser', () => {
 
   it('offers no full catalog for a source with a single look', () => {
     render(
-      <MobileLutBrowser
+      <MobileLooksSheet
         {...baseProps}
-        onlineLutSources={onlineLutSourcesFixture()}
+        look={mobileLookControlsFixture({
+          onlineLutSources: onlineLutSourcesFixture(),
+        })}
       />,
     )
     expect(screen.queryByRole('button', { name: /^all /i })).toBeNull()
@@ -239,11 +250,13 @@ describe('mobileLutBrowser', () => {
 
     try {
       render(
-        <MobileLutBrowser
+        <MobileLooksSheet
           {...baseProps}
-          onlineLutSources={withManyOnlineEntries(
-            onlineLutSourcesFixture(loadEntry),
-          )}
+          look={mobileLookControlsFixture({
+            onlineLutSources: withManyOnlineEntries(
+              onlineLutSourcesFixture(loadEntry),
+            ),
+          })}
         />,
       )
 
@@ -288,7 +301,12 @@ describe('mobileLutBrowser', () => {
   it('lets the user add an online LUT source URL from the mobile sheet', async () => {
     const fixture = onlineLutSourcesFixture()
     fixture.sourceUrlInput = 'https://profiles.example.com/extra.json'
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     const input = screen.getByLabelText(/online lut source url/i)
     await userEvent.click(input)
@@ -306,7 +324,12 @@ describe('mobileLutBrowser', () => {
   it('disables the add button when the online LUT source URL is empty', () => {
     const fixture = onlineLutSourcesFixture()
     fixture.sourceUrlInput = ''
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     expect(
       screen.getByRole('button', { name: /add lut source/i }),
@@ -315,7 +338,12 @@ describe('mobileLutBrowser', () => {
 
   it('refreshes an online LUT source from the mobile sheet', async () => {
     const fixture = onlineLutSourcesFixture()
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     await userEvent.click(
       screen.getByRole('button', { name: /refresh profiles catalog/i }),
@@ -326,7 +354,12 @@ describe('mobileLutBrowser', () => {
 
   it('removes an online LUT source from the mobile sheet', async () => {
     const fixture = onlineLutSourcesFixture()
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     await userEvent.click(
       screen.getByRole('button', { name: /remove profiles catalog/i }),
@@ -344,7 +377,12 @@ describe('mobileLutBrowser', () => {
     }
     fixture.resourceActivation = { 'source-1': 'loading' }
     fixture.catalogActivation = 'loading'
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     const refreshButton = screen.getByRole('button', {
       name: /refresh profiles catalog/i,
@@ -361,7 +399,12 @@ describe('mobileLutBrowser', () => {
       url: '/raw?luts=https%3A%2F%2Fprofiles.example.com%2Fcatalog.json',
       copy,
     }
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     await userEvent.click(
       screen.getByRole('button', { name: /copy lut source link/i }),
@@ -377,7 +420,12 @@ describe('mobileLutBrowser', () => {
       url: '',
       copy: vi.fn().mockResolvedValue(undefined),
     }
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     expect(
       screen.getByRole('button', { name: /copy lut source link/i }),
@@ -387,10 +435,15 @@ describe('mobileLutBrowser', () => {
   it('keeps the source controls at mobile touch-target size', () => {
     const fixture = onlineLutSourcesFixture()
     fixture.sourceUrlInput = 'https://profiles.example.com/extra.json'
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     expect(
-      screen.getByRole('button', { name: /close lut sources/i }),
+      screen.getByRole('button', { name: 'Close your looks' }),
     ).toHaveClass('size-[44px]')
     expect(
       screen.getByRole('button', { name: /copy lut source link/i }),
@@ -408,7 +461,12 @@ describe('mobileLutBrowser', () => {
 
   it('keeps catalog entry rows at mobile touch-target size', async () => {
     const fixture = withManyOnlineEntries(onlineLutSourcesFixture())
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     await userEvent.click(
       screen.getByRole('button', { name: /all 5 luts from profiles catalog/i }),
@@ -428,7 +486,12 @@ describe('mobileLutBrowser', () => {
       activeResourceId: null,
       isLoading: false,
     }
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     expect(
       screen.getByText(/paste a catalog\.json or lumaforge-profiles\.json/i),
@@ -448,7 +511,12 @@ describe('mobileLutBrowser', () => {
         },
       ],
     }
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     // The raw runtime string (with its URL) is replaced by translated copy.
     const warning = screen.getByText('This source could not be reached.')
@@ -459,7 +527,12 @@ describe('mobileLutBrowser', () => {
   it('names a failed catalog download with Retry', async () => {
     const fixture = withManyOnlineEntries(onlineLutSourcesFixture())
     fixture.failedEntryId = 'kodak-2383-rec709'
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
     await userEvent.click(
       screen.getByRole('button', { name: /all 5 luts from profiles catalog/i }),
     )
@@ -488,7 +561,12 @@ describe('mobileLutBrowser', () => {
         },
       ],
     }
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     expect(
       screen.getByText("Some entries aren't supported LUTs."),
@@ -499,39 +577,51 @@ describe('mobileLutBrowser', () => {
   it('activates the catalogs only while the sheet is open', () => {
     const fixture = onlineLutSourcesFixture()
     const { rerender } = render(
-      <MobileLutBrowser
+      <MobileLooksSheet
         {...baseProps}
-        open={false}
-        onlineLutSources={fixture}
+        openOn={null}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
       />,
     )
     // Mounted closed is not a visit.
     expect(fixture.activateCatalogs).not.toHaveBeenCalled()
 
-    rerender(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    rerender(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
     expect(fixture.activateCatalogs).toHaveBeenCalledOnce()
     expect(fixture.activateCatalogs).toHaveBeenCalledWith()
 
     // A re-render while open asks nothing more.
     rerender(
-      <MobileLutBrowser
+      <MobileLooksSheet
         {...baseProps}
-        onlineLutSources={{ ...fixture, sourceUrlInput: 'https://' }}
+        look={mobileLookControlsFixture({
+          onlineLutSources: { ...fixture, sourceUrlInput: 'https://' },
+        })}
       />,
     )
     expect(fixture.activateCatalogs).toHaveBeenCalledOnce()
 
     rerender(
-      <MobileLutBrowser
+      <MobileLooksSheet
         {...baseProps}
-        open={false}
-        onlineLutSources={fixture}
+        openOn={null}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
       />,
     )
     expect(fixture.activateCatalogs).toHaveBeenCalledOnce()
 
     // Reopening asks again; activation itself skips a loaded catalog.
-    rerender(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    rerender(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
     expect(fixture.activateCatalogs).toHaveBeenCalledTimes(2)
   })
 
@@ -553,7 +643,12 @@ describe('mobileLutBrowser', () => {
     }
     fixture.resourceActivation = { 'source-1': 'loading' }
     fixture.catalogActivation = 'loading'
-    render(<MobileLutBrowser {...baseProps} onlineLutSources={fixture} />)
+    render(
+      <MobileLooksSheet
+        {...baseProps}
+        look={mobileLookControlsFixture({ onlineLutSources: fixture })}
+      />,
+    )
 
     const card = (label: string) =>
       screen
@@ -567,5 +662,262 @@ describe('mobileLutBrowser', () => {
     ).toBeDisabled()
     expect(within(card('Looks catalog')).getByText('Not loaded')).toBeVisible()
     expect(within(card('Looks catalog')).queryByText('No LUTs')).toBeNull()
+  })
+
+  describe('your looks and the applied look', () => {
+    const KEPT = '1'.repeat(64)
+    const OTHER = '2'.repeat(64)
+    const library: LookLibraryView = {
+      status: 'ready',
+      entries: [
+        {
+          lookSha256: OTHER,
+          title: 'Cool Fade',
+          state: 'ok',
+          record: { title: 'Cool Fade' } as LookRecord,
+          addedAt: 2,
+        },
+        {
+          lookSha256: KEPT,
+          title: 'Warm Fade',
+          state: 'ok',
+          record: { title: 'Warm Fade' } as LookRecord,
+          addedAt: 1,
+        },
+        {
+          lookSha256: '3'.repeat(64),
+          title: null,
+          state: 'damaged',
+          issue: 'The source is missing.',
+          record: null,
+          sourceAvailable: false,
+        },
+        {
+          lookSha256: '4'.repeat(64),
+          title: null,
+          state: 'needs-newer',
+          sourceAvailable: true,
+        },
+      ],
+    }
+    const page = (overrides: Partial<LookPageState> = {}): LookPageState => ({
+      title: 'Warm Fade',
+      standing: 'kept',
+      libraryId: KEPT,
+      format: 'cube',
+      source: {
+        kind: 'file',
+        format: 'cube',
+        filename: 'warm.cube',
+        sha256: 'c'.repeat(64),
+      },
+      lookSha256: KEPT,
+      hdrRendition: false,
+      ...overrides,
+    })
+
+    it('lists the kept looks newest first, opens another on the photo, and names what this build cannot open', async () => {
+      const onClose = vi.fn()
+      const look = mobileLookControlsFixture({ library, page: page() })
+      render(<MobileLooksSheet {...baseProps} onClose={onClose} look={look} />)
+      const yours = screen.getByRole('region', { name: 'Your looks' })
+      const rows = within(yours).getAllByRole('listitem')
+      expect(rows.map((row) => row.textContent)).toEqual([
+        'Cool Fade',
+        'Warm FadeKept',
+        'Unreadable look',
+        'Needs a newer LumaForge',
+      ])
+
+      await userEvent.click(
+        within(yours).getByRole('button', { name: 'Cool Fade' }),
+      )
+      expect(look.onLookOpen).toHaveBeenCalledWith(OTHER)
+      expect(onClose).toHaveBeenCalledOnce()
+
+      await userEvent.click(
+        within(yours).getByRole('button', {
+          name: 'Remove Unreadable look from your looks',
+        }),
+      )
+      expect(look.onLookRemove).toHaveBeenCalledWith('3'.repeat(64))
+    })
+
+    it("opens the applied look's page from its row, and comes back", async () => {
+      render(
+        <MobileLooksSheet
+          {...baseProps}
+          look={mobileLookControlsFixture({ library, page: page() })}
+        />,
+      )
+      await userEvent.click(screen.getByRole('button', { name: /^Warm Fade/ }))
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toHaveAttribute('data-mobile-looks-view', 'look')
+      expect(within(dialog).getByRole('heading')).toHaveTextContent('Warm Fade')
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Back to your looks' }),
+      )
+      expect(dialog).toHaveAttribute('data-mobile-looks-view', 'overview')
+    })
+
+    it('lists a candidate first, as not kept, with its page a tap away', async () => {
+      render(
+        <MobileLooksSheet
+          {...baseProps}
+          look={mobileLookControlsFixture({
+            library,
+            page: page({
+              title: 'Client Grade',
+              standing: 'candidate',
+              libraryId: null,
+            }),
+          })}
+        />,
+      )
+      const [first] = within(
+        screen.getByRole('region', { name: 'Your looks' }),
+      ).getAllByRole('listitem')
+      expect(first).toHaveTextContent('Client GradeNot kept')
+      await userEvent.click(within(first).getByRole('button'))
+      expect(screen.getByRole('dialog')).toHaveAttribute(
+        'data-mobile-looks-view',
+        'look',
+      )
+    })
+
+    it.each([
+      { status: 'opening', text: 'Opening your looks…' },
+      {
+        status: 'unavailable',
+        text: 'This browser cannot keep looks; a look you add lasts for this visit.',
+      },
+      {
+        status: 'needs-newer',
+        text: 'A newer LumaForge keeps these looks; this one leaves them alone.',
+      },
+    ] as const)('says when the library is $status', ({ status, text }) => {
+      render(
+        <MobileLooksSheet
+          {...baseProps}
+          look={mobileLookControlsFixture({ library: { status } })}
+        />,
+      )
+      expect(screen.getByText(text)).toBeInTheDocument()
+    })
+
+    it('opens straight on the page of the applied look, with its facts and actions', async () => {
+      const onChangeContract = vi.fn()
+      const look = mobileLookControlsFixture({
+        library,
+        page: page(),
+        lookContract: confirmedLookContract({
+          ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+          role: 'combined-look-output',
+          outputGamut: 'srgb-rec709',
+          outputTransfer: 'srgb',
+          outputRange: 'full',
+        }),
+      })
+      render(
+        <MobileLooksSheet
+          {...baseProps}
+          openOn="look"
+          look={look}
+          onChangeContract={onChangeContract}
+        />,
+      )
+      const dialog = screen.getByRole('dialog')
+      expect(dialog).toHaveAttribute('data-mobile-looks-view', 'look')
+      expect(within(dialog).getByText('Kept')).toBeInTheDocument()
+      expect(within(dialog).getByTitle('warm.cube')).toBeInTheDocument()
+      expect(within(dialog).getByTitle(KEPT)).toHaveTextContent(
+        KEPT.slice(0, 12),
+      )
+      // Kept: nothing to keep.
+      expect(within(dialog).queryByRole('button', { name: 'Keep' })).toBeNull()
+
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Change LUT contract' }),
+      )
+      expect(onChangeContract).toHaveBeenCalledOnce()
+      await userEvent.click(
+        within(dialog).getByRole('button', {
+          name: 'Export source and contract',
+        }),
+      )
+      expect(look.onLookExport).toHaveBeenCalledWith(KEPT)
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Remove from your looks' }),
+      )
+      expect(look.onLookRemove).toHaveBeenCalledWith(KEPT)
+      await userEvent.click(
+        within(dialog).getByRole('button', { name: 'Clear' }),
+      )
+      expect(look.onLookClear).toHaveBeenCalledOnce()
+    })
+
+    it('keeps a candidate from its page, and has nothing to export or remove before', async () => {
+      const look = mobileLookControlsFixture({
+        library,
+        page: page({ standing: 'candidate', libraryId: null }),
+      })
+      render(<MobileLooksSheet {...baseProps} openOn="look" look={look} />)
+      expect(
+        screen.queryByRole('button', { name: 'Export source and contract' }),
+      ).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: 'Remove from your looks' }),
+      ).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
+      expect(look.onLookKeep).toHaveBeenCalledOnce()
+    })
+
+    it('holds every look action while an export runs or holds the preview, and says why', () => {
+      render(
+        <MobileLooksSheet
+          {...baseProps}
+          openOn="look"
+          look={mobileLookControlsFixture({
+            library,
+            page: page({ standing: 'changed', lookSha256: '9'.repeat(64) }),
+            disabled: true,
+          })}
+        />,
+      )
+      expect(
+        screen.getByText(
+          'Looks cannot change while an export runs or holds the preview.',
+        ),
+      ).toBeInTheDocument()
+      for (const name of [
+        'Keep this contract',
+        'Remove from your looks',
+        'Clear',
+        'Choose LUT contract',
+      ])
+        expect(screen.getByRole('button', { name })).toBeDisabled()
+    })
+
+    it('goes back to the overview when the look it shows is cleared', () => {
+      const { rerender } = render(
+        <MobileLooksSheet
+          {...baseProps}
+          openOn="look"
+          look={mobileLookControlsFixture({ library, page: page() })}
+        />,
+      )
+      rerender(
+        <MobileLooksSheet
+          {...baseProps}
+          openOn="look"
+          look={mobileLookControlsFixture({ library })}
+        />,
+      )
+      expect(screen.getByRole('dialog')).toHaveAttribute(
+        'data-mobile-looks-view',
+        'overview',
+      )
+    })
   })
 })

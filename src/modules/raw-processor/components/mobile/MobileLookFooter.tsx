@@ -3,6 +3,7 @@ import { AlertTriangle, Check, ChevronRight, CircleAlert } from 'lucide-react'
 import { useId } from 'react'
 
 import { clsxm } from '~/lib/cn'
+import type { MessageKey } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 
 import type { LUTContractView } from '../../services/look/lut-contract'
@@ -19,13 +20,15 @@ const footerTextButton =
   'inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-md text-left transition-[color,translate] duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 enabled:active:translate-y-[0.5px] disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
- * The Look deck's last row: on the left, what the applied LUT's colour
+ * The Look deck's last row: on the left, what the applied look's colour
  * contract is (quiet once the preview draws it, amber while it needs a
- * choice or the preview leaves it out), or a load failure with Retry; on the
- * right, the way to the LUT sources.
+ * choice or the preview leaves it out) with Keep while the library does not
+ * hold the look as it stands, or a load failure with Retry; on the right,
+ * the way to the user's looks and the catalogs.
  */
 export function MobileLookFooter(props: {
-  lutApplied: boolean
+  /** A look is applied, whether or not its contract resolves. */
+  lookApplied: boolean
   contractView: LUTContractView
   /**
    * Why the preview does not draw the applied look; null when it does. The
@@ -39,21 +42,31 @@ export function MobileLookFooter(props: {
   contractFixed: boolean
   /** A tile failed to load: its title, and how to try again. */
   failure: { label: string; onRetry: () => void } | null
+  /**
+   * Why Strength is off for want of a look it can act on; null otherwise.
+   * The id below carries it for the control.
+   */
+  strengthReason: MessageKey | null
   /** The disabled Strength control was pressed: say why, for a moment. */
   strengthReasonShown: boolean
   /** Id carrying the Strength control's disabled reason. */
   strengthReasonId: string
+  /**
+   * Keep the look as it stands; null where Keep cannot store it (no
+   * resolved look, already kept, or a library that is not open).
+   */
+  keep: { changed: boolean; onKeep: () => void } | null
   disabled: boolean
   onOpenContract: (
     step: LookContractStep,
     draft?: LUTColorProfile | null,
   ) => void
   onApplyRecommendation: (profile: LUTColorProfile) => void
-  onOpenSources: () => void
+  onOpenLooks: () => void
 }) {
   const { t } = useI18n()
   const view = props.contractView
-  const reason = props.lutApplied ? (props.previewLookReason ?? null) : null
+  const reason = props.lookApplied ? (props.previewLookReason ?? null) : null
   const issue = view.status === 'unknown' ? view.issues?.join(' ') : undefined
   const reasonText =
     issue ?? (reason ? t(previewLookReasonMessageKey(reason)) : null)
@@ -86,16 +99,27 @@ export function MobileLookFooter(props: {
       )
     }
 
-    if (!props.lutApplied) {
+    // The Strength reason, shown for a moment when its control is pressed,
+    // speaks over any status; the control's description carries it too.
+    if (props.strengthReasonShown && props.strengthReason) {
       return (
         <span
-          data-look-footer={props.strengthReasonShown ? 'strength' : 'no-lut'}
+          data-look-footer="strength"
           className="min-w-0 truncate text-lf-on-photo-ink/62"
-          aria-hidden={props.strengthReasonShown || undefined}
+          aria-hidden="true"
         >
-          {props.strengthReasonShown
-            ? t('raw.strength.reason')
-            : t('raw.mobile.look.noLut')}
+          {t(props.strengthReason)}
+        </span>
+      )
+    }
+
+    if (!props.lookApplied) {
+      return (
+        <span
+          data-look-footer="no-look"
+          className="min-w-0 truncate text-lf-on-photo-ink/62"
+        >
+          {t('raw.mobile.look.noLook')}
         </span>
       )
     }
@@ -143,32 +167,49 @@ export function MobileLookFooter(props: {
 
     if (view.status === 'confirmed') {
       const label = `${view.profile.label} → ${formatLUTContractOutput(view.output)}`
-      if (props.contractFixed)
-        return (
-          <span
-            data-look-footer="confirmed"
-            className="flex min-w-0 items-center gap-1.5 text-lf-on-photo-ink/62"
-          >
-            <Check aria-hidden="true" className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate">{label}</span>
-          </span>
-        )
-      return (
+      const contract = props.contractFixed ? (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Check aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">{label}</span>
+        </span>
+      ) : (
         <button
           type="button"
-          data-look-footer="confirmed"
           data-look-contract-button
           disabled={props.disabled}
           aria-label={t('raw.mobile.lut.editContractAria', { label })}
           onClick={() => props.onOpenContract('input')}
-          className={clsxm(
-            footerTextButton,
-            'text-lf-on-photo-ink/62 hover:text-lf-on-photo-ink/88',
-          )}
+          className={clsxm(footerTextButton, 'hover:text-lf-on-photo-ink/88')}
         >
           <Check aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{label}</span>
         </button>
+      )
+      return (
+        <span
+          data-look-footer="confirmed"
+          className="flex min-w-0 items-center gap-0.5 text-lf-on-photo-ink/62"
+        >
+          {contract}
+          {props.keep && (
+            <button
+              type="button"
+              data-mobile-look-keep
+              disabled={props.disabled}
+              aria-label={t(
+                props.keep.changed ? 'raw.look.keepChanged' : 'raw.look.keep',
+              )}
+              onClick={props.keep.onKeep}
+              className={clsxm(
+                footerTextButton,
+                'shrink-0 px-1.5 font-semibold text-lf-green hover:text-lf-green-hover',
+              )}
+            >
+              {' · '}
+              {t('raw.look.keep')}
+            </button>
+          )}
+        </span>
       )
     }
 
@@ -220,7 +261,7 @@ export function MobileLookFooter(props: {
     }
 
     // Unknown input, a missing output, or an output this build cannot
-    // deliver: the LUT needs its contract chosen before export.
+    // deliver: the look needs its contract chosen before export.
     return (
       <button
         type="button"
@@ -252,9 +293,9 @@ export function MobileLookFooter(props: {
       className="-my-1.5 flex min-h-11 items-center justify-between gap-2 text-[0.72rem] leading-snug"
     >
       <div className="flex min-w-0 flex-1 items-center">{renderStatus()}</div>
-      {!props.lutApplied && (
+      {props.strengthReason && (
         <span id={props.strengthReasonId} className="sr-only">
-          {t('raw.strength.reason')}
+          {t(props.strengthReason)}
         </span>
       )}
       {reasonText && view.status === 'recommended' && (
@@ -264,14 +305,14 @@ export function MobileLookFooter(props: {
       )}
       <button
         type="button"
-        data-mobile-look-sources
-        onClick={props.onOpenSources}
+        data-mobile-look-looks
+        onClick={props.onOpenLooks}
         className={clsxm(
           footerTextButton,
           '-mr-1.5 shrink-0 px-1.5 font-semibold text-lf-on-photo-ink/72 hover:text-lf-on-photo-ink/92',
         )}
       >
-        {t('raw.mobile.lut.title')}
+        {t('raw.library.title')}
         <ChevronRight aria-hidden="true" className="size-3.5" />
       </button>
     </div>

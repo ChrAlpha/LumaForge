@@ -71,7 +71,7 @@ export function MobileMoreSheet(props: {
   open: boolean
   onClose: () => void
   pipelineSteps: Step[]
-  lutRows: Row[]
+  lookRows: Row[]
   fileRows: Row[]
 }) {
   const { t } = useI18n()
@@ -130,9 +130,9 @@ export function MobileMoreSheet(props: {
             </section>
             <section className="grid gap-2">
               <h3 className="m-0 text-[0.66rem] font-semibold uppercase tracking-wide text-lf-on-photo-ink/55">
-                {t('raw.mobile.more.lutHeading')}
+                {t('raw.mobile.more.lookHeading')}
               </h3>
-              <FactRows rows={props.lutRows} />
+              <FactRows rows={props.lookRows} />
             </section>
             <section className="grid gap-2">
               <h3 className="m-0 text-[0.66rem] font-semibold uppercase tracking-wide text-lf-on-photo-ink/55">

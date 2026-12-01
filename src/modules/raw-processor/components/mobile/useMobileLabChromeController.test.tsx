@@ -210,19 +210,19 @@ describe('useMobileLabChromeController', () => {
       expect(result.current.mode).toBe('tone')
     })
 
-    it('hands the deck to no tool, contract or LUT source, from callbacks old or new', () => {
+    it('hands the deck to no tool, contract or Looks sheet, from callbacks old or new', () => {
       const { result, held } = released()
       for (const surface of [held, result.current]) {
         act(() => surface.handleModeChange('look'))
         act(() => surface.openLookContract())
         act(() => surface.setLookView('contract'))
-        act(() => surface.openLutBrowser())
+        act(() => surface.openLooks('look'))
         act(() => surface.setScrubField({ kind: 'tone', key: 'userContrast' }))
       }
       expect(result.current.exportOpen).toBe(true)
       expect(result.current.mode).toBe('tone')
       expect(result.current.lookView).toBe('strip')
-      expect(result.current.lutBrowserOpen).toBe(false)
+      expect(result.current.looksSheet).toBeNull()
       expect(result.current.scrubField).toBeNull()
     })
 
