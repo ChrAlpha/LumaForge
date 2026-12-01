@@ -3,6 +3,7 @@ import type {
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 
+import type { ReferenceFrameHeader } from '../reference-frame'
 import type {
   CpuPreviewFailureReason,
   CpuPreviewRequest,
@@ -45,9 +46,15 @@ export class CpuPreviewClient {
   private inFlightRequest: PendingRender | null = null
   private pending: PendingRender | null = null
   private frameHandler:
-    | ((f: CpuPreviewFrame, request: PendingRender) => void)
-    | null = null
+    ((f: CpuPreviewFrame, request: PendingRender) => void) | null = null
   private errorHandler: ((r: CpuPreviewFailureReason) => void) | null = null
+  /** The reference frame the worker is decoding into the next source. */
+  private frameLoad: {
+    sourceId: string
+    resolve: (header: ReferenceFrameHeader) => void
+    reject: (error: Error) => void
+  } | null = null
+  private nextFrameId = 1
 
   constructor(
     private readonly factory: () => CpuPreviewWorkerLike = defaultWorkerFactory,
@@ -77,6 +84,7 @@ export class CpuPreviewClient {
     worker.onerror = () => {
       this.inFlightId = null
       this.pending = null
+      this.settleFrameLoad(new Error('worker-module-load-failed'))
       this.errorHandler?.('worker-module-load-failed')
     }
     this.worker = worker
@@ -103,6 +111,8 @@ export class CpuPreviewClient {
     this.sourceId = input.sourceId
     this.inFlightId = null
     this.pending = null
+    // The worker drops a reference frame still decoding once this arrives.
+    this.settleFrameLoad(new Error('superseded'))
     try {
       const copy = input.data.slice()
       worker.postMessage(
@@ -119,6 +129,46 @@ export class CpuPreviewClient {
       this.sourceId = null
       this.errorHandler?.('source-transfer-failed')
     }
+  }
+
+  /**
+   * Hand the worker an encoded reference frame to decode and load as the
+   * source; renders wait until it resolves with the frame's header. It
+   * rejects when the bytes are not a reference frame or the worker fails.
+   */
+  loadReferenceFrame(bytes: Uint8Array): Promise<ReferenceFrameHeader> {
+    const worker = this.ensureWorker()
+    if (!worker) return Promise.reject(new Error('worker-construction-failed'))
+    if (this.sourceId) {
+      try {
+        worker.postMessage({ type: 'disposeSource', sourceId: this.sourceId })
+      } catch {
+        // Best-effort cleanup; a failed cleanup must not crash the workspace.
+      }
+    }
+    this.sourceId = null
+    this.inFlightId = null
+    this.pending = null
+    this.settleFrameLoad(new Error('superseded'))
+    const sourceId = `reference-frame:${this.nextFrameId++}`
+    return new Promise<ReferenceFrameHeader>((resolve, reject) => {
+      this.frameLoad = { sourceId, resolve, reject }
+      try {
+        const copy = bytes.slice()
+        worker.postMessage(
+          { type: 'loadReferenceFrame', sourceId, bytes: copy },
+          [copy.buffer],
+        )
+      } catch {
+        this.settleFrameLoad(new Error('source-transfer-failed'))
+      }
+    })
+  }
+
+  private settleFrameLoad(error: Error) {
+    const load = this.frameLoad
+    this.frameLoad = null
+    load?.reject(error)
   }
 
   requestRender(req: PendingRender) {
@@ -158,6 +208,18 @@ export class CpuPreviewClient {
   }
 
   private handle(res: CpuPreviewResponse) {
+    const load = this.frameLoad
+    if (load && res.sourceId === load.sourceId) {
+      if (res.type === 'referenceFrameLoaded') {
+        this.frameLoad = null
+        this.sourceId = res.sourceId
+        load.resolve(res.header)
+      } else if (res.type === 'error') {
+        this.settleFrameLoad(new Error(res.reason))
+      }
+      return
+    }
+    if (res.type === 'referenceFrameLoaded') return
     if (res.type === 'error') {
       const sourceMatches = res.sourceId === this.sourceId
       const requestMatches =
@@ -199,6 +261,7 @@ export class CpuPreviewClient {
   }
 
   dispose() {
+    this.settleFrameLoad(new Error('disposed'))
     if (this.worker && this.sourceId) {
       this.worker.postMessage({
         type: 'disposeSource',

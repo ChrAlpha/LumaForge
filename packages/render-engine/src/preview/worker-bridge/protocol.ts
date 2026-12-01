@@ -3,6 +3,8 @@ import type {
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
 
+import type { ReferenceFrameHeader } from '../reference-frame'
+
 export type CpuPreviewVariant = 'processed' | 'neutral'
 
 export type CpuPreviewFailureReason =
@@ -10,6 +12,8 @@ export type CpuPreviewFailureReason =
   | 'worker-module-load-failed'
   | 'source-transfer-failed'
   | 'invalid-source-buffer'
+  /** The reference frame's bytes do not decode as one. */
+  | 'reference-frame-refused'
   | 'render-failed'
   | 'out-of-memory'
 
@@ -31,6 +35,11 @@ export type CpuPreviewRequest =
       hdrView?: HdrPreviewView
     }
   | { type: 'disposeSource'; sourceId: string }
+  /**
+   * The encoded reference frame, decoded here and loaded as the source, so
+   * the page's thread never inflates, predicts or hashes its samples.
+   */
+  | { type: 'loadReferenceFrame'; sourceId: string; bytes: Uint8Array }
 
 export type CpuPreviewResponse =
   | {
@@ -40,6 +49,12 @@ export type CpuPreviewResponse =
       rgba: Uint8ClampedArray
       width: number
       height: number
+    }
+  | {
+      /** The reference frame decoded and loaded as the source. */
+      type: 'referenceFrameLoaded'
+      sourceId: string
+      header: ReferenceFrameHeader
     }
   | {
       type: 'error'

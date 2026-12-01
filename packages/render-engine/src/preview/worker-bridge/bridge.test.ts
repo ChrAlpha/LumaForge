@@ -282,4 +282,92 @@ describe('cpuPreviewClient', () => {
     expect(errors).toEqual([])
     expect(frames).toEqual([currentRender.requestId])
   })
+
+  describe('the reference frame', () => {
+    const header = {
+      width: 2,
+      height: 1,
+      frame_sha256: 'f'.repeat(64),
+    } as never
+
+    it('hands the worker the encoded frame and renders the source it loads', async () => {
+      const { worker, posted, respond } = fakeWorker()
+      const client = new CpuPreviewClient(() => worker)
+      const bytes = new Uint8Array([1, 2, 3])
+      const loading = client.loadReferenceFrame(bytes)
+      const [load] = posted
+      expect(load).toMatchObject({ type: 'loadReferenceFrame' })
+      if (load.type !== 'loadReferenceFrame') throw new Error(load.type)
+      // A copy goes to the worker; the caller keeps its bytes.
+      expect(load.bytes).toEqual(bytes)
+      expect(load.bytes).not.toBe(bytes)
+
+      // Nothing renders before the worker has loaded the frame.
+      const onError = vi.fn()
+      client.onError(onError)
+      client.requestRender({ variant: 'neutral', graph })
+      expect(onError).toHaveBeenCalledWith('render-failed')
+
+      respond({ type: 'referenceFrameLoaded', sourceId: load.sourceId, header })
+      await expect(loading).resolves.toBe(header)
+      client.requestRender({ variant: 'neutral', graph })
+      expect(posted.at(-1)).toMatchObject({
+        type: 'render',
+        sourceId: load.sourceId,
+      })
+    })
+
+    it('rejects a frame the worker refuses, and a load a newer one replaced', async () => {
+      const { worker, posted, respond } = fakeWorker()
+      const client = new CpuPreviewClient(() => worker)
+      const first = client.loadReferenceFrame(new Uint8Array([1]))
+      const second = client.loadReferenceFrame(new Uint8Array([2]))
+      await expect(first).rejects.toThrow('superseded')
+      const [older, newer] = posted.filter(
+        (message) => message.type === 'loadReferenceFrame',
+      )
+      // The replaced load's late answer loads nothing.
+      respond({
+        type: 'referenceFrameLoaded',
+        sourceId: older.sourceId,
+        header,
+      })
+      respond({
+        type: 'error',
+        sourceId: newer.sourceId,
+        reason: 'reference-frame-refused',
+      })
+      await expect(second).rejects.toThrow('reference-frame-refused')
+      const onError = vi.fn()
+      client.onError(onError)
+      client.requestRender({ variant: 'neutral', graph })
+      expect(onError).toHaveBeenCalledWith('render-failed')
+    })
+
+    it('lets a source loaded meanwhile replace a frame still decoding', async () => {
+      const { worker, posted, respond } = fakeWorker()
+      const client = new CpuPreviewClient(() => worker)
+      const loading = client.loadReferenceFrame(new Uint8Array([1]))
+      const [load] = posted
+      client.loadSource({
+        sourceId: 'raw',
+        width: 1,
+        height: 1,
+        data: new Uint16Array(3),
+      })
+      await expect(loading).rejects.toThrow('superseded')
+      // The frame's late answer does not take the source back.
+      respond({ type: 'referenceFrameLoaded', sourceId: load.sourceId, header })
+      client.requestRender({ variant: 'neutral', graph })
+      expect(posted.at(-1)).toMatchObject({ type: 'render', sourceId: 'raw' })
+    })
+
+    it('rejects a load still running when the client is disposed', async () => {
+      const { worker } = fakeWorker()
+      const client = new CpuPreviewClient(() => worker)
+      const loading = client.loadReferenceFrame(new Uint8Array([1]))
+      client.dispose()
+      await expect(loading).rejects.toThrow('disposed')
+    })
+  })
 })

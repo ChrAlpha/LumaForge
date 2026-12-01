@@ -102,7 +102,10 @@ predates this file.
   `unsupported-schema`, `bad-payload` and `frame-mismatch`),
   `referenceFrameSha256` and their types. A reference frame stores the
   decoded RGB samples losslessly with their RAW render exposure and the RAW
-  they came from.
+  they came from. The CPU preview worker loads one as its source:
+  `CpuPreviewClient.loadReferenceFrame(bytes)` transfers the encoded frame,
+  the worker decodes it, and the promise resolves with its header or
+  rejects with `reference-frame-refused`.
 
 - File look sources take the `recipe` format. `parseLookRecord` and
   `parseRenderManifest` require a recipe source and a `recipe-rbf` operator
