@@ -848,6 +848,55 @@ describe('mobileLookDeck', () => {
       expect(onViewChange).toHaveBeenLastCalledWith('contract')
     })
 
+    it('still opens the contract when the import settles before the page reports the LUT', async () => {
+      // A render under way when the import lands carries the page a commit
+      // after the settle.
+      const onLookLoad = pendingImport()
+      const onViewChange = vi.fn()
+      const { container, rerenderDeck } = renderDeck(look({ onLookLoad }), {
+        onViewChange,
+      })
+      importCube(container, 'client.cube')
+      await act(async () => settle('loaded'))
+      expect(onViewChange).not.toHaveBeenCalledWith('contract')
+      rerenderDeck({ ...unknownFile(), onLookLoad })
+      expect(onViewChange).toHaveBeenLastCalledWith('contract')
+    })
+
+    it.each([
+      { order: 'settled first', settleFirst: true },
+      { order: 'reported first', settleFirst: false },
+    ])(
+      'opens nothing for the look already applied imported again, $order, nor for a later look',
+      async ({ settleFirst }) => {
+        const onLookLoad = pendingImport()
+        const onViewChange = vi.fn()
+        const pending = { ...unknownFile(), onLookLoad }
+        const { container, rerenderDeck } = renderDeck(pending, {
+          onViewChange,
+          initialView: 'strip',
+        })
+        importCube(container, 'client.cube')
+        // The same look lands again: a new page with the same identity.
+        const again = { ...pending, page: { ...pending.page! } }
+        if (settleFirst) await act(async () => settle('loaded'))
+        rerenderDeck(again)
+        if (!settleFirst) await act(async () => settle('loaded'))
+        expect(onViewChange).not.toHaveBeenCalledWith('contract')
+
+        // The import is over: a look landing later from elsewhere opens
+        // nothing by surprise.
+        rerenderDeck({
+          ...look({
+            page: pageFor('Other Look', 'f'.repeat(64)),
+            lookContract: pendingLookContract({ kind: 'unknown' }),
+          }),
+          onLookLoad,
+        })
+        expect(onViewChange).not.toHaveBeenCalledWith('contract')
+      },
+    )
+
     it.each([
       {
         after: 'an import that failed',
