@@ -40,7 +40,7 @@ type SurfaceAction = Exclude<ToolAction, TransformAction>
 const ACTIONS: SurfaceAction[] = [
   'edit',
   'strength',
-  'lutApplication',
+  'lookChange',
   'originalView',
   'split',
   'splitReset',
@@ -69,9 +69,9 @@ function input(
     transformActive: false,
     transformOverlayShown: false,
     transformExportBlock: null,
-    hasAppliedLut: true,
+    hasAppliedLook: true,
     canExport: true,
-    lutContractBlocksExport: false,
+    lookContractBlocksExport: false,
     canPreviewExport: true,
     hasExportResult: false,
     ...overrides,
@@ -103,8 +103,8 @@ function currentSurfaceRules(
     return {
       edit: !editorDisabled,
       // The look's strength draws on the reference frame before a source.
-      strength: !(exporting || released) && i.hasAppliedLut,
-      lutApplication: !(exporting || released),
+      strength: !(exporting || released) && i.hasAppliedLook,
+      lookChange: !(exporting || released),
       // The CPU stage's own toggle, or the GPU stage's view mode; the
       // export-ready handoff replaces either while the preview is released.
       originalView: i.hasImage && !released && !i.transformActive,
@@ -135,10 +135,10 @@ function currentSurfaceRules(
   const lensVisible = i.hasImage && !handoffActive
   return {
     edit: !mobileEditorDisabled,
-    strength: !mobileEditorDisabled && i.hasAppliedLut,
+    strength: !mobileEditorDisabled && i.hasAppliedLook,
     // The Look deck only exists with a photo, and the browser is disabled
     // while busy or released.
-    lutApplication: i.hasImage && !(busy || exporting || released),
+    lookChange: i.hasImage && !(busy || exporting || released),
     originalView: lensVisible && !i.transformActive,
     split: lensVisible && !i.transformActive && !cpu,
     splitReset: lensVisible && !i.transformActive && !cpu,
@@ -207,9 +207,9 @@ function* everyInput(): Generator<ToolAvailabilityInput> {
           for (const previewSuspended of [false, true])
             for (const transformActive of [false, true])
               for (const transformExportBlock of EXPORT_BLOCKS)
-                for (const hasAppliedLut of [false, true])
+                for (const hasAppliedLook of [false, true])
                   for (const canExport of [false, true])
-                    for (const lutContractBlocksExport of [false, true])
+                    for (const lookContractBlocksExport of [false, true])
                       for (const canPreviewExport of [false, true])
                         for (const hasExportResult of [false, true])
                           yield {
@@ -223,11 +223,11 @@ function* everyInput(): Generator<ToolAvailabilityInput> {
                             // overlay; guides alone are checked below.
                             transformOverlayShown: transformActive,
                             transformExportBlock,
-                            hasAppliedLut,
+                            hasAppliedLook,
                             canExport,
-                            lutContractBlocksExport: canExport
+                            lookContractBlocksExport: canExport
                               ? false
-                              : lutContractBlocksExport,
+                              : lookContractBlocksExport,
                             canPreviewExport,
                             hasExportResult,
                           }
@@ -420,14 +420,14 @@ describe('deriveToolAvailability', () => {
 
     expect(desktop.edit).toEqual({ available: true, reason: null })
     expect(desktop.strength).toEqual({ available: true, reason: null })
-    expect(desktop.lutApplication).toEqual({ available: true, reason: null })
+    expect(desktop.lookChange).toEqual({ available: true, reason: null })
     expect(desktop.split).toEqual({ available: true, reason: null })
     expect(desktop.originalView).toEqual({ available: true, reason: null })
 
     for (const action of [
       'edit',
       'strength',
-      'lutApplication',
+      'lookChange',
       'originalView',
       'split',
       'splitReset',
@@ -503,7 +503,7 @@ describe('deriveToolAvailability', () => {
 
   it('stages a LUT before a source on desktop, while mobile has no deck to take it', () => {
     const empty = { hasImage: false, status: 'idle' as const }
-    expect(deriveToolAvailability(input(empty)).lutApplication).toEqual({
+    expect(deriveToolAvailability(input(empty)).lookChange).toEqual({
       available: true,
       reason: null,
     })
@@ -527,7 +527,7 @@ describe('deriveToolAvailability', () => {
     const mobile = deriveToolAvailability(
       input({ ...empty, surface: 'mobile' }),
     )
-    expect(mobile.lutApplication).toEqual({
+    expect(mobile.lookChange).toEqual({
       available: false,
       reason: 'no-source',
     })
@@ -552,7 +552,7 @@ describe('deriveToolAvailability', () => {
         for (const action of [
           'edit',
           'strength',
-          'lutApplication',
+          'lookChange',
           'originalView',
           'split',
           'splitReset',
@@ -678,7 +678,7 @@ describe('deriveToolAvailability', () => {
         input({
           transformExportBlock: 'pending',
           canExport: false,
-          lutContractBlocksExport: true,
+          lookContractBlocksExport: true,
         }),
       ).fullExport,
     ).toEqual({ available: false, reason: 'transform-pending' })
@@ -698,22 +698,22 @@ describe('deriveToolAvailability', () => {
   it('says why strength is off without a LUT, after any edit lock', () => {
     for (const surface of ['desktop', 'mobile'] as const) {
       expect(
-        deriveToolAvailability(input({ surface, hasAppliedLut: false }))
+        deriveToolAvailability(input({ surface, hasAppliedLook: false }))
           .strength,
       ).toEqual({ available: false, reason: 'no-lut' })
       expect(
         deriveToolAvailability(
-          input({ surface, hasAppliedLut: false, previewSuspended: true }),
+          input({ surface, hasAppliedLook: false, previewSuspended: true }),
         ).strength,
       ).toEqual({ available: false, reason: 'preview-released' })
     }
     expect(
-      deriveToolAvailability(input({ hasAppliedLut: false, hasImage: false }))
+      deriveToolAvailability(input({ hasAppliedLook: false, hasImage: false }))
         .strength,
     ).toEqual({ available: false, reason: 'no-lut' })
     expect(
       deriveToolAvailability(
-        input({ surface: 'mobile', hasAppliedLut: false, hasImage: false }),
+        input({ surface: 'mobile', hasAppliedLook: false, hasImage: false }),
       ).strength,
     ).toEqual({ available: false, reason: 'no-source' })
   })
@@ -722,7 +722,7 @@ describe('deriveToolAvailability', () => {
     const empty = {
       hasImage: false,
       status: 'idle' as const,
-      hasAppliedLut: true,
+      hasAppliedLook: true,
     }
     expect(deriveToolAvailability(input(empty)).strength).toEqual({
       available: true,

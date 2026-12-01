@@ -18,7 +18,7 @@ interface SurfaceFacts {
   compareSupported?: boolean
   transform?: Pick<RawTransformFeature, 'active' | 'exportBlock'> &
     Partial<Pick<RawTransformFeature, 'showOverlay'>>
-  hasAppliedLut?: boolean
+  hasAppliedLook?: boolean
   canExport?: boolean
   canPreviewExport?: boolean
   hasExportResult?: boolean
@@ -41,9 +41,9 @@ function availabilityFor(
     transformActive: facts.transform?.active === true,
     transformOverlayShown: facts.transform?.showOverlay === true,
     transformExportBlock: facts.transform?.exportBlock ?? null,
-    hasAppliedLut: facts.hasAppliedLut === true,
+    hasAppliedLook: facts.hasAppliedLook === true,
     canExport: facts.canExport === true,
-    lutContractBlocksExport: false,
+    lookContractBlocksExport: false,
     canPreviewExport: facts.canPreviewExport === true,
     hasExportResult: facts.hasExportResult === true,
   })
@@ -65,7 +65,7 @@ export function toolAvailabilityFixture(props: {
 }): Record<ToolSurface, ToolAvailability> {
   const facts: SurfaceFacts = {
     ...props,
-    hasAppliedLut: Boolean(props.currentLutName),
+    hasAppliedLook: Boolean(props.currentLutName),
     hasExportResult: props.exportResult != null,
   }
   return {
@@ -89,7 +89,7 @@ export function mobileAvailabilityFixture(props: {
 }): ToolAvailability {
   return availabilityFor('mobile', {
     ...props,
-    hasAppliedLut: Boolean(props.lutBrowser?.currentLutName),
+    hasAppliedLook: Boolean(props.lutBrowser?.currentLutName),
     hasExportResult: props.exportResultKind != null,
   })
 }

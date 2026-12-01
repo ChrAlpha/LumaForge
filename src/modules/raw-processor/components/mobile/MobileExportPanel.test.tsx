@@ -106,14 +106,14 @@ describe('mobileExportPanel', () => {
   })
 
   it('offers to choose the LUT contract when that is what blocks export', async () => {
-    const onChooseLutContract = vi.fn()
+    const onChooseLookContract = vi.fn()
     renderPanel({
       canExport: false,
       disabledReason: {
         source: 'workflow',
         reason: { code: 'lut-input-unconfirmed' },
       },
-      onChooseLutContract,
+      onChooseLookContract,
     })
     expect(
       screen.getByText(
@@ -125,7 +125,7 @@ describe('mobileExportPanel', () => {
     const reason = document.querySelector('[data-export-unavailable-reason]')!
     expect(reason).toHaveAttribute('data-tone', 'contract')
     await userEvent.click(action)
-    expect(onChooseLutContract).toHaveBeenCalledOnce()
+    expect(onChooseLookContract).toHaveBeenCalledOnce()
   })
 
   it('offers no contract route for any other block', () => {
@@ -632,14 +632,14 @@ describe('mobileExportPanel', () => {
   })
 
   it('keeps the LUT contract route beside an interruption hint', async () => {
-    const onChooseLutContract = vi.fn()
+    const onChooseLookContract = vi.fn()
     renderPanel({
       canExport: false,
       disabledReason: {
         source: 'workflow',
         reason: { code: 'lut-input-unconfirmed' },
       },
-      onChooseLutContract,
+      onChooseLookContract,
       interruptionNote: INTERRUPTED_NOTE,
     })
 
@@ -650,7 +650,7 @@ describe('mobileExportPanel', () => {
     await userEvent.click(
       screen.getByRole('button', { name: /choose lut contract/i }),
     )
-    expect(onChooseLutContract).toHaveBeenCalledOnce()
+    expect(onChooseLookContract).toHaveBeenCalledOnce()
   })
 
   it('drops the interruption hint while an export runs and keeps its progress title', () => {

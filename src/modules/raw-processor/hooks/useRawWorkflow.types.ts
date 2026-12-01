@@ -112,8 +112,8 @@ export interface UseRawWorkflowReturn {
   dualGpuAllowed: boolean
   previewSuspended: boolean
   loadFile: (file: File) => Promise<void>
-  loadLUT: (file: File) => Promise<LookLoadOutcome>
-  loadOnlineLUT: (
+  loadLook: (file: File) => Promise<LookLoadOutcome>
+  loadOnlineEntry: (
     entry: ResolvedOnlineLUTEntry,
     options?: {
       signal?: AbortSignal
@@ -147,7 +147,7 @@ export interface UseRawWorkflowReturn {
    */
   resetCompareView: () => void
   setPreviewViewport: (viewport: PreviewViewport) => void
-  clearLUT: () => void
+  clearLook: () => void
   setToneParams: (params: Partial<ToneValue>) => void
   resetTone: () => void
   setColorParams: (params: Partial<ColorValue>) => void

@@ -91,8 +91,8 @@ function look(overrides: Partial<MobileLookControls> = {}): MobileLookControls {
     currentLutName: null,
     appliedLut: null,
     disabled: false,
-    onLutLoad: vi.fn(),
-    onLutClear: vi.fn(),
+    onLookLoad: vi.fn(),
+    onLookClear: vi.fn(),
     lookContract: null,
     onLutProfileSelect: vi.fn(),
     onlineLutSources: sourcesFixture(),
@@ -371,7 +371,7 @@ describe('mobileLookDeck', () => {
     renderDeck(controls)
     await userEvent.click(tile('Original'))
     expect(sources.cancelEntryLoad).toHaveBeenCalledOnce()
-    expect(controls.onLutClear).toHaveBeenCalledOnce()
+    expect(controls.onLookClear).toHaveBeenCalledOnce()
   })
 
   it('imports a .cube from its tile and stops a look on its way', async () => {
@@ -386,7 +386,7 @@ describe('mobileLookDeck', () => {
     expect(pick).toHaveBeenCalledOnce()
 
     const file = importCube(container, 'mine.cube')
-    expect(controls.onLutLoad).toHaveBeenCalledWith([file])
+    expect(controls.onLookLoad).toHaveBeenCalledWith([file])
     expect(sources.cancelEntryLoad).toHaveBeenCalled()
   })
 
@@ -516,7 +516,7 @@ describe('mobileLookDeck', () => {
       const onViewChange = vi.fn()
       renderDeck(controls, { onViewChange })
       // The look stays selected at its strength; only the preview drops it.
-      expect(controls.onLutClear).not.toHaveBeenCalled()
+      expect(controls.onLookClear).not.toHaveBeenCalled()
       expect(strength()).not.toHaveAttribute('data-disabled')
 
       await userEvent.click(screen.getByRole('button', { name: text }))
@@ -654,13 +654,13 @@ describe('mobileLookDeck', () => {
     })
 
     it('still opens the contract when the imported LUT lands before the import settles', async () => {
-      const onLutLoad = pendingImport()
+      const onLookLoad = pendingImport()
       const onViewChange = vi.fn()
-      const { container, rerenderDeck } = renderDeck(look({ onLutLoad }), {
+      const { container, rerenderDeck } = renderDeck(look({ onLookLoad }), {
         onViewChange,
       })
       importCube(container, 'client.cube')
-      rerenderDeck({ ...unknownFile(), onLutLoad })
+      rerenderDeck({ ...unknownFile(), onLookLoad })
       await act(async () => settle('loaded'))
       expect(onViewChange).toHaveBeenLastCalledWith('contract')
     })
@@ -686,8 +686,8 @@ describe('mobileLookDeck', () => {
       },
     ])('leaves the strip alone after $after', async ({ disarm, lands }) => {
       const onViewChange = vi.fn()
-      const onLutLoad = pendingImport()
-      const { container, rerenderDeck } = renderDeck(look({ onLutLoad }), {
+      const onLookLoad = pendingImport()
+      const { container, rerenderDeck } = renderDeck(look({ onLookLoad }), {
         onViewChange,
       })
       importCube(container, 'client.cube')

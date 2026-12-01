@@ -110,7 +110,7 @@ function createLoadOnlineLUT() {
  */
 function createPendingLoad() {
   let settle!: (outcome: LookLoadOutcome) => void
-  const loadOnlineLUT = vi.fn(
+  const loadOnlineEntry = vi.fn(
     (
       _entry: OnlineLUTEntry,
       options?: {
@@ -125,7 +125,7 @@ function createPendingLoad() {
       }),
   )
   return {
-    loadOnlineLUT,
+    loadOnlineEntry,
     settle: (outcome: LookLoadOutcome) => settle(outcome),
   }
 }
@@ -170,7 +170,7 @@ function storeSource(url: string) {
 
 function renderSources({
   wrapper,
-  loadOnlineLUT = createLoadOnlineLUT(),
+  loadOnlineEntry = createLoadOnlineLUT(),
   ...options
 }: Partial<UseOnlineLutSourcesOptions> & {
   wrapper?: typeof StrictMode
@@ -180,7 +180,7 @@ function renderSources({
       useOnlineLutSources({
         search: '',
         pathname: '/raw',
-        loadOnlineLUT,
+        loadOnlineEntry,
         ...options,
         ...props,
       }),
@@ -350,8 +350,8 @@ describe('useOnlineLutSources', () => {
 
   describe('entry loads', () => {
     it('shares the loading entry and its progress, then marks it failed', async () => {
-      const { loadOnlineLUT, settle } = createPendingLoad()
-      const { result } = await renderListedCatalog({ loadOnlineLUT })
+      const { loadOnlineEntry, settle } = createPendingLoad()
+      const { result } = await renderListedCatalog({ loadOnlineEntry })
       let loading!: Promise<LookLoadOutcome>
       act(() => {
         loading = result.current.loadEntry(ENTRY_ID)
@@ -377,17 +377,17 @@ describe('useOnlineLutSources', () => {
     })
 
     it('ignores a second load while one is in flight', async () => {
-      const { loadOnlineLUT, settle } = createPendingLoad()
-      const { result } = await renderListedCatalog({ loadOnlineLUT })
+      const { loadOnlineEntry, settle } = createPendingLoad()
+      const { result } = await renderListedCatalog({ loadOnlineEntry })
       let first!: Promise<LookLoadOutcome>
       act(() => {
         first = result.current.loadEntry(ENTRY_ID)
       })
-      await waitFor(() => expect(loadOnlineLUT).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(loadOnlineEntry).toHaveBeenCalledTimes(1))
 
       // A second surface racing in does not take the active load's slot.
       await expect(result.current.loadEntry(ENTRY_ID)).resolves.toBe('aborted')
-      expect(loadOnlineLUT).toHaveBeenCalledTimes(1)
+      expect(loadOnlineEntry).toHaveBeenCalledTimes(1)
 
       await act(async () => {
         settle('loaded')
@@ -397,20 +397,20 @@ describe('useOnlineLutSources', () => {
     })
 
     it('releases the lock on cancel so another entry can load in the same tap', async () => {
-      const { loadOnlineLUT } = createPendingLoad()
-      const { result } = await renderListedCatalog({ loadOnlineLUT })
+      const { loadOnlineEntry } = createPendingLoad()
+      const { result } = await renderListedCatalog({ loadOnlineEntry })
       let first!: Promise<LookLoadOutcome>
       let second!: Promise<LookLoadOutcome>
       act(() => {
         first = result.current.loadEntry(ENTRY_ID)
       })
-      await waitFor(() => expect(loadOnlineLUT).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(loadOnlineEntry).toHaveBeenCalledTimes(1))
 
       await act(async () => {
         result.current.cancelEntryLoad()
         second = result.current.loadEntry(ENTRY_ID)
         await expect(first).resolves.toBe('aborted')
-        await vi.waitFor(() => expect(loadOnlineLUT).toHaveBeenCalledTimes(2))
+        await vi.waitFor(() => expect(loadOnlineEntry).toHaveBeenCalledTimes(2))
       })
       // The aborted load's cleanup leaves the new load's state alone.
       expect(result.current.loadingEntryId).toBe(ENTRY_ID)
@@ -450,9 +450,9 @@ describe('useOnlineLutSources', () => {
     })
 
     it('retains issues and permits retry without applying the listing when the entry is invalid', async () => {
-      const loadOnlineLUT = createLoadOnlineLUT()
+      const loadOnlineEntry = createLoadOnlineLUT()
       const { result } = await renderListedCatalog(
-        { loadOnlineLUT },
+        { loadOnlineEntry },
         { [entryUrl]: {} },
       )
       await act(async () => {
@@ -462,20 +462,20 @@ describe('useOnlineLutSources', () => {
         expect.objectContaining({ code: 'invalid-entry', sourceUrl: entryUrl }),
       )
       expect(result.current.failedEntryId).toBe(ENTRY_ID)
-      expect(loadOnlineLUT).not.toHaveBeenCalled()
+      expect(loadOnlineEntry).not.toHaveBeenCalled()
 
       setupFetchJson()
       await act(async () => {
         expect(await result.current.loadEntry(ENTRY_ID)).toBe('loaded')
       })
-      expect(loadOnlineLUT).toHaveBeenCalledOnce()
+      expect(loadOnlineEntry).toHaveBeenCalledOnce()
       expect(result.current.state.issues).toEqual([])
     })
 
     it('loads the resolved entry manifest but keeps the title the catalog listed', async () => {
-      const loadOnlineLUT = createLoadOnlineLUT()
+      const loadOnlineEntry = createLoadOnlineLUT()
       const { result } = await renderListedCatalog(
-        { loadOnlineLUT },
+        { loadOnlineEntry },
         // The entry manifest names the look without its brand.
         { [entryUrl]: entryManifest({ title: '2383 Rec.709' }) },
       )
@@ -488,7 +488,7 @@ describe('useOnlineLutSources', () => {
         catalogUrl,
         entryUrl,
       ])
-      expect(loadOnlineLUT).toHaveBeenCalledWith(
+      expect(loadOnlineEntry).toHaveBeenCalledWith(
         expect.objectContaining({
           title: '2383 Rec.709',
           trustedContract: expect.objectContaining({ inputTransfer: 'logc3' }),
@@ -511,11 +511,11 @@ describe('useOnlineLutSources', () => {
       })
       // Not paired until the session reports the hash it applied.
       expect(result.current.loadedEntry).toBeNull()
-      rerender({ appliedLutSha256: sha256 })
+      rerender({ appliedSourceSha256: sha256 })
       expect(result.current.loadedEntry).toEqual({ entryId, sha256 })
 
       // A later LUT from elsewhere does not re-pair the entry.
-      rerender({ appliedLutSha256: 'e'.repeat(64) })
+      rerender({ appliedSourceSha256: 'e'.repeat(64) })
       expect(result.current.loadedEntry).toEqual({ entryId, sha256 })
     })
   })
@@ -534,8 +534,8 @@ describe('useOnlineLutSources', () => {
       async (_, wrapper) => {
         storeSource(catalogUrl)
         const { requests } = setupDeferredFetchJson()
-        const loadOnlineLUT = createLoadOnlineLUT()
-        const { result, rerender } = renderSources({ loadOnlineLUT, wrapper })
+        const loadOnlineEntry = createLoadOnlineLUT()
+        const { result, rerender } = renderSources({ loadOnlineEntry, wrapper })
         await flushEffects()
         rerender({})
         await flushEffects()
@@ -582,7 +582,7 @@ describe('useOnlineLutSources', () => {
         expect(result.current.catalogActivation).toBe('ready')
         expect(result.current.state.entries).toHaveLength(2)
         // Listing a catalog never applies a look.
-        expect(loadOnlineLUT).not.toHaveBeenCalled()
+        expect(loadOnlineEntry).not.toHaveBeenCalled()
         expect(result.current.loadedEntry).toBeNull()
       },
     )

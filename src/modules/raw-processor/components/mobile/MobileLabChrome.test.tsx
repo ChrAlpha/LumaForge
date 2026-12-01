@@ -62,8 +62,8 @@ const base = {
   lutBrowser: {
     currentLutName: null,
     disabled: false,
-    onLutLoad: vi.fn(),
-    onLutClear: vi.fn(),
+    onLookLoad: vi.fn(),
+    onLookClear: vi.fn(),
     lookContract: null,
     onLutProfileSelect: vi.fn(),
     onlineLutSources: undefined,
@@ -305,8 +305,8 @@ describe('mobileLabChrome', () => {
           currentLutName: 'unknown-look.cube',
           lookContract: pendingLookContract({ kind: 'unknown' }),
         }}
-        exportPanel={({ onChooseLutContract }) => (
-          <button type="button" onClick={onChooseLutContract}>
+        exportPanel={({ onChooseLookContract }) => (
+          <button type="button" onClick={onChooseLookContract}>
             Choose LUT contract
           </button>
         )}

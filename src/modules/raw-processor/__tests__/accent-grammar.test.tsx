@@ -50,8 +50,8 @@ const chromeSources = [
 const lutBrowser = {
   currentLutName: null,
   disabled: false,
-  onLutLoad: vi.fn(),
-  onLutClear: vi.fn(),
+  onLookLoad: vi.fn(),
+  onLookClear: vi.fn(),
   lookContract: null,
   onLutProfileSelect: vi.fn(),
   onlineLutSources: undefined,
@@ -112,7 +112,7 @@ describe('raw lab accent grammar', () => {
       },
     }
     const { container, rerender } = render(
-      exportPanel({ ...blocked, onChooseLutContract: vi.fn() }),
+      exportPanel({ ...blocked, onChooseLookContract: vi.fn() }),
     )
     const reason = () =>
       container.querySelector('[data-export-unavailable-reason]')!.outerHTML

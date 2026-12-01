@@ -33,7 +33,7 @@ type UseRawLookStageInput = {
   looks: LookAccess
   scheduleToast: (notify: () => void) => void
   invalidateExportGraph: () => void
-  canApplyLoadedLut: () => boolean
+  canChangeLook: () => boolean
 }
 
 /**
@@ -94,7 +94,7 @@ export function useRawLookStage({
   looks,
   scheduleToast,
   invalidateExportGraph,
-  canApplyLoadedLut,
+  canChangeLook,
 }: UseRawLookStageInput) {
   const activeLook = useActiveLookValue()
 
@@ -117,22 +117,22 @@ export function useRawLookStage({
       store: rawWorkflowStore,
       looks,
       sequence: sequenceRef,
-      services: { notify, invalidateExportGraph, canApplyLoadedLut },
+      services: { notify, invalidateExportGraph, canChangeLook },
     }),
-    [canApplyLoadedLut, invalidateExportGraph, looks, notify],
+    [canChangeLook, invalidateExportGraph, looks, notify],
   )
 
   const fileLoadRef = useRef<AbortController | null>(null)
-  const cancelLUTFileLoad = useCallback(() => {
+  const cancelLookFileLoad = useCallback(() => {
     fileLoadRef.current?.abort()
     fileLoadRef.current = null
   }, [])
   // A local pick belongs to the workflow that started it: one still reading
   // or resolving when the workflow unmounts never lands on the look the
   // store keeps for a return to /raw.
-  useEffect(() => cancelLUTFileLoad, [cancelLUTFileLoad])
+  useEffect(() => cancelLookFileLoad, [cancelLookFileLoad])
   // The newest local pick wins: a file still reading or resolving is dropped.
-  const loadLUT = useCallback(
+  const loadLook = useCallback(
     async (file: File) => {
       fileLoadRef.current?.abort()
       const controller = new AbortController()
@@ -148,7 +148,7 @@ export function useRawLookStage({
     [lookCtx],
   )
 
-  const loadOnlineLUT = useCallback(
+  const loadOnlineEntry = useCallback(
     (
       entry: ResolvedOnlineLUTEntry,
       options?: {
@@ -213,7 +213,7 @@ export function useRawLookStage({
     [invalidateExportGraph],
   )
 
-  const clearLUT = useCallback(() => {
+  const clearLook = useCallback(() => {
     clearActiveLook(lookCtx)
     const message = t('raw.look.toast.cleared')
     scheduleToast(() => toast.info(message))
@@ -224,9 +224,9 @@ export function useRawLookStage({
   return {
     activeLook,
     currentLutName: activeLook?.title ?? null,
-    loadLUT,
-    cancelLUTFileLoad,
-    loadOnlineLUT,
+    loadLook,
+    cancelLookFileLoad,
+    loadOnlineEntry,
     selectLUTProfile,
     tryLookContract,
     keepLook,
@@ -234,7 +234,7 @@ export function useRawLookStage({
     removeLook,
     exportLook,
     setIntensity,
-    clearLUT,
+    clearLook,
     ...adjustmentActions,
   }
 }

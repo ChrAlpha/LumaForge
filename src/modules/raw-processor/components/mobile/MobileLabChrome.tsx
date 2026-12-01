@@ -79,11 +79,11 @@ export function MobileLabChrome(props: {
   lutBrowser: MobileLookControls
   /**
    * Rendered in the deck while export is open. `onClose` hands the deck
-   * back; `onChooseLutContract` hands it to Look's contract view.
+   * back; `onChooseLookContract` hands it to Look's contract view.
    */
   exportPanel: (controls: {
     onClose: () => void
-    onChooseLutContract: () => void
+    onChooseLookContract: () => void
   }) => ReactNode
   /**
    * The File & pipeline details sheet, open while the chrome says so. It
@@ -434,7 +434,7 @@ export function MobileLabChrome(props: {
                 lutBrowser={props.lutBrowser}
                 exportPanel={props.exportPanel({
                   onClose: closeExportPanel,
-                  onChooseLutContract: openLookContract,
+                  onChooseLookContract: openLookContract,
                 })}
                 onScrubChange={setScrubField}
                 onOpenLutBrowser={openLutBrowser}
