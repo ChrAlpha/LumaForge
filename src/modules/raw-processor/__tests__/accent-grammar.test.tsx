@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import { CpuPreviewBanner } from '../components/CpuPreviewBanner'
+import { mobileLookControlsFixture } from '../components/mobile/mobile-look-controls.fixture'
 import { MobileEmptyState } from '../components/mobile/MobileEmptyState'
 import { MobileExportAction } from '../components/mobile/MobileExportAction'
 import { MobileExportPanel } from '../components/mobile/MobileExportPanel'
@@ -46,16 +47,6 @@ const chromeSources = [
   file: relative(RAW_ROOT, path),
   source: readFileSync(path, 'utf8'),
 }))
-
-const lutBrowser = {
-  currentLutName: null,
-  disabled: false,
-  onLookLoad: vi.fn(),
-  onLookClear: vi.fn(),
-  lookContract: null,
-  onLutProfileSelect: vi.fn(),
-  onlineLutSources: undefined,
-}
 
 function exportPanel(
   overrides: Partial<ComponentProps<typeof MobileExportPanel>> = {},
@@ -174,16 +165,16 @@ describe('raw lab accent grammar', () => {
     expect(screen.getByRole('tablist').innerHTML).not.toMatch(/amber|lf-green/)
   })
 
-  it('keeps the Look deck neutral without a LUT and with a confirmed contract', () => {
+  it('keeps the Look deck neutral without a look and with a confirmed contract', () => {
     const { container, getByRole, rerender } = render(
       <MobileLookDeck
-        look={lutBrowser}
-        onOpenSources={vi.fn()}
+        look={mobileLookControlsFixture()}
+        onOpenLooks={vi.fn()}
         view="strip"
         onViewChange={vi.fn()}
       />,
     )
-    expect(getByRole('button', { name: /lut sources/i }).className).not.toMatch(
+    expect(getByRole('button', { name: /^looks$/i }).className).not.toMatch(
       /amber/,
     )
     expect(container.innerHTML).not.toMatch(/amber/)
@@ -197,12 +188,11 @@ describe('raw lab accent grammar', () => {
     }
     rerender(
       <MobileLookDeck
-        look={{
-          ...lutBrowser,
-          currentLutName: 'Film.cube',
+        look={mobileLookControlsFixture({
+          lookTitle: 'Film.cube',
           lookContract: confirmedLookContract(displayLook),
-        }}
-        onOpenSources={vi.fn()}
+        })}
+        onOpenLooks={vi.fn()}
         view="strip"
         onViewChange={vi.fn()}
       />,
@@ -211,15 +201,14 @@ describe('raw lab accent grammar', () => {
     expect(container.innerHTML).not.toMatch(/amber/)
   })
 
-  it('keeps amber on a LUT contract that still needs a choice', () => {
+  it('keeps amber on a look contract that still needs a choice', () => {
     const { container } = render(
       <MobileLookDeck
-        look={{
-          ...lutBrowser,
-          currentLutName: 'Film.cube',
+        look={mobileLookControlsFixture({
+          lookTitle: 'Film.cube',
           lookContract: pendingLookContract({ kind: 'unknown' }),
-        }}
-        onOpenSources={vi.fn()}
+        })}
+        onOpenLooks={vi.fn()}
         view="strip"
         onViewChange={vi.fn()}
       />,

@@ -2,7 +2,7 @@
  * Dropzone component for loading RAW files and LUTs via drag and drop.
  */
 
-import { Upload, X } from 'lucide-react'
+import { Upload } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useCallback, useId, useRef, useState } from 'react'
 
@@ -262,65 +262,39 @@ export function Dropzone({
 }
 
 /**
- * Small dropzone for LUT files.
+ * The small dropzone that adds a look file: a cube, a Camera Raw profile or
+ * a recipe.
  */
-export function LutDropzone({
+export function LookDropzone({
   onFileDrop,
-  currentLut,
-  onClear,
   disabled,
 }: {
   onFileDrop: (files: File[]) => void
-  currentLut?: string | null
-  onClear?: () => void
   disabled?: boolean
 }) {
   const { t } = useI18n()
-  const label = currentLut
-    ? t('raw.lut.selectedAria', { name: currentLut })
-    : t('raw.lut.add')
 
   return (
-    <div className="flex min-w-0 max-w-full items-stretch gap-2 overflow-hidden">
-      <Dropzone
-        onFileDrop={onFileDrop}
-        accept={LOOK_FILE_ACCEPT}
-        disabled={disabled}
-        interactiveMotion={false}
-        aria-label={label}
-        data-raw-lut="dropzone"
-        className="min-h-9 min-w-0 flex-1 rounded-md bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.04)] px-2 py-1.5 text-[0.78rem] font-semibold leading-tight text-lf-on-surface/75 shadow-none transition-colors duration-150 hover:bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] hover:text-lf-on-surface focus-within:ring-2 focus-within:ring-lf-green/30 disabled:opacity-50"
-      >
-        <div className="flex min-h-full min-w-0 items-center gap-2">
-          <span
-            className="grid size-6 shrink-0 place-items-center rounded-[5px] bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] text-lf-on-surface/65 [&_svg]:size-[13px] [&_svg]:stroke-[2]"
-            aria-hidden="true"
-          >
-            <Upload aria-hidden="true" />
-          </span>
-          <span
-            className="block min-w-0 max-w-full truncate"
-            title={currentLut ?? undefined}
-          >
-            {currentLut || t('raw.lut.add')}
-          </span>
-        </div>
-      </Dropzone>
-      {currentLut && onClear && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation()
-            onClear()
-          }}
-          className="relative inline-flex min-h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.04)] text-lf-on-surface/55 transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.08)] hover:text-lf-on-surface focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-lf-green [&_svg]:size-[15px] [&_svg]:stroke-[1.75]"
-          data-raw-lut="dropzone-clear"
-          aria-label={t('raw.lut.clear')}
-          title={t('raw.lut.clear')}
+    <Dropzone
+      onFileDrop={onFileDrop}
+      accept={LOOK_FILE_ACCEPT}
+      disabled={disabled}
+      interactiveMotion={false}
+      aria-label={t('raw.lut.add')}
+      data-raw-lut="dropzone"
+      className="min-h-9 min-w-0 rounded-md bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.04)] px-2 py-1.5 text-[0.78rem] font-semibold leading-tight text-lf-on-surface/75 shadow-none transition-colors duration-150 hover:bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] hover:text-lf-on-surface focus-within:ring-2 focus-within:ring-lf-green/30 disabled:opacity-50"
+    >
+      <div className="flex min-h-full min-w-0 items-center gap-2">
+        <span
+          className="grid size-6 shrink-0 place-items-center rounded-[5px] bg-[oklch(from_var(--color-lf-on-surface)_l_c_h_/_0.06)] text-lf-on-surface/65 [&_svg]:size-[13px] [&_svg]:stroke-[2]"
+          aria-hidden="true"
         >
-          <X aria-hidden="true" />
-        </button>
-      )}
-    </div>
+          <Upload aria-hidden="true" />
+        </span>
+        <span className="block min-w-0 max-w-full truncate">
+          {t('raw.lut.add')}
+        </span>
+      </div>
+    </Dropzone>
   )
 }

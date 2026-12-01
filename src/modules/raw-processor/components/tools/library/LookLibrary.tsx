@@ -8,7 +8,7 @@ import type { LibraryEntry } from '~/lib/looks/look-library'
 import type { LookLibraryView } from '../../../hooks/stages/look/useLookLibraryView'
 import type { UseOnlineLutSourcesResult } from '../../../hooks/useOnlineLutSources'
 import type { LookPageState } from '../../../services/look/active-look'
-import { LutDropzone } from '../../Dropzone'
+import { LookDropzone } from '../../Dropzone'
 import { OnlineLutSourceControls } from '../lut/OnlineLutSourceControls'
 
 const ROW_CLASS =
@@ -54,7 +54,7 @@ export const LookLibrary = memo(
         aria-label={t('raw.library.aria')}
         data-raw-look-library={library.status}
       >
-        <LutDropzone onFileDrop={onLookLoad} disabled={disabled} />
+        <LookDropzone onFileDrop={onLookLoad} disabled={disabled} />
 
         {candidate && (
           <div
@@ -150,7 +150,10 @@ export const LookLibrary = memo(
             <h3 className="m-0 text-[0.68rem] font-semibold uppercase tracking-[0.08em] text-lf-on-surface/55">
               {t('raw.library.catalogs')}
             </h3>
-            <OnlineLutSourceControls onlineLutSources={onlineLutSources} />
+            <OnlineLutSourceControls
+              onlineLutSources={onlineLutSources}
+              disabled={disabled}
+            />
           </fieldset>
         )}
       </section>

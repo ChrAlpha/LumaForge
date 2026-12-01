@@ -134,7 +134,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Sony Look.cube',
+        lookTitle: 'Sony Look.cube',
         lookContract: pendingLookContract(
           { kind: 'recommended', recommendations: [profile] },
           'abc123',
@@ -193,7 +193,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Sony Look.cube',
+        lookTitle: 'Sony Look.cube',
         lookContract: confirmedLookContract(profile, {
           sourceKey: 'toggle-contract',
         }),
@@ -220,13 +220,36 @@ describe('desktop LUT contract status', () => {
     expect(trigger).toHaveFocus()
   })
 
+  it('closes the open LUT contract browser when an export holds the look, and leaves it closed', async () => {
+    const user = userEvent.setup()
+    const props = surfaceProps({
+      lookTitle: 'Sony Look.cube',
+      lookContract: confirmedLookContract(
+        getLUTColorProfile('sony-sgamut3cine-slog3')!,
+        { sourceKey: 'held-contract' },
+      ),
+    })
+    const view = renderRawToolSurface(props)
+    await user.click(
+      screen.getByRole('button', { name: 'Change LUT contract' }),
+    )
+    const browser = { name: 'LUT contract browser' }
+    expect(screen.getByRole('dialog', browser)).toBeInTheDocument()
+
+    // The browser is portaled outside the card the hold disables.
+    view.rerender({ ...props, isExporting: true })
+    expect(screen.queryByRole('dialog', browser)).toBeNull()
+    view.rerender(props)
+    expect(screen.queryByRole('dialog', browser)).toBeNull()
+  })
+
   it('lets the open LUT contract trigger toggle through the modal layer', async () => {
     const user = userEvent.setup()
     const profile = getLUTColorProfile('sony-sgamut3cine-slog3')!
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Sony Look.cube',
+        lookTitle: 'Sony Look.cube',
         lookContract: confirmedLookContract(profile, {
           sourceKey: 'toggle-contract',
         }),
@@ -264,7 +287,7 @@ describe('desktop LUT contract status', () => {
     ({ contract, label }) => {
       renderRawToolSurface(
         surfaceProps({
-          currentLutName: 'Print.cube',
+          lookTitle: 'Print.cube',
           lookContract: {
             sourceKey: 'print',
             contract,
@@ -284,7 +307,7 @@ describe('desktop LUT contract status', () => {
     const profile = getLUTColorProfile('display-srgb')!
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Neon.xmp',
+        lookTitle: 'Neon.xmp',
         lookContract: confirmedLookContract(profile, { fixed: true }),
       }),
     )
@@ -305,7 +328,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Panasonic Look.cube',
+        lookTitle: 'Panasonic Look.cube',
         lookContract: confirmedLookContract(profile, { sourceKey: 'abc123' }),
       }),
     )
@@ -326,7 +349,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Panasonic Look.cube',
+        lookTitle: 'Panasonic Look.cube',
         lookContract: confirmedLookContract(profile, { sourceKey: 'abc123' }),
       }),
     )
@@ -343,7 +366,7 @@ describe('desktop LUT contract status', () => {
     const canonProfile = getLUTColorProfile('canon-cinema-gamut-clog3')!
 
     const firstLutProps = surfaceProps({
-      currentLutName: 'Sony Look.cube',
+      lookTitle: 'Sony Look.cube',
       lookContract: confirmedLookContract(sonyProfile, {
         sourceKey: 'first-lut',
       }),
@@ -364,7 +387,7 @@ describe('desktop LUT contract status', () => {
 
     rerender(
       surfaceProps({
-        currentLutName: 'Canon Look.cube',
+        lookTitle: 'Canon Look.cube',
         lookContract: confirmedLookContract(canonProfile, {
           sourceKey: 'second-lut',
         }),
@@ -389,7 +412,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Unknown Look.cube',
+        lookTitle: 'Unknown Look.cube',
         lookContract: pendingLookContract({ kind: 'unknown' }, 'def456'),
         onLookContractTry,
       }),
@@ -470,7 +493,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Unknown Look.cube',
+        lookTitle: 'Unknown Look.cube',
         lookContract: pendingLookContract(
           { kind: 'recommended', recommendations: [suggestion] },
           'ghi789',
@@ -506,7 +529,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface(
       surfaceProps({
-        currentLutName: 'Cineon Output.cube',
+        lookTitle: 'Cineon Output.cube',
         lookContract: pendingLookContract(
           { kind: 'unsupported-output', recommendations: [suggestion] },
           'jkl012',
@@ -535,7 +558,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface({
       ...surfaceProps(),
-      currentLutName: 'SLog3SGamut3.CineToLC_709.cube',
+      lookTitle: 'SLog3SGamut3.CineToLC_709.cube',
       lookContract: confirmedLookContract(resolvedProfile, {
         sourceKey: 'stable-catalog-lut',
       }),
@@ -574,7 +597,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface({
       ...surfaceProps(),
-      currentLutName: 'stable-catalog-look.cube',
+      lookTitle: 'stable-catalog-look.cube',
       lookContract: pendingLookContract(
         {
           kind: 'recommended',
@@ -610,7 +633,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface({
       ...surfaceProps(),
-      currentLutName: 'VLog-to-Rec709.cube',
+      lookTitle: 'VLog-to-Rec709.cube',
       lookContract: pendingLookContract(
         { kind: 'recommended', recommendations: [completeProfile] },
         'vlog-rec709',
@@ -644,7 +667,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface({
       ...surfaceProps(),
-      currentLutName: 'VLog-to-Rec709.cube',
+      lookTitle: 'VLog-to-Rec709.cube',
       onLookContractTry,
       lookContract: pendingLookContract(
         { kind: 'recommended', recommendations: [completeProfile] },
@@ -663,7 +686,7 @@ describe('desktop LUT contract status', () => {
 
     renderRawToolSurface({
       ...surfaceProps(),
-      currentLutName: 'VLog-Look.cube',
+      lookTitle: 'VLog-Look.cube',
       lookContract: pendingLookContract(
         { kind: 'recommended', recommendations: [vlog709] },
         'vlog-look',

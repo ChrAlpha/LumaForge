@@ -1,3 +1,4 @@
+import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { AnimatePresence, m } from 'motion/react'
 import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -31,7 +32,7 @@ import {
 } from './MobileFloatingOverlays'
 import { MobileLabModeDock } from './MobileLabModeDock'
 import type { MobileLookControls } from './MobileLookDeck'
-import { MobileLutBrowser } from './MobileLutBrowser'
+import { MobileLooksSheet } from './MobileLooksSheet'
 import { isMobileDeckVisible } from './MobileModeDock'
 import { MobileTopbar } from './MobileTopbar'
 import type { MobileLabViewMode } from './useMobileLabChromeController'
@@ -76,7 +77,7 @@ export function MobileLabChrome(props: {
   runtimeReadinessState?: RawRuntimeReadinessState
   onPrepareRuntime?: () => void
   cpuPreviewNotice?: CpuPreviewNotice
-  lutBrowser: MobileLookControls
+  look: MobileLookControls
   /**
    * Rendered in the deck while export is open. `onClose` hands the deck
    * back; `onChooseLookContract` hands it to Look's contract view.
@@ -104,7 +105,7 @@ export function MobileLabChrome(props: {
     mode,
     scrubField,
     moreOpen,
-    lutBrowserOpen,
+    looksSheet,
     lookView,
     peeking,
     immersive,
@@ -125,8 +126,8 @@ export function MobileLabChrome(props: {
     startLensPeek,
     endLensPeek,
     exitImmersive,
-    openLutBrowser,
-    closeLutBrowser,
+    openLooks,
+    closeLooks,
     setLookView,
     openLookContract,
     handleModeChange,
@@ -142,8 +143,8 @@ export function MobileLabChrome(props: {
     onViewModeChange: props.onViewModeChange,
     compareDisabled,
     compareMode,
-    appliedLookKey: props.lutBrowser.currentLutName
-      ? `${props.lutBrowser.appliedLut?.sha256 ?? ''}|${props.lutBrowser.currentLutName}`
+    appliedLookKey: props.look.page
+      ? `${lookSourceSha256(props.look.page.source)}|${props.look.page.title}`
       : null,
   })
   const lensVisible =
@@ -199,7 +200,7 @@ export function MobileLabChrome(props: {
     !exportOpen &&
     mode === 'look' &&
     lookView === 'strip'
-  const activateCatalogs = props.lutBrowser.onlineLutSources?.activateCatalogs
+  const activateCatalogs = props.look.onlineLutSources?.activateCatalogs
   useEffect(() => {
     if (lookStripVisible) activateCatalogs?.()
   }, [activateCatalogs, lookStripVisible])
@@ -431,13 +432,13 @@ export function MobileLabChrome(props: {
                 onCollapse={() => setDockExpanded(false)}
                 scrubbing={focusActive}
                 prefersReduced={prefersReduced}
-                lutBrowser={props.lutBrowser}
+                look={props.look}
                 exportPanel={props.exportPanel({
                   onClose: closeExportPanel,
                   onChooseLookContract: openLookContract,
                 })}
                 onScrubChange={setScrubField}
-                onOpenLutBrowser={openLutBrowser}
+                onOpenLooks={openLooks}
                 lookView={lookView}
                 onLookViewChange={setLookView}
                 deckHeight={layout.deckHeight}
@@ -449,11 +450,11 @@ export function MobileLabChrome(props: {
         )}
       </AnimatePresence>
 
-      <MobileLutBrowser
-        open={!handoffActive && lutBrowserOpen}
-        onClose={closeLutBrowser}
-        disabled={props.lutBrowser.disabled}
-        onlineLutSources={props.lutBrowser.onlineLutSources}
+      <MobileLooksSheet
+        openOn={handoffActive ? null : looksSheet}
+        onClose={closeLooks}
+        look={props.look}
+        onChangeContract={openLookContract}
       />
 
       {props.moreSheet({

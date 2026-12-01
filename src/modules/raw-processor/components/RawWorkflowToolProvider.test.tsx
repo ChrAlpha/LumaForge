@@ -93,6 +93,8 @@ function workflowFixture(overrides: Record<string, unknown> = {}) {
     exportShareCapability: { available: false, reasonCode: 'no-result' },
     canExport: true,
     canPreviewExport: true,
+    activeLook: null,
+    lookLibrary: { status: 'ready', entries: [] },
     setIntensity: vi.fn(),
     setToneParams: vi.fn(),
     resetTone: vi.fn(),
@@ -101,7 +103,7 @@ function workflowFixture(overrides: Record<string, unknown> = {}) {
     setSelectiveColorBand: vi.fn(),
     resetSelectiveColor: vi.fn(),
     clearLook: vi.fn(),
-    selectLUTProfile: vi.fn(),
+    tryLookContract: vi.fn(),
     setViewMode: vi.fn(),
     setCompareSplit: vi.fn(),
     exportPreviewImage: vi.fn(),
@@ -229,7 +231,7 @@ function editThroughCommands(commands: RawToolCommands) {
   commands.onIntensityChange(0.4)
   void commands.onLookLoad([new File(['LUT_3D_SIZE 2'], 'look.cube')])
   commands.onLookClear()
-  commands.onLutProfileSelect({ id: 'slog3' } as unknown as LUTColorProfile)
+  commands.onLookContractTry({ id: 'slog3' } as unknown as LUTColorProfile)
 }
 
 /** What `editThroughCommands` reaches when nothing refuses it. */
@@ -244,7 +246,7 @@ function commandEdits({ workflow, onLookDrop }: HarnessProps) {
     workflow.setIntensity,
     onLookDrop,
     workflow.clearLook,
-    workflow.selectLUTProfile,
+    workflow.tryLookContract,
   ]
 }
 
@@ -480,10 +482,10 @@ describe('rawWorkflowToolProvider stage facts', () => {
     })
   })
 
-  it('hands on the applied LUT, the delivered size and the interruption note as the workflow reports them', () => {
+  it('hands on the look page, the delivered size and the interruption note as the workflow reports them', () => {
     const view = renderProvider()
     expect(view.result.current.surface).toMatchObject({
-      appliedLut: null,
+      lookPage: null,
       deliveredExportSize: null,
       interruptionNote: null,
     })
@@ -502,11 +504,10 @@ describe('rawWorkflowToolProvider stage facts', () => {
       deliveredExportSize: { width: 9728, height: 6656 },
       exportInterrupted: true,
     })
-    // The Look strip matches the applied look by its source hash.
-    expect(view.result.current.surface.appliedLut).toEqual({
-      name: 'Kodak 2383',
-      sha256: 'a'.repeat(64),
-      sourceName: 'kodak-2383.cube',
+    // The Look strip matches the applied look by its source.
+    expect(view.result.current.surface.lookPage).toMatchObject({
+      title: 'Kodak 2383',
+      source: { kind: 'file', sha256: 'a'.repeat(64) },
     })
     // Its contract editor follows the same source.
     expect(view.result.current.surface.lookContract).toMatchObject({
@@ -571,18 +572,15 @@ describe('rawWorkflowToolProvider action policy', () => {
       expected: both(open),
     },
     {
-      name: 'no applied LUT',
+      name: 'no look',
       patch: {},
       action: 'strength',
-      expected: both({ available: false, reason: 'no-lut' }),
+      expected: both({ available: false, reason: 'no-look' }),
     },
     {
       name: 'an applied look',
       patch: {
-        workflow: workflowFixture({
-          currentLutName: 'look.cube',
-          activeLook: testActiveLook(),
-        }),
+        workflow: workflowFixture({ activeLook: testActiveLook() }),
       },
       action: 'strength',
       expected: both(open),
@@ -591,12 +589,11 @@ describe('rawWorkflowToolProvider action policy', () => {
       name: 'a look waiting for its contract',
       patch: {
         workflow: workflowFixture({
-          currentLutName: 'look.cube',
           activeLook: testActiveLook({ contract: null }),
         }),
       },
       action: 'strength',
-      expected: both({ available: false, reason: 'no-lut' }),
+      expected: both({ available: false, reason: 'look-contract' }),
     },
     {
       name: 'no Transform feature',

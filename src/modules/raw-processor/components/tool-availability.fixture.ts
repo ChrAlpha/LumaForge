@@ -1,4 +1,5 @@
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
+import type { LookPageState } from '../services/look/active-look'
 import type {
   ToolAvailability,
   ToolSurface,
@@ -18,6 +19,7 @@ interface SurfaceFacts {
   compareSupported?: boolean
   transform?: Pick<RawTransformFeature, 'active' | 'exportBlock'> &
     Partial<Pick<RawTransformFeature, 'showOverlay'>>
+  hasActiveLook?: boolean
   hasAppliedLook?: boolean
   canExport?: boolean
   canPreviewExport?: boolean
@@ -41,6 +43,7 @@ function availabilityFor(
     transformActive: facts.transform?.active === true,
     transformOverlayShown: facts.transform?.showOverlay === true,
     transformExportBlock: facts.transform?.exportBlock ?? null,
+    hasActiveLook: facts.hasActiveLook === true,
     hasAppliedLook: facts.hasAppliedLook === true,
     canExport: facts.canExport === true,
     lookContractBlocksExport: false,
@@ -58,14 +61,17 @@ export function toolAvailabilityFixture(props: {
   compareSupported?: boolean
   transform?: Pick<RawTransformFeature, 'active' | 'exportBlock'> &
     Partial<Pick<RawTransformFeature, 'showOverlay'>>
-  currentLutName?: string | null
+  lookTitle?: string | null
+  lookPage?: LookPageState | null
   canExport?: boolean
   canPreviewExport?: boolean
   exportResult?: unknown
 }): Record<ToolSurface, ToolAvailability> {
   const facts: SurfaceFacts = {
     ...props,
-    hasAppliedLook: Boolean(props.currentLutName),
+    hasActiveLook: Boolean(props.lookTitle) || props.lookPage != null,
+    hasAppliedLook:
+      Boolean(props.lookTitle) || props.lookPage?.lookSha256 != null,
     hasExportResult: props.exportResult != null,
   }
   return {
@@ -83,13 +89,14 @@ export function mobileAvailabilityFixture(props: {
   compareSupported?: boolean
   transform?: Pick<RawTransformFeature, 'active' | 'exportBlock'> &
     Partial<Pick<RawTransformFeature, 'showOverlay'>>
-  lutBrowser?: { currentLutName?: string | null }
+  look?: { page: LookPageState | null }
   canExport?: boolean
   exportResultKind?: unknown
 }): ToolAvailability {
   return availabilityFor('mobile', {
     ...props,
-    hasAppliedLook: Boolean(props.lutBrowser?.currentLutName),
+    hasActiveLook: props.look?.page != null,
+    hasAppliedLook: props.look?.page?.lookSha256 != null,
     hasExportResult: props.exportResultKind != null,
   })
 }

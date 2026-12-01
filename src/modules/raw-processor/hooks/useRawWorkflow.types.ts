@@ -101,7 +101,6 @@ export interface UseRawWorkflowReturn {
   /** Frame-anchored compare split in 0..1. */
   compareSplit: number
   previewViewport: PreviewViewport
-  currentLutName: string | null
   sourceFileName: string
   supportLevel: SupportLevel
   progressRecoveryHint?: string
@@ -120,11 +119,6 @@ export interface UseRawWorkflowReturn {
       onProgress?: (receivedBytes: number, totalBytes?: number) => void
     },
   ) => Promise<LookLoadOutcome>
-  /**
-   * Choose the active look's contract where no Keep is offered: a file look
-   * is confirmed in the library at once, an online entry is tried.
-   */
-  selectLUTProfile: (profile: LUTColorProfile | string) => Promise<void>
   /** Try a contract on the active look; Keep stores it. */
   tryLookContract: (profile: LUTColorProfile | string) => void
   /** Store the active look in the library as it stands. */

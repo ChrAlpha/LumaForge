@@ -16,7 +16,7 @@ import { TONE_NEUTRAL } from '../tone-fields'
 import { countAdjustments } from './adjustment-count'
 import {
   buildMobileDetailsSheet,
-  getLutContractStatus,
+  getLookContractStatus,
 } from './mobile-details-sheet'
 
 const t: Translate = (key, values) => {
@@ -56,7 +56,7 @@ const base = {
     previewSize: { width: 2048, height: 1365 },
   },
   adjustments: 0,
-  currentLutName: null,
+  lookTitle: null,
   lookContract: null,
   transformActive: false,
   canExport: true,
@@ -97,23 +97,23 @@ describe('the Adjust step', () => {
   })
 })
 
-describe('getLutContractStatus', () => {
+describe('getLookContractStatus', () => {
   it('separates no LUT, an unresolved contract, and a confirmed one', () => {
+    expect(getLookContractStatus({ lookTitle: null, lookContract: null })).toBe(
+      'not-used',
+    )
     expect(
-      getLutContractStatus({ currentLutName: null, lookContract: null }),
-    ).toBe('not-used')
-    expect(
-      getLutContractStatus({
-        currentLutName: 'Film.cube',
+      getLookContractStatus({
+        lookTitle: 'Film.cube',
         lookContract: pendingLookContract({ kind: 'unknown' }),
       }),
     ).toBe('needs-contract')
     expect(
-      getLutContractStatus({ currentLutName: 'Film.cube', lookContract: null }),
+      getLookContractStatus({ lookTitle: 'Film.cube', lookContract: null }),
     ).toBe('needs-contract')
     expect(
-      getLutContractStatus({
-        currentLutName: 'Film.cube',
+      getLookContractStatus({
+        lookTitle: 'Film.cube',
         lookContract: confirmedLookContract(displayLook),
       }),
     ).toBe('confirmed')
@@ -121,8 +121,8 @@ describe('getLutContractStatus', () => {
 
   it('does not confirm a contract that still lacks an output side', () => {
     expect(
-      getLutContractStatus({
-        currentLutName: 'Film.cube',
+      getLookContractStatus({
+        lookTitle: 'Film.cube',
         lookContract: confirmedLookContract(
           getLUTColorProfile('sony-sgamut3cine-slog3')!,
         ),
@@ -142,12 +142,12 @@ describe('buildMobileDetailsSheet', () => {
         detail: 'Sony ILCE-7M4 · Experimental support',
       },
       { index: 2, label: 'Adjust', detail: 'None' },
-      { index: 3, label: 'LUT', detail: 'Not used' },
+      { index: 3, label: 'Look', detail: 'Not used' },
       { index: 4, label: 'Transform', detail: 'Not applied' },
       { index: 5, label: 'Output', detail: 'Full-resolution JPEG' },
     ])
     expect(JSON.stringify(sheet)).not.toContain('—')
-    expect(sheet.lutRows).toEqual([{ label: 'LUT', value: 'Not used' }])
+    expect(sheet.lookRows).toEqual([{ label: 'Look', value: 'Not used' }])
   })
 
   it('names the output that can be written now, not the full-resolution promise', () => {
@@ -178,7 +178,7 @@ describe('buildMobileDetailsSheet', () => {
         ...base,
         supportLevel: 'unsupported',
         adjustments: 1,
-        currentLutName: 'Film.cube',
+        lookTitle: 'Film.cube',
         lookContract: confirmedLookContract(displayLook),
         transformActive: true,
       },
@@ -192,8 +192,8 @@ describe('buildMobileDetailsSheet', () => {
       'Applied',
       'Full-resolution JPEG',
     ])
-    expect(sheet.lutRows).toEqual([
-      { label: 'LUT', value: 'Film.cube' },
+    expect(sheet.lookRows).toEqual([
+      { label: 'Look', value: 'Film.cube' },
       {
         label: 'Contract',
         value: `Contract confirmed · ${displayLook.label}`,
@@ -204,7 +204,7 @@ describe('buildMobileDetailsSheet', () => {
       {
         ...base,
         adjustments: 2,
-        currentLutName: 'Film.cube',
+        lookTitle: 'Film.cube',
         lookContract: pendingLookContract({ kind: 'unknown' }),
       },
       t,
@@ -225,7 +225,7 @@ describe('buildMobileDetailsSheet', () => {
     const sheet = buildMobileDetailsSheet(
       {
         ...base,
-        currentLutName: 'Linear.cube',
+        lookTitle: 'Linear.cube',
         lookContract: confirmedLookContract(linear),
         previewLookReason: 'lut-output-transfer-linear',
       },
@@ -238,7 +238,7 @@ describe('buildMobileDetailsSheet', () => {
     const unconfirmed = buildMobileDetailsSheet(
       {
         ...base,
-        currentLutName: 'Film.cube',
+        lookTitle: 'Film.cube',
         lookContract: pendingLookContract({ kind: 'unknown' }),
         previewLookReason: 'lut-input-unconfirmed',
       },
@@ -247,7 +247,7 @@ describe('buildMobileDetailsSheet', () => {
     expect(unconfirmed.pipelineSteps[2].detail).toBe(
       'Film.cube · Not in preview · confirm the LUT input',
     )
-    expect(unconfirmed.lutRows[1]).toEqual({
+    expect(unconfirmed.lookRows[1]).toEqual({
       label: 'Contract',
       value: 'Needs contract',
     })

@@ -13,6 +13,7 @@ import {
   expectStoredP3Contract,
   EXPORT_JPEG_QUALITY_PERCENT,
   sha256,
+  storedLookContracts,
 } from './support/files'
 import {
   dngFile,
@@ -43,6 +44,7 @@ import {
   fullExportButton,
   gpuCanvas,
   isChromium,
+  keepFromFooter,
   lens,
   loadedLab,
   loadRaw,
@@ -280,7 +282,7 @@ async function applyDisplaySrgbContract(page: Page) {
     .click()
   await expect(lookStrip(page)).toBeVisible()
   await expect(
-    lookStrip(page).locator('[data-mobile-lut-tile="custom"]'),
+    lookStrip(page).locator('[data-mobile-look-tile="active"]'),
   ).toHaveAttribute('data-state', 'applied')
 }
 
@@ -653,16 +655,16 @@ test('the More menu holds real actions; support and measured facts read in the t
   let sheet = await openFileDetails(page)
   const files = await expectPublicDngFileFacts(sheet, false)
   await expect(topbar).toContainText(files.Camera!)
-  // No LUT yet: the contract reads as unused and Output names the
+  // No look yet: the contract reads as unused and Output names the
   // full-resolution JPEG it can write.
-  expect(await readFactRows(sheet, 'LUT contract')).toEqual({
-    LUT: 'Not used',
+  expect(await readFactRows(sheet, 'Look contract')).toEqual({
+    Look: 'Not used',
   })
   const steps = await readPipelineSteps(sheet)
   expect(steps.map((step) => step.label)).toEqual([
     'RAW decode',
     'Adjust',
-    'LUT',
+    'Look',
     'Transform',
     'Output',
   ])
@@ -671,13 +673,13 @@ test('the More menu holds real actions; support and measured facts read in the t
   expect(steps[4]!.detail).toBe('Full-resolution JPEG')
   await closeFileDetails(page)
 
-  // Build the Look through its own entry points: the LUT sources sheet,
+  // Build the Look through its own entry points: the Looks sheet,
   // the strip's import, the contract chosen inline, then Strength.
   await openTool(page, 'Look')
-  await page.getByRole('button', { name: 'LUT sources' }).click()
-  const sources = page.getByRole('dialog', { name: 'LUT sources' })
+  await page.getByRole('button', { name: 'Looks', exact: true }).click()
+  const sources = page.getByRole('dialog', { name: 'Looks', exact: true })
   await expect(sources).toBeVisible()
-  await sources.getByRole('button', { name: 'Close LUT sources' }).click()
+  await sources.getByRole('button', { name: 'Close your looks' }).click()
   await expect(sources).toHaveCount(0)
 
   // Named for its contract, so the import recommends Display sRGB.
@@ -686,10 +688,10 @@ test('the More menu holds real actions; support and measured facts read in the t
   await importCube(page, cubePath)
   await expect(contractInput(page)).toBeVisible({ timeout: 60_000 })
 
-  // While the contract is open the LUT cannot be confirmed, so no JPEG can
+  // While the contract is open the look cannot be confirmed, so no JPEG can
   // be written yet.
   sheet = await openFileDetails(page)
-  expect((await readFactRows(sheet, 'LUT contract')).Contract).toBe(
+  expect((await readFactRows(sheet, 'Look contract')).Contract).toBe(
     'Needs contract',
   )
   expect((await readPipelineSteps(sheet))[4]!.detail).not.toBe(
@@ -707,11 +709,11 @@ test('the More menu holds real actions; support and measured facts read in the t
   await expect(strength).toHaveAttribute('aria-valuetext', '59%')
 
   sheet = await openFileDetails(page)
-  const look = await readFactRows(sheet, 'LUT contract')
-  expect(look.LUT).toBeTruthy()
+  const look = await readFactRows(sheet, 'Look contract')
+  expect(look.Look).toBeTruthy()
   expect(look.Contract).toMatch(/^Contract confirmed · /)
   const confirmedSteps = await readPipelineSteps(sheet)
-  expect(confirmedSteps[2]!.detail).toBe(`${look.LUT} · Contract confirmed`)
+  expect(confirmedSteps[2]!.detail).toBe(`${look.Look} · Contract confirmed`)
   expect(confirmedSteps[4]!.detail).toBe('Full-resolution JPEG')
   await closeFileDetails(page)
 
@@ -1299,7 +1301,7 @@ async function serveContractCatalog(context: BrowserContext) {
 
 function lookTile(page: Page, title: string) {
   return lookStrip(page)
-    .locator('[data-mobile-lut-tile="entry"]')
+    .locator('[data-mobile-look-tile="entry"]')
     .filter({ hasText: title })
 }
 
@@ -1414,12 +1416,12 @@ test('a look export refuses draws as no look, says why, and cannot be exported',
   const hqExport = panel.getByRole('button', { name: 'Export HQ preview JPEG' })
   await expect(hqExport).toBeDisabled()
   await expect(hqExport).toHaveAccessibleDescription(
-    'The preview leaves out the selected LUT. Fix its color contract or clear the LUT to export an HQ preview JPEG.',
+    'The preview leaves out the selected look. Fix its color contract or clear the look to export an HQ preview JPEG.',
   )
   const recap = panel.locator('[data-export-recap]')
   await expect(recap).toBeVisible()
   await expect(recap).not.toContainText(REFUSED_TITLE)
-  await expect(recap).toContainText('No LUT')
+  await expect(recap).toContainText('No look')
   await expect(exportAction(page)).toHaveAccessibleName(
     'Export blocked: open details',
   )
@@ -1445,7 +1447,7 @@ test('tries a catalog look on the photo from the Look strip', async ({
   const look = lookTile(page, ACCEPTED_TITLE)
   await expect(look).toBeVisible({ timeout: 60_000 })
   await expect(strip.getByRole('button', { name: 'Import look' })).toBeVisible()
-  await expect(page.getByText('No LUT · tone and color only')).toBeVisible()
+  await expect(page.getByText('No look · tone and color only')).toBeVisible()
   // Strength is a slider row in the deck; without a LUT it is off.
   const strength = strengthSlider(page)
   await expect(strength).toHaveAttribute('data-disabled', '')
@@ -1472,12 +1474,12 @@ test('tries a catalog look on the photo from the Look strip', async ({
   await page.getByRole('button', { name: 'Reset Strength' }).click()
   await expect(strength).toHaveAttribute('aria-valuetext', '70%')
 
-  // LUT sources is a sheet for the sources only.
-  await page.getByRole('button', { name: 'LUT sources' }).click()
-  const sources = page.getByRole('dialog', { name: 'LUT sources' })
+  // The Looks sheet lists looks and catalogs; tuning stays in the deck.
+  await page.getByRole('button', { name: 'Looks', exact: true }).click()
+  const sources = page.getByRole('dialog', { name: 'Looks', exact: true })
   await expect(sources).toBeVisible()
   await expect(sources.getByRole('slider', { name: 'Strength' })).toHaveCount(0)
-  await sources.getByRole('button', { name: 'Close LUT sources' }).click()
+  await sources.getByRole('button', { name: 'Close your looks' }).click()
   await expect(sources).toHaveCount(0)
 })
 
@@ -1493,7 +1495,7 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
 
   const cubePath = testInfo.outputPath('Display P3 to Rec709.cube')
   await writeFile(cubePath, createCube('Inline Contract'), 'utf8')
-  await page.locator('[data-mobile-lut-import-input]').setInputFiles(cubePath)
+  await page.locator('[data-mobile-look-import-input]').setInputFiles(cubePath)
 
   // The filename suggests a contract. The deck opens for confirmation.
   const input = contractInput(page)
@@ -1556,7 +1558,7 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
   // Complete: back on the strip, the file applied, its contract confirmed.
   await expect(lookStrip(page)).toBeVisible()
   await expect(
-    lookStrip(page).locator('[data-mobile-lut-tile="custom"]'),
+    lookStrip(page).locator('[data-mobile-look-tile="active"]'),
   ).toHaveAttribute('data-state', 'applied')
   const contractLabel = 'Display P3 / sRGB → sRGB / Rec.709 primaries / Linear'
   const footer = page.getByRole('button', {
@@ -1564,6 +1566,9 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
     exact: true,
   })
   await expect(footer).toHaveText(contractLabel)
+  // A chosen contract is a trial: nothing is stored until Keep.
+  expect(await storedLookContracts(page)).toEqual([])
+  await keepFromFooter(page)
   await expectStoredP3Contract(page, 'display-look', 'srgb-rec709', 'linear')
   await page.screenshot({
     path: testInfo.outputPath('mobile-look-contract.png'),
@@ -1609,6 +1614,7 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
       await output.getByRole('button', { name: 'Back to input' }).click()
       await suggested.click()
       await expect(lookStrip(page)).toBeVisible()
+      await keepFromFooter(page)
       await expectStoredP3Contract(
         page,
         'combined-look-output',
@@ -1623,6 +1629,7 @@ test('chooses an imported LUT’s contract inline, input then output, with the p
         .getByRole('button', { name: 'Use Display P3 / sRGB as LUT output' })
         .click()
       await expect(lookStrip(page)).toBeVisible()
+      await keepFromFooter(page)
       await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
     }
   }

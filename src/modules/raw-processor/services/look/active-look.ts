@@ -11,6 +11,7 @@ import {
   lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
+import type { MessageKey } from '~/lib/i18n'
 import type {
   IngestRequest,
   IngestResult,
@@ -131,6 +132,13 @@ export type LookStanding =
   /** A library look under a contract the library does not hold. */
   | 'changed'
 
+/** The words each surface says where the active look stands in. */
+export const LOOK_STANDING_COPY = {
+  kept: 'raw.look.standing.kept',
+  candidate: 'raw.look.standing.candidate',
+  changed: 'raw.look.standing.changed',
+} as const satisfies Record<LookStanding, MessageKey>
+
 /** What the look page shows of the active look and offers to do with it. */
 export interface LookPageState {
   readonly title: string
@@ -172,4 +180,20 @@ export function lookPageState(active: ActiveLook): LookPageState {
       ? resolveLookRenditions(resolved.look).hdr !== 'none'
       : null,
   }
+}
+
+/**
+ * Whether Keep can store the active look now: its contract resolves, the
+ * library does not hold it as it stands, and the library is open to write.
+ */
+export function canKeepLook(
+  page: LookPageState | null,
+  libraryOpen: boolean,
+): boolean {
+  return (
+    libraryOpen &&
+    page !== null &&
+    page.standing !== 'kept' &&
+    page.lookSha256 !== null
+  )
 }

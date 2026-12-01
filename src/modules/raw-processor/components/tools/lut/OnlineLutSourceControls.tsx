@@ -26,8 +26,11 @@ import { OnlineLutSourceResourceList } from './OnlineLutSourceResourceList'
 
 export function OnlineLutSourceControls({
   onlineLutSources,
+  disabled = false,
 }: {
   onlineLutSources: UseOnlineLutSourcesResult
+  /** No look can load now; an open catalog browser closes. */
+  disabled?: boolean
 }) {
   const { t } = useI18n()
   const sourceInputId = useId()
@@ -40,6 +43,10 @@ export function OnlineLutSourceControls({
     null,
   )
   useScrollEdgeFade(browserListEl, { enabled: openResourceId != null })
+  // The browser sits outside the column it opens from, so a hold that
+  // disables the column closes it rather than leave its entries taking
+  // input.
+  if (disabled && openResourceId !== null) setOpenResourceId(null)
   const openButtonRefs = useRef(new Map<string, HTMLButtonElement>())
   const { loadingEntryId, failedEntryId, loadOnlineLutEntry } =
     useOnlineLutEntryLoader(onlineLutSources)

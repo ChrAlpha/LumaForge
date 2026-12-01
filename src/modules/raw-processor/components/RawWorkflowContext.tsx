@@ -58,16 +58,6 @@ export const EXPORT_INTERRUPTION_NOTE_COPY = {
  * `useRawToolStatus`, `useRawToolProgress`), and every command from
  * `useRawToolCommands`.
  */
-/** The LUT the session applies, as far as the surfaces need to know it. */
-export interface AppliedLut {
-  /** The look's title; the strip falls back to it for a file's title. */
-  name: string
-  /** SHA-256 of the applied source bytes. */
-  sha256?: string | null
-  /** The file or URL name the look came from. */
-  sourceName?: string | null
-}
-
 export interface RawWorkflowSurfaceState {
   transform?: RawTransformFeature
   /**
@@ -91,7 +81,7 @@ export interface RawWorkflowSurfaceState {
   /** Why the full-resolution export is refused; unset while it can start. */
   disabledReason?: FullExportActionReason
   /**
-   * Full-resolution export is blocked by the applied LUT's colour contract,
+   * Full-resolution export is blocked by the active look's colour contract,
    * so choosing a contract is the way forward.
    */
   exportBlockedByLookContract: boolean
@@ -109,12 +99,6 @@ export interface RawWorkflowSurfaceState {
   interruptionNote: ExportInterruptionNote | null
   hasImage: boolean
   fileName: string
-  currentLutName: string | null
-  /**
-   * The applied look's identity (name, source SHA-256, file name), so a
-   * surface can tell which catalog entry, if any, is the applied look.
-   */
-  appliedLut: AppliedLut | null
   /** The active look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** What the look page shows of the active look; null without one. */
@@ -162,13 +146,12 @@ export interface RawToolCommands {
   /** Resolves once the load settles, applied or not. */
   onLookLoad: (files: File[]) => void | Promise<unknown>
   onLookClear: () => void
-  onLutProfileSelect: (profile: LUTColorProfile) => void
   /** Try a contract on the active look; Keep stores it. */
   onLookContractTry: (profile: LUTColorProfile) => void
   /** Store the active look in the library as it stands. */
   onLookKeep: () => void
-  /** Make a library look the active look. */
-  onLookOpen: (lookSha256: string) => void
+  /** Make a library look the active look; resolves once the open settles. */
+  onLookOpen: (lookSha256: string) => void | Promise<unknown>
   /** Remove a look from the library. */
   onLookRemove: (lookSha256: string) => void
   /** Save a library look as its source and contract file. */
