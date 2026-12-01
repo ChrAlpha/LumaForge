@@ -65,11 +65,13 @@ describe("a page's look access", () => {
     access.open()
     asked[0].answer({ kind: 'needs-newer' })
     await expect(access.library()).resolves.toBeNull()
+    await expect(access.access()).resolves.toEqual({ kind: 'needs-newer' })
 
     access.close()
     access.open()
     asked[1].answer({ kind: 'unavailable', message: 'no IndexedDB' })
     await expect(access.library()).resolves.toBeNull()
+    await expect(access.access()).resolves.toEqual({ kind: 'unavailable' })
   })
 
   it('closes an opening a remount replaced, and a library that closed under the page is gone only for its own mount', async () => {

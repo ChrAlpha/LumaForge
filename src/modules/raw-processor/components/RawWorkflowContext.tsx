@@ -10,6 +10,7 @@ import type { MessageKey } from '~/lib/i18n'
 import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 
+import type { LookLibraryView } from '../hooks/stages/look/useLookLibraryView'
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import type {
@@ -18,7 +19,10 @@ import type {
 } from '../model/export-result'
 import type { SupportLevel } from '../model/session'
 import type { DeliveredExportSize } from '../services/export/export-readiness'
-import type { LookContractState } from '../services/look/active-look'
+import type {
+  LookContractState,
+  LookPageState,
+} from '../services/look/active-look'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type {
   ToolAvailability,
@@ -113,6 +117,10 @@ export interface RawWorkflowSurfaceState {
   appliedLut: AppliedLut | null
   /** The active look's contract and what its source declares. */
   lookContract: LookContractState | null
+  /** What the look page shows of the active look; null without one. */
+  lookPage: LookPageState | null
+  /** The looks the library keeps. */
+  lookLibrary: LookLibraryView
   /**
    * Why the processed preview does not draw the selected look (for example, an
    * unconfirmed LUT contract). Null when the preview draws the selected look.
@@ -155,6 +163,16 @@ export interface RawToolCommands {
   onLutLoad: (files: File[]) => void | Promise<unknown>
   onLutClear: () => void
   onLutProfileSelect: (profile: LUTColorProfile) => void
+  /** Try a contract on the active look; Keep stores it. */
+  onLookContractTry: (profile: LUTColorProfile) => void
+  /** Store the active look in the library as it stands. */
+  onLookKeep: () => void
+  /** Make a library look the active look. */
+  onLookOpen: (lookSha256: string) => void
+  /** Remove a look from the library. */
+  onLookRemove: (lookSha256: string) => void
+  /** Save a library look as its source and contract file. */
+  onLookExport: (lookSha256: string) => void
   onViewModeChange: (mode: 'processed' | 'original' | 'compare') => void
   onCompareSplitChange: (split: number) => void
   onCompareReset: () => void

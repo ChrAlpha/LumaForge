@@ -268,6 +268,14 @@ A warm wash inside the cool-keyed chrome breaks its material continuity.
   - A folded body stays mounted but hidden and inert under React `<Activity>`: its state (the HSL axis in view, which catalog is open) survives a fold, while its effects stop until it opens again.
 - Meta strings on triggers use `tabular-nums` so counts (e.g. histogram clipping) do not reflow as values cross thresholds.
 
+### Look Library and Look Page (desktop)
+
+- The desktop surface is look-centric: the looks the user keeps, the stage, and the rail. At 1200 CSS px and wider the look library is a column of its own left of the stage, on the same on-photo plate as the rail; narrower, it is the rail's first card. There is no route or view switch on desktop.
+- One selection: choosing a look in the library makes it the active look and draws it on the photo, or on the reference scene before one opens.
+- Trial, then Keep. A file whose contract is known is kept as it is added. A file waiting for a contract, a catalog entry, and any contract tried on a look are trials: they draw and export as a candidate and write nothing until Keep. Keeping a changed contract replaces the look it was opened as.
+- The library lists kept looks newest first, the candidate on top marked Not kept, and entries this build cannot open named for what they are (an unreadable look offers Remove; a newer build's look is left alone). The catalogs sit under the list.
+- The look page (the rail's Look card) names the active look and where it stands (a green Kept chip, or a neutral Not kept / Contract changed chip), its source, one fact per row so none is cut off (file, format and the first twelve characters of the file's SHA-256, or catalog entry and version, license, and the catalog's host or that the entry was opened directly), its look SHA-256 (twelve characters, copyable), its renditions (SDR, or SDR and HDR), the contract rail with Change contract, and the strength row. Its actions are Keep (or Keep this contract), Export source and contract (a kept look only), Remove from your looks, and Clear. While an export runs or holds the preview, every look control (the library, the catalogs, the contract rail and these actions) is disabled and the look card says why.
+
 ### Segmented Controls
 
 The desktop LUT contract tabs (input / output) and the Adjust / Transform tab groups render segmented controls; mobile chooses the contract in the Look deck as two steps under a back-and-step header instead of tabs.

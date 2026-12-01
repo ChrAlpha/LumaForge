@@ -577,10 +577,26 @@ describe('rawWorkflowToolProvider action policy', () => {
       expected: both({ available: false, reason: 'no-lut' }),
     },
     {
-      name: 'an applied LUT',
-      patch: { workflow: workflowFixture({ currentLutName: 'look.cube' }) },
+      name: 'an applied look',
+      patch: {
+        workflow: workflowFixture({
+          currentLutName: 'look.cube',
+          activeLook: testActiveLook(),
+        }),
+      },
       action: 'strength',
       expected: both(open),
+    },
+    {
+      name: 'a look waiting for its contract',
+      patch: {
+        workflow: workflowFixture({
+          currentLutName: 'look.cube',
+          activeLook: testActiveLook({ contract: null }),
+        }),
+      },
+      action: 'strength',
+      expected: both({ available: false, reason: 'no-lut' }),
     },
     {
       name: 'no Transform feature',

@@ -12,7 +12,11 @@ import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
 
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { IngestRequest, IngestResult } from '~/lib/looks/look-engine'
-import type { AddOutcome } from '~/lib/looks/look-library'
+import type {
+  AddOutcome,
+  LibraryEntry,
+  LookExport,
+} from '~/lib/looks/look-library'
 import { getStoredLUTContractSelection } from '~/lib/lut/profile-resolution'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import type { OnlineProfileFetchProgress } from '~/lib/profiles/fetch'
@@ -24,7 +28,11 @@ import {
 
 import type { ActiveLook } from '../../model/active-look'
 import { isAbortError } from '../ingest/workflow-status'
-import { activeLookFromInspection, activeLookFromSource } from './active-look'
+import {
+  activeLookFromInspection,
+  activeLookFromSource,
+  isKept,
+} from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 
 const MAX_ONLINE_CUBE_BYTES = 64 * 1024 * 1024
@@ -57,6 +65,12 @@ export type LookNotification =
   | { kind: 'no-lut' }
   /** The chosen profile does not resolve to a complete contract. */
   | { kind: 'incomplete-contract'; profileId: string }
+  /** The active look was kept in the library under its contract. */
+  | { kind: 'kept'; title: string }
+  /** The browser holds no library this page can write. */
+  | { kind: 'library-unavailable' }
+  /** The browser's storage refused the look. */
+  | { kind: 'quota-exceeded' }
 
 export interface LookLoadContext {
   /**
@@ -71,8 +85,12 @@ export interface LookLoadContext {
     ) => void
   }
   looks: LookAccess
-  /** Counts contract choices, so only the newest one lands. */
-  choices: { current: number }
+  /**
+   * Counts look requests (loads, contract choices, Keep, opening a library
+   * look, Clear): each lands only while it is the newest, so a superseded
+   * one neither applies nor keeps.
+   */
+  sequence: { current: number }
   services: {
     notify: (notification: LookNotification) => void
     invalidateExportGraph: () => void
@@ -154,16 +172,19 @@ export async function loadLookFile(
   ctx: LookLoadContext,
   options?: { signal?: AbortSignal },
 ): Promise<LookLoadOutcome> {
+  const request = ++ctx.sequence.current
   const mayApply = () =>
-    !options?.signal?.aborted && ctx.services.canApplyLoadedLut()
+    request === ctx.sequence.current &&
+    !options?.signal?.aborted &&
+    ctx.services.canApplyLoadedLut()
   if (!mayApply()) return 'aborted'
 
   try {
     const bytes = await readFileBytes(file)
     if (!mayApply()) return 'aborted'
-    const request: IngestRequest = { bytes, filename: file.name }
+    const ingest: IngestRequest = { bytes, filename: file.name }
     const library = await ctx.looks.library()
-    const answered = await ingestWithStoredChoice(request, (next) =>
+    const answered = await ingestWithStoredChoice(ingest, (next) =>
       library ? library.add(next) : ctx.looks.engine.ingest(next),
     )
     if (!mayApply()) return 'aborted'
@@ -238,8 +259,11 @@ export async function loadOnlineLook(
     | undefined,
   ctx: LookLoadContext,
 ): Promise<LookLoadOutcome> {
+  const sequence = ++ctx.sequence.current
   const mayApply = () =>
-    !options?.signal?.aborted && ctx.services.canApplyLoadedLut()
+    sequence === ctx.sequence.current &&
+    !options?.signal?.aborted &&
+    ctx.services.canApplyLoadedLut()
   try {
     if (options?.signal?.aborted) return 'aborted'
 
@@ -311,82 +335,268 @@ export async function loadOnlineLook(
 }
 
 /**
- * Choose the active look's contract. On a file look the choice confirms it:
- * the library stores the look under it, replacing the one it held. On an
- * online entry it is a trial, never stored. A contract the look rules refuse
- * is shown with its reason and leaves the library as it was. The look keeps
- * its strength; only the newest choice for the look still active lands, and
- * none while an export runs or holds the preview.
+ * Try another contract on the active look. A trial is drawn and exported as
+ * a candidate and writes nothing: Keep stores it. A library look under a
+ * trial keeps the library id Keep would replace; a catalog entry's trial is
+ * the user's contract, not the catalog's. A contract the look rules refuse
+ * is shown with its reason. The look keeps its strength. Resolves whether
+ * the trial landed: only the newest request for the look still active lands,
+ * and none while an export runs or holds the preview.
  */
 export async function chooseLookContract(
   profile: LUTColorProfile | string,
   ctx: LookLoadContext,
-): Promise<void> {
+): Promise<boolean> {
   const active = ctx.store.getActiveLook()
   if (!active) {
     ctx.services.notify({ kind: 'no-lut' })
-    return
+    return false
   }
   const profileId = typeof profile === 'string' ? profile : profile.id
   const chosen =
     typeof profile === 'string' ? getLUTColorProfile(profile) : profile
   if (!chosen) {
     ctx.services.notify({ kind: 'incomplete-contract', profileId })
-    return
+    return false
   }
 
-  const choice = ++ctx.choices.current
+  const sequence = ++ctx.sequence.current
   const request: IngestRequest = {
     ...active.request,
     contract: toLUTContractSelection(chosen),
+    ...(active.request.source?.kind === 'catalog' && {
+      contractFrom: 'user' as const,
+    }),
   }
-  // A choice lands only while it is the newest for the look still active,
-  // and, as a load, never under an export that runs or holds the preview.
   const lands = () =>
-    choice === ctx.choices.current &&
+    sequence === ctx.sequence.current &&
     ctx.store.getActiveLook()?.request.bytes === active.request.bytes &&
     ctx.services.canApplyLoadedLut()
-  let outcome: AddOutcome | IngestResult
+  let outcome: IngestResult
   try {
-    if (active.origin === 'file') {
-      const library = await ctx.looks.library()
-      outcome = !library
-        ? await ctx.looks.engine.ingest(request)
-        : active.libraryId
-          ? await library.replace(active.libraryId, request)
-          : await library.add(request)
-    } else {
-      outcome = await ctx.looks.engine.ingest(request)
-    }
+    outcome = await ctx.looks.engine.ingest(request)
   } catch (err) {
-    // The worker or the library failed under the choice.
+    // The worker failed under the choice.
     if (lands())
       ctx.services.notify({
         kind: 'load-failed',
         message: err instanceof Error ? err.message : null,
       })
-    return
+    return false
   }
 
   const current = ctx.store.getActiveLook()
-  if (!lands() || !current) return
+  if (!lands() || !current) return false
   if (outcome.kind === 'refused') {
     ctx.services.notify({ kind: 'incomplete-contract', profileId })
-    return
+    return false
   }
   ctx.services.invalidateExportGraph()
   ctx.store.setActiveLook(
-    activeLookFor(
-      outcome,
-      request,
-      current.origin,
-      libraryIdAfter(outcome, current.libraryId),
-    ),
+    activeLookFor(outcome, request, current.origin, current.libraryId),
   )
+  return true
+}
+
+/**
+ * Keep the active look in the library as it stands: a candidate is added, a
+ * library look under another contract replaces the one it was opened as, in
+ * one transaction. Keep is the user's write: it stores even when a newer
+ * request lands on the page first, and the page follows the library through
+ * `reconcileActiveLook` when its listing changes. Only the newest request
+ * marks the page's look kept.
+ */
+export async function keepActiveLook(
+  ctx: LookLoadContext,
+  { announce = true }: { announce?: boolean } = {},
+): Promise<boolean> {
+  const active = ctx.store.getActiveLook()
+  if (!active || active.state.kind !== 'look' || isKept(active)) return false
+  const sequence = ++ctx.sequence.current
+  const kept = active.state.record.look_sha256
+  try {
+    const library = await ctx.looks.library()
+    if (!library) {
+      ctx.services.notify({ kind: 'library-unavailable' })
+      return false
+    }
+    const outcome = active.libraryId
+      ? await library.replace(active.libraryId, active.request)
+      : await library.add(active.request)
+    if (outcome.kind !== 'look') {
+      ctx.services.notify(
+        outcome.kind === 'refused'
+          ? refusalNotification(outcome.refusal)
+          : { kind: 'load-failed', message: null },
+      )
+      return false
+    }
+    if (outcome.status === 'quota-exceeded') {
+      ctx.services.notify({ kind: 'quota-exceeded' })
+      return false
+    }
+    const current = ctx.store.getActiveLook()
+    if (
+      sequence !== ctx.sequence.current ||
+      current?.state.kind !== 'look' ||
+      current.state.record.look_sha256 !== kept
+    )
+      return false
+    ctx.store.setActiveLook({
+      ...current,
+      libraryId: outcome.record.look_sha256,
+    })
+    if (announce) ctx.services.notify({ kind: 'kept', title: current.title })
+    return true
+  } catch (err) {
+    ctx.services.notify({
+      kind: 'load-failed',
+      message: err instanceof Error ? err.message : null,
+    })
+    return false
+  }
+}
+
+/**
+ * Open a look the library keeps and make it the active look, with the source
+ * bytes it was rebuilt from so its contract can change and its source can be
+ * exported again.
+ */
+export async function openLibraryLook(
+  lookSha256: string,
+  ctx: LookLoadContext,
+): Promise<LookLoadOutcome> {
+  const sequence = ++ctx.sequence.current
+  const mayApply = () =>
+    sequence === ctx.sequence.current && ctx.services.canApplyLoadedLut()
+  if (!mayApply()) return 'aborted'
+  try {
+    // The look already on the page as kept stays as it is, strength
+    // included.
+    const active = ctx.store.getActiveLook()
+    if (active?.libraryId === lookSha256 && isKept(active)) return 'loaded'
+    const library = await ctx.looks.library()
+    if (!library) {
+      ctx.services.notify({ kind: 'library-unavailable' })
+      return 'failed'
+    }
+    const opened = await library.open(lookSha256)
+    if (!mayApply()) return 'aborted'
+    if (opened.kind !== 'look') {
+      ctx.services.notify(
+        opened.kind === 'refused'
+          ? refusalNotification(opened.refusal)
+          : { kind: 'load-failed', message: null },
+      )
+      return 'failed'
+    }
+    const { source, contract_source: contractSource } = opened.record.provenance
+    // The request states the contract as the record says it was chosen, so
+    // keeping the look again (after a Remove) records the same provenance.
+    const request: IngestRequest = {
+      bytes: opened.source.bytes,
+      filename: opened.source.filename,
+      format: opened.source.format,
+      ...(contractSource !== 'file-metadata' && { contract: opened.contract }),
+      ...(source.kind === 'catalog' && {
+        source,
+        contractFrom: contractSource === 'user' ? 'user' : 'catalog',
+      }),
+    }
+    applyNewLook(
+      activeLookFromSource(
+        opened,
+        request,
+        source.kind === 'catalog' ? 'online' : 'file',
+        lookSha256,
+      ),
+      ctx,
+    )
+    return 'loaded'
+  } catch (err) {
+    if (!mayApply()) return 'aborted'
+    ctx.services.notify({
+      kind: 'load-failed',
+      message: err instanceof Error ? err.message : null,
+    })
+    return 'failed'
+  }
+}
+
+/**
+ * Remove a look from the library. The active look it stood for stays on the
+ * page as a candidate, so nothing the photo draws changes.
+ */
+export async function removeLibraryLook(
+  lookSha256: string,
+  ctx: LookLoadContext,
+): Promise<boolean> {
+  try {
+    const library = await ctx.looks.library()
+    if (!library) {
+      ctx.services.notify({ kind: 'library-unavailable' })
+      return false
+    }
+    const outcome = await library.remove(lookSha256)
+    if (outcome.kind !== 'removed') return false
+    const current = ctx.store.getActiveLook()
+    if (current?.libraryId === lookSha256)
+      ctx.store.setActiveLook({ ...current, libraryId: null })
+    return true
+  } catch (err) {
+    ctx.services.notify({
+      kind: 'load-failed',
+      message: err instanceof Error ? err.message : null,
+    })
+    return false
+  }
+}
+
+/**
+ * Follow the library with the page: an active look that stands for a look
+ * the library no longer holds readably (another tab removed it, or a Keep
+ * replaced it after the page moved on) is a candidate again.
+ */
+export function reconcileActiveLook(
+  entries: readonly LibraryEntry[],
+  store: LookLoadContext['store'],
+): void {
+  const current = store.getActiveLook()
+  if (
+    current?.libraryId &&
+    !entries.some(
+      (entry) => entry.state === 'ok' && entry.lookSha256 === current.libraryId,
+    )
+  )
+    store.setActiveLook({ ...current, libraryId: null })
+}
+
+/** A look the library keeps, as its source and contract file, or null after saying why not. */
+export async function exportLibraryLook(
+  lookSha256: string,
+  ctx: LookLoadContext,
+): Promise<LookExport | null> {
+  try {
+    const library = await ctx.looks.library()
+    if (!library) {
+      ctx.services.notify({ kind: 'library-unavailable' })
+      return null
+    }
+    const exported = await library.exportLook(lookSha256)
+    if (!exported) ctx.services.notify({ kind: 'load-failed', message: null })
+    return exported
+  } catch (err) {
+    ctx.services.notify({
+      kind: 'load-failed',
+      message: err instanceof Error ? err.message : null,
+    })
+    return null
+  }
 }
 
 /** Leave the photo without a look; strength returns to the default. */
 export function clearActiveLook(ctx: LookLoadContext): void {
+  ++ctx.sequence.current
   const had = ctx.store.getActiveLook() !== null
   ctx.store.setActiveLook(null)
   ctx.store.setColorIntent((prev) =>

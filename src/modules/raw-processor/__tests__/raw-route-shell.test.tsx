@@ -352,7 +352,10 @@ describe('rawProcessorView online LUT route sources', () => {
       screen.getByRole('button', { name: 'Load valid.cube' }),
     ).toBeInTheDocument()
 
-    const status = await screen.findByRole('status')
+    // The source warning, beside the library's own status line.
+    const status = (await screen.findAllByRole('status')).find((region) =>
+      region.textContent?.includes('Only https'),
+    )!
     // Rejected sources surface translated copy, not the raw runtime string.
     expect(status).toHaveTextContent('Only https sources are supported.')
     // One collapsed warning, not a stack: no "+N more" affordance.
@@ -594,7 +597,7 @@ describe('rawProcessorView online LUT route sources', () => {
     )
     await waitFor(() =>
       expect(mockedToastError).toHaveBeenCalledWith(
-        'Failed to load LUT',
+        'Failed to load the look',
         expect.objectContaining({
           description: 'Online profile asset hash does not match the manifest.',
         }),

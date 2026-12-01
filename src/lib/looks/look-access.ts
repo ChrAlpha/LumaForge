@@ -10,10 +10,20 @@ import { openLookLibrary } from './look-library'
  */
 export const LOOK_FILE_ACCEPT = ['.cube', '.xmp', '.json'] as const
 
+/** Whether the page holds the library, and why not when it does not. */
+export type LookLibraryAccess =
+  | { readonly kind: 'open'; readonly library: LookLibrary }
+  /** A newer build upgraded the library; this one leaves it alone. */
+  | { readonly kind: 'needs-newer' }
+  /** This browser cannot open it, or it closed under the page. */
+  | { readonly kind: 'unavailable' }
+
 /** The ingest rules and the look library, as a page that applies looks reaches them. */
 export interface LookAccess {
   /** The ingest rules on a worker, started by the first request. */
   readonly engine: LookEngine
+  /** The library once it is open, or why the page holds none. */
+  readonly access: () => Promise<LookLibraryAccess>
   /**
    * The library once it is open; null while this browser cannot open it, a
    * newer build owns it, or it closed under the page.
@@ -30,33 +40,39 @@ export interface LookAccessLifetime extends LookAccess {
 export function createLookAccess(
   engine: LookEngine = createWorkerLookEngine(),
 ): LookAccessLifetime {
-  let library: Promise<LookLibrary | null> = Promise.resolve(null)
+  const unavailable: LookLibraryAccess = { kind: 'unavailable' }
+  let access: Promise<LookLibraryAccess> = Promise.resolve(unavailable)
   let lifetime = 0
   return {
     engine,
-    library: () => library,
+    access: () => access,
+    library: () =>
+      access.then((held) => (held.kind === 'open' ? held.library : null)),
     open() {
       const opened = ++lifetime
-      library = openLookLibrary({
+      access = openLookLibrary({
         engine,
         onClosed: () => {
-          if (lifetime === opened) library = Promise.resolve(null)
+          if (lifetime === opened) access = Promise.resolve(unavailable)
         },
       }).then(
-        (opening) => {
-          if (opening.kind !== 'open') return null
-          if (lifetime === opened) return opening.library
+        (opening): LookLibraryAccess => {
+          if (opening.kind === 'needs-newer') return opening
+          if (opening.kind !== 'open') return unavailable
+          if (lifetime === opened) return opening
           opening.library.close()
-          return null
+          return unavailable
         },
-        () => null,
+        () => unavailable,
       )
     },
     close() {
       lifetime++
-      const closing = library
-      library = Promise.resolve(null)
-      void closing.then((open) => open?.close())
+      const closing = access
+      access = Promise.resolve(unavailable)
+      void closing.then((held) => {
+        if (held.kind === 'open') held.library.close()
+      })
       // Ends the worker; the next request starts another.
       engine.dispose()
     },
