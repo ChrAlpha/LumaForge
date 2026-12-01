@@ -88,6 +88,7 @@
     "code-inspector-plugin": "2.0.9",
     "eslint": "10.15.0",
     "eslint-config-hyoban": "7.0.3",
+    "fake-indexeddb": "^6.2.8",
     "fast-check": "^4.11.0",
     "jsdom": "^31.0.1",
     "knip": "6.48.0",
