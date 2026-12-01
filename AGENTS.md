@@ -241,12 +241,14 @@ image-editor assumptions.
   `rebuildLook`, resolves a source without storing it for contract trials,
   and exports a look as its untouched source, named for its format, and an
   `lmfg.contract.v1` file. An unconfirmed source is answered with its
-  inspection and never stored. A database a newer build upgraded is
-  reported as needing a newer build.
-  `src/lib/looks/look-library.worker.ts` runs ingest and rebuild off the
-  main thread for `src/lib/looks/look-engine-client.ts`, cloning tables
-  rather than transferring them; other tabs relist on the `lumaforge-looks`
-  broadcast channel.
+  inspection and never stored, or, when the library holds a look from the
+  same bytes, with the newest such look. A contract change replaces a stored
+  look in one transaction. A database a newer build upgraded is reported as
+  needing a newer build.
+  `src/lib/looks/look-library.worker.ts` runs ingest, rebuild and contract
+  files off the main thread for `src/lib/looks/look-engine-client.ts`,
+  cloning tables rather than transferring them; other tabs relist on the
+  `lumaforge-looks` broadcast channel.
 - `src/lib/lut` runs the `@lumaforge/luma-color-runtime` `.cube` parser off
   the main thread (`src/lib/lut/cube-parse-async.ts`) and persists LUT
   contract choices in the browser. `src/lib/lut/profile-resolution.ts` computes

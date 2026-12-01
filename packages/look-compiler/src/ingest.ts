@@ -65,6 +65,8 @@ export interface IngestRefusal {
   readonly actualSha256?: string
   readonly issues?: readonly (string | LookIssue)[]
   readonly resolution?: LUTContractResolution
+  /** The complete contract the look rules refused, when the source has one or one was supplied. */
+  readonly contract?: StoredLUTContractSelection
   /** Contracts to offer, each naming its input profile when the registry knows it. */
   readonly candidates?: readonly StoredLUTContractSelection[]
   readonly cause?: unknown
@@ -316,12 +318,12 @@ function supplyContract(
 export interface ResolvedLook {
   readonly look: Look
   readonly record: LookRecord
+  /** The contract the look was built under, naming its input profile when the source does. */
+  readonly contract: StoredLUTContractSelection
 }
 
 /** A recipe's look, its record, and the one contract its format fixes. */
-function buildRecipe(
-  parsed: ParsedRecipe,
-): IngestOutcome<ResolvedLook & { contract: StoredLUTContractSelection }> {
+function buildRecipe(parsed: ParsedRecipe): IngestOutcome<ResolvedLook> {
   const { recipe } = parsed
   const built = createRecipeLook(recipe.params, recipe.size)
   if (!built.ok)
@@ -358,7 +360,6 @@ function resolveRecipe(
 ): IngestOutcome<ResolvedLook> {
   const built = buildRecipe(parsed)
   if (!built.ok) return built
-  const { look, record } = built.value
   if (contract) {
     const supplied = supplyContract(
       contract,
@@ -371,7 +372,7 @@ function resolveRecipe(
     )
     if (!supplied.ok) return supplied
   }
-  return accepted({ look, record })
+  return built
 }
 
 function resolveTable(
@@ -429,12 +430,14 @@ function resolveTable(
           : 'contract-incomplete',
       message: issue.message,
       issues: result.issues,
+      contract: profile,
       candidates: candidatesOf(resolution),
     })
   }
   const identity = lookIdentity(result.look)
   return accepted({
     look: result.look,
+    contract: profile,
     record: {
       schema: 'lumaforge.look.v1',
       look_sha256: fingerprintLook(identity),
@@ -545,7 +548,12 @@ export async function rebuildLook(
       code: 'identity-mismatch',
       message: `The stored source does not match look ${record.look_sha256}.`,
     })
-  return accepted({ look: resolved.value.look, record, parsed: parsed.value })
+  return accepted({
+    look: resolved.value.look,
+    contract: resolved.value.contract,
+    record,
+    parsed: parsed.value,
+  })
 }
 
 /** What a surface reports about a source before anything is stored. */

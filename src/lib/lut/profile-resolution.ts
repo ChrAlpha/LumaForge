@@ -28,6 +28,28 @@ export interface BrowserParsedLUT extends ParsedLUT {
   readonly fileRecommendations?: LUTColorProfile[]
 }
 
+/**
+ * The key a choice is stored under: an FNV-1a hash of the cube's literal
+ * title, grid, domain, comments, sample count and exact decoded text.
+ */
+export function contractChoiceKey(table: ParsedLUT, content: string): string {
+  const key = [
+    table.declaredTitle ?? '',
+    table.size,
+    table.domainMin.join(','),
+    table.domainMax.join(','),
+    table.comments.join('\n'),
+    table.data.length,
+    content,
+  ].join('\u001F')
+  let hash = 0x811C9DC5
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i)
+    hash = Math.imul(hash, 0x0100_0193)
+  }
+  return `lut-${(hash >>> 0).toString(36)}`
+}
+
 /** The deployed key includes the exact decoded cube text and its literal title. */
 export function parseBrowserCube(
   source: string | Uint8Array,
@@ -36,23 +58,9 @@ export function parseBrowserCube(
   const content =
     typeof source === 'string' ? source : new TextDecoder().decode(source)
   const parsed = parseCubeLUT(content, options)
-  const key = [
-    parsed.declaredTitle ?? '',
-    parsed.size,
-    parsed.domainMin.join(','),
-    parsed.domainMax.join(','),
-    parsed.comments.join('\n'),
-    parsed.data.length,
-    content,
-  ].join('\u001F')
-  let hash = 0x811C9DC5
-  for (let i = 0; i < key.length; i++) {
-    hash ^= key.charCodeAt(i)
-    hash = Math.imul(hash, 0x0100_0193)
-  }
   return {
     ...parsed,
-    fingerprint: `lut-${(hash >>> 0).toString(36)}`,
+    fingerprint: contractChoiceKey(parsed, content),
     fileRecommendations:
       'recommendations' in parsed.profileResolution
         ? parsed.profileResolution.recommendations

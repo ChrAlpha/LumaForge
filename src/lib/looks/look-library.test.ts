@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises'
 
+import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import { sha256Hex } from '@lumaforge/render-engine/manifest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { contractChoiceKey } from '~/lib/lut/profile-resolution'
 
 import { createLookEngine } from './look-engine'
 import type { LookLibrary, OpenLookLibraryOptions } from './look-library'
@@ -114,7 +117,7 @@ async function rawKeys(factory: IDBFactory, store: 'looks' | 'sources') {
 
 async function stored(looks: LookLibrary, bytes: Uint8Array, filename: string) {
   const added = await looks.add({ bytes, filename })
-  if (added.kind !== 'stored') throw new Error(added.kind)
+  if (added.kind !== 'look') throw new Error(added.kind)
   return added.record
 }
 
@@ -128,7 +131,7 @@ describe('the browser look library', () => {
     const looks = await library()
     const bytes = cube(metadata)
     const added = await looks.add({ bytes, filename: 'display.cube' })
-    if (added.kind !== 'stored') throw new Error(added.kind)
+    if (added.kind !== 'look') throw new Error(added.kind)
     expect(added.status).toBe('stored')
     const id = added.record.look_sha256
     expect(await looks.add({ bytes, filename: 'display.cube' })).toMatchObject({
@@ -140,8 +143,9 @@ describe('the browser look library', () => {
         filename: 'copy.cube',
       }),
     ).toMatchObject({
+      kind: 'look',
       status: 'different-source',
-      record: { provenance: { source: { filename: 'display.cube' } } },
+      record: { provenance: { source: { filename: 'copy.cube' } } },
     })
     expect(await looks.list()).toEqual([
       expect.objectContaining({ state: 'ok', lookSha256: id }),
@@ -183,9 +187,181 @@ describe('the browser look library', () => {
         contract: vlogContract(),
       }),
     ).toMatchObject({
-      kind: 'stored',
+      kind: 'look',
+      status: 'stored',
+      contract: { inputProfile: 'panasonic-vgamut-vlog' },
+      declared: { kind: 'recommended' },
       record: { provenance: { contract_source: 'user' } },
     })
+  })
+
+  it('answers what a source declares, and where an earlier build kept its contract choice', async () => {
+    const looks = await library()
+    const vlog = cube(['TITLE "V-Log to Rec709"'])
+    const unconfirmed = await looks.resolve({ bytes: vlog, filename: 'v.cube' })
+    expect(unconfirmed).toMatchObject({
+      kind: 'unconfirmed',
+      refusal: { code: 'contract-incomplete' },
+      // The deployed key of the decoded text and its parse.
+      contractChoiceKey: contractChoiceKey(
+        parseCubeLUT(new TextDecoder().decode(vlog)),
+        new TextDecoder().decode(vlog),
+      ),
+    })
+    // A declared contract the look rules refuse names that contract.
+    const linear = await looks.resolve({
+      bytes: cube([
+        '# LUMAFORGE_ROLE=technical-output',
+        '# LUMAFORGE_INPUT_PROFILE=panasonic-vgamut-vlog',
+        '# LUMAFORGE_OUTPUT_GAMUT=rec2020',
+        '# LUMAFORGE_OUTPUT_TRANSFER=linear',
+        '# LUMAFORGE_OUTPUT_RANGE=full',
+      ]),
+      filename: 'linear.cube',
+    })
+    expect(linear).toMatchObject({
+      kind: 'unconfirmed',
+      inspection: { resolution: { kind: 'confirmed' } },
+      refusal: {
+        code: 'unsupported-output',
+        contract: { outputTransfer: 'linear' },
+        issues: [{ code: 'output-transfer-linear' }],
+      },
+    })
+    expect(
+      await looks.resolve({
+        bytes: vlog,
+        filename: 'v.cube',
+        contract: vlogContract(),
+      }),
+    ).toMatchObject({
+      kind: 'look',
+      format: 'cube',
+      contract: {
+        inputProfile: 'panasonic-vgamut-vlog',
+        outputTransfer: 'bt709',
+      },
+      declared: { kind: 'recommended' },
+    })
+    expect(
+      await looks.resolve({ bytes: recipe, filename: 'warm.json' }),
+    ).toMatchObject({
+      kind: 'look',
+      format: 'recipe',
+      declared: { kind: 'confirmed', contract: { role: 'display-look' } },
+    })
+    const xmp = await looks.resolve({
+      bytes: await neon(),
+      filename: 'neon.xmp',
+    })
+    expect(xmp).toMatchObject({ kind: 'look', format: 'adobe-xmp' })
+    expect(xmp).not.toHaveProperty('contractChoiceKey')
+  })
+
+  it('answers a source that needs a contract with the newest look the library holds from it', async () => {
+    const looks = await library()
+    const bytes = cube(['TITLE "V-Log to Rec709"'])
+    const first = await looks.add({
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('bt709'),
+    })
+    if (first.kind !== 'look') throw new Error(first.kind)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const second = await looks.add({
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('srgb'),
+    })
+    if (second.kind !== 'look') throw new Error(second.kind)
+    expect(await looks.add({ bytes, filename: 'renamed.cube' })).toMatchObject({
+      kind: 'look',
+      status: 'same-source',
+      record: { look_sha256: second.record.look_sha256 },
+      contract: { outputTransfer: 'srgb' },
+    })
+    // A trial never answers with a stored look.
+    expect(await looks.resolve({ bytes, filename: 'vlog.cube' })).toMatchObject(
+      {
+        kind: 'unconfirmed',
+      },
+    )
+    // Bytes the library holds nothing from wait for their contract.
+    expect(
+      await looks.add({
+        bytes: cube(['TITLE "Other V-Log"']),
+        filename: 'o.cube',
+      }),
+    ).toMatchObject({ kind: 'unconfirmed' })
+  })
+
+  it('replaces a look with its new contract in one transaction', async () => {
+    const factory = new IDBFactory()
+    const looks = await library(factory)
+    const bytes = cube(['TITLE "V-Log to Rec709"'])
+    const first = await looks.add({
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('bt709'),
+    })
+    if (first.kind !== 'look') throw new Error(first.kind)
+    const changes = vi.fn()
+    looks.subscribe(changes)
+    const replaced = await looks.replace(first.record.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('srgb'),
+    })
+    if (replaced.kind !== 'look') throw new Error(replaced.kind)
+    expect(replaced.status).toBe('stored')
+    expect(await rawKeys(factory, 'looks')).toEqual([
+      replaced.record.look_sha256,
+    ])
+    expect(await rawKeys(factory, 'sources')).toEqual([
+      sourceOf(replaced.record),
+    ])
+    expect(changes).toHaveBeenCalledTimes(1)
+
+    // A contract the rules refuse changes nothing.
+    expect(
+      await looks.replace(replaced.record.look_sha256, {
+        bytes,
+        filename: 'vlog.cube',
+        contract: { ...vlogContract('linear'), outputGamut: 'rec2020' },
+      }),
+    ).toMatchObject({
+      kind: 'unconfirmed',
+      refusal: {
+        code: 'unsupported-output',
+        contract: { outputTransfer: 'linear' },
+      },
+    })
+    expect(await rawKeys(factory, 'looks')).toEqual([
+      replaced.record.look_sha256,
+    ])
+
+    // The replaced record's bytes go when no other record uses them; a
+    // record this build cannot read is never removed.
+    const other = await stored(looks, cube(metadata), 'display.cube')
+    const moved = await looks.replace(other.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('bt709'),
+    })
+    if (moved.kind !== 'look') throw new Error(moved.kind)
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [replaced.record.look_sha256, moved.record.look_sha256].toSorted(),
+    )
+    expect(await rawKeys(factory, 'sources')).toEqual([sourceOf(moved.record)])
+    await writeRaw(factory, 'looks', 'f'.repeat(64), {
+      record: { schema: 'lumaforge.look.v2' },
+      added_at: 0,
+    })
+    await looks.replace('f'.repeat(64), {
+      bytes: cube(metadata),
+      filename: 'display.cube',
+    })
+    expect(await rawKeys(factory, 'looks')).toContain('f'.repeat(64))
   })
 
   it('removes a look, its source with the last reference, and never a record it cannot read', async () => {
@@ -200,7 +376,7 @@ describe('the browser look library', () => {
       })
     const first = await add('bt709')
     const second = await add('srgb')
-    if (first.kind !== 'stored' || second.kind !== 'stored')
+    if (first.kind !== 'look' || second.kind !== 'look')
       throw new Error('store')
     expect(await looks.remove(first.record.look_sha256)).toEqual({
       kind: 'removed',
@@ -370,7 +546,7 @@ describe('the browser look library', () => {
         license: 'CC0-1.0',
       },
     })
-    if (added.kind !== 'stored') throw new Error(added.kind)
+    if (added.kind !== 'look') throw new Error(added.kind)
     expect(added.record.provenance).toMatchObject({
       source: { kind: 'catalog', entry_id: 'portra' },
       contract_source: 'catalog',
@@ -397,7 +573,7 @@ describe('the browser look library', () => {
     ]
     for (const [bytes, filename, contract] of inputs) {
       const added = await looks.add({ bytes, filename, contract })
-      if (added.kind !== 'stored') throw new Error(`${filename}: ${added.kind}`)
+      if (added.kind !== 'look') throw new Error(`${filename}: ${added.kind}`)
       expect(await looks.exportLook(added.record.look_sha256)).toEqual({
         source: { filename, bytes },
         format:
@@ -425,7 +601,7 @@ describe('the browser look library', () => {
         outputRange: 'full',
       },
     })
-    if (added.kind !== 'stored')
+    if (added.kind !== 'look')
       throw new Error(
         added.kind === 'refused' ? added.refusal.message : added.kind,
       )
@@ -507,7 +683,7 @@ describe('the browser look library', () => {
       filename: 'second.cube',
       contract: vlogContract('srgb'),
     })
-    if (first.kind !== 'stored' || second.kind !== 'stored')
+    if (first.kind !== 'look' || second.kind !== 'look')
       throw new Error('store')
     expect(await looks.exportLook(second.record.look_sha256)).toMatchObject({
       source: { filename: 'second.cube' },
@@ -546,9 +722,10 @@ describe('the browser look library', () => {
         source: this,
       })
     })
+    // The look still resolves for the page; nothing is stored.
     expect(
       await looks.add({ bytes: cube(metadata), filename: 'display.cube' }),
-    ).toEqual({ kind: 'quota-exceeded' })
+    ).toMatchObject({ kind: 'look', status: 'quota-exceeded' })
     expect(await rawKeys(factory, 'looks')).toEqual([])
     expect(await rawKeys(factory, 'sources')).toEqual([])
   })

@@ -86,6 +86,11 @@ export function createWorkerLookEngine(
       if (!response.ok || response.op !== 'rebuild') throw mismatch()
       return response.result
     },
+    async contractFile(contract) {
+      const response = await send({ op: 'contract-file', contract })
+      if (!response.ok || response.op !== 'contract-file') throw mismatch()
+      return response.file
+    },
     dispose() {
       if (worker) fail(worker, 'The look library closed.')
     },
