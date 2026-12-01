@@ -67,7 +67,7 @@ function workflowFixture(
     reset: vi.fn(),
     updateStats: vi.fn(),
     pipelineRef: { current: null },
-    activeStyle: null,
+    activeLook: null,
   } as unknown as UseRawWorkflowReturn
 }
 

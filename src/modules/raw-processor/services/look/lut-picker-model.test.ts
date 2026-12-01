@@ -7,16 +7,12 @@ import type {
 import {
   createTableLook,
   getLUTColorProfile,
+  parseCubeLUT,
   resolveLookRenditions,
   resolveUnsupportedLUTOutputReason,
   toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
-
-import {
-  applyLUTContractSelection,
-  parseBrowserCube,
-} from '~/lib/lut/profile-resolution'
 
 import { createTestCube } from '../../test-support/builders'
 import { getResolvedProfile } from './lut-contract'
@@ -64,13 +60,22 @@ const technical: LUTColorProfile = {
 }
 const cube = createTestCube('QuuxZaf')
 
+/** The contracts a cube's name and metadata suggest. */
+function suggestionsFor(sourceName: string): LUTColorProfile[] {
+  const { profileResolution } = parseCubeLUT(cube, { sourceName })
+  return 'recommendations' in profileResolution
+    ? profileResolution.recommendations
+    : []
+}
+
 describe('lut picker model', () => {
   it.each(pickerFiles)(
     'checks all picker sequences for %s',
     (sourceName, kind) => {
-      const file = parseBrowserCube(cube, { sourceName })
-      expect(file.profileResolution.kind).toBe(kind)
-      const suggestions = file.fileRecommendations ?? []
+      expect(parseCubeLUT(cube, { sourceName }).profileResolution.kind).toBe(
+        kind,
+      )
+      const suggestions = suggestionsFor(sourceName)
       let states = 0
       let sequences = 0
       for (const applied of [
@@ -81,13 +86,6 @@ describe('lut picker model', () => {
         technical,
         combined,
       ]) {
-        if (applied) {
-          const confirmed = applyLUTContractSelection(
-            file,
-            toLUTContractSelection(applied),
-          )!
-          expect(confirmed.fileRecommendations).toBe(file.fileRecommendations)
-        }
         const result = checkSequences(applied, suggestions)
         states += result.states
         sequences += result.sequences
@@ -100,7 +98,7 @@ describe('lut picker model', () => {
   )
 
   it('preserves the declared role, rendition and the exact unnamed or implied contract', () => {
-    const file = parseBrowserCube(cube)
+    const file = parseCubeLUT(cube)
     const declared: StoredLUTContractSelection[] = [
       toLUTContractSelection(scene),
       {
@@ -111,11 +109,7 @@ describe('lut picker model', () => {
       },
     ]
     for (const contract of declared) {
-      const applied = getResolvedProfile(null, {
-        kind: 'confirmed',
-        confidence: 'metadata',
-        contract,
-      })!
+      const applied = getResolvedProfile(contract)
       const state = { applied, draft: {} }
       const pressInput = rows(deriveLUTPicker(state, []).inputs).find(
         (row) => row.selected,
@@ -216,9 +210,7 @@ describe('lut picker model', () => {
         })
       }
     }
-    const [hint] = parseBrowserCube(cube, {
-      sourceName: 'RED RWG Log3G10.cube',
-    }).fileRecommendations!
+    const [hint] = suggestionsFor('RED RWG Log3G10.cube')
     const { inputs } = deriveLUTPicker({ draft: {} }, [hint], 'ZR')
     expect(inputs.groups[0].label).toBe('Nikon')
     expect(inputs.groups[0].items[0].label).toBe(nikon.label)
@@ -231,7 +223,7 @@ describe('lut picker model', () => {
   it.each(['Panasonic VLog.cube', 'Display P3.cube'])(
     'keeps the input-only suggestion from %s editable after applying it',
     (sourceName) => {
-      const [hint] = parseBrowserCube(cube, { sourceName }).fileRecommendations!
+      const [hint] = suggestionsFor(sourceName)
       const applied: LUTColorProfile = {
         ...hint,
         outputGamut: hint.inputGamut,
@@ -251,9 +243,7 @@ describe('lut picker model', () => {
   )
 
   it('offers the parsed complete suggestion unless its row is the pressed applied input', () => {
-    const [hint] = parseBrowserCube(cube, {
-      sourceName: 'Panasonic VLog to Rec709.cube',
-    }).fileRecommendations!
+    const [hint] = suggestionsFor('Panasonic VLog to Rec709.cube')
     const applied = { ...hint, outputTransfer: 'srgb' as const }
     const state = { applied, draft: {} }
     expect(
@@ -271,9 +261,7 @@ describe('lut picker model', () => {
   })
 
   it('represents a complete recommendation with an unknown range as an input to finish', () => {
-    const [profile] = parseBrowserCube(cube, {
-      sourceName: 'Panasonic VLog to VLog.cube',
-    }).fileRecommendations!
+    const [profile] = suggestionsFor('Panasonic VLog to VLog.cube')
     expect(resolveUnsupportedLUTOutputReason(profile)?.cause).toBe(
       'output-range-unknown',
     )

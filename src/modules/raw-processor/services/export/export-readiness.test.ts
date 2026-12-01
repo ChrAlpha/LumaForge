@@ -5,6 +5,7 @@ import type {
 import {
   getLUTColorProfile,
   resolveUnsupportedLUTOutputReason,
+  toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import {
@@ -20,9 +21,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ExportPlanFacts } from '~/lib/export/export-plan'
 import { selectExportPlan } from '~/lib/export/export-plan'
 import { composeManualTransform } from '~/lib/transform/transform-render'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 import { FOLDING_TRANSFORM } from '~/modules/raw-processor/test-support/transform-geometry-test-cases'
 
+import type { ActiveLook } from '../../model/active-look'
 import {
   deriveExportRefusal,
   deriveLutContractExportRefusal,
@@ -31,6 +32,7 @@ import type { FullResExportReason } from '../../model/export-result'
 import type { ImageSession } from '../../model/session'
 import {
   createLoadedTestSession,
+  testActiveLook,
   transformAt,
 } from '../../test-support/builders'
 import { heldTransformGeometry } from '../transform/transform-state'
@@ -116,14 +118,12 @@ const INVALID_GEOMETRIES: ReadonlyArray<
   ],
 ]
 
-const lutStyle = (
-  profileResolution: LUTContractResolution,
-): ImageSession['activeStyle'] => ({
-  name: 'LUT',
-  defaultIntensity: 0.7,
-  currentIntensity: 0.7,
-  lutAsset: testLutAsset({ format: 'cube', dimension: 33, profileResolution }),
-})
+/** A look waiting for a contract its source does not settle. */
+const pendingLook = (declared: LUTContractResolution): ActiveLook =>
+  testActiveLook({ contract: null, declared })
+/** A look resolved under a profile's contract. */
+const lookUnder = (profile: LUTColorProfile): ActiveLook =>
+  testActiveLook({ contract: toLUTContractSelection(profile) })
 
 describe('export readiness helpers', () => {
   afterEach(() => {
@@ -149,6 +149,7 @@ describe('export readiness helpers', () => {
           height: 8746,
         },
       }),
+      activeLook: null,
       rawRenderExposure: { ev: 0, multiplier: 1, source: 'identity' },
     })
 
@@ -180,6 +181,7 @@ describe('export readiness helpers', () => {
       deriveFullResExportReadiness({
         sourceFile,
         session,
+        activeLook: null,
         rawRenderExposure: IDENTITY_EXPOSURE,
       }),
     ).toEqual({
@@ -205,6 +207,7 @@ describe('export readiness helpers', () => {
         deriveFullResExportReadiness({
           sourceFile: new File(['raw'], 'frame.ARW'),
           session: { ...createSession(), exportGeometry: geometry },
+          activeLook: null,
           rawRenderExposure: IDENTITY_EXPOSURE,
         }),
       ).toEqual({
@@ -223,6 +226,7 @@ describe('export readiness helpers', () => {
     const cropped = deriveFullResExportReadiness({
       sourceFile: new File(['raw'], 'frame.ARW'),
       session: createGeometrySession(geometry),
+      activeLook: null,
       rawRenderExposure: IDENTITY_EXPOSURE,
     })
     expect(cropped.canExport).toBe(true)
@@ -241,6 +245,7 @@ describe('export readiness helpers', () => {
       const neutral = deriveFullResExportReadiness({
         sourceFile: new File(['raw'], 'frame.ARW'),
         session,
+        activeLook: null,
         rawRenderExposure: IDENTITY_EXPOSURE,
       })
       if (!neutral.canExport) throw new Error('expected export readiness')
@@ -261,7 +266,7 @@ describe('export readiness helpers', () => {
 
   it('refuses with the first unmet requirement, in order', () => {
     const sourceFile = new File(['raw'], 'frame.ARW')
-    const unconfirmed = lutStyle({ kind: 'unknown' })
+    const unconfirmed = pendingLook({ kind: 'unknown' })
     const quickPending: ImageSession['previewBundle'] = {
       ...createSession().previewBundle,
       quickDecodePreview: { status: 'idle' },
@@ -278,12 +283,18 @@ describe('export readiness helpers', () => {
         {
           sourceFile: null,
           session: createSession({ status: 'exporting' }),
+          activeLook: null,
           rawRenderExposure: null,
         },
       ],
       [
         { code: 'source-loading' },
-        { sourceFile, session: null, rawRenderExposure: null },
+        {
+          sourceFile,
+          session: null,
+          activeLook: null,
+          rawRenderExposure: null,
+        },
       ],
       [
         { code: 'export-running' },
@@ -296,6 +307,7 @@ describe('export readiness helpers', () => {
             }),
             previewBundle: quickPending,
           },
+          activeLook: null,
           rawRenderExposure: null,
         },
       ],
@@ -307,6 +319,7 @@ describe('export readiness helpers', () => {
             ...createSession({ fullResCapability: { status: 'unknown' } }),
             previewBundle: quickPending,
           },
+          activeLook: null,
           rawRenderExposure: null,
         },
       ],
@@ -331,10 +344,8 @@ describe('export readiness helpers', () => {
             refusal,
             {
               sourceFile,
-              session: {
-                ...createSession({ fullResCapability }),
-                activeStyle: unconfirmed,
-              },
+              session: createSession({ fullResCapability }),
+              activeLook: unconfirmed,
               rawRenderExposure: null,
             },
           ] as const,
@@ -343,11 +354,8 @@ describe('export readiness helpers', () => {
         { code: 'lut-input-unconfirmed' },
         {
           sourceFile,
-          session: {
-            ...createSession(),
-            activeStyle: unconfirmed,
-            exportGeometry: folding,
-          },
+          session: { ...createSession(), exportGeometry: folding },
+          activeLook: unconfirmed,
           rawRenderExposure: null,
         },
       ],
@@ -356,12 +364,18 @@ describe('export readiness helpers', () => {
         {
           sourceFile,
           session: { ...createSession(), exportGeometry: folding },
+          activeLook: null,
           rawRenderExposure: null,
         },
       ],
       [
         { code: 'exposure-pending' },
-        { sourceFile, session: createSession(), rawRenderExposure: null },
+        {
+          sourceFile,
+          session: createSession(),
+          activeLook: null,
+          rawRenderExposure: null,
+        },
       ],
     ]
     for (const [refusal, input] of cases) {
@@ -372,7 +386,7 @@ describe('export readiness helpers', () => {
     }
   })
 
-  it('names each LUT contract refusal by code, keeping the color runtime text as data', () => {
+  it("names each LUT contract refusal by code, keeping the look rules' text as data", () => {
     const vlog = getLUTColorProfile('panasonic-vgamut-vlog')!
     const linear: LUTColorProfile = {
       ...vlog,
@@ -381,32 +395,31 @@ describe('export readiness helpers', () => {
       outputTransfer: 'linear',
       outputRange: 'full',
     }
-    const cases = [
-      [{ kind: 'unknown' }, { code: 'lut-input-unconfirmed' }],
+    const linearReason = resolveUnsupportedLUTOutputReason(linear)!.message
+    const cases: ReadonlyArray<readonly [ActiveLook, FullResExportReason]> = [
+      [pendingLook({ kind: 'unknown' }), { code: 'lut-input-unconfirmed' }],
       [
-        { kind: 'recommended', recommendations: [vlog] },
+        pendingLook({ kind: 'recommended', recommendations: [vlog] }),
         { code: 'lut-input-unconfirmed' },
       ],
       [
-        { kind: 'unsupported-output', recommendations: [] },
+        pendingLook({ kind: 'unsupported-output', recommendations: [] }),
         { code: 'lut-output-unsupported' },
       ],
       [
-        { kind: 'confirmed', confidence: 'metadata', contract: linear },
-        {
-          code: 'lut-output-refused',
-          detail: resolveUnsupportedLUTOutputReason(linear)!.message,
-        },
+        testActiveLook({
+          contract: toLUTContractSelection(linear),
+          refusal: { code: 'unsupported-output', message: linearReason },
+        }),
+        { code: 'lut-output-refused', detail: linearReason },
       ],
-    ] as const satisfies ReadonlyArray<
-      readonly [LUTContractResolution, FullResExportReason]
-    >
-    for (const [resolution, refusal] of cases) {
-      const style = lutStyle(resolution)
-      expect(deriveLutContractExportRefusal(style)).toEqual(refusal)
+    ]
+    for (const [activeLook, refusal] of cases) {
+      expect(deriveLutContractExportRefusal(activeLook)).toEqual(refusal)
       const readiness = deriveFullResExportReadiness({
         sourceFile: new File(['raw'], 'frame.ARW'),
-        session: { ...createSession(), activeStyle: style },
+        session: createSession(),
+        activeLook,
         rawRenderExposure: IDENTITY_EXPOSURE,
       })
       expect(readiness).toEqual({ canExport: false, refusal })
@@ -414,16 +427,12 @@ describe('export readiness helpers', () => {
     expect(deriveLutContractExportRefusal(null)).toBeUndefined()
     expect(
       deriveLutContractExportRefusal(
-        lutStyle({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          contract: {
-            ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
-            role: 'combined-look-output',
-            outputGamut: 'srgb-rec709',
-            outputTransfer: 'srgb',
-            outputRange: 'full',
-          },
+        lookUnder({
+          ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+          role: 'combined-look-output',
+          outputGamut: 'srgb-rec709',
+          outputTransfer: 'srgb',
+          outputRange: 'full',
         }),
       ),
     ).toBeUndefined()
@@ -432,20 +441,14 @@ describe('export readiness helpers', () => {
   it('identifies a log output with a non-creative role only for full-resolution HDR', () => {
     const input = {
       sourceFile: new File(['raw'], 'frame.ARW'),
-      session: {
-        ...createSession(),
-        activeStyle: lutStyle({
-          kind: 'confirmed',
-          confidence: 'metadata',
-          contract: {
-            ...getLUTColorProfile('arri-awg3-logc3')!,
-            role: 'technical-output',
-            outputGamut: 'arri-wide-gamut-3',
-            outputTransfer: 'logc3',
-            outputRange: 'full',
-          },
-        }),
-      },
+      session: createSession(),
+      activeLook: lookUnder({
+        ...getLUTColorProfile('arri-awg3-logc3')!,
+        role: 'technical-output',
+        outputGamut: 'arri-wide-gamut-3',
+        outputTransfer: 'logc3',
+        outputRange: 'full',
+      }),
       rawRenderExposure: IDENTITY_EXPOSURE,
     }
     expect(deriveFullResExportReadiness(input).canExport).toBe(true)
@@ -458,23 +461,10 @@ describe('export readiness helpers', () => {
   })
 
   it('refuses an HDR export of a display LUT look after the session refusals', () => {
-    const style: ImageSession['activeStyle'] = {
-      name: 'LUT',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-      lutAsset: testLutAsset({
-        format: 'cube',
-        dimension: 33,
-        profileResolution: {
-          kind: 'confirmed',
-          confidence: 'metadata',
-          contract: getLUTColorProfile('display-srgb')!,
-        },
-      }),
-    }
     const input = {
       sourceFile: new File(['raw'], 'frame.ARW'),
-      session: { ...createSession(), activeStyle: style },
+      session: createSession(),
+      activeLook: lookUnder(getLUTColorProfile('display-srgb')!),
       rawRenderExposure: IDENTITY_EXPOSURE,
     }
 
@@ -485,32 +475,21 @@ describe('export readiness helpers', () => {
     expect(
       deriveFullResExportReadiness({
         ...input,
-        session: createSession(),
+        activeLook: null,
         hdrGainMap: true,
       }).canExport,
     ).toBe(true)
 
     // A scene-creative LUT that outputs camera log keeps the scene.
-    const sceneLook: ImageSession['activeStyle'] = {
-      ...style,
-      lutAsset: testLutAsset({
-        ...style.lutAsset!,
-        profileResolution: {
-          kind: 'confirmed',
-          confidence: 'user',
-          contract: {
-            ...getLUTColorProfile('arri-awg3-logc3')!,
-            outputGamut: 'arri-wide-gamut-3',
-            outputTransfer: 'logc3',
-            outputRange: 'full',
-          },
-        },
-      }),
-    }
     expect(
       deriveFullResExportReadiness({
         ...input,
-        session: { ...createSession(), activeStyle: sceneLook },
+        activeLook: lookUnder({
+          ...getLUTColorProfile('arri-awg3-logc3')!,
+          outputGamut: 'arri-wide-gamut-3',
+          outputTransfer: 'logc3',
+          outputRange: 'full',
+        }),
         hdrGainMap: true,
       }).canExport,
     ).toBe(true)
@@ -521,7 +500,7 @@ describe('export readiness helpers', () => {
       const session = createSession({
         fullResCapability: { status: 'unsupported', reason },
       })
-      expect(deriveExportRefusal(session)).toEqual({
+      expect(deriveExportRefusal(session, null)).toEqual({
         code: 'runtime-unsupported',
         detail: reason,
       })

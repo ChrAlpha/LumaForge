@@ -1,7 +1,4 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { m } from 'motion/react'
 import type { ComponentProps } from 'react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -12,7 +9,7 @@ import { surfaceFade } from '~/lib/spring'
 import { useOnlineLutEntryLoader } from '../../hooks/useOnlineLutEntryLoader'
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import { useRawToolIntensity } from '../../hooks/useRawToolState'
-import type { LUTContractSelectionState } from '../../model/session'
+import type { LookContractState } from '../../services/look/active-look'
 import type { PreviewLookReason } from '../../services/surface/raw-reason'
 import { previewLookReasonContractSide } from '../../services/surface/raw-reason'
 import type { AppliedLut } from '../RawWorkflowContext'
@@ -40,8 +37,8 @@ export interface MobileLookControls {
   /** Resolves once the load settles, applied or not. */
   onLutLoad: (files: File[]) => void | Promise<unknown>
   onLutClear: () => void
-  lutProfileSelection?: LUTContractSelectionState | null
-  lutProfileResolution?: LUTContractResolution | null
+  /** The applied look's contract and what its source declares. */
+  lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */
   previewLookReason?: PreviewLookReason | null
   onLutProfileSelect: (profile: LUTColorProfile) => void
@@ -55,7 +52,7 @@ const EMPTY_ENTRIES: UseOnlineLutSourcesResult['state']['entries'] = []
 
 /**
  * The Look tool: looks are tried on the photo. A strip of tiles (Original,
- * the applied file, every online look, Import .cube), the strength of the
+ * the applied file, every online look, Import look), the strength of the
  * applied LUT, and a footer that says where its colour contract stands.
  */
 export function MobileLookDeck(props: {
@@ -97,8 +94,7 @@ export function MobileLookDeck(props: {
     cancelOnlineLutEntry,
   } = useOnlineLutEntryLoader(sources, { replace: true })
   const editor = useMobileLutContractEditor({
-    lutProfileSelection: look.lutProfileSelection,
-    lutProfileResolution: look.lutProfileResolution,
+    lookContract: look.lookContract,
     onLutProfileSelect: look.onLutProfileSelect,
     onClose: () => onViewChange('strip'),
   })
@@ -319,6 +315,7 @@ export function MobileLookDeck(props: {
           lutApplied={lutApplied}
           contractView={editor.contractView}
           previewLookReason={look.previewLookReason}
+          contractFixed={look.lookContract?.fixed ?? false}
           failure={
             failedEntry
               ? {

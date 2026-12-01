@@ -1,7 +1,4 @@
-import {
-  getLUTColorProfile,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { jotaiStore } from '~/lib/jotai'
 
 import { displayOutputCases } from '../../../services/look/display-output.fixture'
+import {
+  confirmedLookContract,
+  pendingLookContract,
+} from '../../../services/look/look-contract.fixture'
 import {
   DEFAULT_OPEN_TOOL_CARDS,
   toolCardOpenAtom,
@@ -134,16 +135,10 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Sony Look.cube',
-        lutProfileSelection: {
-          status: 'recommended',
-          fingerprint: 'abc123',
-          title: 'Sony Look',
-          recommendations: [profile],
-        },
-        lutProfileResolution: {
-          kind: 'recommended',
-          recommendations: [profile],
-        },
+        lookContract: pendingLookContract(
+          { kind: 'recommended', recommendations: [profile] },
+          'abc123',
+        ),
         onLutProfileSelect,
       }),
     )
@@ -199,17 +194,9 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Sony Look.cube',
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'toggle-contract',
-          profileId: profile.id,
-          confidence: 'metadata',
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(profile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(profile, {
+          sourceKey: 'toggle-contract',
+        }),
       }),
     )
 
@@ -240,17 +227,9 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Sony Look.cube',
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'toggle-contract',
-          profileId: profile.id,
-          confidence: 'metadata',
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(profile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(profile, {
+          sourceKey: 'toggle-contract',
+        }),
       }),
     )
 
@@ -286,10 +265,12 @@ describe('desktop LUT contract status', () => {
       renderRawToolSurface(
         surfaceProps({
           currentLutName: 'Print.cube',
-          lutProfileResolution: {
-            kind: 'confirmed',
-            confidence: 'metadata',
+          lookContract: {
+            sourceKey: 'print',
             contract,
+            declared: { kind: 'unknown' },
+            suggestions: [],
+            fixed: false,
           },
         }),
       )
@@ -298,6 +279,20 @@ describe('desktop LUT contract status', () => {
       ).toHaveTextContent(label)
     },
   )
+
+  it('offers no other contract for a format that fixes its own', () => {
+    const profile = getLUTColorProfile('display-srgb')!
+    renderRawToolSurface(
+      surfaceProps({
+        currentLutName: 'Neon.xmp',
+        lookContract: confirmedLookContract(profile, { fixed: true }),
+      }),
+    )
+    expect(screen.getByText('LUT input:')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Change LUT contract' }),
+    ).not.toBeInTheDocument()
+  })
 
   it('shows resolved LUT input and output contracts', () => {
     const profile = {
@@ -311,17 +306,7 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Panasonic Look.cube',
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'abc123',
-          profileId: profile.id,
-          confidence: 'metadata',
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(profile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(profile, { sourceKey: 'abc123' }),
       }),
     )
 
@@ -342,17 +327,7 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Panasonic Look.cube',
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'abc123',
-          profileId: profile.id,
-          confidence: 'metadata',
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(profile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(profile, { sourceKey: 'abc123' }),
       }),
     )
 
@@ -369,17 +344,9 @@ describe('desktop LUT contract status', () => {
 
     const firstLutProps = surfaceProps({
       currentLutName: 'Sony Look.cube',
-      lutProfileSelection: {
-        status: 'confirmed',
-        fingerprint: 'first-lut',
-        profileId: sonyProfile.id,
-        confidence: 'metadata',
-      },
-      lutProfileResolution: {
-        kind: 'confirmed',
-        contract: toLUTContractSelection(sonyProfile),
-        confidence: 'metadata',
-      },
+      lookContract: confirmedLookContract(sonyProfile, {
+        sourceKey: 'first-lut',
+      }),
     })
     const { rerender } = renderRawToolSurface(firstLutProps)
 
@@ -398,17 +365,9 @@ describe('desktop LUT contract status', () => {
     rerender(
       surfaceProps({
         currentLutName: 'Canon Look.cube',
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'second-lut',
-          profileId: canonProfile.id,
-          confidence: 'metadata',
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(canonProfile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(canonProfile, {
+          sourceKey: 'second-lut',
+        }),
       }),
     )
 
@@ -431,15 +390,7 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Unknown Look.cube',
-        lutProfileSelection: {
-          status: 'unknown',
-          fingerprint: 'def456',
-          title: 'Unknown Look',
-          sourceName: 'Unknown Look.cube',
-        },
-        lutProfileResolution: {
-          kind: 'unknown',
-        },
+        lookContract: pendingLookContract({ kind: 'unknown' }, 'def456'),
         onLutProfileSelect,
       }),
     )
@@ -520,16 +471,10 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Unknown Look.cube',
-        lutProfileSelection: {
-          status: 'recommended',
-          fingerprint: 'ghi789',
-          title: 'Unknown Look',
-          recommendations: [suggestion],
-        },
-        lutProfileResolution: {
-          kind: 'recommended',
-          recommendations: [suggestion],
-        },
+        lookContract: pendingLookContract(
+          { kind: 'recommended', recommendations: [suggestion] },
+          'ghi789',
+        ),
         onLutProfileSelect,
       }),
     )
@@ -562,16 +507,10 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Cineon Output.cube',
-        lutProfileSelection: {
-          status: 'unsupported-output',
-          fingerprint: 'jkl012',
-          title: 'Cineon Output',
-          recommendations: [suggestion],
-        },
-        lutProfileResolution: {
-          kind: 'unsupported-output',
-          recommendations: [suggestion],
-        },
+        lookContract: pendingLookContract(
+          { kind: 'unsupported-output', recommendations: [suggestion] },
+          'jkl012',
+        ),
       }),
     )
 
@@ -597,17 +536,9 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface({
       ...surfaceProps(),
       currentLutName: 'SLog3SGamut3.CineToLC_709.cube',
-      lutProfileSelection: {
-        status: 'confirmed',
-        fingerprint: 'stable-catalog-lut',
-        profileId: resolvedProfile.id,
-        confidence: 'metadata',
-      },
-      lutProfileResolution: {
-        kind: 'confirmed',
-        contract: toLUTContractSelection(resolvedProfile),
-        confidence: 'metadata',
-      },
+      lookContract: confirmedLookContract(resolvedProfile, {
+        sourceKey: 'stable-catalog-lut',
+      }),
     })
 
     await user.click(
@@ -644,16 +575,13 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface({
       ...surfaceProps(),
       currentLutName: 'stable-catalog-look.cube',
-      lutProfileSelection: {
-        status: 'recommended',
-        fingerprint: 'stable-catalog-look',
-        title: 'Stable catalog look',
-        recommendations: [sonyProfile, panasonicProfile],
-      },
-      lutProfileResolution: {
-        kind: 'recommended',
-        recommendations: [sonyProfile, panasonicProfile],
-      },
+      lookContract: pendingLookContract(
+        {
+          kind: 'recommended',
+          recommendations: [sonyProfile, panasonicProfile],
+        },
+        'stable-catalog-look',
+      ),
     })
 
     await user.click(
@@ -683,16 +611,10 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface({
       ...surfaceProps(),
       currentLutName: 'VLog-to-Rec709.cube',
-      lutProfileSelection: {
-        status: 'recommended',
-        fingerprint: 'vlog-rec709',
-        title: 'VLog to Rec.709',
-        recommendations: [completeProfile],
-      },
-      lutProfileResolution: {
-        kind: 'recommended',
-        recommendations: [completeProfile],
-      },
+      lookContract: pendingLookContract(
+        { kind: 'recommended', recommendations: [completeProfile] },
+        'vlog-rec709',
+      ),
     })
 
     const contractRegions = screen.getAllByRole('region', {
@@ -724,16 +646,10 @@ describe('desktop LUT contract status', () => {
       ...surfaceProps(),
       currentLutName: 'VLog-to-Rec709.cube',
       onLutProfileSelect,
-      lutProfileSelection: {
-        status: 'recommended',
-        fingerprint: 'vlog-rec709',
-        title: 'VLog to Rec.709',
-        recommendations: [completeProfile],
-      },
-      lutProfileResolution: {
-        kind: 'recommended',
-        recommendations: [completeProfile],
-      },
+      lookContract: pendingLookContract(
+        { kind: 'recommended', recommendations: [completeProfile] },
+        'vlog-rec709',
+      ),
     })
 
     await user.click(screen.getByRole('button', { name: 'Use this contract' }))
@@ -748,16 +664,10 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface({
       ...surfaceProps(),
       currentLutName: 'VLog-Look.cube',
-      lutProfileSelection: {
-        status: 'recommended',
-        fingerprint: 'vlog-look',
-        title: 'VLog Look',
-        recommendations: [vlog709],
-      },
-      lutProfileResolution: {
-        kind: 'recommended',
-        recommendations: [vlog709],
-      },
+      lookContract: pendingLookContract(
+        { kind: 'recommended', recommendations: [vlog709] },
+        'vlog-look',
+      ),
     })
 
     const contractRegions = screen.getAllByRole('region', {

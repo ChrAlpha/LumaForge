@@ -8,6 +8,7 @@ import {
   createCube,
   downloadJpeg,
   downloadManifest,
+  LOOK_FILE_INPUT,
   sha256,
 } from './support/files'
 import { dngFile, PUBLIC_DNG_SIZE } from './support/fixtures'
@@ -290,10 +291,7 @@ for (const look of [
     await chooseRaw(page, raw)
     await waitForLoaded(page, raw.name)
     await openTool(page, 'Look')
-    await page
-      .locator('input[type="file"][accept=".cube"]')
-      .first()
-      .setInputFiles(cubePath)
+    await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
     await expect(
       page.getByText(`Loaded LUT: ${look.title}`, { exact: true }),
     ).toBeVisible()

@@ -1,8 +1,8 @@
 import type {
   ColorGamutId,
   LUTColorProfile,
-  LUTContractResolution,
   SignalRange,
+  StoredLUTContractSelection,
   TransferFunctionId,
 } from '@lumaforge/luma-color-runtime'
 import {
@@ -13,7 +13,7 @@ import {
   resolveUnsupportedLUTOutputReason,
 } from '@lumaforge/luma-color-runtime'
 
-import type { LUTContractSelectionState } from '../../model/session'
+import type { LookContractState } from './active-look'
 
 /**
  * What a LUT contract delivers on its output side. A display look on
@@ -34,28 +34,21 @@ export type KnownLUTContractOutput = Exclude<
   { kind: 'missing' }
 >
 
+/** A contract in force, as the profile a picker shows and starts from. */
 export function getResolvedProfile(
-  selection?: LUTContractSelectionState | null,
-  resolution?: LUTContractResolution | null,
-) {
-  if (resolution?.kind === 'confirmed') {
-    const { contract } = resolution
-    const { inputProfile, ...fields } = contract
-    const input = inputProfile ? getLUTColorProfile(inputProfile) : undefined
-    // A display name derived from the signals can coincide with a registry ID.
-    // Only a named contract carries that ID back to storage.
-    return {
-      aliases: [],
-      ...input,
-      ...fields,
-      label: describeContractInput(contract).label,
-      id: inputProfile ?? '',
-    }
+  contract: StoredLUTContractSelection,
+): LUTColorProfile {
+  const { inputProfile, ...fields } = contract
+  const input = inputProfile ? getLUTColorProfile(inputProfile) : undefined
+  // A display name derived from the signals can coincide with a registry ID.
+  // Only a named contract carries that ID back to a choice.
+  return {
+    aliases: [],
+    ...input,
+    ...fields,
+    label: describeContractInput(contract).label,
+    id: inputProfile ?? '',
   }
-  if (selection?.status === 'confirmed') {
-    return getLUTColorProfile(selection.profileId)
-  }
-  return undefined
 }
 
 export function describeLUTContractOutput(
@@ -111,14 +104,11 @@ export type LUTContractView =
   | { status: 'unsupported-output'; recommendations: LUTColorProfile[] }
 
 export function deriveLUTContractView(
-  selection?: LUTContractSelectionState | null,
-  resolution?: LUTContractResolution | null,
+  state: LookContractState | null,
 ): LUTContractView {
-  if (resolution?.kind === 'unknown' && resolution.issues?.length) {
-    return { status: 'unknown', issues: resolution.issues }
-  }
-  const resolved = getResolvedProfile(selection, resolution)
-  if (resolved) {
+  if (!state) return { status: 'unknown' }
+  if (state.contract) {
+    const resolved = getResolvedProfile(state.contract)
     const output = describeLUTContractOutput(resolved)
     if (output.kind === 'missing') {
       return { status: 'incomplete-output', profile: resolved }
@@ -126,30 +116,22 @@ export function deriveLUTContractView(
     return { status: 'confirmed', profile: resolved, output }
   }
 
-  const recommendations =
-    resolution &&
-    (resolution.kind === 'recommended' ||
-      resolution.kind === 'unsupported-output')
-      ? resolution.recommendations
-      : selection &&
-          (selection.status === 'recommended' ||
-            selection.status === 'unsupported-output')
-        ? selection.recommendations
-        : []
-
-  if (
-    resolution?.kind === 'unsupported-output' ||
-    selection?.status === 'unsupported-output'
-  ) {
-    return { status: 'unsupported-output', recommendations }
+  const { declared } = state
+  if (declared.kind === 'unknown' && declared.issues?.length) {
+    return { status: 'unknown', issues: declared.issues }
   }
-
-  if (recommendations.length > 0) {
-    const recommendation = recommendations[0]
+  if (declared.kind === 'unsupported-output') {
+    return {
+      status: 'unsupported-output',
+      recommendations: declared.recommendations,
+    }
+  }
+  if (declared.kind === 'recommended' && declared.recommendations.length > 0) {
+    const [recommendation] = declared.recommendations
     return {
       status: 'recommended',
       recommendation,
-      recommendations,
+      recommendations: declared.recommendations,
       completesContract: hasDeclaredExecutableOutput(recommendation),
     }
   }

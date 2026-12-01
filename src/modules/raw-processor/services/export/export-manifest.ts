@@ -14,11 +14,11 @@ import {
 
 import { sha256OfBlobOffThread } from '~/lib/export/blob-sha256-client'
 
+import type { ActiveLook } from '../../model/active-look'
 import type {
   ExportManifestUnavailableReason,
   ExportResult,
 } from '../../model/export-result'
-import type { StyleAsset } from '../../model/session'
 import { EXPORT_JPEG_QUALITY } from './export-system'
 
 /** Build-time runtime versions for the memory profile the export ran with. */
@@ -43,24 +43,16 @@ export class ExportManifestUnavailableError extends Error {
   }
 }
 
-function lookSourceForStyle(
-  style: StyleAsset | null | undefined,
-): LookSource | null {
-  if (!style) return null
-  const asset = style.lutAsset
-  if (!asset.source) {
-    throw new ExportManifestUnavailableError(
-      'lut-unhashed',
-      'The source of the look could not be identified for the manifest.',
-    )
-  }
-  if (!asset.lookResult?.ok) {
+/** The source the manifest records for the look the export applied. */
+function lookSourceFor(activeLook: ActiveLook | null): LookSource | null {
+  if (!activeLook) return null
+  if (activeLook.state.kind !== 'look') {
     throw new ExportManifestUnavailableError(
       'lut-unconfirmed',
       'The look has no confirmed contract for the manifest.',
     )
   }
-  return asset.source
+  return activeLook.state.record.provenance.source
 }
 
 async function resolveOutputSha256(
@@ -88,7 +80,8 @@ export type BuildExportManifestInput = {
   descriptor: ColorGraphDescriptor
   /** Decoded frame of the source RAW; differs from the output under geometry. */
   sourceDimensions: { width: number; height: number }
-  style: StyleAsset | null | undefined
+  /** The active look the export applied, sampled with its request. */
+  activeLook: ActiveLook | null
   policy: PolicyChoice
   environment: RenderEnvironment
   now?: () => Date
@@ -125,7 +118,7 @@ export async function buildManifestForExportResult(
       'The source file is not the one the export result was rendered from.',
     )
   }
-  const lookSource = lookSourceForStyle(input.style)
+  const lookSource = lookSourceFor(input.activeLook)
   const [sourceSha256, outputSha256] = await Promise.all([
     sha256OfBlobOffThread(input.sourceFile),
     resolveOutputSha256(result.output),

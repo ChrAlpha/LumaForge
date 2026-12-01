@@ -2,16 +2,14 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { testBrowserTable } from '~/lib/lut/look.fixture'
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
-
 import { setHdrExport } from '../../state/export-options.atoms'
 import { setHdrPreviewChoice } from '../../state/hdr-preview.atoms'
 import {
   DEFAULT_COLOR_INTENT,
-  setLut,
+  setActiveLook,
   setProcessingParams,
 } from '../../state/workflow.atoms'
+import { testActiveLook } from '../../test-support/builders'
 import {
   enableExtendedHdrSurface,
   resetToDefaults,
@@ -104,7 +102,7 @@ describe('hdrPreviewControl', () => {
 
         intensity: 1,
       })
-      setLut(prepareLoadedLUT(testBrowserTable(17)))
+      setActiveLook(testActiveLook({ contract: null }))
     })
     rerender(
       <HdrPreviewControl

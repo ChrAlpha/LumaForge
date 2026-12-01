@@ -1,12 +1,6 @@
-import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
-import {
-  NEUTRAL_USER_COLOR_INTENT,
-  parseCubeLUT,
-} from '@lumaforge/luma-color-runtime'
 import type { CapabilityVector } from '@lumaforge/render-engine/policy'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { DecodedImage, ProgressCallback } from '~/lib/raw/decoder'
 import type { RawRuntimeSessionLease } from '~/lib/raw/raw-runtime-host'
 import type {
@@ -18,11 +12,9 @@ import type {
 import type { ImageSession } from '../../model/session'
 import { createImageSession } from '../../model/session-factory'
 import {
-  createTestCube,
   createTestDecodedImage,
   createTestSession,
 } from '../../test-support/builders'
-import { toCustomStyle } from '../look/style-system'
 import type { RawLoadContext } from './orchestrate-raw-load'
 import { orchestrateRawLoad } from './orchestrate-raw-load'
 
@@ -50,11 +42,6 @@ const CAPABILITY: CapabilityVector = {
   webKitClass: 'unknown',
   deviceFormFactor: 'unknown',
   maybeOpfsSupported: false,
-}
-
-const INTENT: ColorGraphIntent = {
-  ...NEUTRAL_USER_COLOR_INTENT,
-  intensity: 0.7,
 }
 
 function deferred<T>() {
@@ -116,18 +103,15 @@ function createLoad(initialSession: ImageSession | null = null) {
       setStatus: vi.fn((status) => order.push(`status:${status}`)),
       setError: vi.fn((error) => order.push(`error:${String(error)}`)),
       setProgress: vi.fn((progress) => order.push(`progress:${progress}`)),
-      getColorIntent: vi.fn(() => INTENT),
       getView: vi.fn(() => ({ mode: 'compare' as const, compareSplit: 0.5 })),
-      getLut: vi.fn(() => null),
-      setColorIntent: vi.fn(),
       getSession: vi.fn(store.get),
       setSession: vi.fn(store.set),
     },
     services: {
       notify: vi.fn(),
-      replaceFile: vi.fn((file, retained) => {
+      replaceFile: vi.fn((file: File) => {
         order.push('replaceFile')
-        current = createImageSession(file, retained)
+        current = createImageSession(file)
         return current
       }),
       abortRuntimeWork: vi.fn(() => order.push('abortRuntimeWork')),
@@ -216,11 +200,9 @@ describe('orchestrateRawLoad', () => {
     await vi.waitFor(() => expect(h.order.at(-1)).toBe('open'))
   })
 
-  it('starts the new session with the current split and resets only the look of the stored intent', () => {
+  it('starts the new session with the current split and leaves the look to the page', () => {
     const h = createLoad()
     h.open.mockReturnValue(never())
-    const intent = { ...INTENT, intensity: 0.37, userContrast: 24 }
-    vi.mocked(h.ctx.atoms.getColorIntent).mockReturnValue(intent)
     vi.mocked(h.ctx.atoms.getView).mockReturnValue({
       mode: 'original',
       compareSplit: 0.62,
@@ -228,40 +210,11 @@ describe('orchestrateRawLoad', () => {
 
     void orchestrateRawLoad(rawFile('next.ARW'), h.ctx)
 
-    expect(h.ctx.atoms.setColorIntent).toHaveBeenCalledOnce()
-    const write = vi.mocked(h.ctx.atoms.setColorIntent).mock.calls[0]![0]
-    expect(typeof write === 'function' ? write(intent) : write).toEqual({
-      ...intent,
-      intensity: 0.7,
-    })
     expect(h.store.get()?.viewState).toMatchObject({
       mode: 'compare',
       compareSplit: 0.62,
     })
-  })
-
-  it('retains the stored LUT look and its strength into the next session', () => {
-    const lut = prepareLoadedLUT({
-      ...parseCubeLUT(createTestCube('Store Look'), {
-        sourceName: 'store-look.cube',
-      }),
-      fingerprint: 'store-look-fingerprint',
-      profileResolution: { kind: 'unknown' },
-    })
-    const h = createLoad(
-      createTestSession({
-        activeStyle: { ...toCustomStyle(lut), currentIntensity: 0.33 },
-      }),
-    )
-    h.open.mockReturnValue(never())
-    vi.mocked(h.ctx.atoms.getLut).mockReturnValue(lut)
-
-    void orchestrateRawLoad(rawFile('second.ARW'), h.ctx)
-
-    expect(h.store.get()).toMatchObject({
-      sourceFile: { name: 'second.ARW' },
-      activeStyle: { currentIntensity: 0.33 },
-    })
+    expect(h.store.get()).not.toHaveProperty('activeStyle')
   })
 
   it('shows warming until its lease warms the runtime, then loading', async () => {

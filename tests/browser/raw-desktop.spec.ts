@@ -4,7 +4,11 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 import { AUDIT_CATALOG_URL, serveAuditCatalog } from './support/catalog'
-import { createCube, expectStoredP3Contract } from './support/files'
+import {
+  createCube,
+  expectStoredP3Contract,
+  LOOK_FILE_INPUT,
+} from './support/files'
 import { gateRawFixture, PUBLIC_DNG, RAW_FIXTURE } from './support/fixtures'
 import {
   nextCpuFrame,
@@ -190,10 +194,7 @@ test('closes the LUT contract browser on a second click and keeps its options in
   const cubePath = testInfo.outputPath('unknown-contract.cube')
   await writeFile(cubePath, createCube('Unknown Contract'), 'utf8')
   await page.goto('/raw')
-  await page
-    .locator('input[type="file"][accept=".cube"]')
-    .first()
-    .setInputFiles(cubePath)
+  await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
 
   const trigger = page.getByRole('button', { name: 'Change LUT contract' })
   const browser = page.getByRole('dialog', { name: 'LUT contract browser' })
@@ -227,10 +228,7 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
     path,
     createCube('Print', (value) => value * 0.45),
   )
-  await page
-    .locator('input[type="file"][accept=".cube"]')
-    .first()
-    .setInputFiles(path)
+  await page.locator(LOOK_FILE_INPUT).first().setInputFiles(path)
 
   const change = page.getByRole('button', { name: 'Change LUT contract' })
   await expect(change).toBeVisible()

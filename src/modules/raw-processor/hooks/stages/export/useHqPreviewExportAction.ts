@@ -1,5 +1,4 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
-import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 import type { MutableRefObject } from 'react'
 import { useCallback } from 'react'
 import { toast as sonnerToast } from 'sonner'
@@ -7,6 +6,7 @@ import { toast as sonnerToast } from 'sonner'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import type { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
 
+import type { ActiveLook } from '../../../model/active-look'
 import type {
   ExportCopyCapability,
   ExportResult,
@@ -33,6 +33,7 @@ import {
   resolveHqPreviewExportSize,
   runPreviewExportJob,
 } from '../../../services/export/export-system'
+import { confirmedLookOf } from '../../../services/look/active-look'
 import { pipelineHoldsLook } from '../../../services/preview/pipeline-holds-look'
 import {
   HQ_PREVIEW_EXPORT_REASON_COPY,
@@ -56,8 +57,8 @@ type UseHqPreviewExportActionInput = {
   getSession: () => ImageSession | null
   /** Reads the color intent the photo renders with from the store when called. */
   getColorIntent: () => ColorGraphIntent
-  /** Reads the LUT the store holds when called. */
-  getLutData: () => IdentifiedLook | null
+  /** Reads the active look from the store when called. */
+  getActiveLook: () => ActiveLook | null
   decodedImageRef: MutableRefObject<DecodedImage | null>
   pipelineRef: MutableRefObject<HqPreviewPipeline | null>
   isMountedRef: MutableRefObject<boolean>
@@ -100,7 +101,7 @@ function resolveHqPreviewExportCopyCapability(): ExportCopyCapability {
 export function useHqPreviewExportAction({
   getSession,
   getColorIntent,
-  getLutData,
+  getActiveLook,
   decodedImageRef,
   pipelineRef,
   isMountedRef,
@@ -163,8 +164,9 @@ export function useHqPreviewExportAction({
     // Read when the action runs, so an action a surface captured before the
     // look changed still refuses a look the preview has since left out.
     const intent = getColorIntent()
-    const lut = getLutData()
-    if (resolvePreviewLookReason(activeSession.activeStyle)) {
+    const activeLook = getActiveLook()
+    const lut = confirmedLookOf(activeLook)
+    if (resolvePreviewLookReason(activeLook)) {
       refuse('look-dropped')
       return
     }
@@ -272,7 +274,7 @@ export function useHqPreviewExportAction({
       // look drawn it names none.
       const filename = buildPreviewExportFilename(
         activeSession.sourceFile.name,
-        !lut ? 'neutral' : (activeSession.activeStyle?.name ?? 'neutral'),
+        !lut ? 'neutral' : (activeLook?.title ?? 'neutral'),
       )
       const result = await runPreviewExportJob({
         filename,
@@ -343,8 +345,8 @@ export function useHqPreviewExportAction({
     decodedImageRef,
     exportAbortControllerRef,
     exportGraphVersionRef,
+    getActiveLook,
     getColorIntent,
-    getLutData,
     getSession,
     isMountedRef,
     pipelineRef,

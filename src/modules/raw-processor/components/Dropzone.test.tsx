@@ -163,20 +163,24 @@ describe('raw file acceptance', () => {
 })
 
 describe('lut file acceptance', () => {
-  it('keeps the LUT dropzone on .cube only', () => {
+  it('keeps the look dropzone on look files: cubes, Camera Raw profiles and recipes', () => {
     const onFileDrop = vi.fn()
     const { container } = render(<LutDropzone onFileDrop={onFileDrop} />)
     const input =
       container.querySelector<HTMLInputElement>('input[type="file"]')!
     const frame = input.closest('label')!
 
-    expect(input).toHaveAttribute('accept', '.cube')
+    expect(input).toHaveAttribute('accept', '.cube,.xmp,.json')
 
     drop(frame, [rawFile('frame.dng'), rawFile('photo.jpg')])
     expect(onFileDrop).not.toHaveBeenCalled()
 
     drop(frame, [rawFile('look.CUBE')])
     expect(forwardedNames(onFileDrop)).toEqual([['look.CUBE']])
+    drop(frame, [rawFile('neon.xmp')])
+    expect(forwardedNames(onFileDrop).at(-1)).toEqual(['neon.xmp'])
+    drop(frame, [rawFile('warm.json')])
+    expect(forwardedNames(onFileDrop).at(-1)).toEqual(['warm.json'])
 
     // A tap picks through the native input on mobile.
     fireEvent.change(input, { target: { files: [rawFile('tap.cube')] } })

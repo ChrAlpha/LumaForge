@@ -3,20 +3,15 @@ import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { parseBrowserCube, prepareLoadedLUT  } from '~/lib/lut/profile-resolution'
-import {
-  createTestCube,
-  testLutAsset,
-} from '~/modules/raw-processor/test-support/builders'
+import { testActiveLook } from '~/modules/raw-processor/test-support/builders'
 
-import type { ImageSession, StyleAsset } from '../model/session'
+import type { ImageSession } from '../model/session'
 import { createImageSession } from '../model/session-factory'
-import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
+import { DEFAULT_LOOK_INTENSITY } from '../services/look/look-strength'
 import { setCurrentSession } from '../state/session.atoms'
 import {
-  getEffectiveColorIntent,
   getProcessingParams,
-  setLut,
+  setActiveLook,
   setProcessingParams,
   setProcessingStatus,
   setProgress,
@@ -40,23 +35,8 @@ afterEach(() => {
   resetToDefaults()
 })
 
-const CUBE = createTestCube('Client Look')
-
-const clientLook: StyleAsset = {
-  lutAsset: testLutAsset(),
-  name: 'Client Look',
-  defaultIntensity: DEFAULT_LOOK_INTENSITY,
-  currentIntensity: 0.35,
-}
-
-function parseLoadedCube(...args: Parameters<typeof parseBrowserCube>) {
-  return prepareLoadedLUT(parseBrowserCube(...args))
-}
-
-function loadSession(activeStyle: StyleAsset | null = null): ImageSession {
-  const session = createImageSession(new File(['raw'], 'frame.NEF'), {
-    activeStyle,
-  })
+function loadSession(): ImageSession {
+  const session = createImageSession(new File(['raw'], 'frame.NEF'))
   setCurrentSession(session)
   return session
 }
@@ -110,8 +90,8 @@ describe('raw tool status slices', () => {
 })
 
 describe('raw tool adjustment slice', () => {
-  it('reads the stored intent before a source loads, the default strength without a look', () => {
-    editStoredIntent({ userExposureEv: 1.5, userTint: 12, intensity: 0.2 })
+  it('reads the color intent, the look strength included', () => {
+    editStoredIntent({ userExposureEv: 1.5, userTint: 12 })
     const { result } = renderHook(useRawToolAdjustments)
     expect(result.current.tone).toEqual({
       userExposureEv: 1.5,
@@ -130,43 +110,28 @@ describe('raw tool adjustment slice', () => {
     expect(result.current.selectiveColor).toBe(
       getProcessingParams().selectiveColor,
     )
-    // No look is active, so the stored amount waits for one.
+    // Without a look the intent holds the default strength.
     expect(result.current.activeIntensity).toBe(DEFAULT_LOOK_INTENSITY)
 
-    // A LUT loaded before the RAW applies at the stored amount.
-    act(() => setLut(parseLoadedCube(CUBE, { sourceName: 'look.cube' })))
-    expect(result.current.activeIntensity).toBe(0.2)
-  })
-
-  it('projects the session look over the stored intent, as the photo renders it', () => {
-    editStoredIntent({ userContrast: 20, intensity: 0.9 })
-    const { result } = renderHook(useRawToolAdjustments)
-
-    // A session that owns no look applies none, at the default strength.
+    act(() => {
+      setActiveLook(testActiveLook())
+      editStoredIntent({ intensity: 0.35 })
+    })
+    expect(result.current.activeIntensity).toBe(0.35)
+    // A photo that loads changes neither.
     act(() => {
       loadSession()
     })
-    expect(result.current.activeIntensity).toBe(DEFAULT_LOOK_INTENSITY)
-    expect(result.current.activeIntensity).toBe(
-      getEffectiveColorIntent().intensity,
-    )
-
-    // The session's look sets the strength; the user colour is the stored one.
-    act(() => {
-      loadSession(clientLook)
-    })
     expect(result.current.activeIntensity).toBe(0.35)
-    expect(result.current.activeIntensity).toBe(
-      getEffectiveColorIntent().intensity,
-    )
-    expect(result.current.tone.userContrast).toBe(20)
-    expect(result.current.tone.userContrast).toBe(
-      getEffectiveColorIntent().userContrast,
-    )
+    expect(result.current.tone.userExposureEv).toBe(1.5)
   })
 
   it('renders only when an adjustment moves, and keeps every unmoved part', () => {
-    const session = loadSession(clientLook)
+    act(() => {
+      setActiveLook(testActiveLook())
+      editStoredIntent({ intensity: 0.35 })
+    })
+    const session = loadSession()
     const { result, renders } = renderCounted(useRawToolAdjustments)
     const initial = result.current
     const settled = renders()
@@ -196,18 +161,9 @@ describe('raw tool adjustment slice', () => {
     expect(result.current.selectiveColor).toBe(initial.selectiveColor)
     expect(result.current.activeIntensity).toBe(initial.activeIntensity)
 
-    // A strength change in the session moves the strength alone.
+    // A strength change moves the strength alone.
     const toned = result.current
-    act(() =>
-      setCurrentSession((prev) =>
-        prev
-          ? {
-              ...prev,
-              activeStyle: { ...clientLook, currentIntensity: 0.6 },
-            }
-          : prev,
-      ),
-    )
+    act(() => editStoredIntent({ intensity: 0.6 }))
     expect(result.current.activeIntensity).toBe(0.6)
     expect(result.current.tone).toBe(toned.tone)
     expect(result.current.color).toBe(toned.color)

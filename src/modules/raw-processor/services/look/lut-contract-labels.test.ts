@@ -18,10 +18,12 @@ describe('getProfileOutputLabel', () => {
   it.each(displayOutputCases)(
     'names the $kind $gamut/$transfer output',
     ({ kind, gamut, transfer, label, contract }) => {
-      const view = deriveLUTContractView(null, {
-        kind: 'confirmed',
-        confidence: 'metadata',
+      const view = deriveLUTContractView({
+        sourceKey: 'a'.repeat(64),
         contract,
+        declared: { kind: 'unknown' },
+        suggestions: [],
+        fixed: false,
       })
       expect(view.status).toBe('confirmed')
       if (view.status !== 'confirmed') throw new Error('Missing output')

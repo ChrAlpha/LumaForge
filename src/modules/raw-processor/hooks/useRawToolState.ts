@@ -11,13 +11,8 @@ import { jotaiStore } from '~/lib/jotai'
 import type { ColorValue } from '../components/color-fields'
 import type { ToneValue } from '../components/tone-fields'
 import type { ProcessingStatus } from '../model/workflow'
-import { resolveActiveLook } from '../services/look/look-session-state'
-import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
 import { useHdrExportValue } from '../state/export-options.atoms'
-import { currentSessionAtom } from '../state/session.atoms'
 import {
-  effectiveColorIntentAtom,
-  lutAtom,
   processingParamsAtom,
   useProcessingStatusValue,
   useProgressValue,
@@ -40,9 +35,8 @@ export interface RawToolAdjustments {
 
 const storeOptions = { store: jotaiStore }
 
-// Read-only projections of the effective intent, the session and the LUT.
-// They hold no value of their own, and a reader rerenders only when the part
-// it reads changes.
+// Read-only projections of the color intent. They hold no value of their
+// own, and a reader rerenders only when the part it reads changes.
 
 function pickTone(intent: ColorGraphIntent): ToneValue {
   return {
@@ -70,23 +64,18 @@ function sameFields<Value extends object>(left: Value, right: Value) {
   )
 }
 
-const toneAtom = selectAtom(effectiveColorIntentAtom, pickTone, sameFields)
-const colorAtom = selectAtom(effectiveColorIntentAtom, pickColor, sameFields)
+const toneAtom = selectAtom(processingParamsAtom, pickTone, sameFields)
+const colorAtom = selectAtom(processingParamsAtom, pickColor, sameFields)
 // The HSL record is copied by reference through every intent write, so a
 // tone or colour edit leaves it the same record.
 const selectiveColorAtom = selectAtom(
-  effectiveColorIntentAtom,
+  processingParamsAtom,
   (intent): NormalizedSelectiveColorBands => intent.selectiveColor,
 )
-// The strength the look applies at, resolved the way the active look is: the
-// session's look once a session exists, the detached LUT's before that.
-const activeIntensityAtom = atom(
-  (get) =>
-    resolveActiveLook({
-      session: get(currentSessionAtom),
-      lut: get(lutAtom),
-      intensity: get(processingParamsAtom).intensity,
-    })?.currentIntensity ?? DEFAULT_LOOK_INTENSITY,
+// The strength the active look applies at; the default while there is none.
+const activeIntensityAtom = selectAtom(
+  processingParamsAtom,
+  (intent) => intent.intensity,
 )
 
 /** The workflow stage, without its progress. */
@@ -104,10 +93,9 @@ export function useRawToolProgress(): number {
 }
 
 /**
- * The adjustments the photo renders with: the stored intent with the
- * current session's look projected over it. Each part keeps its identity
- * while its values are unchanged, so a session write that moves no
- * adjustment (Transform, export, view) changes nothing here.
+ * The adjustments the photo renders with. Each part keeps its identity
+ * while its values are unchanged, so an intent write that moves no
+ * adjustment changes nothing here.
  */
 export function useRawToolAdjustments(): RawToolAdjustments {
   const activeIntensity = useAtomValue(activeIntensityAtom, storeOptions)
@@ -130,14 +118,12 @@ export function useRawToolIntensity(): number {
   return useAtomValue(activeIntensityAtom, storeOptions)
 }
 
-const adjustmentsAtom = atom(
-  (get): RawToolAdjustments => ({
-    activeIntensity: get(activeIntensityAtom),
-    tone: get(toneAtom),
-    color: get(colorAtom),
-    selectiveColor: get(selectiveColorAtom),
-  }),
-)
+const adjustmentsAtom = atom((get): RawToolAdjustments => ({
+  activeIntensity: get(activeIntensityAtom),
+  tone: get(toneAtom),
+  color: get(colorAtom),
+  selectiveColor: get(selectiveColorAtom),
+}))
 
 /**
  * One value read from the adjustments, for a reader that shows a summary of

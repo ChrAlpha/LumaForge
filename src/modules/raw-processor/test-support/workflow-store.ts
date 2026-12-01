@@ -10,8 +10,8 @@ import {
 import { setDetachedPreviewView } from '../state/preview-view.atoms'
 import {
   DEFAULT_COLOR_INTENT,
+  setActiveLook,
   setErrorMessage,
-  setLut,
   setPipelineStats,
   setProcessingParams,
   setProcessingStatus,
@@ -24,7 +24,7 @@ export function resetToDefaults(): void {
   setErrorMessage(null)
   setProgress(0)
   setPipelineStats(null)
-  setLut(null)
+  setActiveLook(null)
   setProcessingParams({ ...DEFAULT_COLOR_INTENT })
   setDetachedPreviewView(DEFAULT_PREVIEW_VIEW)
   setHdrExport(false)

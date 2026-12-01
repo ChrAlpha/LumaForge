@@ -5,7 +5,7 @@ import type { Translate } from '~/lib/i18n'
 import {
   DEFAULT_LOOK_INTENSITY,
   LOOK_INTENSITY_PRESETS,
-} from '../services/look/style-system'
+} from '../services/look/look-strength'
 import type { SliderTickMark } from './shared/SliderTicks'
 
 /**

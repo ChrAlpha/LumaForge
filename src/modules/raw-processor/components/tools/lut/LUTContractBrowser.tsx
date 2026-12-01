@@ -38,7 +38,7 @@ export function LUTContractBrowser({
 }: {
   open: boolean
   onClose: (options?: { restoreFocus?: boolean }) => void
-  suggestions: LUTColorProfile[]
+  suggestions: readonly LUTColorProfile[]
   currentProfile?: LUTColorProfile
   onSelect: (profile: LUTColorProfile) => void
   triggerRef: RefObject<HTMLButtonElement | null>

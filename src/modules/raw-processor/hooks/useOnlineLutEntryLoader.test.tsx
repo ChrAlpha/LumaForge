@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import { useOnlineLutEntryLoader } from './useOnlineLutEntryLoader'
 
 function buildSource(overrides: {
-  loadEntry?: (entryId: string) => Promise<LutLoadOutcome>
+  loadEntry?: (entryId: string) => Promise<LookLoadOutcome>
   loadingEntryId?: string | null
   failedEntryId?: string | null
   cancelEntryLoad?: () => void
@@ -13,7 +13,7 @@ function buildSource(overrides: {
   return {
     loadEntry:
       overrides.loadEntry ??
-      vi.fn(async (): Promise<LutLoadOutcome> => 'loaded'),
+      vi.fn(async (): Promise<LookLoadOutcome> => 'loaded'),
     loadingEntryId: overrides.loadingEntryId ?? null,
     failedEntryId: overrides.failedEntryId ?? null,
     cancelEntryLoad: overrides.cancelEntryLoad,
@@ -36,7 +36,7 @@ describe('useOnlineLutEntryLoader', () => {
     let resolveLoad: ((outcome: 'loaded') => void) | undefined
     const loadEntry = vi.fn(
       () =>
-        new Promise<LutLoadOutcome>((resolve) => {
+        new Promise<LookLoadOutcome>((resolve) => {
           resolveLoad = resolve as (outcome: 'loaded') => void
         }),
     )
@@ -69,7 +69,7 @@ describe('useOnlineLutEntryLoader', () => {
       frames.push(callback)
       return frames.length
     })
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'loaded')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'loaded')
     const cancelEntryLoad = vi.fn()
     const onLoaded = vi.fn()
     const { result } = renderHook(() =>
@@ -115,7 +115,7 @@ describe('useOnlineLutEntryLoader', () => {
   })
 
   it("does not run the success callback when the load resolves 'failed'", async () => {
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'failed')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'failed')
     const onLoaded = vi.fn()
 
     const { result } = renderHook(() =>
@@ -130,7 +130,7 @@ describe('useOnlineLutEntryLoader', () => {
   })
 
   it("does not run the success callback when the load resolves 'aborted'", async () => {
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'aborted')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'aborted')
     const onLoaded = vi.fn()
 
     const { result } = renderHook(() =>
@@ -156,7 +156,7 @@ describe('useOnlineLutEntryLoader', () => {
   })
 
   it('cancels the loading entry and starts the tapped one when replacing', async () => {
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'loaded')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'loaded')
     const cancelEntryLoad = vi.fn()
     const onLoaded = vi.fn()
 
@@ -181,7 +181,7 @@ describe('useOnlineLutEntryLoader', () => {
   })
 
   it('keeps a replace tap on the entry already loading a no-op', async () => {
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'loaded')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'loaded')
     const cancelEntryLoad = vi.fn()
 
     const { result } = renderHook(() =>
@@ -205,7 +205,7 @@ describe('useOnlineLutEntryLoader', () => {
       frames.push(callback)
       return frames.length
     })
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'loaded')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'loaded')
     const cancelEntryLoad = vi.fn()
     const { result } = renderHook(() =>
       useOnlineLutEntryLoader(buildSource({ loadEntry, cancelEntryLoad }), {
@@ -233,7 +233,7 @@ describe('useOnlineLutEntryLoader', () => {
   })
 
   it('ignores clicks while another surface holds the shared lock', async () => {
-    const loadEntry = vi.fn(async (): Promise<LutLoadOutcome> => 'loaded')
+    const loadEntry = vi.fn(async (): Promise<LookLoadOutcome> => 'loaded')
 
     const { result } = renderHook(() =>
       useOnlineLutEntryLoader(

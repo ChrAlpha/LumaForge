@@ -31,10 +31,10 @@ import enMessages from '~/locales/en.json'
 
 import type { ExportInterruptionMarkers } from '../services/export/export-interruption'
 import { createExportInterruptionMarkers } from '../services/export/export-interruption'
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import { getDetachedPreviewView } from '../state/preview-view.atoms'
 import { currentSessionAtom } from '../state/session.atoms'
-import { getProcessingParams } from '../state/workflow.atoms'
+import { getActiveLook, getProcessingParams } from '../state/workflow.atoms'
 import {
   createDeferredTestCubeFile,
   createTestCube,
@@ -141,6 +141,10 @@ vi.mock('~/lib/raw/raw-runtime-host', async (importOriginal) => {
 })
 
 vi.mock('sonner', () => ({ toast: toastMock }))
+vi.mock(
+  '~/lib/looks/look-engine-client',
+  () => import('~/lib/looks/look-engine.fixture'),
+)
 
 vi.mock('../services/export/export-system', async (importOriginal) => ({
   ...(await importOriginal<
@@ -911,7 +915,7 @@ describe('useRawWorkflow', () => {
   })
 
   describe('commands against the store when they run', () => {
-    it('lands a LUT picked in a replacing loadFile tick on the replacement', async () => {
+    it('lands a look picked in a replacing loadFile tick on the page, for the replacement', async () => {
       const { result } = renderWorkflow()
       await load(result, 'first.ARW')
       const first = session()
@@ -920,7 +924,7 @@ describe('useRawWorkflow', () => {
       // Both commands come from the first source's render and run before
       // React renders the replacement.
       const { loadFile, loadLUT } = result.current
-      let lutLoad!: Promise<LutLoadOutcome>
+      let lutLoad!: Promise<LookLoadOutcome>
       await act(async () => {
         const loading = loadFile(new File(['raw'], 'second.ARW'))
         lutLoad = loadLUT(pick.file)
@@ -932,14 +936,12 @@ describe('useRawWorkflow', () => {
       })
 
       expect(result.current.currentLutName).toBe('Second Look')
-      expect(session()).toMatchObject({
-        sourceFile: { name: 'second.ARW' },
-        activeStyle: { name: 'Second Look' },
-      })
-      expect(first?.activeStyle ?? null).toBeNull()
+      expect(getActiveLook()?.title).toBe('Second Look')
+      expect(session()).toMatchObject({ sourceFile: { name: 'second.ARW' } })
+      expect(session()?.id).not.toBe(first?.id)
     })
 
-    it('routes a split and a look strength written in a replacing loadFile tick into the replacement only', async () => {
+    it('routes a split written in a replacing loadFile tick into the replacement only, and a strength to the page', async () => {
       const { result } = renderWorkflow()
       const lookStrength = renderLookStrength()
       await act(async () => {
@@ -953,7 +955,6 @@ describe('useRawWorkflow', () => {
         result.current.setIntensity(0.62)
       })
       const first = session()
-      const detachedIntent = getProcessingParams()
       const detachedView = getDetachedPreviewView()
 
       const { loadFile, setCompareSplit, setIntensity } = result.current
@@ -967,31 +968,29 @@ describe('useRawWorkflow', () => {
         expect(replacement).toMatchObject({
           sourceFile: { name: 'second.ARW' },
           viewState: { mode: 'compare', compareSplit: 0.3 },
-          activeStyle: { name: 'Client Look', currentIntensity: 0.4 },
         })
         await loading
       })
 
       expect(result.current.status).toBe('ready')
       expect(result.current.compareSplit).toBe(0.3)
+      // The strength belongs to the look the page applies, whatever photo.
       expect(lookStrength()).toBe(0.4)
       expect(result.current.params.intensity).toBe(0.4)
-      // The replaced session and the detached state took none of the writes.
-      expect(first).toMatchObject({
-        viewState: { compareSplit: 0.8 },
-        activeStyle: { currentIntensity: 0.62 },
-      })
-      expect(getProcessingParams()).toEqual(detachedIntent)
+      expect(getProcessingParams().intensity).toBe(0.4)
+      expect(result.current.currentLutName).toBe('Client Look')
+      // The replaced session and the detached view took none of the writes.
+      expect(first).toMatchObject({ viewState: { compareSplit: 0.8 } })
       expect(getDetachedPreviewView()).toBe(detachedView)
     })
 
-    it('seeds the next source with a LUT picked in the reset tick', async () => {
+    it('keeps a look picked in the reset tick for the next source', async () => {
       const { result } = renderWorkflow()
       await load(result, 'first.ARW')
       const pick = createDeferredTestCubeFile('Reset Look', 'reset-look.cube')
 
       const { reset, loadLUT } = result.current
-      let lutLoad!: Promise<LutLoadOutcome>
+      let lutLoad!: Promise<LookLoadOutcome>
       act(() => {
         reset()
         lutLoad = loadLUT(pick.file)
@@ -1006,13 +1005,11 @@ describe('useRawWorkflow', () => {
       expect(getProcessingParams()).toMatchObject({})
 
       await load(result, 'second.ARW')
-      expect(session()).toMatchObject({
-        sourceFile: { name: 'second.ARW' },
-        activeStyle: { name: 'Reset Look' },
-      })
+      expect(session()).toMatchObject({ sourceFile: { name: 'second.ARW' } })
+      expect(result.current.currentLutName).toBe('Reset Look')
     })
 
-    it('routes look, tone and view writes made in the reset tick to the detached state the next source keeps', async () => {
+    it('routes strength, tone and view writes made in the reset tick to the page state the next source keeps', async () => {
       const { result } = renderWorkflow()
       const lookStrength = renderLookStrength()
       await act(async () => {
@@ -1054,8 +1051,8 @@ describe('useRawWorkflow', () => {
 
       expect(result.current.currentLutName).toBe('Client Look')
       expect(result.current.params.userContrast).toBe(12)
+      expect(result.current.params.intensity).toBe(0.33)
       expect(session()).toMatchObject({
-        activeStyle: { name: 'Client Look', currentIntensity: 0.33 },
         // The next RAW keeps the detached split but always opens in compare.
         viewState: { mode: 'compare', compareSplit: 0.37 },
       })
@@ -1117,7 +1114,7 @@ describe('useRawWorkflow', () => {
         ),
       )
       const sealed = session()!.exportState.result!
-      const source = session()?.activeStyle?.lutAsset.source
+      const source = getActiveLook()?.source
       expect(source).toMatchObject({
         kind: 'file',
         filename: 'look-b.cube',
@@ -1234,7 +1231,8 @@ describe('useRawWorkflow', () => {
     },
     {
       name: 'a render graph input changes',
-      supersede: ({ result }) => result.current.setIntensity(1),
+      supersede: ({ result }) =>
+        result.current.setToneParams({ userContrast: 12 }),
     },
     {
       name: 'its accepted Transform is edited',
@@ -1592,7 +1590,7 @@ describe('useRawWorkflow', () => {
         revokedUrls: ['blob:embedded-1'],
       })
 
-      act(() => result.current.setIntensity(1))
+      act(() => result.current.setToneParams({ userContrast: 12 }))
 
       expect(session()?.exportState.status).toBe('idle')
       expect(session()?.exportState.result).toBeUndefined()

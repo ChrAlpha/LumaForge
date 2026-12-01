@@ -1,11 +1,8 @@
 import type {
   LUTColorProfile,
-  LUTContractResolution,
+  StoredLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
-import {
-  getLUTColorProfile,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import {
   act,
   fireEvent,
@@ -21,7 +18,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
+import type { LookContractState } from '../../services/look/active-look'
 import { displayOutputCases } from '../../services/look/display-output.fixture'
+import {
+  confirmedLookContract,
+  pendingLookContract,
+} from '../../services/look/look-contract.fixture'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
 import type { MobileLookControls } from './MobileLookDeck'
@@ -91,8 +93,7 @@ function look(overrides: Partial<MobileLookControls> = {}): MobileLookControls {
     disabled: false,
     onLutLoad: vi.fn(),
     onLutClear: vi.fn(),
-    lutProfileSelection: null,
-    lutProfileResolution: null,
+    lookContract: null,
     onLutProfileSelect: vi.fn(),
     onlineLutSources: sourcesFixture(),
     onIntensityChange: vi.fn(),
@@ -104,13 +105,13 @@ function look(overrides: Partial<MobileLookControls> = {}): MobileLookControls {
 function applied(
   name: string,
   sha256: string,
-  resolution: LUTContractResolution | null = null,
+  lookContract: LookContractState | null = null,
   overrides: Partial<MobileLookControls> = {},
 ) {
   return look({
     currentLutName: name,
     appliedLut: { name, sha256 },
-    lutProfileResolution: resolution,
+    lookContract,
     ...overrides,
   })
 }
@@ -122,17 +123,18 @@ const confirmedDisplayLook = {
   outputTransfer: 'srgb' as const,
   outputRange: 'full' as const,
 }
-const confirmed = (
-  profile: LUTColorProfile = confirmedDisplayLook,
-): LUTContractResolution => ({
-  kind: 'confirmed',
-  contract: toLUTContractSelection(profile),
-  confidence: 'user',
+const confirmed = (profile: LUTColorProfile = confirmedDisplayLook) =>
+  confirmedLookContract(profile)
+const recommended = (profile: LUTColorProfile | undefined) =>
+  pendingLookContract({ kind: 'recommended', recommendations: [profile!] })
+/** A look whose contract is in force, as the contract states it. */
+const inForce = (contract: StoredLUTContractSelection): LookContractState => ({
+  sourceKey: 'a'.repeat(64),
+  contract,
+  declared: { kind: 'unknown' },
+  suggestions: [],
+  fixed: false,
 })
-const recommended = (
-  profile: ReturnType<typeof getLUTColorProfile>,
-): LUTContractResolution =>
-  ({ kind: 'recommended', recommendations: [profile] }) as never
 
 interface Handlers {
   onOpenSources?: () => void
@@ -177,7 +179,7 @@ const importCube = (container: HTMLElement, name: string) => {
   const file = new File(['LUT_3D_SIZE 2'], name)
   fireEvent.change(
     container.querySelector<HTMLInputElement>(
-      'input[type="file"][accept=".cube"]',
+      'input[type="file"][accept=".cube,.xmp,.json"]',
     )!,
     { target: { files: [file] } },
   )
@@ -262,7 +264,7 @@ describe('mobileLookDeck', () => {
   it.each([
     {
       contract: 'still open',
-      resolution: { kind: 'unknown' },
+      resolution: pendingLookContract({ kind: 'unknown' }),
       reason: null,
       flagged: true,
     },
@@ -328,13 +330,7 @@ describe('mobileLookDeck', () => {
   it.each(displayOutputCases)(
     'shows the $kind $gamut/$transfer in the Look footer',
     ({ contract, label }) => {
-      renderDeck(
-        applied('Print.cube', SHA_KODAK, {
-          kind: 'confirmed',
-          confidence: 'metadata',
-          contract,
-        }),
-      )
+      renderDeck(applied('Print.cube', SHA_KODAK, inForce(contract)))
       const button = screen.getByRole('button', {
         name: /^Edit color contract for/,
       })
@@ -383,10 +379,10 @@ describe('mobileLookDeck', () => {
     const controls = look({ onlineLutSources: sources })
     const { container } = renderDeck(controls)
     const input = container.querySelector<HTMLInputElement>(
-      'input[type="file"][accept=".cube"]',
+      'input[type="file"][accept=".cube,.xmp,.json"]',
     )!
     const pick = vi.spyOn(input, 'click')
-    await userEvent.click(tile('Import .cube'))
+    await userEvent.click(tile('Import look'))
     expect(pick).toHaveBeenCalledOnce()
 
     const file = importCube(container, 'mine.cube')
@@ -396,7 +392,7 @@ describe('mobileLookDeck', () => {
 
   it('holds every tile while the pipeline is busy', () => {
     renderDeck(look({ disabled: true }))
-    for (const name of ['Original', 'Kodak 2383', 'Import .cube']) {
+    for (const name of ['Original', 'Kodak 2383', 'Import look']) {
       expect(tile(name)).toBeDisabled()
     }
   })
@@ -470,7 +466,7 @@ describe('mobileLookDeck', () => {
 
   it('offers a recommended contract as a one-tap Apply, described as not yet drawn', async () => {
     const controls = applied('SLog3 Look', 'd'.repeat(64), null, {
-      lutProfileResolution: recommended(confirmedDisplayLook),
+      lookContract: recommended(confirmedDisplayLook),
       previewLookReason: 'lut-input-unconfirmed',
     })
     const onViewChange = vi.fn()
@@ -507,7 +503,7 @@ describe('mobileLookDeck', () => {
     },
     {
       reason: 'lut-input-unconfirmed',
-      resolution: { kind: 'unknown' },
+      resolution: pendingLookContract({ kind: 'unknown' }),
       text: 'Not in preview · confirm the LUT input',
       side: 'input',
     },
@@ -540,12 +536,7 @@ describe('mobileLookDeck', () => {
           sha256: 'c'.repeat(64),
           sourceName: 'client.cube',
         },
-        lutProfileSelection: {
-          status: 'unknown',
-          fingerprint: 'fp',
-          title: 'Client Look',
-        },
-        lutProfileResolution: { kind: 'unknown' },
+        lookContract: pendingLookContract({ kind: 'unknown' }),
       })
     const chooseContract = () =>
       screen.getByRole('button', { name: /choose what this lut expects/i })
@@ -609,13 +600,7 @@ describe('mobileLookDeck', () => {
 
     it('applies a complete recommendation in one tap and returns to the strip', async () => {
       const controls = applied('SLog3 Look', 'd'.repeat(64), null, {
-        lutProfileSelection: {
-          status: 'recommended',
-          fingerprint: 'slog3-look',
-          title: 'SLog3 Look',
-          recommendations: [confirmedDisplayLook],
-        },
-        lutProfileResolution: recommended(confirmedDisplayLook),
+        lookContract: recommended(confirmedDisplayLook),
       })
       const onViewChange = vi.fn()
       renderDeck(controls, { onViewChange, initialView: 'contract' })

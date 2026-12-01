@@ -5,17 +5,10 @@ import { NEUTRAL_TRANSFORM } from '~/lib/transform/transform-types'
 
 import type {
   ImageSession,
-  LUTContractSelectionState,
-  StyleAsset,
   SupportLevel,
   TransformIntent,
   TransformState,
 } from './session'
-
-export type RetainedSessionState = {
-  activeStyle?: StyleAsset | null
-  lutProfileSelection?: LUTContractSelectionState
-}
 
 /**
  * Reads a runtime support level at the app boundary. The published runtime
@@ -50,10 +43,7 @@ export function createTransformState(sourceId: string): TransformState {
   }
 }
 
-export function createImageSession(
-  file: File,
-  retained?: RetainedSessionState,
-): ImageSession {
+export function createImageSession(file: File): ImageSession {
   const id = globalThis.crypto.randomUUID()
   return {
     id,
@@ -71,10 +61,8 @@ export function createImageSession(
       boundedHqPreview: { status: 'idle' },
       displaySource: 'none',
     },
-    activeStyle: retained?.activeStyle ?? null,
     exportGeometry: null,
     transform: createTransformState(id),
-    lutProfileSelection: retained?.lutProfileSelection,
     viewState: {
       mode: DEFAULT_PREVIEW_VIEW.mode,
       compareSplit: DEFAULT_PREVIEW_VIEW.compareSplit,

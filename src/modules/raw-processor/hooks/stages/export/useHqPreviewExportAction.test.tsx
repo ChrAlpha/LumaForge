@@ -1,7 +1,7 @@
 import type {
   ColorGraphIntent,
   LUTColorProfile,
-  LUTContractResolution,
+  LUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { createBlobOutputResult } from '@lumaforge/render-engine/export'
@@ -13,14 +13,10 @@ import type { ComponentType, PropsWithChildren, SetStateAction } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
-import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import enMessages from '~/locales/en.json'
-import {
-  testLoadedLut,
-  testLutAsset,
-} from '~/modules/raw-processor/test-support/builders'
 
+import type { ActiveLook } from '../../../model/active-look'
 import type { ExportResult } from '../../../model/export-result'
 import { createExportResult } from '../../../model/export-result'
 import type { ImageSession, TransformState } from '../../../model/session'
@@ -28,11 +24,12 @@ import {
   captureExportResultIdentity,
   isSameExportResult,
 } from '../../../services/export/export-result-identity'
-import { toCustomStyle } from '../../../services/look/style-system'
+import { confirmedLookOf } from '../../../services/look/active-look'
 import { reduceTransformState } from '../../../services/transform/transform-state'
 import {
   createTestDecodedImage,
   createTestSession,
+  testActiveLook,
   transformAt,
 } from '../../../test-support/builders'
 import { useHqPreviewExportAction } from './useHqPreviewExportAction'
@@ -62,27 +59,17 @@ function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lutData(profileResolution: LUTContractResolution) {
-  const result = testLoadedLut(profileResolution).lookResult
-  return result?.ok ? result.look : null
+/** A profile's contract, its signals named field by field. */
+function contractOf(profile: LUTColorProfile): LUTContractSelection {
+  const { id: _id, label: _label, aliases: _aliases, ...contract } = profile
+  return contract
 }
-const ACCEPTED_LUT = lutData({
-  kind: 'confirmed',
-  confidence: 'user',
-  contract: lutProfile(),
-})
 
-function createCustomLutSession(): ImageSession {
-  return {
-    ...createSession(),
-    activeStyle: {
-      lutAsset: testLutAsset(),
-      name: 'kodak-2383',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-    },
-  }
-}
+const ACCEPTED_LOOK = testActiveLook({
+  title: 'kodak-2383',
+  contract: contractOf(lutProfile()),
+})
+const ACCEPTED_LUT = confirmedLookOf(ACCEPTED_LOOK)!
 
 function createSession(): ImageSession {
   return createTestSession({
@@ -96,7 +83,6 @@ function createSession(): ImageSession {
       boundedHqPreview: { status: 'ready', width: 800, height: 600 },
       displaySource: 'bounded-hq',
     },
-    activeStyle: null,
   })
 }
 
@@ -189,13 +175,13 @@ function createPipeline(
  */
 function setupHq(
   initial: ImageSession = createSession(),
-  look: { params?: ColorGraphIntent; lut?: IdentifiedLook | null } = {},
+  look: { params?: ColorGraphIntent; look?: ActiveLook | null } = {},
   wrapper?: ComponentType<PropsWithChildren>,
 ) {
   const store = createStore()
   const sessionAtom = atom<ImageSession | null>(initial)
   const intentAtom = atom<ColorGraphIntent>(look.params ?? NO_LOOK)
-  const lutAtom = atom<IdentifiedLook | null>(look.lut ?? null)
+  const lookAtom = atom<ActiveLook | null>(look.look ?? null)
   const getSession = () => store.get(sessionAtom)
   const writeSession = (update: SetStateAction<ImageSession | null>) =>
     store.set(sessionAtom, update)
@@ -235,7 +221,7 @@ function setupHq(
   })
   const { held, pipeline } = createPipeline(
     store.get(intentAtom),
-    store.get(lutAtom),
+    confirmedLookOf(store.get(lookAtom)),
     renderToHiddenCanvas,
   )
   const pipelineRef: { current: typeof pipeline | null } = {
@@ -246,7 +232,7 @@ function setupHq(
       useHqPreviewExportAction({
         getSession,
         getColorIntent: () => store.get(intentAtom),
-        getLutData: () => store.get(lutAtom),
+        getActiveLook: () => store.get(lookAtom),
         decodedImageRef,
         pipelineRef,
         isMountedRef,
@@ -278,11 +264,11 @@ function setupHq(
     session: getSession,
     writeSession,
     writeIntent: (intent: ColorGraphIntent) => store.set(intentAtom, intent),
-    writeLut: (lut: IdentifiedLook | null) => store.set(lutAtom, lut),
+    writeLook: (next: ActiveLook | null) => store.set(lookAtom, next),
     /** The preview's effects run: the pipeline takes the stored look. */
     drawStoredLook() {
       held.params = store.get(intentAtom)
-      held.lut = store.get(lutAtom)
+      held.lut = confirmedLookOf(store.get(lookAtom))
     },
     held,
     pipelineRef,
@@ -466,29 +452,28 @@ describe('useHqPreviewExportAction live store reads', () => {
   it.each([
     {
       name: 'a linear output',
-      selection: {
-        kind: 'confirmed',
-        confidence: 'user',
-        contract: lutProfile({ outputTransfer: 'linear' }),
-      } as const,
+      look: testActiveLook({
+        contract: contractOf(lutProfile({ outputTransfer: 'linear' })),
+        refusal: {
+          code: 'unsupported-output',
+          message: 'linear',
+          issues: [{ code: 'output-transfer-linear', message: 'linear' }],
+        },
+      }),
     },
     {
       name: 'an unconfirmed contract',
-      selection: { kind: 'unknown' } as const,
+      look: testActiveLook({ contract: null }),
     },
   ])(
     'refuses a captured action once the store selects a LUT with $name the preview leaves out',
-    async ({ selection }) => {
+    async ({ look }) => {
       const h = setupHq()
       const exportPreviewImage = h.result.current.exportPreviewImage
-      // A LUT apply writes the session look, the color and the LUT in the
-      // same tick, before any rerender or LUT effect.
-      h.writeSession((live) => ({
-        ...live!,
-        activeStyle: toCustomStyle(testLoadedLut(selection)),
-      }))
+      // A look apply writes the look and the color in the same tick,
+      // before any rerender or preview effect.
+      h.writeLook(look)
       h.writeIntent(CUSTOM_LOOK)
-      h.writeLut(null)
       await exportPreviewImage()
 
       expect(h.trace).toEqual(['toast:error:HQ preview export is not ready'])
@@ -502,12 +487,8 @@ describe('useHqPreviewExportAction live store reads', () => {
   it('names the session, color and LUT the store holds when a captured action runs', async () => {
     const h = setupHq()
     const exportPreviewImage = h.result.current.exportPreviewImage
-    h.writeSession((live) => ({
-      ...live!,
-      activeStyle: createCustomLutSession().activeStyle,
-    }))
     h.writeIntent({ ...CUSTOM_LOOK, userContrast: 25 })
-    h.writeLut(ACCEPTED_LUT)
+    h.writeLook(ACCEPTED_LOOK)
     // The preview's effects have drawn the written look; still no rerender
     // hands the surface a new action.
     h.drawStoredLook()
@@ -535,41 +516,38 @@ describe('useHqPreviewExportAction live store reads', () => {
     })
   })
 
-  /** The LUT the session holds, under a table of its own. */
-  const ANOTHER_ACCEPTED_LUT = testLook()
+  /** Another look, under a table of its own. */
+  const ANOTHER_ACCEPTED_LOOK = testActiveLook({ title: 'kodak-2383' })
   const undrawnWrites: Array<{
     name: string
     initial: [
       ImageSession,
-      { params: ColorGraphIntent; lut: IdentifiedLook | null },
+      { params: ColorGraphIntent; look: ActiveLook | null },
     ]
     write: (h: ReturnType<typeof setupHq>) => void
   }> = [
     {
       name: 'a color edit',
-      initial: [createSession(), { params: NO_LOOK, lut: null }],
+      initial: [createSession(), { params: NO_LOOK, look: null }],
       write: (h) => h.writeIntent({ ...NO_LOOK, userContrast: 25 }),
     },
     {
       name: 'a LUT replacement',
-      initial: [
-        createCustomLutSession(),
-        { params: CUSTOM_LOOK, lut: ACCEPTED_LUT },
-      ],
-      write: (h) => h.writeLut(ANOTHER_ACCEPTED_LUT),
+      initial: [createSession(), { params: CUSTOM_LOOK, look: ACCEPTED_LOOK }],
+      write: (h) => h.writeLook(ANOTHER_ACCEPTED_LOOK),
     },
     {
       name: 'a LUT contract change',
-      initial: [
-        createCustomLutSession(),
-        { params: CUSTOM_LOOK, lut: ACCEPTED_LUT },
-      ],
+      initial: [createSession(), { params: CUSTOM_LOOK, look: ACCEPTED_LOOK }],
       write: (h) =>
-        h.writeLut(
-          testLook({
-            role: 'display-look',
-            inputProfile: 'display-srgb',
-            inputRange: 'legal',
+        h.writeLook(
+          testActiveLook({
+            title: 'kodak-2383',
+            contract: {
+              role: 'display-look',
+              inputProfile: 'display-srgb',
+              inputRange: 'legal',
+            },
           }),
         ),
     },
@@ -603,15 +581,15 @@ describe('useHqPreviewExportAction live store reads', () => {
   )
 
   it('never encodes a render the pipeline drew with another LUT than the attempt admitted', async () => {
-    const h = setupHq(createCustomLutSession(), {
+    const h = setupHq(createSession(), {
       params: CUSTOM_LOOK,
-      lut: ACCEPTED_LUT,
+      look: ACCEPTED_LOOK,
     })
     const pending = h.result.current.exportPreviewImage()
     expect(h.renderToHiddenCanvas).toHaveBeenCalledTimes(1)
     const changedAt = h.trace.push('test:pipeline-lut') - 1
     // The pipeline takes another table while it renders.
-    h.held.lut = ANOTHER_ACCEPTED_LUT
+    h.held.lut = confirmedLookOf(ANOTHER_ACCEPTED_LOOK)
     h.complete()
     await pending
 
@@ -857,13 +835,14 @@ describe('useHqPreviewExportAction notification copy', () => {
 
 describe('useHqPreviewExportAction result identity', () => {
   it.each([
-    { name: 'no look', params: NO_LOOK, lut: null },
-    { name: 'a custom LUT', params: CUSTOM_LOOK, lut: ACCEPTED_LUT },
+    { name: 'no look', params: NO_LOOK, active: null },
+    { name: 'a custom LUT', params: CUSTOM_LOOK, active: ACCEPTED_LOOK },
   ])(
     'records the request it captured before rendering $name',
-    async ({ params, lut }) => {
+    async ({ params, active }) => {
       const look = { ...params }
-      const session = lut === null ? createSession() : createCustomLutSession()
+      const lut = confirmedLookOf(active)
+      const session = createSession()
       const expected = captureExportResultIdentity({
         resultKind: 'hq-preview',
         attemptId: 'not-compared',
@@ -874,7 +853,7 @@ describe('useHqPreviewExportAction result identity', () => {
         rawRenderExposure: createDecodedImage().renderExposure,
         geometry: null,
       })
-      const h = setupHq(session, { params: look, lut })
+      const h = setupHq(session, { params: look, look: active })
       const pending = h.result.current.exportPreviewImage()
       expect(h.renderToHiddenCanvas).toHaveBeenCalledTimes(1)
 
@@ -884,7 +863,7 @@ describe('useHqPreviewExportAction result identity', () => {
       // exposure), the view.
       Object.assign(look, { intensity: 0.1, userExposureEv: 1.5 })
       h.writeIntent({ ...params, intensity: 0.2 })
-      h.writeLut(lut && testLook())
+      h.writeLook(active && testActiveLook({ title: 'other' }))
       h.decodedImageRef.current = { ...createDecodedImage(), width: 400 }
       h.writeSession((live) => ({
         ...live!,

@@ -8,6 +8,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
+import { LOOK_FILE_ACCEPT } from '~/lib/looks/look-access'
 import { SUPPORTED_RAW_EXTENSIONS } from '~/lib/raw/decoder'
 import { Spring } from '~/lib/spring'
 
@@ -22,7 +23,7 @@ export const RAW_FILE_ACCEPT = Array.from(
 
 export interface DropzoneProps {
   onFileDrop: (files: File[]) => void
-  accept?: string[]
+  accept?: readonly string[]
   multiple?: boolean
   className?: string
   children?:
@@ -39,7 +40,7 @@ export interface DropzoneProps {
   variant?: 'default' | 'stage'
 }
 
-function filterAcceptedFiles(files: File[], accept?: string[]) {
+function filterAcceptedFiles(files: File[], accept?: readonly string[]) {
   if (!accept) return files
 
   return files.filter((file) => {
@@ -283,7 +284,7 @@ export function LutDropzone({
     <div className="flex min-w-0 max-w-full items-stretch gap-2 overflow-hidden">
       <Dropzone
         onFileDrop={onFileDrop}
-        accept={['.cube']}
+        accept={LOOK_FILE_ACCEPT}
         disabled={disabled}
         interactiveMotion={false}
         aria-label={label}

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OnlineLUTEntry } from '~/lib/profiles/catalog'
 import { fetchJsonWithLimit } from '~/lib/profiles/fetch'
 
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type {
   UseOnlineLutSourcesOptions,
   UseOnlineLutSourcesResult,
@@ -100,7 +100,7 @@ function createLoadOnlineLUT() {
     async (
       _entry: OnlineLUTEntry,
       _options?: { signal?: AbortSignal },
-    ): Promise<LutLoadOutcome> => 'loaded',
+    ): Promise<LookLoadOutcome> => 'loaded',
   )
 }
 
@@ -109,7 +109,7 @@ function createLoadOnlineLUT() {
  * signal to abort it.
  */
 function createPendingLoad() {
-  let settle!: (outcome: LutLoadOutcome) => void
+  let settle!: (outcome: LookLoadOutcome) => void
   const loadOnlineLUT = vi.fn(
     (
       _entry: OnlineLUTEntry,
@@ -118,13 +118,16 @@ function createPendingLoad() {
         onProgress?: (received: number, total?: number) => void
       },
     ) =>
-      new Promise<LutLoadOutcome>((resolve) => {
+      new Promise<LookLoadOutcome>((resolve) => {
         settle = resolve
         options?.signal?.addEventListener('abort', () => resolve('aborted'))
         options?.onProgress?.(1024, 4096)
       }),
   )
-  return { loadOnlineLUT, settle: (outcome: LutLoadOutcome) => settle(outcome) }
+  return {
+    loadOnlineLUT,
+    settle: (outcome: LookLoadOutcome) => settle(outcome),
+  }
 }
 
 function setupFetchJson(fixtures: Record<string, unknown> = {}) {
@@ -349,7 +352,7 @@ describe('useOnlineLutSources', () => {
     it('shares the loading entry and its progress, then marks it failed', async () => {
       const { loadOnlineLUT, settle } = createPendingLoad()
       const { result } = await renderListedCatalog({ loadOnlineLUT })
-      let loading!: Promise<LutLoadOutcome>
+      let loading!: Promise<LookLoadOutcome>
       act(() => {
         loading = result.current.loadEntry(ENTRY_ID)
       })
@@ -376,7 +379,7 @@ describe('useOnlineLutSources', () => {
     it('ignores a second load while one is in flight', async () => {
       const { loadOnlineLUT, settle } = createPendingLoad()
       const { result } = await renderListedCatalog({ loadOnlineLUT })
-      let first!: Promise<LutLoadOutcome>
+      let first!: Promise<LookLoadOutcome>
       act(() => {
         first = result.current.loadEntry(ENTRY_ID)
       })
@@ -396,8 +399,8 @@ describe('useOnlineLutSources', () => {
     it('releases the lock on cancel so another entry can load in the same tap', async () => {
       const { loadOnlineLUT } = createPendingLoad()
       const { result } = await renderListedCatalog({ loadOnlineLUT })
-      let first!: Promise<LutLoadOutcome>
-      let second!: Promise<LutLoadOutcome>
+      let first!: Promise<LookLoadOutcome>
+      let second!: Promise<LookLoadOutcome>
       act(() => {
         first = result.current.loadEntry(ENTRY_ID)
       })
@@ -429,7 +432,7 @@ describe('useOnlineLutSources', () => {
       await act(async () => {
         requests[0].resolve(catalogDocument())
       })
-      let loading!: Promise<LutLoadOutcome>
+      let loading!: Promise<LookLoadOutcome>
       act(() => {
         loading = result.current.loadEntry(ENTRY_ID)
       })

@@ -3,7 +3,13 @@ import { Buffer } from 'node:buffer'
 import type { Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-import { createCube, expectStoredP3Contract } from './support/files'
+import {
+  createCube,
+  expectStoredP3Contract,
+  LOOK_FILE_INPUT,
+  recordedContract,
+  storedLookContracts,
+} from './support/files'
 import { gateRawFixture, PUBLIC_DNG } from './support/fixtures'
 import {
   exportSurface,
@@ -24,11 +30,7 @@ async function importCube(
   await openLab(page, info, { surface: desktop ? 'desktop' : 'mobile' })
   await loadRaw(page, raw)
   await page
-    .locator(
-      desktop
-        ? 'input[type="file"][accept=".cube"]'
-        : '[data-mobile-lut-import-input]',
-    )
+    .locator(desktop ? LOOK_FILE_INPUT : '[data-mobile-lut-import-input]')
     .first()
     .setInputFiles({
       name,
@@ -50,14 +52,6 @@ async function capture(page: Page, info: TestInfo, name: string) {
     page.locator('[data-sonner-toast][data-visible="true"]'),
   ).toHaveCount(0, { timeout: 30_000 })
   await page.screenshot({ path: info.outputPath(name), animations: 'disabled' })
-}
-
-function storedContracts(page: Page) {
-  return page.evaluate(() =>
-    Object.values(
-      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
-    ),
-  )
 }
 
 async function importToSummary(page: Page, info: TestInfo, name: string) {
@@ -148,9 +142,8 @@ test('the LUT summary applies a complete V-Log to Rec.709 suggestion in one tap'
   await capture(page, info, 'vlog-rec709-summary.png')
   await apply.click()
   await expect(apply).toBeHidden()
-  expect(await storedContracts(page)).toEqual([
-    {
-      inputProfile: 'panasonic-vgamut-vlog',
+  expect(await storedLookContracts(page)).toEqual([
+    recordedContract({
       role: 'combined-look-output',
       inputGamut: 'v-gamut',
       inputTransfer: 'v-log',
@@ -158,7 +151,7 @@ test('the LUT summary applies a complete V-Log to Rec.709 suggestion in one tap'
       outputGamut: 'srgb-rec709',
       outputTransfer: 'gamma24',
       outputRange: 'full',
-    },
+    }),
   ])
 })
 
@@ -183,7 +176,6 @@ test('edits the output of the applied input-only Panasonic V-Log suggestion', as
   await vlog.click()
   await expect(output).toBeHidden()
   const saved = {
-    inputProfile: 'panasonic-vgamut-vlog',
     role: 'scene-creative',
     inputGamut: 'v-gamut',
     inputTransfer: 'v-log',
@@ -192,7 +184,7 @@ test('edits the output of the applied input-only Panasonic V-Log suggestion', as
     outputTransfer: 'v-log',
     outputRange: 'full',
   }
-  expect(await storedContracts(page)).toEqual([saved])
+  expect(await storedLookContracts(page)).toEqual([recordedContract(saved)])
 
   await change.click()
   const pressed = input.getByRole('button', { pressed: true })
@@ -209,13 +201,15 @@ test('edits the output of the applied input-only Panasonic V-Log suggestion', as
   await capture(page, info, 'vlog-edit-output.png')
   await srgb.click()
   await expect(output).toBeHidden()
-  expect(await storedContracts(page)).toEqual([
-    {
+  // The library replaced the look it held with the one under the new
+  // contract.
+  expect(await storedLookContracts(page)).toEqual([
+    recordedContract({
       ...saved,
       role: 'combined-look-output',
       outputGamut: 'srgb-rec709',
       outputTransfer: 'srgb',
-    },
+    }),
   ])
   await capture(page, info, 'vlog-display-srgb-applied.png')
 })
@@ -249,9 +243,8 @@ test('reapplying the pressed V-Log and ACEScc rows retains the scene-light HDR r
   await capture(page, info, 'scene-creative-output.png')
   await pressedOutput.click()
   await expect(output).toBeHidden()
-  expect(await storedContracts(page)).toEqual([
-    {
-      inputProfile: 'panasonic-vgamut-vlog',
+  expect(await storedLookContracts(page)).toEqual([
+    recordedContract({
       role: 'scene-creative',
       inputGamut: 'v-gamut',
       inputTransfer: 'v-log',
@@ -259,7 +252,7 @@ test('reapplying the pressed V-Log and ACEScc rows retains the scene-light HDR r
       outputGamut: 'aces-ap1',
       outputTransfer: 'acescc',
       outputRange: 'full',
-    },
+    }),
   ])
   await openTool(page, 'Export')
   const gainMap = exportSurface(page).getByRole('checkbox', {

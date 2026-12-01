@@ -1,39 +1,24 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { useMemo } from 'react'
 
-import type { LUTContractSelectionState } from '../model/session'
+import type { LookContractState } from '../services/look/active-look'
 import { deriveLUTContractView } from '../services/look/lut-contract'
 
-const NO_RECOMMENDATIONS: LUTColorProfile[] = []
+const NO_SUGGESTIONS: readonly LUTColorProfile[] = []
 
-type UseLutContractSummaryInput = {
-  lutProfileSelection?: LUTContractSelectionState | null
-  lutProfileResolution?: LUTContractResolution | null
-}
-
-export function useLutContractSummary({
-  lutProfileSelection,
-  lutProfileResolution,
-}: UseLutContractSummaryInput) {
+export function useLutContractSummary(lookContract: LookContractState | null) {
   const contractView = useMemo(
-    () => deriveLUTContractView(lutProfileSelection, lutProfileResolution),
-    [lutProfileSelection, lutProfileResolution],
+    () => deriveLUTContractView(lookContract),
+    [lookContract],
   )
-  const needsUserSelection =
-    lutProfileResolution != null && lutProfileResolution.kind !== 'confirmed'
 
   return {
-    profileSuggestions:
-      lutProfileSelection?.recommendations ?? NO_RECOMMENDATIONS,
+    profileSuggestions: lookContract?.suggestions ?? NO_SUGGESTIONS,
     resolvedProfile:
       contractView.status === 'confirmed' ||
       contractView.status === 'incomplete-output'
         ? contractView.profile
         : undefined,
     contractView,
-    needsUserSelection,
   }
 }

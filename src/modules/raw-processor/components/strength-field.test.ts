@@ -6,7 +6,7 @@ import enMessages from '~/locales/en.json'
 import {
   DEFAULT_LOOK_INTENSITY,
   LOOK_INTENSITY_PRESETS,
-} from '../services/look/style-system'
+} from '../services/look/look-strength'
 import { createScrubSession } from '../services/surface/slider-scrub-model'
 import {
   formatStrengthPercent,
