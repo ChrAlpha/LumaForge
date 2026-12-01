@@ -33,6 +33,8 @@ export interface IngestRequest {
   readonly contract?: UncheckedContractSelection
   /** The source to record for a look kept from a catalog entry. */
   readonly source?: LookSource
+  /** Who chose a catalog entry's contract: its catalog, or the user. */
+  readonly contractFrom?: 'catalog' | 'user'
 }
 
 /** Stored source bytes, with the format a catalog asset was stored in. */
@@ -158,6 +160,7 @@ export function createLookEngine(): LookEngine {
       const resolved = resolveLookSource(parsed.value, {
         contract: request.contract,
         source: request.source,
+        contractFrom: request.contractFrom,
       })
       if (resolved.ok)
         return {

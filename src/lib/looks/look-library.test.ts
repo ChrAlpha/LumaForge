@@ -150,10 +150,16 @@ describe('the browser look library', () => {
     expect(await looks.list()).toEqual([
       expect.objectContaining({ state: 'ok', lookSha256: id }),
     ])
-    expect(await looks.open(id)).toMatchObject({
+    // A reopened look comes with the bytes it was rebuilt from, so its
+    // contract can change and its source can be exported again.
+    const opened = await looks.open(id)
+    expect(opened).toMatchObject({
       kind: 'look',
       record: { look_sha256: id },
+      source: { filename: 'display.cube', format: 'cube' },
     })
+    if (opened.kind !== 'look') throw new Error('open')
+    expect(opened.source.bytes).toEqual(cube(metadata))
   })
 
   it('answers an unconfirmed cube and contract trials without storing them', async () => {

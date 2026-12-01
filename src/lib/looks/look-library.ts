@@ -15,6 +15,7 @@ import type {
   LookEngine,
   RebuildResult,
   SourceLook,
+  StoredSourceBytes,
 } from './look-engine'
 import { createWorkerLookEngine } from './look-engine-client'
 
@@ -108,7 +109,11 @@ export type AddOutcome =
   | Exclude<IngestResult, { kind: 'look' }>
 
 export type OpenOutcome =
-  | RebuildResult
+  /** The rebuilt look with the source bytes it was rebuilt from. */
+  | (Extract<RebuildResult, { kind: 'look' }> & {
+      readonly source: StoredSourceBytes
+    })
+  | Extract<RebuildResult, { kind: 'refused' }>
   | { readonly kind: 'damaged'; readonly issue: string }
   | { readonly kind: 'needs-newer' }
   | { readonly kind: 'missing' }
@@ -518,14 +523,18 @@ export async function openLookLibrary(
         return { kind: 'damaged', issue: classified.issue }
       if (!pair.source)
         return { kind: 'damaged', issue: 'The source bytes are missing.' }
-      const result = await engine.rebuild(classified.record, {
+      const source: StoredSourceBytes = {
         filename: pair.source.filename,
         format: pair.source.format,
         bytes: new Uint8Array(pair.source.bytes),
-      })
-      if (result.kind === 'refused') refused.set(lookSha256, result.refusal)
-      else refused.delete(lookSha256)
-      return result
+      }
+      const result = await engine.rebuild(classified.record, source)
+      if (result.kind === 'refused') {
+        refused.set(lookSha256, result.refusal)
+        return result
+      }
+      refused.delete(lookSha256)
+      return { ...result, source }
     },
 
     async remove(lookSha256) {

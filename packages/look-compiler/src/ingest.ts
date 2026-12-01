@@ -476,6 +476,11 @@ export function resolveLookSource(
     readonly contract?: UncheckedContractSelection
     /** The source to record instead of the file, for a look kept from a catalog entry. */
     readonly source?: LookSource
+    /**
+     * Who chose the contract of a catalog entry: its catalog (the default) or
+     * the user, who tried another one.
+     */
+    readonly contractFrom?: 'catalog' | 'user'
   } = {},
 ): IngestOutcome<ResolvedLook> {
   const resolved =
@@ -484,8 +489,9 @@ export function resolveLookSource(
       : resolveTable(parsed, options.contract)
   if (!resolved.ok || !options.source) return resolved
   const { record } = resolved.value
-  // A catalog entry's contract is the catalog's, not the user's.
-  const catalogContract =
+  // A catalog entry's contract is the catalog's unless the user chose
+  // another.
+  const entryContract =
     options.source.kind === 'catalog' && options.contract !== undefined
   return accepted({
     ...resolved.value,
@@ -494,7 +500,9 @@ export function resolveLookSource(
       provenance: {
         ...record.provenance,
         source: options.source,
-        ...(catalogContract && { contract_source: 'catalog' as const }),
+        ...(entryContract && {
+          contract_source: options.contractFrom ?? 'catalog',
+        }),
       },
     },
   })

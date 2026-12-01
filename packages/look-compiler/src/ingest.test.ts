@@ -448,6 +448,17 @@ describe('rebuildLook', () => {
     })
     if (!supplied.ok) throw new Error(supplied.refusal.message)
     expect(supplied.value.record.provenance.contract_source).toBe('catalog')
+    // A contract the user chose over the catalog's is the user's.
+    const chosen = resolveLookSource(titled, {
+      source: { ...source, asset_sha256: titled.sha256 },
+      contract: { role: 'display-look', inputProfile: 'display-srgb' },
+      contractFrom: 'user',
+    })
+    if (!chosen.ok) throw new Error(chosen.refusal.message)
+    expect(chosen.value.record.provenance.contract_source).toBe('user')
+    expect(chosen.value.record.look_sha256).toBe(
+      supplied.value.record.look_sha256,
+    )
     expect(await rebuildLook(supplied.value.record, titled)).toMatchObject({
       ok: false,
       refusal: { code: 'format-unsupported' },
