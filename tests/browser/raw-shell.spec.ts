@@ -242,11 +242,15 @@ test('opens the RAW picker from the empty desktop preview dock', async ({
     name: /Finish a RAW with a LUT/,
   })
   await expect(uploadDock).toBeVisible()
+  // The dock sits over the reference scene, which has no RAW to compare.
+  await expect(
+    page.locator('[data-raw-reference-render="frame"]'),
+  ).toBeVisible()
   await expect(
     page.getByRole('slider', {
       name: 'Compare unprocessed RAW and final JPEG',
     }),
-  ).toBeVisible()
+  ).toHaveCount(0)
 
   const fileChooserPromise = page.waitForEvent('filechooser')
   await uploadDock.click({ timeout: 3_000 })

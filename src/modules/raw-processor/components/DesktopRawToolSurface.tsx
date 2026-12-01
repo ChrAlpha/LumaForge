@@ -41,7 +41,6 @@ export function DesktopRawToolSurface() {
   const lutDropDisabled = !availability.lutApplication.available
   const strengthDisabled = !availability.strength.available
   const compareResetDisabled = !availability.splitReset.available
-  const hasAppliedLut = Boolean(props.currentLutName)
 
   return (
     <DesktopToolAside
@@ -99,7 +98,7 @@ export function DesktopRawToolSurface() {
             <DesktopLookStrength
               onIntensityChange={commands.onIntensityChange}
               disabled={strengthDisabled}
-              noLut={props.hasImage && !hasAppliedLut}
+              noLut={availability.strength.reason === 'no-lut'}
             />
           </div>
         </ToolCard>

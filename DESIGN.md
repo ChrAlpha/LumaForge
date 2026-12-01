@@ -313,6 +313,7 @@ Hover and active states brighten one or two steps; do not invent intermediate va
   Hover is desktop-only; **the drag state is shared** and also scales the knob to `1.06`, because mobile has no hover and otherwise had no state at all under the thumb while desktop had two.
 - The handle spans the full frame so its hit area stays a 44px column, but the drawn split line is clipped to the photograph through `--raw-compare-track-top` / `--raw-compare-track-height`, published by `CompareSplitHandle` while it measures.
   A line that runs on through the mat reads as chrome instead of as a cut through the image.
+- Before a RAW opens, the desktop stage is the active look's reference render: a real photograph (the bundled reference scene, its device and source named in a caption on the photo) split between the scene without the look and with it, labelled "Without the look" and the look's title. With no confirmed look it shows the scene alone, with no handle or labels: a compare appears only where there is something to compare. The mobile shell keeps its own empty state.
 - The RAW / final labels hang off `--raw-compare-track-bottom` so they sit on the photograph, and they draw above the split line rather than under it.
   They persist at 72% whenever the split is on the image and brighten to full on hover or drag. Side identity matters most at rest: you drag to place the split, then release to judge.
 

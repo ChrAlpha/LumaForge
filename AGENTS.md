@@ -126,7 +126,7 @@ image-editor assumptions.
   the store accessors the workflow's commands and services read and write
   through;
   `src/modules/raw-processor/state/preview-view.atoms.ts` holds only the view
-  of the sample shown before a source loads.
+  of the reference render shown before a source loads.
   `src/modules/raw-processor/state/export-options.atoms.ts` holds the HDR
   gain map option, an export option rather than color intent, and
   `src/modules/raw-processor/state/hdr-preview.atoms.ts` the HDR preview view,
@@ -151,6 +151,19 @@ image-editor assumptions.
   preview. The page draws and exports its own `IdentifiedLook` copy, made
   once as the look lands
   (`src/modules/raw-processor/services/look/active-look.ts`).
+- Before a RAW opens, the desktop stage shows the active look's reference
+  render (`src/modules/raw-processor/components/ReferenceRenderStage.tsx`):
+  the bundled reference frame
+  (`src/modules/raw-processor/assets/reference-frame.bin`) without the look,
+  split against it with the look at the stored strength over neutral edits.
+  `src/modules/raw-processor/hooks/useReferenceRender.ts` renders both on a
+  CPU preview worker of its own, the authoritative TS executor. The frame is
+  the quick decode of the locked `reference-frame` RAW fixture at 600k
+  pixels with the exposure `lmfg` resolves for it, so
+  `lmfg render preview --max-pixels 600000` of that fixture renders the same
+  picture; `scripts/reference-frame/derive-reference-frame.mjs` derives it
+  (`pnpm reference-frame:derive`). The mobile surface keeps its own empty
+  state and downloads no frame.
 - `src/modules/raw-processor/components/RawWorkflowToolProvider.tsx` is the
   bridge from workflow state/actions to tool surfaces. Surfaces read the
   adjustments, the workflow stage, and its progress as store slices from

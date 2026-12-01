@@ -18,6 +18,9 @@ vi.mock('../hooks/useRawWorkflow', () => ({
   useRawWorkflow: mockUseRawWorkflow,
 }))
 
+vi.mock('../hooks/useReferenceRender', () => ({
+  useReferenceRender: () => ({ status: 'loading' }),
+}))
 vi.mock('../hooks/useCapabilityGate', () => ({
   useCapabilityGate: mockUseCapabilityGate,
 }))
@@ -300,7 +303,7 @@ describe('rawProcessorView', () => {
       screen.getByRole('complementary', { name: 'RAW 成片控制项' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '导出' })).toBeInTheDocument()
-    expect(screen.getByText('未处理 RAW')).toBeInTheDocument()
-    expect(screen.getByText('最终 JPEG')).toBeInTheDocument()
+    expect(screen.getByText('用 LUT 完成一张 RAW')).toBeInTheDocument()
+    expect(screen.queryByText('未处理 RAW')).not.toBeInTheDocument()
   })
 })
