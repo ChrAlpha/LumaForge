@@ -1,56 +1,42 @@
-import type {
-  ColorGraphIntent,
-  LUTColorProfile,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 
 import type { Translate } from '~/lib/i18n'
-import type { LoadedLUT } from '~/lib/lut/profile-resolution'
+import type { LookAccess } from '~/lib/looks/look-access'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 
 import type {
-  ImageSession,
-  LUTContractSelectionState,
-  StyleAsset,
-} from '../../../model/session'
-import { projectEffectiveColorIntent } from '../../../services/look/effective-color-intent'
-import { resolveActiveLook } from '../../../services/look/look-session-state'
-import type {
-  LutLoadContext,
-  LutNotification,
-} from '../../../services/look/orchestrate-lut-load'
+  LookLoadContext,
+  LookNotification,
+} from '../../../services/look/orchestrate-look-load'
 import {
-  orchestrateLutLoadFromFile,
-  orchestrateOnlineLutLoad,
-  orchestrateProfileSelection,
-} from '../../../services/look/orchestrate-lut-load'
+  chooseLookContract,
+  clearActiveLook,
+  loadLookFile,
+  loadOnlineLook,
+} from '../../../services/look/orchestrate-look-load'
+import { computeIntensityChange } from '../../../services/look/orchestrate-params-update'
 import {
-  computeDetachedIntensityChange,
-  computeSessionClearLUT,
-  computeSessionIntensityChange,
-} from '../../../services/look/orchestrate-params-update'
-import { buildLUTContractSelectionState } from '../../../services/look/style-system'
-import { rawWorkflowStore } from '../../../state/workflow.atoms'
+  rawWorkflowStore,
+  useActiveLookValue,
+} from '../../../state/workflow.atoms'
 import { useLatestTranslate } from '../../useLatestTranslate'
 import { useRawAdjustmentActions } from './useRawAdjustmentActions'
 
 type UseRawLookStageInput = {
-  /** The color intent the photo renders with, before the session look is projected. */
-  baseParams: ColorGraphIntent
-  session: ImageSession | null
-  lut: LoadedLUT | null
+  looks: LookAccess
   scheduleToast: (notify: () => void) => void
   invalidateExportGraph: () => void
   canApplyLoadedLut: () => boolean
 }
 
 /**
- * Builds a LUT outcome's toast in the locale current when the load or choice
- * reports it. A parser's or runtime's own message, a LUT's title and a
- * profile id are shown as given.
+ * Builds a look outcome's toast in the locale current when the load or choice
+ * reports it. A reader's own message, a look's title and a profile id are
+ * shown as given.
  */
-function lutToast(notification: LutNotification, t: Translate): () => void {
+function lookToast(notification: LookNotification, t: Translate): () => void {
   switch (notification.kind) {
     case 'loaded': {
       const title = t('raw.lut.toast.loaded', { title: notification.title })
@@ -88,46 +74,34 @@ function lutToast(notification: LutNotification, t: Translate): () => void {
 }
 
 export function useRawLookStage({
-  baseParams,
-  session,
-  lut,
+  looks,
   scheduleToast,
   invalidateExportGraph,
   canApplyLoadedLut,
 }: UseRawLookStageInput) {
-  const activeStyle = useMemo(
-    () => resolveActiveLook({ session, lut, intensity: baseParams.intensity }),
-    [baseParams.intensity, lut, session],
-  )
-  const lutProfileSelection =
-    session?.lutProfileSelection ||
-    (lut ? buildLUTContractSelectionState(lut) : null)
-  const currentLutName = activeStyle?.name ?? null
-
-  const params = useMemo(
-    () => projectEffectiveColorIntent(baseParams, session),
-    [baseParams, session],
-  )
+  const activeLook = useActiveLookValue()
 
   const t = useLatestTranslate()
-  // A load decides what to report while it owns the session; the toast
-  // itself waits for the scheduled post-commit task.
+  // A load decides what to report as it applies; the toast itself waits for
+  // the scheduled post-commit task.
   const notify = useCallback(
-    (notification: LutNotification) => {
-      scheduleToast(lutToast(notification, t))
+    (notification: LookNotification) => {
+      scheduleToast(lookToast(notification, t))
     },
     [scheduleToast, t],
   )
 
-  // LUT loads read and write the session in the store, and contract choices
-  // read the LUT there, so a load, reset, clear or look write landing before
-  // this hook rerenders is what they see.
-  const lutCtx = useMemo<LutLoadContext>(
+  const choicesRef = useRef(0)
+  // Loads, choices and clears read and write the active look in the store,
+  // so one landing before this hook rerenders is what the next one sees.
+  const lookCtx = useMemo<LookLoadContext>(
     () => ({
-      atoms: rawWorkflowStore,
+      store: rawWorkflowStore,
+      looks,
+      choices: choicesRef,
       services: { notify, invalidateExportGraph, canApplyLoadedLut },
     }),
-    [canApplyLoadedLut, invalidateExportGraph, notify],
+    [canApplyLoadedLut, invalidateExportGraph, looks, notify],
   )
 
   const fileLoadRef = useRef<AbortController | null>(null)
@@ -136,24 +110,24 @@ export function useRawLookStage({
     fileLoadRef.current = null
   }, [])
   // A local pick belongs to the workflow that started it: one still reading
-  // or parsing when the workflow unmounts never lands on the session the
+  // or resolving when the workflow unmounts never lands on the look the
   // store keeps for a return to /raw.
   useEffect(() => cancelLUTFileLoad, [cancelLUTFileLoad])
-  // The newest local pick wins: a file still reading or parsing is dropped.
+  // The newest local pick wins: a file still reading or resolving is dropped.
   const loadLUT = useCallback(
     async (file: File) => {
       fileLoadRef.current?.abort()
       const controller = new AbortController()
       fileLoadRef.current = controller
       try {
-        return await orchestrateLutLoadFromFile(file, lutCtx, {
+        return await loadLookFile(file, lookCtx, {
           signal: controller.signal,
         })
       } finally {
         if (fileLoadRef.current === controller) fileLoadRef.current = null
       }
     },
-    [lutCtx],
+    [lookCtx],
   )
 
   const loadOnlineLUT = useCallback(
@@ -163,84 +137,46 @@ export function useRawLookStage({
         signal?: AbortSignal
         onProgress?: (receivedBytes: number, totalBytes?: number) => void
       },
-    ) => orchestrateOnlineLutLoad(entry, options, lutCtx),
-    [lutCtx],
+    ) => loadOnlineLook(entry, options, lookCtx),
+    [lookCtx],
   )
 
   const selectLUTProfile = useCallback(
     (profile: LUTColorProfile | string) =>
-      orchestrateProfileSelection(profile, lutCtx),
-    [lutCtx],
+      void chooseLookContract(profile, lookCtx),
+    [lookCtx],
   )
 
-  // Look actions read the session and detached intent through updaters, which
-  // the stores apply synchronously, so every decision is made against the
-  // state current when the action fires rather than the render that created
-  // the callback. Side effects run only after both updaters have returned. A
-  // Strength scrub calls this on every pointer move, so a render-state or
-  // export change landing mid-scrub must survive it.
+  // Strength is part of the color intent, written through an updater the
+  // store applies synchronously, so a scrub step sees the intent as it is
+  // when it fires. Without a look there is no strength to set: the intent
+  // keeps the default. The amount is stored as given (0..1), never snapped
+  // to a detent.
   const setIntensity = useCallback(
     (value: number) => {
-      let hasSession = false
-      let sessionOwnsLook = false
+      if (!rawWorkflowStore.getActiveLook()) return
       let shouldInvalidateExportGraph = false
-
-      rawWorkflowStore.setSession((prev) => {
-        if (!prev) return prev
-
-        const change = computeSessionIntensityChange(prev, value)
-        hasSession = true
-        sessionOwnsLook = Boolean(prev.activeStyle)
+      rawWorkflowStore.setColorIntent((prev) => {
+        const change = computeIntensityChange(prev, value)
         shouldInvalidateExportGraph = change.shouldInvalidateExportGraph
-        return change.session
+        return change.params
       })
-      // The detached intent carries the amount whenever no session owns a
-      // look, but decides the graph change only when no session projects over
-      // it. The amount is stored as given (0..1), never snapped to a detent.
-      if (!sessionOwnsLook) {
-        rawWorkflowStore.setColorIntent((prev) => {
-          const change = computeDetachedIntensityChange(prev, value)
-          if (!hasSession) {
-            shouldInvalidateExportGraph = change.shouldInvalidateExportGraph
-          }
-          return change.params
-        })
-      }
-
-      if (shouldInvalidateExportGraph) {
-        invalidateExportGraph()
-      }
+      if (shouldInvalidateExportGraph) invalidateExportGraph()
     },
     [invalidateExportGraph],
   )
 
   const clearLUT = useCallback(() => {
-    const hasLoadedLut = rawWorkflowStore.getLut() !== null
-    let shouldInvalidateExportGraph = hasLoadedLut
-
-    rawWorkflowStore.setSession((prev) => {
-      if (!prev) return prev
-
-      const change = computeSessionClearLUT(prev, hasLoadedLut)
-      shouldInvalidateExportGraph = change.shouldInvalidateExportGraph
-      return change.session
-    })
-    rawWorkflowStore.setLut(null)
-    if (shouldInvalidateExportGraph) {
-      invalidateExportGraph()
-    }
+    clearActiveLook(lookCtx)
     const message = t('raw.lut.toast.cleared')
     scheduleToast(() => toast.info(message))
-  }, [invalidateExportGraph, scheduleToast, t])
+  }, [lookCtx, scheduleToast, t])
 
   const adjustmentActions = useRawAdjustmentActions(invalidateExportGraph)
 
   return {
-    params,
-    activeStyle: activeStyle as StyleAsset | null,
-    lutProfileSelection:
-      lutProfileSelection as LUTContractSelectionState | null,
-    currentLutName,
+    activeLook,
+    currentLutName: activeLook?.title ?? null,
     loadLUT,
     cancelLUTFileLoad,
     loadOnlineLUT,

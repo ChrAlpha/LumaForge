@@ -22,7 +22,7 @@ import { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
 import { useCpuPreview } from '../hooks/useCpuPreview'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow'
 import { RawProcessorView } from '../RawProcessorView'
-import { getLut, getProcessingParams } from '../state/workflow.atoms'
+import { getActiveLook, getProcessingParams } from '../state/workflow.atoms'
 import {
   createTestCube,
   createTestDecodedImage,
@@ -45,6 +45,10 @@ const workflowHarness = vi.hoisted(() => ({
 }))
 
 // Mock capability gate — same pattern as raw-route-shell.test.tsx
+vi.mock(
+  '~/lib/looks/look-engine-client',
+  () => import('~/lib/looks/look-engine.fixture'),
+)
 vi.mock('../hooks/useCapabilityGate', () => ({
   useCapabilityGate: vi.fn(),
 }))
@@ -292,7 +296,7 @@ describe('rawProcessorView GPU LUT upload failure', () => {
     // The selected look survives and drives the CPU preview unchanged.
     const lutData = workflowHarness.latest!.lutData
     expect(lutData).not.toBeNull()
-    expect(getLut()?.title).toBe('Failing Look')
+    expect(getActiveLook()?.title).toBe('Failing Look')
     expect(getProcessingParams()).toMatchObject({})
     expect(vi.mocked(useCpuPreview).mock.lastCall?.[0]).toMatchObject({
       enabled: true,

@@ -19,7 +19,8 @@ LumaForge 用于完成一张 RAW 照片，配上你喜欢的风格。文件全�
 1. 打开 `/raw` 的 RAW 实验室。
 2. 拖入或选择一张 RAW 文件。
 3. 等待预览就绪。
-4. 从在线 LUT 目录中选择 LUT，或添加你自己的 `.cube` LUT。
+4. 从在线 LUT 目录中选择 LUT，或添加你自己的风格：`.cube` LUT、Camera Raw
+   `.xmp` 配置文件或 `.json` 配方。
 5. 对比原始和处理后的结果。
 6. 当 LumaForge 提示全分辨率路径就绪时，导出 JPEG。
 

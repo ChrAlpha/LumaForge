@@ -1,14 +1,6 @@
-import type {
-  CubeFormat,
-  LUTColorProfile,
-  LUTContractResolution,
-  LUTGridSize,
-} from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
-import type { LookSource } from '@lumaforge/render-engine/manifest'
 
 import type { ExportAttemptPlan } from '~/lib/export/export-plan'
-import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PreviewViewMode } from '~/lib/preview/preview-view'
 import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { UprightMode } from '~/lib/transform/geometry/types'
@@ -29,32 +21,6 @@ export type FullResExportCapabilityState =
   | { status: 'supported'; width: number; height: number }
   | { status: 'unsupported'; reason: string }
 
-export type LUTContractSelectionState = {
-  fingerprint: string
-  /** The file's suggestions stay available after its contract is confirmed. */
-  recommendations?: LUTColorProfile[]
-} & (
-  | {
-      status: 'confirmed'
-      profileId: string
-      confidence: Extract<
-        LUTContractResolution,
-        { kind: 'confirmed' }
-      >['confidence']
-    }
-  | {
-      status: 'recommended' | 'unsupported-output'
-      title: string
-      sourceName?: string
-      recommendations: LUTColorProfile[]
-    }
-  | {
-      status: 'unknown'
-      title: string
-      sourceName?: string
-    }
-)
-
 export type PreviewAsset = {
   status: PreviewStatus
   width?: number
@@ -68,28 +34,6 @@ export type PreviewBundle = {
   quickDecodePreview: PreviewAsset
   boundedHqPreview: PreviewAsset
   displaySource: DisplaySource
-}
-
-export type StyleAsset = {
-  name: string
-  /**
-   * How much of the look reaches the photo, 0 (off) to 1 (all of it). The
-   * preview, export and manifest all read this one continuous amount.
-   */
-  currentIntensity: number
-  /** The amount a fresh look starts at and a Strength reset returns to. */
-  defaultIntensity: number
-  lutAsset: {
-    format: CubeFormat
-    dimension: LUTGridSize
-    title?: string
-    sourceName?: string
-    fingerprint?: string
-    /** Origin of the table bytes applied to this photo. */
-    source?: LookSource
-    profileResolution: LUTContractResolution
-    lookResult: LoadedLUT['lookResult']
-  }
 }
 
 /** What the Transform controls ask for. */
@@ -161,7 +105,6 @@ export type ImageSession = {
     supportLevel: SupportLevel
   }
   previewBundle: PreviewBundle
-  activeStyle: StyleAsset | null
   /**
    * Geometry the user committed in Transform, in source-normalized space.
    * Null means no geometry is applied; non-null means a geometry is applied.
@@ -176,7 +119,6 @@ export type ImageSession = {
    * it.
    */
   transform: TransformState
-  lutProfileSelection?: LUTContractSelectionState
   /**
    * The view of this source. The session is the only view owner while it
    * exists; mode and split never live in the color intent.

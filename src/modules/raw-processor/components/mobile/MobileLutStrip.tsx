@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
+import { LOOK_FILE_ACCEPT } from '~/lib/looks/look-access'
 
 import type { OnlineLutEntryLoadProgress } from '../../hooks/useOnlineLutSources'
 import { entryLoadPercent } from '../../services/look/lut-entry-progress'
@@ -12,12 +13,7 @@ import type { LutStripEntryItem, LutStripItem } from './mobile-lut-strip'
 import { getAppliedStripKey } from './mobile-lut-strip'
 
 export type LutTileState =
-  | 'idle'
-  | 'loading'
-  | 'applied'
-  | 'failed'
-  | 'needs-contract'
-  | 'disabled'
+  'idle' | 'loading' | 'applied' | 'failed' | 'needs-contract' | 'disabled'
 
 /** Width (px) of the fade drawn on a side that has more tiles past it. */
 const EDGE_FADE_PX = 20
@@ -259,7 +255,7 @@ export function MobileLutStrip(props: MobileLutStripProps) {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".cube"
+        accept={LOOK_FILE_ACCEPT.join(',')}
         tabIndex={-1}
         aria-hidden="true"
         className="hidden"

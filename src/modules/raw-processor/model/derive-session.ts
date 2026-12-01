@@ -1,8 +1,9 @@
 import type { HdrGainMapSupport } from '@lumaforge/luma-color-runtime'
 import { resolveLutHdrGainMapSupport } from '@lumaforge/luma-color-runtime'
 
+import type { ActiveLook } from './active-look'
 import type { FullResExportReason } from './export-result'
-import type { ImageSession, PreviewBundle, StyleAsset } from './session'
+import type { ImageSession, PreviewBundle } from './session'
 
 export function selectDisplaySource(
   preview: PreviewBundle,
@@ -18,30 +19,32 @@ export function deriveCanEdit(session: ImageSession): boolean {
 }
 
 /**
- * Why a custom LUT's colour contract keeps full-resolution export from
+ * Why the active look's colour contract keeps full-resolution export from
  * reproducing it (an input to choose, an output to choose, or an output this
  * build cannot deliver); undefined when the contract is exportable. Choosing
- * a different contract is the fix for every one of these. A confirmed
- * contract's output refusal keeps the color runtime's reason as its detail.
+ * a different contract is the fix for every one of these. A contract the
+ * look rules refuse keeps their reason as its detail.
  */
 export function deriveLutContractExportRefusal(
-  activeStyle: StyleAsset | null | undefined,
+  activeLook: ActiveLook | null,
 ): FullResExportReason | undefined {
-  if (!activeStyle) return undefined
-  const { profileResolution, lookResult } = activeStyle.lutAsset
-
-  if (profileResolution.kind === 'confirmed') {
-    if (!lookResult) return { code: 'look-unsupported' }
-    return lookResult.ok
-      ? undefined
-      : { code: 'lut-output-refused', detail: lookResult.issues[0].message }
+  switch (activeLook?.state.kind) {
+    case undefined:
+    case 'look': {
+      return undefined
+    }
+    case 'refused': {
+      return {
+        code: 'lut-output-refused',
+        detail: activeLook.state.refusal.message,
+      }
+    }
+    case 'unconfirmed': {
+      return activeLook.declared.kind === 'unsupported-output'
+        ? { code: 'lut-output-unsupported' }
+        : { code: 'lut-input-unconfirmed' }
+    }
   }
-
-  if (profileResolution.kind === 'unsupported-output') {
-    return { code: 'lut-output-unsupported' }
-  }
-
-  return { code: 'lut-input-unconfirmed' }
 }
 
 /** The workflow refusal for the color runtime's HDR decision. */
@@ -59,13 +62,14 @@ export function hdrExportRefusal(
   }
 }
 
-export function deriveStyleHdrExportRefusal(
-  activeStyle: StyleAsset | null | undefined,
+export function deriveLookHdrExportRefusal(
+  activeLook: ActiveLook | null,
 ): FullResExportReason | undefined {
-  if (!activeStyle) return undefined
-  const result = activeStyle.lutAsset.lookResult
-  if (!result?.ok) return { code: 'look-unsupported' }
-  return hdrExportRefusal(resolveLutHdrGainMapSupport(result.look.contract))
+  if (!activeLook) return undefined
+  if (activeLook.state.kind !== 'look') return { code: 'look-unsupported' }
+  return hdrExportRefusal(
+    resolveLutHdrGainMapSupport(activeLook.state.look.contract),
+  )
 }
 
 /**
@@ -74,6 +78,7 @@ export function deriveStyleHdrExportRefusal(
  */
 export function deriveExportRefusal(
   session: ImageSession,
+  activeLook: ActiveLook | null,
 ): FullResExportReason | undefined {
   if (session.exportState.status === 'exporting') {
     return { code: 'export-running' }
@@ -92,6 +97,6 @@ export function deriveExportRefusal(
     case 'unsupported':
       return { code: 'runtime-unsupported', detail: capability.reason }
     case 'supported':
-      return deriveLutContractExportRefusal(session.activeStyle)
+      return deriveLutContractExportRefusal(activeLook)
   }
 }

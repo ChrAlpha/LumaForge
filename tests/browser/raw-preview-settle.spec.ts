@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test'
 
 import type { WebGPUProcessingPipeline } from '~/lib/webgpu/pipeline'
 
-import { createCube } from './support/files'
+import { createCube, LOOK_FILE_INPUT } from './support/files'
 import { dngFile } from './support/fixtures'
 import { settledGpuFrame, settledGpuScreenshot } from './support/frames'
 import {
@@ -74,7 +74,7 @@ test('the GPU frame waits for specialization, reports a failed drain and refuses
     window.shaderValidation.hold = true
   })
   await page
-    .locator('input[type="file"][accept=".cube"]')
+    .locator(LOOK_FILE_INPUT)
     .first()
     .setInputFiles({
       name: 'darken.cube',

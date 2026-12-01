@@ -19,6 +19,7 @@ import type {
 
 import type { ColorValue } from '../components/color-fields'
 import type { ToneValue } from '../components/tone-fields'
+import type { ActiveLook } from '../model/active-look'
 import type {
   ExportResult,
   ExportShareCapability,
@@ -27,15 +28,13 @@ import type {
 } from '../model/export-result'
 import type {
   DisplaySource,
-  LUTContractSelectionState,
-  StyleAsset,
   SupportLevel,
   TransformState,
 } from '../model/session'
 import type { ProcessingStatus } from '../model/workflow'
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
 import type { DeliveredExportSize } from '../services/export/export-readiness'
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type { PipelineFacts } from '../services/preview/pipeline-stats'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
 import type { TransformEvent } from '../services/transform/transform-state'
@@ -52,9 +51,9 @@ export interface UseRawWorkflowReturn {
     dispatch: (event: TransformEvent) => void
   }
   /**
-   * The color the photo renders with: the user's color and the look, with
-   * the session look projected over it. View state is never part of it; it
-   * is published as `viewMode` and `compareSplit`.
+   * The color the photo renders with: the user's color and the strength of
+   * the active look. View state is never part of it; it is published as
+   * `viewMode` and `compareSplit`.
    */
   params: ColorGraphIntent
   loadedImage: { file: File | null; metadata: ImageMetadata | null }
@@ -69,8 +68,9 @@ export interface UseRawWorkflowReturn {
   error: string | null
   progress: number
   /**
-   * The LUT record the store holds, as the preview draws it. A new load or
-   * contract choice is a new record, so its identity names the LUT.
+   * The active look's owned copy while its contract resolves, as the preview
+   * draws it. A new load or contract choice is a new copy, so its identity
+   * names the look.
    */
   lutData: Look | null
   /** The preview pipeline's facts, without its frame timings. */
@@ -94,8 +94,8 @@ export interface UseRawWorkflowReturn {
    * explicit export uses a safer plan for it; nothing starts one on its own.
    */
   exportInterrupted: boolean
-  activeStyle: StyleAsset | null
-  lutProfileSelection: LUTContractSelectionState | null
+  /** The look the photo is shown and exported with, whatever its state. */
+  activeLook: ActiveLook | null
   viewMode: PreviewViewMode
   /** Frame-anchored compare split in 0..1. */
   compareSplit: number
@@ -111,14 +111,14 @@ export interface UseRawWorkflowReturn {
   dualGpuAllowed: boolean
   previewSuspended: boolean
   loadFile: (file: File) => Promise<void>
-  loadLUT: (file: File) => Promise<LutLoadOutcome>
+  loadLUT: (file: File) => Promise<LookLoadOutcome>
   loadOnlineLUT: (
     entry: ResolvedOnlineLUTEntry,
     options?: {
       signal?: AbortSignal
       onProgress?: (receivedBytes: number, totalBytes?: number) => void
     },
-  ) => Promise<LutLoadOutcome>
+  ) => Promise<LookLoadOutcome>
   selectLUTProfile: (profile: LUTColorProfile | string) => void
   /** Set how much of the look reaches the photo, 0..1. */
   setIntensity: (value: number) => void

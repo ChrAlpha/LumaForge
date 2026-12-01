@@ -14,12 +14,7 @@ import {
 } from '../compare/view-session-state'
 import { changesRenderGraphParams } from '../export/export-state'
 import type { PreviewViewport } from '../preview/preview-viewport'
-import { projectSessionLookIntensity } from './effective-color-intent'
-import {
-  applyLookIntensityToSession,
-  clearActiveLookFromSession,
-} from './look-session-state'
-import { DEFAULT_LOOK_INTENSITY } from './style-system'
+import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 
 export function computeCompareSplitChange(
   session: ImageSession | null,
@@ -45,36 +40,12 @@ export function computeViewportChange(
 }
 
 /**
- * Sets how much of the look reaches the photo on the current session. The
- * amount is continuous (0..1) and lands in the session style exactly, so the
- * export manifest records what the preview showed. A session that owns no
- * look keeps projecting the default intensity while the caller carries the
- * amount in the detached intent. An unchanged amount returns the session
+ * Sets how much of the look reaches the photo. The amount is continuous
+ * (0..1) and lands in the color intent exactly, so the export manifest
+ * records what the preview showed. An unchanged amount returns the intent
  * itself.
  */
-export function computeSessionIntensityChange(
-  prevSession: ImageSession,
-  value: number,
-): { session: ImageSession; shouldInvalidateExportGraph: boolean } {
-  const intensity = normalizeLookIntensity(value, DEFAULT_LOOK_INTENSITY)
-  const shouldInvalidateExportGraph =
-    projectSessionLookIntensity(prevSession) !== intensity
-
-  return {
-    session: shouldInvalidateExportGraph
-      ? applyLookIntensityToSession(prevSession, intensity)
-      : prevSession,
-    shouldInvalidateExportGraph,
-  }
-}
-
-/**
- * Sets the look intensity on the detached color intent. The amount is
- * continuous (0..1); a detached look derives its amount from it, so the
- * intensity alone decides whether the graph changes. An unchanged amount
- * returns the intent itself.
- */
-export function computeDetachedIntensityChange(
+export function computeIntensityChange(
   prevParams: ColorGraphIntent,
   value: number,
 ): { params: ColorGraphIntent; shouldInvalidateExportGraph: boolean } {
@@ -85,28 +56,6 @@ export function computeDetachedIntensityChange(
     params: shouldInvalidateExportGraph
       ? { ...prevParams, intensity }
       : prevParams,
-    shouldInvalidateExportGraph,
-  }
-}
-
-/**
- * Clears the look from the current session. A look, a LUT contract selection
- * or a still-loaded LUT means the graph changes; otherwise the session itself
- * is returned.
- */
-export function computeSessionClearLUT(
-  prevSession: ImageSession,
-  hasLoadedLut: boolean,
-): { session: ImageSession; shouldInvalidateExportGraph: boolean } {
-  const shouldInvalidateExportGraph =
-    Boolean(prevSession.activeStyle) ||
-    Boolean(prevSession.lutProfileSelection) ||
-    hasLoadedLut
-
-  return {
-    session: shouldInvalidateExportGraph
-      ? clearActiveLookFromSession(prevSession)
-      : prevSession,
     shouldInvalidateExportGraph,
   }
 }

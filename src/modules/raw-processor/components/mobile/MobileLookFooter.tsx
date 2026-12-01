@@ -32,6 +32,11 @@ export function MobileLookFooter(props: {
    * look stays selected at its strength either way.
    */
   previewLookReason?: PreviewLookReason | null
+  /**
+   * The look's format fixes its contract (a Camera Raw profile, a recipe),
+   * so its confirmed contract is shown, not offered.
+   */
+  contractFixed: boolean
   /** A tile failed to load: its title, and how to try again. */
   failure: { label: string; onRetry: () => void } | null
   /** The disabled Strength control was pressed: say why, for a moment. */
@@ -138,6 +143,16 @@ export function MobileLookFooter(props: {
 
     if (view.status === 'confirmed') {
       const label = `${view.profile.label} → ${formatLUTContractOutput(view.output)}`
+      if (props.contractFixed)
+        return (
+          <span
+            data-look-footer="confirmed"
+            className="flex min-w-0 items-center gap-1.5 text-lf-on-photo-ink/62"
+          >
+            <Check aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="min-w-0 truncate">{label}</span>
+          </span>
+        )
       return (
         <button
           type="button"

@@ -13,9 +13,10 @@ import {
   useCurrentSession,
 } from './session.atoms'
 
-const LOOK = { id: 'look' } as unknown as NonNullable<
-  ImageSession['activeStyle']
->
+const GEOMETRY: NonNullable<ImageSession['exportGeometry']> = {
+  matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  constrainCrop: true,
+}
 
 function ProductionStore({ children }: { children: ReactNode }) {
   return <Provider store={jotaiStore}>{children}</Provider>
@@ -57,11 +58,11 @@ describe('the current session store binding', () => {
     act(() => {
       setCurrentSession(outside)
       result.current[1]((prev) =>
-        prev ? { ...prev, activeStyle: LOOK } : prev,
+        prev ? { ...prev, exportGeometry: GEOMETRY } : prev,
       )
       expect(getCurrentSession()).toMatchObject({
         id: outside.id,
-        activeStyle: LOOK,
+        exportGeometry: GEOMETRY,
       })
     })
     expect(result.current[0]).toBe(getCurrentSession())

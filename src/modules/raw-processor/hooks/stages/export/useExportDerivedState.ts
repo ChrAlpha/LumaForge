@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 
 import type { DecodedImage } from '~/lib/raw/decoder'
 
+import type { ActiveLook } from '../../../model/active-look'
 import type {
   ExportShareCapability,
   FullResExportReason,
@@ -27,6 +28,8 @@ import { resolvePreviewLookReason } from '../../../services/surface/raw-reason'
 
 type UseExportDerivedStateInput = {
   session: ImageSession | null
+  /** The look an export would apply, read from the store's active look. */
+  activeLook: ActiveLook | null
   exportInterruption: SourceInterruptionHint | null
   decodedImageRef: MutableRefObject<DecodedImage | null>
   status: ProcessingStatus
@@ -41,6 +44,7 @@ type UseExportDerivedStateInput = {
 
 export function useExportDerivedState({
   session,
+  activeLook,
   exportInterruption,
   decodedImageRef,
   status,
@@ -55,7 +59,9 @@ export function useExportDerivedState({
   // preview leaves out the selected look its name would claim. Only that
   // answer reaches the state below, so a scrub that keeps it rebuilds none
   // of the export decisions.
-  const hqPreviewLookRefusal = resolvePreviewLookReason(session?.activeStyle)
+  const hqPreviewLookRefusal = session
+    ? resolvePreviewLookReason(activeLook)
+    : null
   // The HQ export reads only whether the preview has measured its input.
   const previewMeasured = Boolean(previewFacts?.inputSize)
   const exportResult = session?.exportState.result ?? null
@@ -79,6 +85,7 @@ export function useExportDerivedState({
     const fullResExportReadiness = deriveFullResExportReadiness({
       sourceFile,
       session,
+      activeLook,
       rawRenderExposure,
       hdrGainMap,
     })
@@ -133,6 +140,7 @@ export function useExportDerivedState({
       previewExportRefusal,
     }
   }, [
+    activeLook,
     decodedImage,
     deliveredExportSize,
     displaySource,

@@ -1,10 +1,8 @@
-import {
-  getLUTColorProfile,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { confirmedLookContract } from '../../services/look/look-contract.fixture'
 import { useMobileLutContractEditor } from './useMobileLutContractEditor'
 
 describe('useMobileLutContractEditor', () => {
@@ -17,18 +15,9 @@ describe('useMobileLutContractEditor', () => {
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
         onClose: vi.fn(),
-        lutProfileSelection: {
-          status: 'confirmed',
-          fingerprint: 'lut-test',
-          profileId: resolved.id,
-          confidence: 'user',
-          recommendations: [recommendation],
-        },
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(resolved),
-          confidence: 'user',
-        },
+        lookContract: confirmedLookContract(resolved, {
+          declared: { kind: 'recommended', recommendations: [recommendation] },
+        }),
       }),
     )
     act(() => result.current.setContractQuery('sony'))
@@ -73,11 +62,7 @@ describe('useMobileLutContractEditor', () => {
       useMobileLutContractEditor({
         onLutProfileSelect: vi.fn(),
         onClose: vi.fn(),
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(confirmedProfile),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(confirmedProfile),
       }),
     )
     act(() => result.current.setContractQuery('sony'))

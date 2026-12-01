@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 
 import { expect, test } from '@playwright/test'
 
-import { createCube } from './support/files'
+import { createCube, LOOK_FILE_INPUT } from './support/files'
 import { gateRawFixture, RAW_FIXTURE } from './support/fixtures'
 import {
   chooseRaw,
@@ -270,10 +270,7 @@ test('keeps desktop RAW load toasts out of the persistent export action lane', a
 
   const cubePath = testInfo.outputPath('toast-lane.cube')
   await writeFile(cubePath, createCube('Toast Lane'), 'utf8')
-  await page
-    .locator('input[type="file"][accept=".cube"]')
-    .first()
-    .setInputFiles(cubePath)
+  await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
   await expect(page.locator('[data-sonner-toast]').first()).toBeVisible()
 
   const metrics = await page.evaluate(() => ({
@@ -302,7 +299,7 @@ test('keeps mobile /raw toasts below the topbar and its Export action', async ({
   await chooseRaw(page, rawPath)
   await expect(loadedLab(page)).toBeVisible({ timeout: 90_000 })
 
-  // The Look strip's Import .cube input: loading a LUT announces itself.
+  // The Look strip's Import look input: loading a look announces itself.
   const cubePath = testInfo.outputPath('mobile-toast-lane.cube')
   await writeFile(cubePath, createCube('Mobile Toast Lane'), 'utf8')
   await page.locator('[data-mobile-lut-import-input]').setInputFiles(cubePath)

@@ -11,7 +11,8 @@ import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow.types'
 import { deriveLutContractExportRefusal } from '../model/derive-session'
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import { lookContractState } from '../services/look/active-look'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type { ActionAvailability } from '../services/surface/derive-tool-availability'
 import { deriveToolAvailability } from '../services/surface/derive-tool-availability'
@@ -328,7 +329,7 @@ export function RawWorkflowToolProvider({
       ...onlineLutSources,
       loadEntry: (entryId: string) =>
         editsRefusedRef.current
-          ? Promise.resolve<LutLoadOutcome>('aborted')
+          ? Promise.resolve<LookLoadOutcome>('aborted')
           : onlineLutSources.loadEntry(entryId),
     }),
     [onlineLutSources],
@@ -360,9 +361,7 @@ export function RawWorkflowToolProvider({
   } = workflow
   // The workflow's refusal is the applied LUT's colour contract, and only
   // that: choosing a contract is then the way forward.
-  const lutContractRefusal = deriveLutContractExportRefusal(
-    workflow.activeStyle,
-  )
+  const lutContractRefusal = deriveLutContractExportRefusal(workflow.activeLook)
   const lutContractBlocksExport =
     !workflowCanExport &&
     lutContractRefusal !== undefined &&
@@ -472,20 +471,24 @@ export function RawWorkflowToolProvider({
   const previewAspect =
     getAspect(transformFrame) ?? getAspect(decodedPreviewSize)
   // Without a photo there is no preview to describe.
-  const { activeStyle } = workflow
+  const { activeLook } = workflow
   const previewLookReason = hasImage
-    ? resolvePreviewLookReason(activeStyle)
+    ? resolvePreviewLookReason(activeLook)
     : null
   const appliedLut = useMemo(
     () =>
-      activeStyle
+      activeLook
         ? {
-            name: activeStyle.name,
-            sha256: lookSourceSha256(activeStyle.lutAsset.source),
-            sourceName: activeStyle.lutAsset.sourceName ?? null,
+            name: activeLook.title,
+            sha256: lookSourceSha256(activeLook.source),
+            sourceName: activeLook.request.filename,
           }
         : null,
-    [activeStyle],
+    [activeLook],
+  )
+  const lookContract = useMemo(
+    () => (activeLook ? lookContractState(activeLook) : null),
+    [activeLook],
   )
   const value = useShallowStable<RawWorkflowSurfaceState>({
     transform: editableTransform,
@@ -502,10 +505,7 @@ export function RawWorkflowToolProvider({
     compareSupported: !isCpuMode,
     currentLutName: workflow.currentLutName,
     appliedLut,
-    lutProfileSelection: workflow.lutProfileSelection,
-    lutProfileResolution: activeStyle
-      ? activeStyle.lutAsset.profileResolution
-      : null,
+    lookContract,
     previewLookReason,
     onlineLutSources: editableOnlineLutSources,
     // Full resolution reproduces a committed geometry, so it stays

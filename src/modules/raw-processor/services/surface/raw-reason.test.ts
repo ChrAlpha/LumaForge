@@ -1,16 +1,12 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LookIssue, LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
 import type { Translate } from '~/lib/i18n'
 import enMessages from '~/locales/en.json'
 import zhMessages from '~/locales/zh-CN.json'
-import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
+import { testActiveLook } from '~/modules/raw-processor/test-support/builders'
 
 import { FULL_RES_EXPORT_REASON_CODES } from '../../model/export-result'
-import { toCustomStyle } from '../look/style-system'
 import type { PreviewLookReason } from './raw-reason'
 import {
   FULL_RES_EXPORT_REASON_COPY,
@@ -37,22 +33,49 @@ function profile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function style(profileResolution: LUTContractResolution) {
-  return toCustomStyle(testLoadedLut(profileResolution))
-}
-
 describe('resolvePreviewLookReason', () => {
-  it('reports an unconfirmed contract and nothing once it is confirmed', () => {
+  it('reports an unconfirmed contract and nothing once it resolves', () => {
+    expect(resolvePreviewLookReason(null)).toBeNull()
     expect(
       resolvePreviewLookReason(
-        style({ kind: 'recommended', recommendations: [profile()] }),
+        testActiveLook({
+          contract: null,
+          declared: { kind: 'recommended', recommendations: [profile()] },
+        }),
       ),
     ).toBe('lut-input-unconfirmed')
     expect(
       resolvePreviewLookReason(
-        style({ kind: 'confirmed', contract: profile(), confidence: 'user' }),
+        testActiveLook({
+          contract: null,
+          declared: { kind: 'unsupported-output', recommendations: [] },
+        }),
       ),
-    ).toBeNull()
+    ).toBe('lut-output-unsupported')
+    expect(resolvePreviewLookReason(testActiveLook())).toBeNull()
+  })
+
+  it('names the output side the look rules refuse, and the input side otherwise', () => {
+    const refusedWith = (code: LookIssue['code']) =>
+      testActiveLook({
+        refusal: {
+          code: 'contract-incomplete',
+          message: code,
+          issues: [{ code, message: code }],
+        },
+      })
+    expect(
+      resolvePreviewLookReason(refusedWith('output-profile-missing')),
+    ).toBe('lut-output-profile-missing')
+    expect(resolvePreviewLookReason(refusedWith('output-range-unknown'))).toBe(
+      'lut-output-range-unknown',
+    )
+    expect(
+      resolvePreviewLookReason(refusedWith('output-transfer-linear')),
+    ).toBe('lut-output-transfer-linear')
+    expect(resolvePreviewLookReason(refusedWith('unsupported-contract'))).toBe(
+      'lut-contract-refused',
+    )
   })
 })
 

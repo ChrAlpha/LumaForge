@@ -8,28 +8,25 @@ import { atom, useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 
 import { createAtomHooks, jotaiStore } from '~/lib/jotai'
-import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 
+import type { ActiveLook } from '../model/active-look'
 import type { ProcessingStatus } from '../model/workflow'
-import { projectEffectiveColorIntent } from '../services/look/effective-color-intent'
-import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
+import { confirmedLookOf } from '../services/look/active-look'
+import { DEFAULT_LOOK_INTENSITY } from '../services/look/look-strength'
 import type { PipelineFacts } from '../services/preview/pipeline-stats'
 import {
   areSamePipelineFacts,
   toPipelineFacts,
 } from '../services/preview/pipeline-stats'
 import { getCurrentView } from './preview-view.atoms'
-import {
-  currentSessionAtom,
-  getCurrentSession,
-  setCurrentSession,
-} from './session.atoms'
+import { getCurrentSession, setCurrentSession } from './session.atoms'
 
 /**
- * The stored color intent: the user's color, plus the look selection while no
- * session owns the look. It holds no view state; the session, or the detached
- * sample view before one exists, owns view mode and compare split.
+ * The color intent the photo renders and exports with: the user's color and
+ * the strength of the active look, the default while there is none. It holds
+ * no view state; the session, or the detached sample view before one exists,
+ * owns view mode and compare split.
  */
 export const DEFAULT_COLOR_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
@@ -64,42 +61,32 @@ export const setColorIntent: SetColorIntent = (value) => {
   })
 }
 
+const baseActiveLookAtom = atom<ActiveLook | null>(null)
+
+export const [
+  activeLookAtom,
+  ,
+  useActiveLookValue,
+  ,
+  getActiveLook,
+  setActiveLook,
+] = createAtomHooks(baseActiveLookAtom)
+
 /**
- * The color intent the photo renders and exports with: the stored intent
- * with the current session's look projected over it. Readers of the store
- * and of the rendered params both go through this one atom.
+ * The look the photo draws: the active look's owned copy while its contract
+ * resolves. Its identity holds until the look or its contract changes.
  */
-export const effectiveColorIntentAtom = atom((get) =>
-  projectEffectiveColorIntent(
-    get(processingParamsAtom),
-    get(currentSessionAtom),
-  ),
+export const confirmedLookAtom = atom((get) =>
+  confirmedLookOf(get(activeLookAtom)),
 )
 
-/**
- * The effective intent read from the store when called; a write to the
- * stored intent or the session is visible here in the same tick, before any
- * rerender.
- */
-export function getEffectiveColorIntent(): ColorGraphIntent {
-  return jotaiStore.get(effectiveColorIntentAtom)
+/** The confirmed look read from the store when called. */
+export function getConfirmedLook() {
+  return jotaiStore.get(confirmedLookAtom)
 }
 
-const baseLutAtom = atom<LoadedLUT | null>(null)
-
-export const [lutAtom, , useLutValue, , getLut, setLut] =
-  createAtomHooks(baseLutAtom)
-
-export const activeLookResultAtom = atom((get) => {
-  const session = get(currentSessionAtom)
-  return session
-    ? session.activeStyle?.lutAsset.lookResult
-    : get(lutAtom)?.lookResult
-})
-
-export function getActiveLook() {
-  const result = jotaiStore.get(activeLookResultAtom)
-  return result?.ok ? result.look : null
+export function useConfirmedLookValue() {
+  return useAtomValue(confirmedLookAtom, { store: jotaiStore })
 }
 
 const baseProcessingStatusAtom = atom<ProcessingStatus>('idle')
@@ -149,11 +136,10 @@ export function usePipelineFactsValue(): PipelineFacts | null {
 export const rawWorkflowStore = {
   getSession: getCurrentSession,
   setSession: setCurrentSession,
-  /** The effective intent the photo renders and exports with. */
-  getColorIntent: getEffectiveColorIntent,
+  getColorIntent: getProcessingParams,
   setColorIntent,
-  getLut,
-  setLut,
+  getActiveLook,
+  setActiveLook,
   getView: getCurrentView,
   setStatus: setProcessingStatus,
   setError: setErrorMessage,

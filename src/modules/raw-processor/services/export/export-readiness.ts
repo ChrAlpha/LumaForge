@@ -16,9 +16,10 @@ import {
   getCapabilityVectorSnapshot,
 } from '~/lib/runtime/capability-vector'
 
+import type { ActiveLook } from '../../model/active-look'
 import {
   deriveExportRefusal,
-  deriveStyleHdrExportRefusal,
+  deriveLookHdrExportRefusal,
 } from '../../model/derive-session'
 import type {
   ExportResultKind,
@@ -205,6 +206,8 @@ export function resolveDeliveredExportSize(
 export function deriveFullResExportReadiness(input: {
   sourceFile: File | null
   session: ImageSession | null
+  /** The look the export would apply. */
+  activeLook: ActiveLook | null
   rawRenderExposure: RawRenderExposure | null | undefined
   /** The export would also write the HDR gain map. */
   hdrGainMap?: boolean
@@ -213,13 +216,13 @@ export function deriveFullResExportReadiness(input: {
     return refuseFullResExport({ code: 'source-loading' })
   }
 
-  const sessionRefusal = deriveExportRefusal(input.session)
+  const sessionRefusal = deriveExportRefusal(input.session, input.activeLook)
   if (sessionRefusal) {
     return refuseFullResExport(sessionRefusal)
   }
 
   if (input.hdrGainMap) {
-    const refusal = deriveStyleHdrExportRefusal(input.session.activeStyle)
+    const refusal = deriveLookHdrExportRefusal(input.activeLook)
     if (refusal) return refuseFullResExport(refusal)
   }
 

@@ -43,8 +43,9 @@ built through the full-resolution worker path when that path is ready.
 
 ## 4. Choose A Look
 
-A look is a `.cube` LUT, applied at the strength you pick. You can also keep no
-LUT and finish the photo with tone and color alone.
+A look is a `.cube` LUT (a LUMIX Photo Style cube included), a Camera Raw
+`.xmp` profile or a LumaForge `.json` recipe, applied at the strength you pick.
+You can also keep no look and finish the photo with tone and color alone.
 
 LUTs from an online catalog, such as the default LumaForge Profiles catalog,
 arrive with the contract their catalog entry declares, so you do not have to
@@ -54,8 +55,10 @@ file.
 
 For your own `.cube` LUT, add the file and choose the input and output contract
 if LumaForge asks for it. The contract tells the app what kind of image the LUT
-expects and what kind of image it produces. This browser remembers the
-contract you chose for that LUT file the next time you add it.
+expects and what kind of image it produces. A look you add, with the contract
+you chose, is kept in this browser's look library, so the same file opens with
+it the next time you add it. A Camera Raw profile and a recipe declare their
+own contract.
 
 Online LUT catalogs are requested only when a view that lists them opens, such
 as a catalog source in the desktop LUT tool, or the Look strip or LUT sources

@@ -1,8 +1,6 @@
-import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { deriveInteractivePolicy } from '@lumaforge/render-engine/policy'
 import { createProgressivePreviewPlan } from '@lumaforge/render-engine/preview'
 
-import type { LoadedLUT } from '~/lib/lut/profile-resolution'
 import { resolvePreviewBackend } from '~/lib/preview/gpu-backend'
 import type { PreviewView } from '~/lib/preview/preview-view'
 import type { DecodedImage } from '~/lib/raw/decoder'
@@ -19,10 +17,9 @@ import {
 } from '~/lib/runtime/preview-gpu-budget'
 
 import type { DisplaySource, ImageSession } from '../../model/session'
-import type { RetainedSessionState } from '../../model/session-factory'
 import type { ProcessingStatus } from '../../model/workflow'
+import { clampCompareSplit } from '../compare/compare-split'
 import { toFullResCapabilityState } from '../export/export-state'
-import { resolveActiveLook } from '../look/look-session-state'
 import {
   createEmbeddedPreviewObjectUrl,
   revokeEmbeddedPreviewObjectUrls,
@@ -36,7 +33,6 @@ import {
   applyQuickPreviewFailure,
 } from '../preview/preview-session-state'
 import { releaseSourceForReplacement } from '../workflow/raw-workflow-resources'
-import { prepareRawLoadState } from './raw-load-preparation'
 import { mapRawDecodePhaseToProcessingStatus } from './workflow-status'
 
 class RawAdapterErrorLike extends Error {
@@ -72,15 +68,8 @@ export interface RawLoadContext {
     setStatus: (status: ProcessingStatus) => void
     setError: (error: string | null) => void
     setProgress: (progress: number) => void
-    /** The color intent the photo renders with when the load starts. */
-    getColorIntent: () => ColorGraphIntent
     /** The view in effect when the load starts; its split carries over. */
     getView: () => PreviewView
-    getLut: () => LoadedLUT | null
-    /** Writes the detached color intent; it never carries view state. */
-    setColorIntent: (
-      value: ColorGraphIntent | ((prev: ColorGraphIntent) => ColorGraphIntent),
-    ) => void
     /**
      * The session the store holds now. A write through `setSession` or
      * `replaceFile` is visible here in the same tick, before any rerender.
@@ -96,10 +85,7 @@ export interface RawLoadContext {
   services: {
     notify: (notification: RawLoadNotification) => void
     /** Publishes the new source's session to the store before it returns. */
-    replaceFile: (
-      file: File,
-      retainedSessionState: RetainedSessionState,
-    ) => ImageSession
+    replaceFile: (file: File) => ImageSession
     abortRuntimeWork: () => void
     abortExportWork: () => void
     queueExportResultResourceDisposal: () => void
@@ -159,27 +145,10 @@ export async function orchestrateRawLoad(
     const loadLease = ctx.services.beginRuntimeSession()
     lease = loadLease
     const runtimeSignal = loadLease.signal
-    // Read the current look and session from the store at load time (not
-    // from caller closures or the last render) so a LUT loaded before any
-    // RAW, replaced while the picker was open, or a strength set in this
-    // tick is always the one retained into the new session.
-    const colorIntent = ctx.atoms.getColorIntent()
-    const lut = ctx.atoms.getLut()
-    const activeStyle = resolveActiveLook({
-      session: ctx.atoms.getSession(),
-      lut,
-      intensity: colorIntent.intensity,
-    })
-    const loadState = prepareRawLoadState({
-      view: ctx.atoms.getView(),
-      lut,
-      activeStyle,
-    })
-
-    const nextSession = ctx.services.replaceFile(
-      file,
-      loadState.retainedSessionState,
-    )
+    // The split in effect when the load starts carries over; the look and
+    // the color intent belong to the page and stay as they are.
+    const compareSplit = clampCompareSplit(ctx.atoms.getView().compareSplit)
+    const nextSession = ctx.services.replaceFile(file)
     loadSessionId = nextSession.id
     // `replaceFile` has published the session, so every check below and any
     // command later in this tick reads it from the store.
@@ -189,17 +158,12 @@ export async function orchestrateRawLoad(
     ctx.refs.runtimeWorkSessionIdRef.current = nextSession.id
     ctx.refs.pendingLoadSessionIdRef.current = nextSession.id
     ctx.services.setDecodedImageRef(null)
-    ctx.atoms.setColorIntent((prev) => ({
-      ...prev,
-      ...loadState.lookSelectionPatch,
-    }))
-
     ctx.atoms.setSession((prev) => {
       if (!prev || prev.id !== nextSession.id) {
         return prev
       }
 
-      return applyPreviewLoadStarted(prev, loadState.compareSplit)
+      return applyPreviewLoadStarted(prev, compareSplit)
     })
 
     await ctx.services.yieldToPaint()

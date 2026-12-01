@@ -1,12 +1,9 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { useState } from 'react'
 
 import { useLutContractBrowserState } from '../../hooks/useLutContractBrowserState'
 import { useLutContractSummary } from '../../hooks/useLutContractSummary'
-import type { LUTContractSelectionState } from '../../model/session'
+import type { LookContractState } from '../../services/look/active-look'
 import type { LUTContractView } from '../../services/look/lut-contract'
 import type { LUTPickerOutput } from '../../services/look/lut-picker-model'
 import type { LookContractStep } from './MobileLookFooter'
@@ -27,22 +24,17 @@ export function initialContractStep(
  * completes the contract.
  */
 export function useMobileLutContractEditor({
-  lutProfileSelection,
-  lutProfileResolution,
+  lookContract,
   onLutProfileSelect,
   onClose,
 }: {
-  lutProfileSelection?: LUTContractSelectionState | null
-  lutProfileResolution?: LUTContractResolution | null
+  lookContract: LookContractState | null
   onLutProfileSelect: (profile: LUTColorProfile) => void
   /** Return to the Look strip after applying or leaving the draft. */
   onClose: () => void
 }) {
   const [contractQuery, setContractQuery] = useState('')
-  const summary = useLutContractSummary({
-    lutProfileSelection,
-    lutProfileResolution,
-  })
+  const summary = useLutContractSummary(lookContract)
   const picker = useLutContractBrowserState({
     query: contractQuery,
     suggestions: summary.profileSuggestions,

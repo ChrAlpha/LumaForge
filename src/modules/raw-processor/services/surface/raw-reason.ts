@@ -1,5 +1,6 @@
 import type { MessageKey, Translate } from '~/lib/i18n'
 
+import type { ActiveLook } from '../../model/active-look'
 import type {
   ExportCopyCapability,
   ExportCopyReasonCode,
@@ -9,7 +10,7 @@ import type {
   FullResExportReasonCode,
   HqPreviewExportReasonCode,
 } from '../../model/export-result'
-import type { StyleAsset, SupportLevel } from '../../model/session'
+import type { SupportLevel } from '../../model/session'
 
 /** Each surface reason reads as the copy the surfaces already show for it. */
 export const RAW_REASON_COPY = {
@@ -43,7 +44,6 @@ export type RawReasonCode = keyof typeof RAW_REASON_COPY
  * original is a view, not a look the preview leaves out, so it has no copy.
  */
 export type PreviewLookReason =
-  | 'lut-not-loaded'
   | 'lut-input-unconfirmed'
   | 'lut-output-unsupported'
   | 'lut-output-range-unknown'
@@ -52,16 +52,17 @@ export type PreviewLookReason =
   | 'lut-contract-refused'
 
 export function resolvePreviewLookReason(
-  style: StyleAsset | null | undefined,
+  activeLook: ActiveLook | null,
 ): PreviewLookReason | null {
-  if (!style) return null
-  const { profileResolution, lookResult } = style.lutAsset
-  if (profileResolution.kind === 'unsupported-output')
-    return 'lut-output-unsupported'
-  if (profileResolution.kind !== 'confirmed') return 'lut-input-unconfirmed'
-  if (!lookResult) return 'lut-not-loaded'
-  if (lookResult.ok) return null
-  switch (lookResult.issues[0].code) {
+  if (!activeLook) return null
+  const { state } = activeLook
+  if (state.kind === 'look') return null
+  if (state.kind === 'unconfirmed')
+    return activeLook.declared.kind === 'unsupported-output'
+      ? 'lut-output-unsupported'
+      : 'lut-input-unconfirmed'
+  const [issue] = state.refusal.issues ?? []
+  switch (typeof issue === 'object' ? issue.code : undefined) {
     case 'output-profile-missing':
       return 'lut-output-profile-missing'
     case 'output-range-unknown':
@@ -74,7 +75,6 @@ export function resolvePreviewLookReason(
 }
 
 export const PREVIEW_LOOK_REASON_COPY: Record<PreviewLookReason, MessageKey> = {
-  'lut-not-loaded': 'raw.previewLook.lutNotLoaded',
   'lut-input-unconfirmed': 'raw.previewLook.lutInputUnconfirmed',
   'lut-output-unsupported': 'raw.previewLook.lutOutputUnsupported',
   'lut-output-range-unknown': 'raw.previewLook.lutOutputRangeUnknown',
