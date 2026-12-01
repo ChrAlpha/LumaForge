@@ -14,6 +14,7 @@ import { gateRawFixture, PUBLIC_DNG } from './support/fixtures'
 import {
   exportSurface,
   isChromium,
+  keepFromFooter,
   loadRaw,
   openLab,
   openTool,
@@ -30,7 +31,7 @@ async function importCube(
   await openLab(page, info, { surface: desktop ? 'desktop' : 'mobile' })
   await loadRaw(page, raw)
   await page
-    .locator(desktop ? LOOK_FILE_INPUT : '[data-mobile-lut-import-input]')
+    .locator(desktop ? LOOK_FILE_INPUT : '[data-mobile-look-import-input]')
     .first()
     .setInputFiles({
       name,
@@ -48,11 +49,14 @@ async function importCube(
 }
 
 /**
- * The desktop tries a contract and Keep stores it; the mobile deck keeps a
- * file's contract as it is chosen.
+ * A contract chosen on either surface is a trial; Keep stores it, on the
+ * desktop look page or in the mobile Look deck's footer.
  */
-async function keepOnDesktop(page: Page, info: TestInfo) {
-  if (!isChromium(info)) return
+async function keepLook(page: Page, info: TestInfo) {
+  if (!isChromium(info)) {
+    await keepFromFooter(page)
+    return
+  }
   await page.locator('[data-raw-look-action="keep"]').click()
   await expect(page.locator('[data-raw-look-standing="kept"]')).toBeVisible()
 }
@@ -137,7 +141,7 @@ test('the LUT summary opens Output for an input-only Display P3 suggestion', asy
   await expect(p3).toHaveAttribute('aria-pressed', 'true')
   await p3.click()
   await expect(output).toBeHidden()
-  await keepOnDesktop(page, info)
+  await keepLook(page, info)
   await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
 })
 
@@ -153,7 +157,7 @@ test('the LUT summary applies a complete V-Log to Rec.709 suggestion in one tap'
   await capture(page, info, 'vlog-rec709-summary.png')
   await apply.click()
   await expect(apply).toBeHidden()
-  await keepOnDesktop(page, info)
+  await keepLook(page, info)
   await expect
     .poll(() => storedLookContracts(page))
     .toEqual([
@@ -198,7 +202,7 @@ test('edits the output of the applied input-only Panasonic V-Log suggestion', as
     outputTransfer: 'v-log',
     outputRange: 'full',
   }
-  await keepOnDesktop(page, info)
+  await keepLook(page, info)
   await expect
     .poll(() => storedLookContracts(page))
     .toEqual([recordedContract(saved)])
@@ -220,7 +224,7 @@ test('edits the output of the applied input-only Panasonic V-Log suggestion', as
   await expect(output).toBeHidden()
   // The library replaced the look it held with the one under the new
   // contract.
-  await keepOnDesktop(page, info)
+  await keepLook(page, info)
   await expect
     .poll(() => storedLookContracts(page))
     .toEqual([
@@ -264,7 +268,9 @@ test('reapplying the pressed V-Log and ACEScc rows retains the scene-light HDR r
   await pressedOutput.click()
   await expect(output).toBeHidden()
   // The contract it was kept under, tried again, leaves it kept.
-  await expect(page.locator('[data-raw-look-action="keep"]')).toHaveCount(0)
+  await expect(
+    page.locator('[data-raw-look-action="keep"], [data-mobile-look-keep]'),
+  ).toHaveCount(0)
   await expect
     .poll(() => storedLookContracts(page))
     .toEqual([
@@ -312,7 +318,7 @@ test('keeps the applied linear output pressed and explains an incompatible V-Log
   })
   await linear.click()
   await expect(output).toBeHidden()
-  await keepOnDesktop(page, info)
+  await keepLook(page, info)
   await expectStoredP3Contract(page, 'display-look', 'srgb-rec709', 'linear')
 
   await change.click()
@@ -345,7 +351,9 @@ test('keeps the applied linear output pressed and explains an incompatible V-Log
   }
   await expect(output).toBeHidden()
   // The draft was left, so the kept contract is the one still applied.
-  await expect(page.locator('[data-raw-look-action="keep"]')).toHaveCount(0)
+  await expect(
+    page.locator('[data-raw-look-action="keep"], [data-mobile-look-keep]'),
+  ).toHaveCount(0)
   await expectStoredP3Contract(page, 'display-look', 'srgb-rec709', 'linear')
   await change.click()
   await expect(

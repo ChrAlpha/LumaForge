@@ -935,7 +935,7 @@ describe('useRawWorkflow', () => {
         await expect(lutLoad).resolves.toBe('loaded')
       })
 
-      expect(result.current.currentLutName).toBe('Second Look')
+      expect(result.current.activeLook?.title).toBe('Second Look')
       expect(getActiveLook()?.title).toBe('Second Look')
       expect(session()).toMatchObject({ sourceFile: { name: 'second.ARW' } })
       expect(session()?.id).not.toBe(first?.id)
@@ -978,7 +978,7 @@ describe('useRawWorkflow', () => {
       expect(lookStrength()).toBe(0.4)
       expect(result.current.params.intensity).toBe(0.4)
       expect(getProcessingParams().intensity).toBe(0.4)
-      expect(result.current.currentLutName).toBe('Client Look')
+      expect(result.current.activeLook?.title).toBe('Client Look')
       // The replaced session and the detached view took none of the writes.
       expect(first).toMatchObject({ viewState: { compareSplit: 0.8 } })
       expect(getDetachedPreviewView()).toBe(detachedView)
@@ -1001,12 +1001,12 @@ describe('useRawWorkflow', () => {
       })
 
       expect(session()).toBeNull()
-      expect(result.current.currentLutName).toBe('Reset Look')
+      expect(result.current.activeLook?.title).toBe('Reset Look')
       expect(getProcessingParams()).toMatchObject({})
 
       await load(result, 'second.ARW')
       expect(session()).toMatchObject({ sourceFile: { name: 'second.ARW' } })
-      expect(result.current.currentLutName).toBe('Reset Look')
+      expect(result.current.activeLook?.title).toBe('Reset Look')
     })
 
     it('routes strength, tone and view writes made in the reset tick to the page state the next source keeps', async () => {
@@ -1049,7 +1049,7 @@ describe('useRawWorkflow', () => {
 
       await load(result, 'second.ARW')
 
-      expect(result.current.currentLutName).toBe('Client Look')
+      expect(result.current.activeLook?.title).toBe('Client Look')
       expect(result.current.params.userContrast).toBe(12)
       expect(result.current.params.intensity).toBe(0.33)
       expect(session()).toMatchObject({
@@ -1069,7 +1069,9 @@ describe('useRawWorkflow', () => {
           ]),
         )
       })
-      await waitFor(() => expect(result.current.currentLutName).toBe('Look A'))
+      await waitFor(() =>
+        expect(result.current.activeLook?.title).toBe('Look A'),
+      )
 
       const { loadLook, exportImage: exportFromOlderRender } = result.current
       await act(async () => {
@@ -1093,7 +1095,7 @@ describe('useRawWorkflow', () => {
       })
 
       const lutB = result.current.lutData!
-      expect(result.current.currentLutName).toBe('Look B')
+      expect(result.current.activeLook?.title).toBe('Look B')
       expect(exportSystemMock.runFullResolutionExportJob).toHaveBeenCalledTimes(
         1,
       )

@@ -19,11 +19,11 @@ export type MobileDetailsRow = { label: string; value: string }
 export type MobileDetailsStep = { index: number; label: string; detail: string }
 export type MobileDetailsSheet = {
   pipelineSteps: MobileDetailsStep[]
-  lutRows: MobileDetailsRow[]
+  lookRows: MobileDetailsRow[]
   fileRows: MobileDetailsRow[]
 }
 
-export type LutContractStatus = 'confirmed' | 'needs-contract' | 'not-used'
+export type LookContractStatus = 'confirmed' | 'needs-contract' | 'not-used'
 
 export function getCameraName(metadata: ImageMetadata | null) {
   if (!metadata) return ''
@@ -34,11 +34,11 @@ export function getCameraName(metadata: ImageMetadata | null) {
  * Mirrors the Look panel: a loaded look is confirmed only when its contract
  * resolves to a profile with a usable output side.
  */
-export function getLutContractStatus(input: {
-  currentLutName?: string | null
+export function getLookContractStatus(input: {
+  lookTitle?: string | null
   lookContract: LookContractState | null
-}): LutContractStatus {
-  if (!input.currentLutName) return 'not-used'
+}): LookContractStatus {
+  if (!input.lookTitle) return 'not-used'
   const { contract } = input.lookContract ?? {}
   if (
     !contract ||
@@ -56,7 +56,7 @@ export function buildMobileDetailsSheet(
     stats: Pick<PipelineStats, 'processTime' | 'previewSize'> | null
     /** Adjust fields away from neutral, as `countAdjustments` counts them. */
     adjustments: number
-    currentLutName?: string | null
+    lookTitle?: string | null
     lookContract: LookContractState | null
     /** Why the preview does not draw the selected look; null when it does. */
     previewLookReason?: PreviewLookReason | null
@@ -80,23 +80,23 @@ export function buildMobileDetailsSheet(
         ? t('raw.mobile.more.adjustOne')
         : t('raw.mobile.more.adjustMany', { count: adjusted })
 
-  const lutStatus = getLutContractStatus(input)
-  const lutStatusLabel =
-    lutStatus === 'confirmed'
+  const lookStatus = getLookContractStatus(input)
+  const lookStatusLabel =
+    lookStatus === 'confirmed'
       ? t('raw.mobile.more.lutConfirmed')
-      : lutStatus === 'needs-contract'
+      : lookStatus === 'needs-contract'
         ? t('raw.mobile.more.lutNeedsContract')
         : t('raw.mobile.more.lutNotUsed')
-  // A LUT the preview leaves out shows the reason in the LUT step.
+  // A look the preview leaves out shows the reason in the Look step.
   const previewLookReason = input.previewLookReason ?? null
-  const lutStepStatus = previewLookReason
+  const lookStepStatus = previewLookReason
     ? t(previewLookReasonMessageKey(previewLookReason))
-    : lutStatusLabel
-  const lutDetail = input.currentLutName
-    ? `${input.currentLutName} · ${lutStepStatus}`
-    : lutStepStatus
+    : lookStatusLabel
+  const lookDetail = input.lookTitle
+    ? `${input.lookTitle} · ${lookStepStatus}`
+    : lookStepStatus
   const resolvedProfile =
-    lutStatus === 'confirmed' && input.lookContract?.contract
+    lookStatus === 'confirmed' && input.lookContract?.contract
       ? getResolvedProfile(input.lookContract.contract)
       : undefined
 
@@ -118,7 +118,7 @@ export function buildMobileDetailsSheet(
         detail: [cameraName, support].filter(Boolean).join(' · '),
       },
       { index: 2, label: t('raw.adjust.title'), detail: adjustDetail },
-      { index: 3, label: t('raw.mobile.more.stepLut'), detail: lutDetail },
+      { index: 3, label: t('raw.mobile.more.stepLook'), detail: lookDetail },
       {
         index: 4,
         label: t('raw.transform.title'),
@@ -132,17 +132,17 @@ export function buildMobileDetailsSheet(
         detail: outputDetail,
       },
     ],
-    lutRows: input.currentLutName
+    lookRows: input.lookTitle
       ? [
-          { label: t('raw.mobile.more.stepLut'), value: input.currentLutName },
+          { label: t('raw.mobile.more.stepLook'), value: input.lookTitle },
           {
             label: t('raw.mobile.more.contract'),
             value: resolvedProfile
-              ? `${lutStatusLabel} · ${resolvedProfile.label}`
-              : lutStatusLabel,
+              ? `${lookStatusLabel} · ${resolvedProfile.label}`
+              : lookStatusLabel,
           },
         ]
-      : [{ label: t('raw.mobile.more.stepLut'), value: lutStatusLabel }],
+      : [{ label: t('raw.mobile.more.stepLook'), value: lookStatusLabel }],
     fileRows: [
       { label: t('raw.fileFacts.camera'), value: cameraName || notLoaded },
       { label: t('raw.fileFacts.support'), value: support },

@@ -3,6 +3,7 @@ import type {
   StoredLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
+import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
   act,
   fireEvent,
@@ -18,13 +19,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
-import type { LookContractState } from '../../services/look/active-look'
+import type {
+  LookContractState,
+  LookPageState,
+} from '../../services/look/active-look'
 import { displayOutputCases } from '../../services/look/display-output.fixture'
 import {
   confirmedLookContract,
   pendingLookContract,
 } from '../../services/look/look-contract.fixture'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
+import { mobileLookControlsFixture } from './mobile-look-controls.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
 import type { MobileLookControls } from './MobileLookDeck'
 import { MobileLookDeck } from './MobileLookDeck'
@@ -87,21 +92,36 @@ function sourcesFixture(
 }
 
 function look(overrides: Partial<MobileLookControls> = {}): MobileLookControls {
-  return {
-    currentLutName: null,
-    appliedLut: null,
-    disabled: false,
-    onLookLoad: vi.fn(),
-    onLookClear: vi.fn(),
-    lookContract: null,
-    onLutProfileSelect: vi.fn(),
+  return mobileLookControlsFixture({
     onlineLutSources: sourcesFixture(),
-    onIntensityChange: vi.fn(),
+    ...overrides,
+  })
+}
+
+/** The page of a candidate file look titled `title`, its bytes hashed `sha256`. */
+function pageFor(
+  title: string,
+  sha256: string,
+  overrides: Partial<LookPageState> = {},
+): LookPageState {
+  return {
+    title,
+    standing: 'candidate',
+    libraryId: null,
+    format: 'cube',
+    source: {
+      kind: 'file',
+      format: 'cube',
+      filename: `${title}.cube`,
+      sha256,
+    },
+    lookSha256: null,
+    hdrRendition: null,
     ...overrides,
   }
 }
 
-/** A look applied under `name`, its cube hashed `sha256`. */
+/** A look applied under `name`, its source hashed `sha256`. */
 function applied(
   name: string,
   sha256: string,
@@ -109,12 +129,15 @@ function applied(
   overrides: Partial<MobileLookControls> = {},
 ) {
   return look({
-    currentLutName: name,
-    appliedLut: { name, sha256 },
+    page: pageFor(name, sha256),
+    strength: { available: true, reason: null },
     lookContract,
     ...overrides,
   })
 }
+
+/** The open tile of the applied look, named for the page it opens. */
+const pageOf = (title: string) => `Open the page of ${title}`
 
 const confirmedDisplayLook = {
   ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
@@ -137,7 +160,7 @@ const inForce = (contract: StoredLUTContractSelection): LookContractState => ({
 })
 
 interface Handlers {
-  onOpenSources?: () => void
+  onOpenLooks?: (view: 'overview' | 'look') => void
   onViewChange?: (view: MobileLookView) => void
   initialView?: MobileLookView
 }
@@ -148,7 +171,7 @@ function DeckHarness(props: Handlers & { controls: MobileLookControls }) {
   return (
     <MobileLookDeck
       look={props.controls}
-      onOpenSources={props.onOpenSources ?? vi.fn()}
+      onOpenLooks={props.onOpenLooks ?? vi.fn()}
       view={view}
       onViewChange={(next) => {
         props.onViewChange?.(next)
@@ -200,25 +223,28 @@ describe('mobileLookDeck', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the Original applied without a LUT, and leaves catalog activation to the chrome', async () => {
+  it('shows the Original applied without a look, and leaves catalog activation to the chrome', async () => {
     const sources = sourcesFixture()
-    const onOpenSources = vi.fn()
-    renderDeck(look({ onlineLutSources: sources }), { onOpenSources })
+    const onOpenLooks = vi.fn()
+    renderDeck(look({ onlineLutSources: sources }), { onOpenLooks })
     expect(tile('Original')).toHaveAttribute('aria-pressed', 'true')
     expect(tile('Kodak 2383')).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('No LUT · tone and color only')).toBeInTheDocument()
+    expect(
+      screen.getByText('No look · tone and color only'),
+    ).toBeInTheDocument()
     // Mounting the deck is not seeing it: it may be leaving, or collapsed.
     expect(sources.activateCatalogs).not.toHaveBeenCalled()
 
-    await userEvent.click(screen.getByRole('button', { name: /lut sources/i }))
-    expect(onOpenSources).toHaveBeenCalledOnce()
+    // The footer leads to the user's looks and the catalogs.
+    await userEvent.click(screen.getByRole('button', { name: 'Looks' }))
+    expect(onOpenLooks).toHaveBeenCalledWith('overview')
   })
 
   it.each([
     {
       look: 'a catalog look, by its cube hash',
       controls: () => applied('Portra 400', SHA_PORTRA),
-      tile: 'Portra 400',
+      tile: pageOf('Portra 400'),
     },
     {
       // A direct .cube URL declares no hash: the LUT sources record which
@@ -240,25 +266,47 @@ describe('mobileLookDeck', () => {
           onlineLutSources: sources,
         })
       },
-      tile: 'direct.cube',
+      tile: pageOf('direct.cube'),
     },
     {
-      look: 'a file that matches no entry, by its file name',
+      look: 'a candidate no other tile stands for, by its title',
+      controls: () => applied('Client Look', 'c'.repeat(64)),
+      tile: pageOf('Client Look'),
+    },
+    {
+      look: 'a library look, over the catalog entry it came from',
       controls: () =>
-        look({
-          currentLutName: 'Client Look',
-          appliedLut: {
-            name: 'Client Look',
-            sha256: 'c'.repeat(64),
-            sourceName: 'client-look.cube',
+        applied('Kodak 2383', SHA_KODAK, null, {
+          page: pageFor('Kodak 2383', SHA_KODAK, {
+            standing: 'kept',
+            libraryId: '1'.repeat(64),
+            lookSha256: '1'.repeat(64),
+          }),
+          library: {
+            status: 'ready',
+            entries: [
+              {
+                lookSha256: '1'.repeat(64),
+                title: 'Kodak 2383',
+                state: 'ok',
+                record: { title: 'Kodak 2383' } as LookRecord,
+                addedAt: 0,
+              },
+            ],
           },
         }),
-      tile: 'client-look.cube',
+      tile: pageOf('Kodak 2383'),
     },
   ])('rings the tile of $look', ({ controls, tile: name }) => {
     renderDeck(controls())
     expect(tile(name)).toHaveAttribute('aria-pressed', 'true')
     expect(tile('Original')).toHaveAttribute('aria-pressed', 'false')
+    // One tile reads as applied.
+    expect(
+      screen
+        .getAllByRole('button', { pressed: true })
+        .filter((button) => button.dataset.mobileLookTile !== undefined),
+    ).toHaveLength(1)
   })
 
   it.each([
@@ -288,25 +336,123 @@ describe('mobileLookDeck', () => {
           previewLookReason: reason,
         }),
       )
-      const flag = within(tile('Kodak 2383')).queryByText(
+      const flag = within(tile(pageOf('Kodak 2383'))).queryByText(
         'Needs its color contract',
       )
       expect(Boolean(flag)).toBe(flagged)
     },
   )
 
-  it('loads a tapped look and keeps a tap on the applied one a no-op', async () => {
+  it("loads a tapped look, and opens the applied look's page from its tile", async () => {
     const sources = sourcesFixture()
+    const onOpenLooks = vi.fn()
     renderDeck(
       applied('Kodak 2383', SHA_KODAK, null, { onlineLutSources: sources }),
+      { onOpenLooks },
     )
-    await userEvent.click(tile('Kodak 2383'))
+    await userEvent.click(tile(pageOf('Kodak 2383')))
+    expect(onOpenLooks).toHaveBeenCalledWith('look')
     expect(sources.loadEntry).not.toHaveBeenCalled()
 
     await userEvent.click(tile('Portra 400'))
     await waitFor(() =>
       expect(sources.loadEntry).toHaveBeenCalledWith('portra'),
     )
+  })
+
+  it('opens a kept look from Your looks on the photo, its tile loading until it lands', async () => {
+    let land = () => {}
+    const onLookOpen = vi.fn(
+      () => new Promise<void>((resolve) => (land = resolve)),
+    )
+    renderDeck(
+      look({
+        onLookOpen,
+        library: {
+          status: 'ready',
+          entries: [
+            {
+              lookSha256: '7'.repeat(64),
+              title: 'Warm Fade',
+              state: 'ok',
+              record: { title: 'Warm Fade' } as LookRecord,
+              addedAt: 0,
+            },
+          ],
+        },
+      }),
+    )
+    const kept = within(
+      screen.getByRole('group', { name: 'Your looks' }),
+    ).getByRole('button', { name: 'Warm Fade' })
+    await userEvent.click(kept)
+    expect(onLookOpen).toHaveBeenCalledWith('7'.repeat(64))
+    expect(kept).toHaveAttribute('data-state', 'loading')
+    await act(async () => land())
+    expect(kept).toHaveAttribute('data-state', 'idle')
+  })
+
+  it.each([
+    {
+      standing: 'a candidate whose contract resolves',
+      page: { lookSha256: '1'.repeat(64) },
+      library: 'ready',
+      keep: 'Keep',
+    },
+    {
+      standing: 'a library look under a contract on trial',
+      page: {
+        standing: 'changed',
+        libraryId: '2'.repeat(64),
+        lookSha256: '1'.repeat(64),
+      },
+      library: 'ready',
+      keep: 'Keep this contract',
+    },
+    {
+      standing: 'a kept look',
+      page: {
+        standing: 'kept',
+        libraryId: '1'.repeat(64),
+        lookSha256: '1'.repeat(64),
+      },
+      library: 'ready',
+      keep: null,
+    },
+    {
+      standing: 'a candidate the library cannot store',
+      page: { lookSha256: '1'.repeat(64) },
+      library: 'unavailable',
+      keep: null,
+    },
+  ] as const)(
+    'offers Keep in the footer for $standing: $keep',
+    async ({ page, library, keep }) => {
+      const controls = applied('Film', SHA_KODAK, confirmed(), {
+        page: pageFor('Film', SHA_KODAK, page),
+        library:
+          library === 'ready'
+            ? { status: 'ready', entries: [] }
+            : { status: 'unavailable' },
+      })
+      renderDeck(controls)
+      const footer = within(
+        document.querySelector<HTMLElement>('[data-mobile-look-footer]')!,
+      )
+      if (!keep) {
+        expect(footer.queryByRole('button', { name: /^keep/i })).toBeNull()
+        return
+      }
+      await userEvent.click(footer.getByRole('button', { name: keep }))
+      expect(controls.onLookKeep).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('offers no Keep while the contract still needs a choice', () => {
+    renderDeck(
+      applied('Film', SHA_KODAK, pendingLookContract({ kind: 'unknown' })),
+    )
+    expect(screen.queryByRole('button', { name: /^keep/i })).toBeNull()
   })
 
   it('replaces a look still loading with the newly tapped one, and cancels it from its own tile', async () => {
@@ -397,10 +543,10 @@ describe('mobileLookDeck', () => {
     }
   })
 
-  it('keeps Strength off without a LUT and says why when it is pressed', () => {
+  it('keeps Strength off without a look and says why when it is pressed', () => {
     vi.useFakeTimers()
     const { container } = renderDeck()
-    const reason = 'Choose a LUT to set its strength'
+    const reason = 'Choose a look to set its strength'
     expect(strength()).toHaveAttribute('data-disabled')
     expect(strength()).toHaveAccessibleDescription(reason)
 
@@ -413,11 +559,35 @@ describe('mobileLookDeck', () => {
     act(() => {
       vi.advanceTimersByTime(2500)
     })
-    expect(screen.getByText('No LUT · tone and color only')).toBeInTheDocument()
+    expect(
+      screen.getByText('No look · tone and color only'),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps Strength off for a look waiting for its contract, and says so', () => {
+    const { container } = renderDeck(
+      applied(
+        'Client Look',
+        'c'.repeat(64),
+        pendingLookContract({ kind: 'unknown' }),
+        {
+          strength: { available: false, reason: 'look-contract' },
+        },
+      ),
+    )
+    const reason = 'Choose a contract this look can use to set its strength'
+    expect(strength()).toHaveAttribute('data-disabled')
+    expect(strength()).toHaveAccessibleDescription(reason)
+    fireEvent.pointerDown(
+      container.querySelector('[data-strength-blocked-catcher]')!,
+    )
+    expect(
+      container.querySelector('[data-mobile-look-footer]'),
+    ).toHaveTextContent(reason)
   })
 
   it('sets a continuous strength from the stored one, and follows the store', () => {
-    seedRawToolStore({ currentLutName: 'Kodak 2383', activeIntensity: 0.62 })
+    seedRawToolStore({ lookTitle: 'Kodak 2383', activeIntensity: 0.62 })
     const controls = applied('Kodak 2383', SHA_KODAK)
     renderDeck(controls)
     expect(strength()).toHaveAttribute('aria-valuenow', '62')
@@ -432,7 +602,7 @@ describe('mobileLookDeck', () => {
     expect(controls.onIntensityChange).toHaveBeenLastCalledWith(0.7)
 
     // The row follows the stored strength without the deck rendering again.
-    seedRawToolStore({ currentLutName: 'Kodak 2383', activeIntensity: 0 })
+    seedRawToolStore({ lookTitle: 'Kodak 2383', activeIntensity: 0 })
     expect(strength()).toHaveAttribute('aria-valuetext', 'Off')
   })
 
@@ -441,7 +611,7 @@ describe('mobileLookDeck', () => {
     const { container } = render(
       <MobileLookDeck
         look={applied('Kodak 2383', SHA_KODAK)}
-        onOpenSources={vi.fn()}
+        onOpenLooks={vi.fn()}
         view="strip"
         onViewChange={vi.fn()}
         onScrubChange={onScrubChange}
@@ -478,7 +648,7 @@ describe('mobileLookDeck', () => {
       'Not in preview · confirm the LUT input',
     )
     await userEvent.click(screen.getByRole('button', { name: /apply/i }))
-    expect(controls.onLutProfileSelect).toHaveBeenCalledWith(
+    expect(controls.onLookContractTry).toHaveBeenCalledWith(
       confirmedDisplayLook,
     )
 
@@ -530,12 +700,8 @@ describe('mobileLookDeck', () => {
   describe('inline contract view', () => {
     const unknownFile = () =>
       look({
-        currentLutName: 'Client Look',
-        appliedLut: {
-          name: 'Client Look',
-          sha256: 'c'.repeat(64),
-          sourceName: 'client.cube',
-        },
+        page: pageFor('Client Look', 'c'.repeat(64)),
+        strength: { available: false, reason: 'look-contract' },
         lookContract: pendingLookContract({ kind: 'unknown' }),
       })
     const chooseContract = () =>
@@ -558,7 +724,7 @@ describe('mobileLookDeck', () => {
       await userEvent.click(chooseContract())
       expect(onViewChange).toHaveBeenLastCalledWith('contract')
       expect(
-        screen.getByRole('region', { name: 'client.cube: input' }),
+        screen.getByRole('region', { name: 'Client Look: input' }),
       ).toHaveTextContent('1 / 2')
       // No sheet: the contract lives in the deck, with the photo in view.
       expect(screen.queryByRole('dialog')).toBeNull()
@@ -567,7 +733,7 @@ describe('mobileLookDeck', () => {
       ).toHaveFocus()
 
       await choose('panasonic', vLogInput)
-      const output = screen.getByRole('region', { name: 'client.cube: output' })
+      const output = screen.getByRole('region', { name: 'Client Look: output' })
       expect(output).toHaveTextContent('2 / 2')
       expect(output).toHaveTextContent('Input: Panasonic V-Gamut / V-Log')
       expect(
@@ -579,12 +745,12 @@ describe('mobileLookDeck', () => {
         screen.getByRole('button', { name: 'Back to input' }),
       )
       expect(
-        screen.getByRole('region', { name: 'client.cube: input' }),
+        screen.getByRole('region', { name: 'Client Look: input' }),
       ).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: vLogInput }))
 
       await choose('display srgb', 'Use Display sRGB as LUT output')
-      expect(controls.onLutProfileSelect).toHaveBeenCalledWith(
+      expect(controls.onLookContractTry).toHaveBeenCalledWith(
         expect.objectContaining({
           inputGamut: 'v-gamut',
           inputTransfer: 'v-log',
@@ -607,7 +773,7 @@ describe('mobileLookDeck', () => {
 
       const chips = screen.getByRole('group', { name: 'Recommended input' })
       await userEvent.click(within(chips).getByRole('button'))
-      expect(controls.onLutProfileSelect).toHaveBeenCalledWith(
+      expect(controls.onLookContractTry).toHaveBeenCalledWith(
         confirmedDisplayLook,
       )
       expect(onViewChange).toHaveBeenLastCalledWith('strip')
@@ -632,7 +798,7 @@ describe('mobileLookDeck', () => {
         if (tapInput) {
           await userEvent.click(screen.getByRole('button', { name: vLogInput }))
         }
-        expect(controls.onLutProfileSelect).not.toHaveBeenCalled()
+        expect(controls.onLookContractTry).not.toHaveBeenCalled()
         expect(
           screen.getByRole('region', { name: 'VLog Look: output' }),
         ).toHaveTextContent('Input: Panasonic V-Gamut / V-Log')
@@ -649,7 +815,7 @@ describe('mobileLookDeck', () => {
       rerenderDeck(unknownFile())
       expect(onViewChange).toHaveBeenLastCalledWith('contract')
       expect(
-        screen.getByRole('region', { name: 'client.cube: input' }),
+        screen.getByRole('region', { name: 'Client Look: input' }),
       ).toBeInTheDocument()
     })
 
@@ -697,14 +863,14 @@ describe('mobileLookDeck', () => {
       expect(onViewChange).not.toHaveBeenCalledWith('contract')
     })
 
-    it('falls back to the strip when the LUT goes away', () => {
+    it('falls back to the strip when the look goes away', () => {
       const onViewChange = vi.fn()
       const { rerenderDeck } = renderDeck(unknownFile(), {
         onViewChange,
         initialView: 'contract',
       })
       expect(
-        screen.getByRole('region', { name: 'client.cube: input' }),
+        screen.getByRole('region', { name: 'Client Look: input' }),
       ).toBeInTheDocument()
       rerenderDeck(look())
       expect(onViewChange).toHaveBeenLastCalledWith('strip')

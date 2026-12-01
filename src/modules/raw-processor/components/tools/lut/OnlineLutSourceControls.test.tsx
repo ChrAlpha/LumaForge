@@ -116,6 +116,24 @@ describe('onlineLutSourceControls catalog activation', () => {
     ).toBeInTheDocument()
   })
 
+  it('closes an open catalog browser while no look can load, and leaves it closed', () => {
+    const sources = sourcesFixture()
+    const { rerender } = render(
+      <OnlineLutSourceControls onlineLutSources={sources} />,
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open LumaForge Profiles' }),
+    )
+    const browser = { name: 'LumaForge Profiles LUTs' }
+    expect(screen.getByRole('dialog', browser)).toBeInTheDocument()
+
+    // The browser sits outside the column the hold disables.
+    rerender(<OnlineLutSourceControls onlineLutSources={sources} disabled />)
+    expect(screen.queryByRole('dialog', browser)).toBeNull()
+    rerender(<OnlineLutSourceControls onlineLutSources={sources} />)
+    expect(screen.queryByRole('dialog', browser)).toBeNull()
+  })
+
   it('reads a source as loading from its own activation', () => {
     const sources = sourcesFixture({ activation: 'loading' })
     const { container } = render(

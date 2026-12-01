@@ -50,8 +50,9 @@ export function useMobileLabChromeController({
   const [mode, setMode] = useState<MobileMode>('look')
   const [scrubField, setScrubField] = useState<ScrubFieldId | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [lutBrowserOpen, setLutBrowserOpen] = useState(false)
-  // The Look deck shows its strip or the LUT contract chosen inline.
+  // The Looks sheet and the view it opens on; null while it is closed.
+  const [looksSheet, setLooksSheet] = useState<'overview' | 'look' | null>(null)
+  // The Look deck shows its strip or the look contract chosen inline.
   const [lookView, setLookView] = useState<MobileLookView>('strip')
   const [peeking, setPeeking] = useState(false)
   const [immersive, setImmersive] = useState(false)
@@ -92,7 +93,7 @@ export function useMobileLabChromeController({
   const focusActive = scrubField !== null
   // While export holds the preview released, an edit would discard the
   // delivered JPEG. Until Restore nothing hands the deck back to a tool or
-  // opens the contract, the LUT sources or a scrub. The lock is read when an
+  // opens the contract, the Looks sheet or a scrub. The lock is read when an
   // entry point is called, so a panel still leaving the screen cannot
   // re-enter through the callbacks it holds from an earlier render.
   const editsLocked = hasImage && previewSuspended === true
@@ -182,7 +183,7 @@ export function useMobileLabChromeController({
   }, [compareDisabled, requestViewMode, viewMode])
 
   // Closes everything transient over the photo: a scrub, immersive mode,
-  // the LUT sources, More, the compare split and the histogram.
+  // the Looks sheet, More, the compare split and the histogram.
   const resetTransientChrome = useCallback(() => {
     if (immersiveStaggerTimer.current !== null) {
       clearTimeout(immersiveStaggerTimer.current)
@@ -191,7 +192,7 @@ export function useMobileLabChromeController({
     expandedBeforeImmersive.current = false
     setScrubField(null)
     setImmersive(false)
-    setLutBrowserOpen(false)
+    setLooksSheet(null)
     setMoreOpen(false)
     compareSplitOpenRef.current = false
     suppressNextPeekRestore.current = false
@@ -247,7 +248,7 @@ export function useMobileLabChromeController({
   )
 
   const closeSheets = () => {
-    setLutBrowserOpen(false)
+    setLooksSheet(null)
     setMoreOpen(false)
   }
 
@@ -352,10 +353,10 @@ export function useMobileLabChromeController({
     hasImage && !handoffActive && !focusActive && !compareDisabled
   useMobilePreviewGestures(previewFrameEl ?? null, {
     enabled: previewGesturesEnabled,
-    allowPeek: !compareSplitOpen && !lutBrowserOpen && !moreOpen,
+    allowPeek: !compareSplitOpen && looksSheet === null && !moreOpen,
     onPeekChange,
     onTap: () => {
-      if (lutBrowserOpen || moreOpen) {
+      if (looksSheet !== null || moreOpen) {
         closeSheets()
         return
       }
@@ -364,13 +365,13 @@ export function useMobileLabChromeController({
     },
   })
 
-  const openLutBrowser = () => {
+  const openLooks = (view: 'overview' | 'look') => {
     if (editsLockedRef.current) return
-    setLutBrowserOpen(true)
+    setLooksSheet(view)
   }
 
-  const closeLutBrowser = () => {
-    setLutBrowserOpen(false)
+  const closeLooks = () => {
+    setLooksSheet(null)
   }
 
   // Tools own the deck; Compare is a lens over the photo, so switching tools
@@ -384,8 +385,9 @@ export function useMobileLabChromeController({
     setDockExpanded(true)
   }
 
-  // Export blocked on an unresolved LUT contract: hand the deck to Look and
-  // open the contract there, with the photo still in view.
+  // A contract to choose (export blocked on it, or Change contract on the
+  // look's page): hand the deck to Look and open the contract there, with
+  // the photo still in view.
   const openLookContract = () => {
     if (editsLockedRef.current) return
     closeSheets()
@@ -415,7 +417,7 @@ export function useMobileLabChromeController({
     mode,
     scrubField,
     moreOpen,
-    lutBrowserOpen,
+    looksSheet,
     lookView,
     peeking,
     immersive,
@@ -436,8 +438,8 @@ export function useMobileLabChromeController({
     startLensPeek,
     endLensPeek,
     exitImmersive,
-    openLutBrowser,
-    closeLutBrowser,
+    openLooks,
+    closeLooks,
     setLookView: changeLookView,
     openLookContract,
     handleModeChange,

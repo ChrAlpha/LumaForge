@@ -152,8 +152,8 @@ describe('mobileExportPanel', () => {
       },
     })
     const recap = document.querySelector<HTMLElement>('[data-export-recap]')!
-    // No size known: none claimed. No LUT, no adjustments, no Transform.
-    expect(recap.textContent).toBe('Full-resolution JPEGNo LUT')
+    // No size known: none claimed. No look, no adjustments, no Transform.
+    expect(recap.textContent).toBe('Full-resolution JPEGNo look')
     expect(recap).not.toHaveTextContent(/×|adjustment|Transform/)
   })
 
@@ -194,7 +194,7 @@ describe('mobileExportPanel', () => {
       },
     })
     const recap = document.querySelector<HTMLElement>('[data-export-recap]')!
-    expect(recap.textContent).toBe('No LUT')
+    expect(recap.textContent).toBe('No look')
   })
 
   it('names one adjustment in the singular and an Off strength in words', () => {

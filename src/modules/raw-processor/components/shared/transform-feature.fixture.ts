@@ -244,6 +244,7 @@ export function transformToolStateFixture(
     transformActive: feature.active,
     transformOverlayShown: feature.showOverlay,
     transformExportBlock: feature.exportBlock,
+    hasActiveLook: false,
     hasAppliedLook: false,
     canExport: false,
     lookContractBlocksExport: false,

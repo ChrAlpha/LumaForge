@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LookPageState } from '../../../services/look/active-look'
+import { canKeepLook } from '../../../services/look/active-look'
 import { LookPage } from './LookPage'
 
 const page = (overrides: Partial<LookPageState> = {}): LookPageState => ({
@@ -24,6 +25,7 @@ function renderPage(
   state: LookPageState | null,
   hasImage = false,
   disabled = false,
+  libraryOpen = true,
 ) {
   const commands = {
     onContractTry: vi.fn(),
@@ -39,6 +41,7 @@ function renderPage(
       lookContract={null}
       previewLookReason={null}
       disabled={disabled}
+      canKeep={canKeepLook(state, libraryOpen)}
       {...commands}
     />,
   )
@@ -93,6 +96,17 @@ describe('the look page', () => {
     expect(commands.onKeep).toHaveBeenCalledOnce()
   })
 
+  it('offers no Keep while the library cannot store the look', () => {
+    renderPage(
+      page({ standing: 'candidate', libraryId: null }),
+      false,
+      false,
+      false,
+    )
+    expect(screen.getByText('Not kept')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull()
+  })
+
   it('keeps a changed contract over the library look it was opened as', () => {
     const commands = renderPage(
       page({ standing: 'changed', lookSha256: 'd'.repeat(64) }),
@@ -120,8 +134,9 @@ describe('the look page', () => {
         },
       }),
     )
-    // The entry, its license and the catalog it came from.
-    expect(screen.getByText('portra 1.0.0')).toBeTruthy()
+    // The entry, its version, its license and the catalog it came from.
+    expect(screen.getByText('portra')).toBeTruthy()
+    expect(screen.getByText('1.0.0')).toBeTruthy()
     expect(screen.getByText('CC0-1.0')).toBeTruthy()
     expect(
       screen.getByTitle('https://example.com/catalog.json'),

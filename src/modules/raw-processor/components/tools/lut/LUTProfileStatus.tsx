@@ -57,11 +57,14 @@ function ContractNote({
 export function LUTProfileStatus({
   lookContract,
   previewLookReason,
+  disabled = false,
   onSelect,
 }: {
   lookContract: LookContractState | null
   /** Why the preview does not draw this look; null when it does. */
   previewLookReason?: PreviewLookReason | null
+  /** The look cannot change now; an open contract browser closes. */
+  disabled?: boolean
   onSelect: (profile: LUTColorProfile) => void
 }) {
   const { t } = useI18n()
@@ -80,6 +83,9 @@ export function LUTProfileStatus({
 
   const browserId = useId()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  // The browser sits outside the card it opens from, so a hold that
+  // disables the card closes it rather than leave its rows taking input.
+  if (disabled && browserOpen) setBrowserOpen(false)
 
   const handleClose = useCallback((options?: { restoreFocus?: boolean }) => {
     setBrowserOpen(false)

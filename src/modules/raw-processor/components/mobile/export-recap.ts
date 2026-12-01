@@ -46,7 +46,7 @@ export function buildMobileExportRecap(input: {
   canExport: boolean
   canPreviewExport: boolean
   deliveredSize: DeliveredExportSize | null | undefined
-  lutName: string | null | undefined
+  lookTitle: string | null | undefined
   /** How much of the look reaches the photo, 0..1. */
   intensity: number
   tone: ToneValue
@@ -61,9 +61,9 @@ export function buildMobileExportRecap(input: {
     output,
     size: output === 'full-resolution' ? (input.deliveredSize ?? null) : null,
     look:
-      input.lutName && !input.previewLookReason
+      input.lookTitle && !input.previewLookReason
         ? {
-            name: input.lutName,
+            name: input.lookTitle,
             percent: Math.round(input.intensity * 100),
           }
         : null,

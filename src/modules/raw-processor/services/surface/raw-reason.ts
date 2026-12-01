@@ -28,7 +28,8 @@ export const RAW_REASON_COPY = {
   'transform-unavailable': 'raw.transform.unavailable',
   'transform-hq-export': 'raw.transform.hqExportReason',
   'transform-hdr-preview': 'raw.transform.hdrPreviewUnavailable',
-  'no-lut': 'raw.strength.reason',
+  'no-look': 'raw.strength.noLook',
+  'look-contract': 'raw.strength.lookContract',
 } as const satisfies Record<string, MessageKey>
 
 /**
@@ -38,6 +39,19 @@ export const RAW_REASON_COPY = {
  * below.
  */
 export type RawReasonCode = keyof typeof RAW_REASON_COPY
+
+/**
+ * What strength says when it is off for want of a look it can act on: none
+ * is active, or the active one waits for a contract. Null for any other
+ * refusal, which the surface states where it shows the busy stage.
+ */
+export function strengthLookReason(
+  reason: RawReasonCode | null,
+): MessageKey | null {
+  return reason === 'no-look' || reason === 'look-contract'
+    ? RAW_REASON_COPY[reason]
+    : null
+}
 
 /**
  * Why the processed preview does not draw the look as selected. The neutral
