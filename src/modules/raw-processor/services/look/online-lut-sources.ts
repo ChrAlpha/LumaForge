@@ -461,6 +461,11 @@ export async function resolveProfileSourceResource(
   }
 }
 
+/**
+ * The entry a listed row stands for, from its entry document. The look keeps
+ * the name its catalog lists, the one its tile shows; the document supplies
+ * the rest, and the listed family where it names none.
+ */
 export async function resolveOnlineLUTSourceEntry(
   entry: OnlineLUTSourceEntry,
   options: FetchOptions,
@@ -476,7 +481,13 @@ export async function resolveOnlineLUTSourceEntry(
     { resourceId: entry.resourceId, entryId: entry.id },
   )
   return {
-    entry: value ? withResourceId(value, entry.resourceId) : null,
+    entry: value
+      ? {
+          ...withResourceId(value, entry.resourceId),
+          title: entry.title || value.title,
+          family: value.family ?? entry.family,
+        }
+      : null,
     issues,
   }
 }
