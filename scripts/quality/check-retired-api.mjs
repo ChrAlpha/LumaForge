@@ -370,6 +370,15 @@ const SUPPORTED_DEVICE_DATA_READERS = Object.freeze([
       'removedDefaultUrls',
     ]),
   }),
+  Object.freeze({
+    file: 'src/lib/looks/look-library.ts',
+    data: 'the IndexedDB look library and the records a newer build wrote',
+    names: Object.freeze([
+      'LOOK_LIBRARY_DATABASE',
+      'LOOK_LIBRARY_VERSION',
+      'classify',
+    ]),
+  }),
 ])
 
 /** The source file of every subpath each checked package publishes. */

@@ -1,0 +1,512 @@
+import type {
+  ContractFile,
+  IngestRefusal,
+  LookFileFormat,
+} from '@lumaforge/look-compiler'
+import { lookContractFile } from '@lumaforge/look-compiler'
+import type { LookRecord } from '@lumaforge/render-engine/manifest'
+import {
+  lookSourceSha256,
+  parseLookRecord,
+} from '@lumaforge/render-engine/manifest'
+
+import type {
+  IngestRequest,
+  IngestResult,
+  LookEngine,
+  RebuildResult,
+} from './look-engine'
+import { createWorkerLookEngine } from './look-engine-client'
+
+/**
+ * The browser look library: the `lumaforge.look.v1` records `lmfg` writes and
+ * their original source bytes, in one IndexedDB database. This is deployed
+ * user data; its reader stays while the data can exist. A change to what the
+ * stores hold bumps the version.
+ */
+export const LOOK_LIBRARY_DATABASE = 'lumaforge-looks'
+export const LOOK_LIBRARY_VERSION = 1
+/** Every tab with the library open relists when another tab changes it. */
+export const LOOK_LIBRARY_CHANNEL = 'lumaforge-looks'
+
+const LOOKS = 'looks'
+const SOURCES = 'sources'
+
+/** A `looks` value, keyed by `look_sha256`. The record is read back through `parseLookRecord`. */
+interface StoredLook {
+  readonly record: unknown
+  readonly added_at: number
+}
+
+/** A `sources` value, keyed by the bytes' SHA-256: the bytes and the name and format they were read under. */
+interface StoredSource {
+  readonly filename: string
+  readonly format: LookFileFormat
+  readonly bytes: ArrayBuffer
+}
+
+/** A stored record as this build reads it. */
+type Classified =
+  | { readonly state: 'ok'; readonly record: LookRecord }
+  /** An object this build cannot read: a newer build may have written it. */
+  | { readonly state: 'needs-newer' }
+  | { readonly state: 'damaged'; readonly issue: string }
+
+/**
+ * A record that is not an object is damage. Any other record this build
+ * cannot read may come from a newer build, whose grammar this one cannot
+ * know, so it is kept and never offered for removal.
+ */
+function classify(value: unknown): Classified {
+  if (!isFields(value))
+    return { state: 'damaged', issue: 'The stored record is not a record.' }
+  const parsed = parseLookRecord(value)
+  return parsed.ok
+    ? { state: 'ok', record: parsed.record }
+    : { state: 'needs-newer' }
+}
+
+export type LibraryEntry = {
+  readonly lookSha256: string
+  /** The stored title, when the record holds one. */
+  readonly title: string | null
+} & (
+  | {
+      readonly state: 'ok'
+      readonly record: LookRecord
+      readonly addedAt: number
+    }
+  | {
+      readonly state: 'damaged'
+      readonly issue: string
+      /** The record, when it is readable but its look is not. */
+      readonly record: LookRecord | null
+      /** Whether the source bytes are still there to export. */
+      readonly sourceAvailable: boolean
+    }
+  | {
+      /** A record this build cannot read; it is kept and never removed here. */
+      readonly state: 'needs-newer'
+      readonly sourceAvailable: boolean
+    }
+)
+
+export type AddOutcome =
+  | {
+      readonly kind: 'stored'
+      /** The record the library holds for this look: the first one stored. */
+      readonly record: LookRecord
+      readonly status:
+        'stored' | 'same-source' | 'different-source' | 'repaired'
+    }
+  | Exclude<IngestResult, { kind: 'look' }>
+  | { readonly kind: 'quota-exceeded' }
+
+export type OpenOutcome =
+  | RebuildResult
+  | { readonly kind: 'damaged'; readonly issue: string }
+  | { readonly kind: 'needs-newer' }
+  | { readonly kind: 'missing' }
+
+export type RemoveOutcome =
+  | { readonly kind: 'removed' }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'needs-newer' }
+
+export interface LookExport {
+  readonly source: { readonly filename: string; readonly bytes: Uint8Array }
+  /**
+   * The format to read the source in. A file name shows it, except for an
+   * untagged LUMIX cube, which `lmfg` reads with `--format lumix-cube`.
+   */
+  readonly format: LookFileFormat
+  /** The contract to restate on import, when this build can read the record. */
+  readonly contract: ContractFile | null
+}
+
+export interface LookLibrary {
+  list: () => Promise<LibraryEntry[]>
+  /** Resolve a source without storing it: contract trials and previews. */
+  resolve: (request: IngestRequest) => Promise<IngestResult>
+  /** Resolve a source and store the look when it resolves. */
+  add: (request: IngestRequest) => Promise<AddOutcome>
+  open: (lookSha256: string) => Promise<OpenOutcome>
+  remove: (lookSha256: string) => Promise<RemoveOutcome>
+  exportLook: (lookSha256: string) => Promise<LookExport | null>
+  /** Called after any change, in this tab or another. */
+  subscribe: (listener: () => void) => () => void
+  close: () => void
+}
+
+export type LibraryOpening =
+  | { readonly kind: 'open'; readonly library: LookLibrary }
+  /** The database was written by a newer build; this one must not touch it. */
+  | { readonly kind: 'needs-newer' }
+  | { readonly kind: 'unavailable'; readonly message: string }
+
+export interface OpenLookLibraryOptions {
+  /** The ingest rules; the library starts and owns a worker for them when absent. */
+  readonly engine?: LookEngine
+  readonly indexedDB?: IDBFactory
+  /**
+   * The connection closed under the page: a newer tab upgraded the database
+   * (`version-change`), or the browser closed it (`closed`, for example when
+   * site data is cleared). The page should reload.
+   */
+  readonly onClosed?: (reason: 'version-change' | 'closed') => void
+}
+
+function requested<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+}
+
+/** A transaction's outcome: it commits, or it aborts with its error. */
+function completed(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onabort = () =>
+      reject(transaction.error ?? new DOMException('Aborted', 'AbortError'))
+  })
+}
+
+function abortQuietly(transaction: IDBTransaction) {
+  try {
+    transaction.abort()
+  } catch {
+    // Already committed or aborted.
+  }
+}
+
+function isQuotaError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'QuotaExceededError'
+}
+
+function isFields(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The title a stored value holds, read without trusting the rest of it. */
+function storedTitle(value: unknown): string | null {
+  return isFields(value) && typeof value.title === 'string' ? value.title : null
+}
+
+/** The source digest a stored value names, read without trusting the rest of it. */
+function storedSourceSha256(value: unknown): string | null {
+  if (!isFields(value) || !isFields(value.provenance)) return null
+  const source = value.provenance.source
+  if (!isFields(source)) return null
+  const digest = source.kind === 'catalog' ? source.asset_sha256 : source.sha256
+  return typeof digest === 'string' ? digest : null
+}
+
+const FORMAT_EXTENSIONS: Record<LookFileFormat, string> = {
+  cube: '.cube',
+  'lumix-cube': '.cube',
+  'adobe-xmp': '.xmp',
+  recipe: '.json',
+}
+
+/**
+ * The name a source is exported under: the file's own name, else the stored
+ * one, ending in its format's extension so `lmfg` reads it in that format.
+ */
+function exportFilename(stored: StoredSource, record: LookRecord | null) {
+  const name =
+    record?.provenance.source.kind === 'file'
+      ? record.provenance.source.filename
+      : stored.filename
+  const extension = FORMAT_EXTENSIONS[stored.format]
+  return name.toLowerCase().endsWith(extension) ? name : `${name}${extension}`
+}
+
+export async function openLookLibrary(
+  options: OpenLookLibraryOptions = {},
+): Promise<LibraryOpening> {
+  const factory = options.indexedDB ?? globalThis.indexedDB
+  if (!factory)
+    return { kind: 'unavailable', message: 'This browser has no IndexedDB.' }
+  let db: IDBDatabase
+  try {
+    const opening = factory.open(LOOK_LIBRARY_DATABASE, LOOK_LIBRARY_VERSION)
+    opening.onupgradeneeded = () => {
+      const upgrading = opening.result
+      if (!upgrading.objectStoreNames.contains(LOOKS))
+        upgrading.createObjectStore(LOOKS)
+      if (!upgrading.objectStoreNames.contains(SOURCES))
+        upgrading.createObjectStore(SOURCES)
+    }
+    db = await requested(opening)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'VersionError')
+      return { kind: 'needs-newer' }
+    return {
+      kind: 'unavailable',
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+
+  const engine = options.engine ?? createWorkerLookEngine()
+  const ownsEngine = !options.engine
+  const listeners = new Set<() => void>()
+  /** Looks whose rebuild was refused in this session. */
+  const refused = new Map<string, IngestRefusal>()
+  const notifyHere = () => {
+    for (const listener of listeners) listener()
+  }
+  const channel =
+    typeof BroadcastChannel === 'undefined'
+      ? null
+      : new BroadcastChannel(LOOK_LIBRARY_CHANNEL)
+  if (channel) channel.onmessage = notifyHere
+  const changed = () => {
+    notifyHere()
+    channel?.postMessage('changed')
+  }
+
+  let closed = false
+  const shutDown = () => {
+    if (closed) return
+    closed = true
+    channel?.close()
+    listeners.clear()
+    if (ownsEngine) engine.dispose()
+    db.close()
+  }
+  db.onversionchange = () => {
+    shutDown()
+    options.onClosed?.('version-change')
+  }
+  db.onclose = () => {
+    shutDown()
+    options.onClosed?.('closed')
+  }
+
+  /** One record and its source, read in one transaction. */
+  async function readPair(lookSha256: string) {
+    const transaction = db.transaction([LOOKS, SOURCES])
+    const stored = (await requested(
+      transaction.objectStore(LOOKS).get(lookSha256),
+    )) as StoredLook | undefined
+    if (!stored) return null
+    const sourceSha256 = storedSourceSha256(stored.record)
+    const source =
+      sourceSha256 === null
+        ? undefined
+        : ((await requested(
+            transaction.objectStore(SOURCES).get(sourceSha256),
+          )) as StoredSource | undefined)
+    return { stored, source }
+  }
+
+  const library: LookLibrary = {
+    async list() {
+      const transaction = db.transaction([LOOKS, SOURCES])
+      const looks = transaction.objectStore(LOOKS)
+      const [keys, values, sourceKeys] = await Promise.all([
+        requested(looks.getAllKeys()),
+        requested(looks.getAll()) as Promise<StoredLook[]>,
+        requested(transaction.objectStore(SOURCES).getAllKeys()),
+      ])
+      const present = new Set(sourceKeys.map(String))
+      return keys.map((key, index): LibraryEntry => {
+        const lookSha256 = String(key)
+        const value = values[index]?.record
+        const title = storedTitle(value)
+        const sourceSha256 = storedSourceSha256(value)
+        const sourceAvailable =
+          sourceSha256 !== null && present.has(sourceSha256)
+        const classified = classify(value)
+        if (classified.state === 'needs-newer')
+          return { state: 'needs-newer', lookSha256, title, sourceAvailable }
+        if (classified.state === 'damaged')
+          return {
+            state: 'damaged',
+            lookSha256,
+            title,
+            issue: classified.issue,
+            record: null,
+            sourceAvailable,
+          }
+        const { record } = classified
+        const issue =
+          record.look_sha256 !== lookSha256
+            ? 'The record is stored under another look.'
+            : !sourceAvailable
+              ? 'The source bytes are missing.'
+              : refused.get(lookSha256)?.message
+        if (issue)
+          return {
+            state: 'damaged',
+            lookSha256,
+            title,
+            issue,
+            record,
+            sourceAvailable,
+          }
+        return {
+          state: 'ok',
+          lookSha256,
+          title,
+          record,
+          addedAt: values[index].added_at,
+        }
+      })
+    },
+
+    resolve(request) {
+      return engine.ingest(request)
+    },
+
+    async add(request) {
+      const result = await engine.ingest(request)
+      if (result.kind !== 'look') return result
+      const { record, format } = result
+      const sourceSha256 = lookSourceSha256(record.provenance.source)
+      const transaction = db.transaction([LOOKS, SOURCES], 'readwrite')
+      const looks = transaction.objectStore(LOOKS)
+      const sources = transaction.objectStore(SOURCES)
+      const outcome = completed(transaction)
+      outcome.catch(() => {})
+      try {
+        const [existing, storedSource] = await Promise.all([
+          requested(looks.get(record.look_sha256)) as Promise<
+            StoredLook | undefined
+          >,
+          requested(sources.getKey(sourceSha256)),
+        ])
+        const existingRecord = existing ? classify(existing.record) : undefined
+        let status: 'stored' | 'same-source' | 'different-source' | 'repaired'
+        if (!existing) status = 'stored'
+        else if (
+          existingRecord?.state !== 'ok' ||
+          storedSourceSha256(existing.record) !== sourceSha256
+        )
+          // A record already holds this look; the first one stays.
+          status = 'different-source'
+        else status = storedSource === undefined ? 'repaired' : 'same-source'
+        if (status === 'stored')
+          looks.put(
+            { record, added_at: Date.now() } satisfies StoredLook,
+            record.look_sha256,
+          )
+        if (
+          (status === 'stored' || status === 'repaired') &&
+          storedSource === undefined
+        )
+          sources.put(
+            {
+              filename: request.filename,
+              format,
+              bytes: request.bytes.slice().buffer,
+            } satisfies StoredSource,
+            sourceSha256,
+          )
+        await outcome
+        if (status === 'stored' || status === 'repaired') {
+          refused.delete(record.look_sha256)
+          changed()
+        }
+        return {
+          kind: 'stored',
+          record:
+            existingRecord?.state === 'ok' ? existingRecord.record : record,
+          status,
+        }
+      } catch (error) {
+        abortQuietly(transaction)
+        await outcome.catch(() => {})
+        if (isQuotaError(error)) return { kind: 'quota-exceeded' }
+        throw error
+      }
+    },
+
+    async open(lookSha256) {
+      const pair = await readPair(lookSha256)
+      if (!pair) return { kind: 'missing' }
+      const classified = classify(pair.stored.record)
+      if (classified.state === 'needs-newer') return { kind: 'needs-newer' }
+      if (classified.state === 'damaged')
+        return { kind: 'damaged', issue: classified.issue }
+      if (!pair.source)
+        return { kind: 'damaged', issue: 'The source bytes are missing.' }
+      const result = await engine.rebuild(classified.record, {
+        filename: pair.source.filename,
+        format: pair.source.format,
+        bytes: new Uint8Array(pair.source.bytes),
+      })
+      if (result.kind === 'refused') refused.set(lookSha256, result.refusal)
+      else refused.delete(lookSha256)
+      return result
+    },
+
+    async remove(lookSha256) {
+      const transaction = db.transaction([LOOKS, SOURCES], 'readwrite')
+      const outcome = completed(transaction)
+      const looks = transaction.objectStore(LOOKS)
+      const [keys, values] = await Promise.all([
+        requested(looks.getAllKeys()),
+        requested(looks.getAll()) as Promise<StoredLook[]>,
+      ])
+      const index = keys.findIndex((key) => String(key) === lookSha256)
+      if (index === -1) {
+        await outcome
+        return { kind: 'missing' }
+      }
+      const target = values[index].record
+      if (classify(target).state === 'needs-newer') {
+        await outcome
+        return { kind: 'needs-newer' }
+      }
+      looks.delete(lookSha256)
+      const sourceSha256 = storedSourceSha256(target)
+      // Keep the bytes while another record uses them, or might: a record
+      // whose source this build cannot read is assumed to.
+      const shared = values.some((value, other) => {
+        if (other === index) return false
+        const digest = storedSourceSha256(value.record)
+        return digest === null || digest === sourceSha256
+      })
+      if (sourceSha256 !== null && !shared)
+        transaction.objectStore(SOURCES).delete(sourceSha256)
+      await outcome
+      refused.delete(lookSha256)
+      changed()
+      return { kind: 'removed' }
+    },
+
+    async exportLook(lookSha256) {
+      const pair = await readPair(lookSha256)
+      if (!pair?.source) return null
+      const classified = classify(pair.stored.record)
+      const record = classified.state === 'ok' ? classified.record : null
+      return {
+        source: {
+          filename: exportFilename(pair.source, record),
+          bytes: new Uint8Array(pair.source.bytes),
+        },
+        format: pair.source.format,
+        contract: record && lookContractFile(record.identity.contract),
+      }
+    },
+
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+
+    close: shutDown,
+  }
+  return { kind: 'open', library }
+}
+
+/** Ask the browser to keep the library through storage pressure, and report its answer. */
+export async function requestLibraryPersistence(): Promise<
+  'granted' | 'denied' | 'unavailable'
+> {
+  const storage = globalThis.navigator?.storage
+  if (!storage?.persist) return 'unavailable'
+  return (await storage.persist()) ? 'granted' : 'denied'
+}
