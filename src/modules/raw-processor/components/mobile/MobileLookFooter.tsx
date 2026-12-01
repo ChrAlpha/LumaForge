@@ -13,6 +13,7 @@ import {
   previewLookReasonContractSide,
   previewLookReasonMessageKey,
 } from '../../services/surface/raw-reason'
+import type { LookStage } from '../ReferenceRenderContext'
 
 export type LookContractStep = 'input' | 'output'
 
@@ -29,6 +30,8 @@ const footerTextButton =
 export function MobileLookFooter(props: {
   /** A look is applied, whether or not its contract resolves. */
   lookApplied: boolean
+  /** What the look draws on, which the footer names without a look. */
+  stage: LookStage
   contractView: LUTContractView
   /**
    * Why the preview does not draw the applied look; null when it does. The
@@ -119,7 +122,11 @@ export function MobileLookFooter(props: {
           data-look-footer="no-look"
           className="min-w-0 truncate text-lf-on-photo-ink/62"
         >
-          {t('raw.mobile.look.noLook')}
+          {props.stage === 'photo'
+            ? t('raw.mobile.look.noLook')
+            : props.stage === 'scene'
+              ? t('raw.mobile.look.noLookScene')
+              : t('raw.mobile.look.noLookNoScene')}
         </span>
       )
     }

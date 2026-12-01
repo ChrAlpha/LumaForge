@@ -39,7 +39,9 @@
   --color-progress-track: oklch(from var(--color-lf-on-photo-ink) l c h / 0.18);
   --color-on-stage: var(--color-lf-on-photo-ink);
   --color-scrollbar-thumb: oklch(from var(--color-lf-on-surface) l c h / 0.18);
-  --color-scrollbar-thumb-hover: oklch(from var(--color-lf-on-surface) l c h / 0.32);
+  --color-scrollbar-thumb-hover: oklch(
+    from var(--color-lf-on-surface) l c h / 0.32
+  );
 
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -85,7 +87,9 @@
     --color-preview-mat: oklch(0.075 0.006 255);
     --color-preview-mat-edge: oklch(0.13 0.007 255);
     --color-preview-border: var(--color-lf-on-photo-bord-soft);
-    --color-scrollbar-thumb: oklch(from var(--color-lf-on-photo-ink) l c h / 0.2);
+    --color-scrollbar-thumb: oklch(
+      from var(--color-lf-on-photo-ink) l c h / 0.2
+    );
     --color-scrollbar-thumb-hover: oklch(
       from var(--color-lf-on-photo-ink) l c h / 0.34
     );
@@ -114,7 +118,6 @@
       ),
       linear-gradient(180deg, oklch(0.12 0.006 255), oklch(0.066 0.006 255));
   }
-
 }
 
 .raw-lab-stage {
@@ -236,7 +239,9 @@
     --color-lf-on-photo-bg-strong: oklch(0.105 0.006 255 / 0.84);
     --color-lf-on-photo-bord: oklch(0.9 0.006 255 / 0.34);
     --color-lf-on-photo-bord-soft: oklch(0.9 0.006 255 / 0.18);
-    --color-scrollbar-thumb: oklch(from var(--color-lf-on-photo-ink) l c h / 0.2);
+    --color-scrollbar-thumb: oklch(
+      from var(--color-lf-on-photo-ink) l c h / 0.2
+    );
     --color-scrollbar-thumb-hover: oklch(
       from var(--color-lf-on-photo-ink) l c h / 0.34
     );
@@ -278,10 +283,5 @@
   .raw-lab-stage-frame {
     border: 0;
     border-radius: 0;
-  }
-
-  .raw-lab[data-raw-lab-state='empty'] [data-raw-upload-dock] {
-    opacity: 0;
-    pointer-events: none;
   }
 }

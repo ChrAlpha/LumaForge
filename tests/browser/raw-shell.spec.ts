@@ -31,10 +31,10 @@ test('keeps RAW Lab tool scrolling inside the viewport shell', async ({
     const railScroll = document.querySelector<HTMLElement>(
       '[data-raw-tool-scroll]',
     )
-    // The empty mobile lab has no dock: its one action is pinned in the
-    // thumb zone instead.
-    const mobileCta = document.querySelector<HTMLElement>(
-      '[data-mobile-empty-cta]',
+    // The phone before a RAW: Look's deck without tool tabs, and Open RAW
+    // in the topbar.
+    const openRaw = document.querySelector<HTMLElement>(
+      '[data-mobile-open-raw]',
     )
     // Only the rail's inner region scrolls. Scrolling every frame as far as
     // it goes, the way a browser bringing a control into view would, moves
@@ -64,13 +64,15 @@ test('keeps RAW Lab tool scrolling inside the viewport shell', async ({
         : null,
       railScrollTopAfter: railScroll?.scrollTop ?? null,
       mobileDockPresent: Boolean(document.querySelector('[data-mobile-dock]')),
-      mobileCtaVisible: mobileCta
-        ? getComputedStyle(mobileCta).display !== 'none'
-        : false,
-      mobileCtaBottomGap: mobileCta
-        ? window.innerHeight - mobileCta.getBoundingClientRect().bottom
-        : null,
-      mobileCtaWidth: mobileCta?.getBoundingClientRect().width ?? 0,
+      mobileTabsPresent: Boolean(
+        document.querySelector('[data-mobile-dock] [role="tablist"]'),
+      ),
+      mobileDeckBottom:
+        document
+          .querySelector('[data-mobile-dock-panel]')
+          ?.getBoundingClientRect().bottom ?? null,
+      openRawTop: openRaw?.getBoundingClientRect().top ?? null,
+      openRawHeight: openRaw?.getBoundingClientRect().height ?? 0,
     }
   })
 
@@ -80,15 +82,16 @@ test('keeps RAW Lab tool scrolling inside the viewport shell', async ({
   expect(metrics.rawShellScrollTop).toBe(0)
 
   if (metrics.isMobile) {
-    expect(metrics.mobileDockPresent).toBe(false)
-    expect(metrics.mobileCtaVisible).toBe(true)
-    // 16px plus the bottom safe area, full width less 12px a side.
-    expect(metrics.mobileCtaBottomGap).not.toBeNull()
-    expect(metrics.mobileCtaBottomGap).toBeGreaterThanOrEqual(16)
-    expect(metrics.mobileCtaBottomGap).toBeLessThanOrEqual(64)
-    expect(metrics.mobileCtaWidth).toBeGreaterThanOrEqual(
-      metrics.viewportWidth - 24 - 1,
+    expect(metrics.mobileDockPresent).toBe(true)
+    expect(metrics.mobileTabsPresent).toBe(false)
+    // The deck ends on screen, and Open RAW is a 44px target in the topbar.
+    expect(metrics.mobileDeckBottom).not.toBeNull()
+    expect(metrics.mobileDeckBottom!).toBeLessThanOrEqual(
+      metrics.viewportHeight,
     )
+    expect(metrics.openRawTop).not.toBeNull()
+    expect(metrics.openRawTop!).toBeLessThan(80)
+    expect(metrics.openRawHeight).toBeGreaterThanOrEqual(44)
     return
   }
   // The rail is a fixed frame inside the viewport that clips, so nothing can

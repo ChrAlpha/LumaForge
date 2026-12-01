@@ -53,6 +53,7 @@ const adjustCommands = {
 
 const base = {
   hasImage: true,
+  stageShown: true,
   viewMode: 'processed' as const,
   onViewModeChange: vi.fn(),
   fileName: 'DSC09142.ARW',
@@ -141,55 +142,84 @@ describe('mobileLabChrome', () => {
     previewFrameEl.remove()
   })
 
-  it('mounts the dock, the export action and the lens only while a RAW is open', async () => {
+  it('offers the Look deck alone and Open RAW before a RAW, and the tools and Export once one opens', async () => {
     const onReplaceFile = vi.fn()
+    const onPrepareRuntime = vi.fn()
     const { rerender } = render(
       <MobileLabChrome
         {...base}
         hasImage={false}
         onReplaceFile={onReplaceFile}
+        onPrepareRuntime={onPrepareRuntime}
         runtimeReadinessState="pending"
       />,
     )
-    // Nothing for a tool to act on yet: no tab bar at all, not disabled tabs.
+    // Look is the one tool: its deck, with no tab bar over the safe area.
     expect(screen.queryByRole('tablist', { name: /lab modes/i })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Looks' })).toBeInTheDocument()
     expect(exportAction()).toBeNull()
-    expect(lens()).toBeNull()
-    expect(screen.getByText('Waking RAW engine')).toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole('button', { name: /browse raw files/i }),
-    )
+    expect(lens()).not.toBeNull()
+    // Opening a RAW never waits on the engine.
+    const openRaw = screen.getByRole('button', { name: 'Open RAW' })
+    expect(openRaw).toBeEnabled()
+    await userEvent.click(openRaw)
     expect(onReplaceFile).toHaveBeenCalledOnce()
 
     rerender(<MobileLabChrome {...base} />)
+    expect(screen.queryByRole('button', { name: 'Open RAW' })).toBeNull()
+    expect(exportAction()).not.toBeNull()
     await userEvent.click(tab(/adjust/i))
     expect(
       screen.getByRole('group', { name: /tone sliders/i }),
     ).toBeInTheDocument()
 
-    // Clearing the RAW takes the open tool with the dock.
+    // Clearing the RAW takes the open tool and leaves Look's deck.
     rerender(<MobileLabChrome {...base} hasImage={false} />)
     expect(screen.queryByRole('group', { name: /tone sliders/i })).toBeNull()
     expect(screen.queryByRole('tablist', { name: /lab modes/i })).toBeNull()
-    expect(
-      screen.getByRole('button', { name: /browse raw files/i }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Looks' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open RAW' })).toBeInTheDocument()
   })
 
-  it('spans the CPU preview notice over the empty state until dismissed', () => {
+  it('shows no lens until the reference scene draws, and locks the deck while the look cannot change', () => {
+    const { rerender } = render(
+      <MobileLabChrome {...base} hasImage={false} stageShown={false} />,
+    )
+    expect(lens()).toBeNull()
+
+    rerender(
+      <MobileLabChrome
+        {...base}
+        hasImage={false}
+        availability={{
+          ...mobileAvailabilityFixture({ hasImage: false }),
+          lookChange: { available: false, reason: 'export-running' },
+        }}
+      />,
+    )
+    expect(deckPanel()).toBeNull()
+    expect(lens()).not.toBeNull()
+  })
+
+  it('spans the CPU preview notice over the stage until the scene draws or it is dismissed', () => {
     const onDismiss = vi.fn()
     const notice = { reason: 'webgpu-unavailable' as const, onDismiss }
     const banner = () =>
       document.querySelector<HTMLElement>('[data-cpu-preview-banner]')
     const { rerender } = render(
-      <MobileLabChrome {...base} hasImage={false} cpuPreviewNotice={notice} />,
+      <MobileLabChrome
+        {...base}
+        hasImage={false}
+        stageShown={false}
+        cpuPreviewNotice={notice}
+      />,
     )
-    // No lens before a RAW is open: the notice spans the photo rect.
+    // No lens before anything draws: the notice spans the photo rect.
     expect(banner()).toHaveAttribute('data-placement', 'full')
     fireEvent.click(within(banner()!).getByRole('button', { name: 'Dismiss' }))
     expect(onDismiss).toHaveBeenCalledOnce()
 
-    rerender(<MobileLabChrome {...base} hasImage={false} />)
+    rerender(<MobileLabChrome {...base} hasImage={false} stageShown={false} />)
     expect(banner()).toBeNull()
   })
 
@@ -874,13 +904,15 @@ describe('mobileLabChrome', () => {
       },
     )
 
-    it('returns the stage to full bleed without an image and clears its variables on unmount', () => {
+    it('lays the reference scene out as a photo before a RAW and clears its variables on unmount', () => {
       const { px, shell, unmount } = renderInShell({
         hasImage: false,
-        photoAspect: null,
+        photoAspect: 3 / 2,
       })
-      expect(px('--raw-stage-inset-top')).toBe(0)
-      expect(px('--raw-stage-inset-bottom')).toBe(0)
+      expect(px('--raw-stage-inset-top')).toBe(56)
+      expect(px('--raw-photo-top')).toBe(56)
+      expect(px('--raw-photo-width')).toBeCloseTo(393)
+      expect(px('--raw-photo-height')).toBeCloseTo(262)
       unmount()
       expect(shell.style.getPropertyValue('--raw-stage-inset-bottom')).toBe('')
       expect(shell.style.getPropertyValue('--raw-photo-top')).toBe('')
@@ -912,11 +944,14 @@ describe('mobileLabChrome', () => {
       }
     }
 
-    it('activates the catalogs once the Look strip of a ready RAW is on screen', () => {
+    it('activates the catalogs once the Look strip is on screen, over the reference scene or a ready RAW', () => {
       const { activateCatalogs, rerenderChrome } = renderWithSources({
         hasImage: false,
       })
-      expect(activateCatalogs).not.toHaveBeenCalled()
+      expect(screen.getByRole('group', { name: 'Looks' })).toBeInTheDocument()
+      expect(activateCatalogs).toHaveBeenCalledOnce()
+      expect(activateCatalogs).toHaveBeenCalledWith()
+      activateCatalogs.mockClear()
 
       rerenderChrome({ isProcessing: true })
       expect(activateCatalogs).not.toHaveBeenCalled()
@@ -924,7 +959,6 @@ describe('mobileLabChrome', () => {
       rerenderChrome()
       expect(screen.getByRole('group', { name: 'Looks' })).toBeInTheDocument()
       expect(activateCatalogs).toHaveBeenCalledOnce()
-      expect(activateCatalogs).toHaveBeenCalledWith()
     })
 
     it.each([

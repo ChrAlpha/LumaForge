@@ -78,7 +78,6 @@ export interface MobileStageLayoutInput {
   /** Measured height of the current deck content, padding included. */
   deckNaturalHeight: number
   immersive: boolean
-  hasImage: boolean
 }
 
 export interface MobileStageLayout {
@@ -188,13 +187,13 @@ export function computeMobileStageLayout(
   const bounds = getMobileDeckBounds(input)
   const restingDeck = bounds.fill ? bounds.max : bounds.min
 
-  // Immersive and the empty state are full bleed: the photo fits the whole
-  // shell. The deck keeps its size so a fading chrome does not reflow.
-  if (input.immersive || !input.hasImage) {
+  // Immersive is full bleed: the photo fits the whole shell. The deck keeps
+  // its size so a fading chrome does not reflow.
+  if (input.immersive) {
     return {
       insetTop: 0,
       insetBottom: 0,
-      deckHeight: input.hasImage ? restingDeck : 0,
+      deckHeight: restingDeck,
       photoRect: fitRect(aspect, 0, viewportWidth, viewportHeight),
     }
   }

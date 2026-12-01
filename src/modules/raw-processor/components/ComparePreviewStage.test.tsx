@@ -120,7 +120,7 @@ describe('comparePreviewStage', () => {
     expect(stageProps.canvas.at(-1)!.decodedFrame).toBeNull()
   })
 
-  it('draws the reference render with the view and split before a source loads on desktop', () => {
+  it('draws the reference render with the view and split before a source loads', () => {
     const onSplitChange = vi.fn()
     const onSplitReset = vi.fn()
     const { container } = render(
@@ -140,6 +140,7 @@ describe('comparePreviewStage', () => {
     expect(container.querySelector('[data-raw-upload-dock]')).not.toBeNull()
     expect(stageProps.reference.at(-1)).toEqual({
       viewMode: 'original',
+      splitShown: true,
       split: 0.4,
       onSplitChange,
       onSplitReset,
@@ -147,15 +148,21 @@ describe('comparePreviewStage', () => {
     })
   })
 
-  it('mounts no reference render on the mobile surface, which has its own empty state', () => {
+  it('draws the reference render on the phone too, with no drop target over it', () => {
     getDefaultStore().set(viewportWidthAtom, 390)
     const { container } = render(
-      stage({ hasImage: false, hasSource: false, decodedFrame: null }),
+      stage({
+        hasImage: false,
+        hasSource: false,
+        decodedFrame: null,
+        splitEnabled: false,
+      }),
     )
 
-    expect(stageProps.reference).toHaveLength(0)
+    expect(stageProps.reference.at(-1)).toMatchObject({ splitShown: false })
     expect(stageProps.splitHandle).toHaveLength(0)
-    expect(container.querySelector('[data-raw-upload-dock]')).not.toBeNull()
+    // The phone opens a RAW from its topbar.
+    expect(container.querySelector('[data-raw-upload-dock]')).toBeNull()
   })
 
   it('ends the reference render once a RAW is opened or replaced, before its preview arrives', () => {

@@ -223,6 +223,23 @@ describe('mobileLookDeck', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    { stage: 'photo' as const, copy: 'No look · tone and color only' },
+    {
+      stage: 'scene' as const,
+      copy: 'No look · the reference scene as decoded',
+    },
+    {
+      stage: 'no-scene' as const,
+      copy: 'No look · choose one for the RAW you open',
+    },
+  ])('names what the $stage shows without a look', ({ stage, copy }) => {
+    renderDeck(look({ stage }))
+    expect(
+      document.querySelector('[data-look-footer="no-look"]'),
+    ).toHaveTextContent(copy)
+  })
+
   it('shows the Original applied without a look, and leaves catalog activation to the chrome', async () => {
     const sources = sourcesFixture()
     const onOpenLooks = vi.fn()

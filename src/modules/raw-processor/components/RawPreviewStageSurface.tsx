@@ -4,6 +4,7 @@ import type {
   CpuPreviewVariant,
 } from '@lumaforge/render-engine/preview'
 
+import { isRawMobileViewport, useViewport } from '~/hooks/common'
 import type {
   PipelineStats,
   RawProcessingPipeline,
@@ -15,6 +16,7 @@ import { cpuHdrPreviewView } from '../services/preview/hdr-preview-output'
 import { ComparePreviewStage } from './ComparePreviewStage'
 import type { RawRuntimeReadinessState } from './raw-runtime-readiness'
 import { RawCpuPreviewStage } from './RawCpuPreviewStage'
+import { useRawWorkflowContext } from './RawWorkflowContext'
 
 export function RawPreviewStageSurface({
   workflow,
@@ -60,6 +62,12 @@ export function RawPreviewStageSurface({
 }) {
   // The stages draw the color intent; the view reaches them on its own.
   const color = pickColorGraphIntent(workflow.params)
+  // Either stage shows its split handle where the surface's action policy
+  // allows a split: the photo's, or before a source the reference scene's.
+  const { toolAvailability } = useRawWorkflowContext()
+  const surface = useViewport(isRawMobileViewport) ? 'mobile' : 'desktop'
+  const splitShown =
+    workflow.viewMode === 'compare' && toolAvailability[surface].split.available
   const { output: hdrOutput } = useHdrPreview({ transformOverlayShown })
 
   // Export releases the decoded preview; the shared stage then shows the
@@ -101,7 +109,7 @@ export function RawPreviewStageSurface({
       previewSuspended={workflow.previewSuspended}
       previewViewport={workflow.previewViewport}
       split={workflow.compareSplit}
-      splitEnabled={workflow.viewMode === 'compare'}
+      splitEnabled={splitShown}
       onSplitChange={workflow.setCompareSplit}
       onSplitReset={onCompareReset}
       onPreviewViewportChange={workflow.setPreviewViewport}

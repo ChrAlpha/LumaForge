@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LookPageState } from '../../../services/look/active-look'
 import { canKeepLook } from '../../../services/look/active-look'
+import type { LookStage } from '../../ReferenceRenderContext'
 import { LookPage } from './LookPage'
 
 const page = (overrides: Partial<LookPageState> = {}): LookPageState => ({
@@ -23,7 +24,7 @@ const page = (overrides: Partial<LookPageState> = {}): LookPageState => ({
 
 function renderPage(
   state: LookPageState | null,
-  hasImage = false,
+  stage: LookStage = 'scene',
   disabled = false,
   libraryOpen = true,
 ) {
@@ -37,7 +38,7 @@ function renderPage(
   render(
     <LookPage
       page={state}
-      hasImage={hasImage}
+      stage={stage}
       lookContract={null}
       previewLookReason={null}
       disabled={disabled}
@@ -51,11 +52,15 @@ function renderPage(
 afterEach(cleanup)
 
 describe('the look page', () => {
-  it('points to the reference scene, or to choosing a look over a photo, without one', () => {
+  it('says what a look would draw on without one: the reference scene, the RAW to open, or the photo', () => {
     renderPage(null)
     expect(screen.getByText(/see it on the reference scene/)).toBeTruthy()
     cleanup()
-    renderPage(null, true)
+    renderPage(null, 'no-scene')
+    expect(screen.getByText(/stays on for the RAW you open/)).toBeTruthy()
+    expect(screen.queryByText(/reference scene/)).toBeNull()
+    cleanup()
+    renderPage(null, 'photo')
     expect(screen.getByText(/to apply it to the photo/)).toBeTruthy()
   })
 
@@ -99,7 +104,7 @@ describe('the look page', () => {
   it('offers no Keep while the library cannot store the look', () => {
     renderPage(
       page({ standing: 'candidate', libraryId: null }),
-      false,
+      'scene',
       false,
       false,
     )
@@ -146,7 +151,7 @@ describe('the look page', () => {
   })
 
   it('holds every look action while an export runs or holds the preview, and says why', () => {
-    renderPage(page(), true, true)
+    renderPage(page(), 'photo', true)
     expect(
       screen.getByText(
         'Looks cannot change while an export runs or holds the preview.',

@@ -39,6 +39,11 @@ export function isMobileDeckVisible(input: {
 
 export function MobileModeDock(props: {
   mode: MobileMode
+  /**
+   * The tab bar is on screen. Before a photo, Look is the one tool, so the
+   * deck stands alone over the safe area.
+   */
+  tabs: boolean
   expanded: boolean
   onModeChange: (mode: MobileMode) => void
   onCollapse: () => void
@@ -169,76 +174,78 @@ export function MobileModeDock(props: {
           </m.div>
         )}
       </AnimatePresence>
-      <div
-        data-scrubbing={props.scrubbing || undefined}
-        aria-label={t('raw.mobile.modes.aria')}
-        role="tablist"
-        className={clsxm(
-          // 48px tabs + 4px above and below; the dock adds the safe area.
-          'grid gap-1 px-2.5 py-1 transition-opacity duration-150',
-          props.showTransform ? 'grid-cols-3' : 'grid-cols-2',
-          props.scrubbing && 'opacity-45',
-        )}
-      >
-        {TABS.filter(
-          (tab) => tab.id !== 'transform' || props.showTransform,
-        ).map((tab) => {
-          const tabDisabled = disabled
-          const active = props.mode === tab.id && !exportOpen
-          // When the dock is collapsed, or the export panel holds the deck,
-          // nothing is "active": the panel that an active tab represents is
-          // not on screen, so the indicator would lie about the current state.
-          const showActive = active && props.expanded && !tabDisabled
-          return (
-            <m.button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={showActive}
-              aria-disabled={tabDisabled || undefined}
-              disabled={tabDisabled}
-              whileTap={tabDisabled ? undefined : { scale: 0.96 }}
-              transition={TAP_SPRING}
-              onClick={() => {
-                if (tabDisabled) return
-                if (active && props.expanded) {
-                  props.onCollapse()
-                  return
-                }
-                props.onModeChange(tab.id)
-              }}
-              className={clsxm(
-                // Sentence case at 0.7rem: uppercase tracking made the labels
-                // collide at 393px when the dock carried five modes.
-                'relative grid min-h-12 grid-rows-[auto_auto] place-items-center gap-1 rounded-md px-1 py-1.5 text-[0.7rem] font-semibold leading-tight tracking-normal transition-colors',
-                tabDisabled
-                  ? 'cursor-not-allowed text-lf-on-photo-ink/35'
-                  : showActive
-                    ? 'text-lf-on-photo-ink'
-                    : 'text-lf-on-photo-ink/68 hover:text-lf-on-photo-ink',
-              )}
-            >
-              <tab.icon aria-hidden="true" className="size-[18px]" />
-              {t(tab.labelKey)}
-              {showActive && (
-                <m.span
-                  // Shared-layout indicator: motion glides the same element from
-                  // tab to tab instead of hard-cutting. `-ml` centers without a
-                  // transform so the layout animation owns `transform` cleanly.
-                  layoutId={
-                    prefersReduced ? undefined : 'mobile-dock-indicator'
+      {props.tabs && (
+        <div
+          data-scrubbing={props.scrubbing || undefined}
+          aria-label={t('raw.mobile.modes.aria')}
+          role="tablist"
+          className={clsxm(
+            // 48px tabs + 4px above and below; the dock adds the safe area.
+            'grid gap-1 px-2.5 py-1 transition-opacity duration-150',
+            props.showTransform ? 'grid-cols-3' : 'grid-cols-2',
+            props.scrubbing && 'opacity-45',
+          )}
+        >
+          {TABS.filter(
+            (tab) => tab.id !== 'transform' || props.showTransform,
+          ).map((tab) => {
+            const tabDisabled = disabled
+            const active = props.mode === tab.id && !exportOpen
+            // When the dock is collapsed, or the export panel holds the deck,
+            // nothing is "active": the panel that an active tab represents is
+            // not on screen, so the indicator would lie about the current state.
+            const showActive = active && props.expanded && !tabDisabled
+            return (
+              <m.button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={showActive}
+                aria-disabled={tabDisabled || undefined}
+                disabled={tabDisabled}
+                whileTap={tabDisabled ? undefined : { scale: 0.96 }}
+                transition={TAP_SPRING}
+                onClick={() => {
+                  if (tabDisabled) return
+                  if (active && props.expanded) {
+                    props.onCollapse()
+                    return
                   }
-                  transition={DOCK_SPRING}
-                  // One hue for "this tab is selected". Selection is
-                  // structural, so it is the cool lift white: green marks
-                  // ready / committed and amber explains colour contracts.
-                  className="absolute bottom-0 left-1/2 -ml-[11px] h-0.5 w-[22px] rounded-lf-pill bg-[oklch(0.96_0.006_255/0.85)]"
-                />
-              )}
-            </m.button>
-          )
-        })}
-      </div>
+                  props.onModeChange(tab.id)
+                }}
+                className={clsxm(
+                  // Sentence case at 0.7rem: uppercase tracking made the labels
+                  // collide at 393px when the dock carried five modes.
+                  'relative grid min-h-12 grid-rows-[auto_auto] place-items-center gap-1 rounded-md px-1 py-1.5 text-[0.7rem] font-semibold leading-tight tracking-normal transition-colors',
+                  tabDisabled
+                    ? 'cursor-not-allowed text-lf-on-photo-ink/35'
+                    : showActive
+                      ? 'text-lf-on-photo-ink'
+                      : 'text-lf-on-photo-ink/68 hover:text-lf-on-photo-ink',
+                )}
+              >
+                <tab.icon aria-hidden="true" className="size-[18px]" />
+                {t(tab.labelKey)}
+                {showActive && (
+                  <m.span
+                    // Shared-layout indicator: motion glides the same element from
+                    // tab to tab instead of hard-cutting. `-ml` centers without a
+                    // transform so the layout animation owns `transform` cleanly.
+                    layoutId={
+                      prefersReduced ? undefined : 'mobile-dock-indicator'
+                    }
+                    transition={DOCK_SPRING}
+                    // One hue for "this tab is selected". Selection is
+                    // structural, so it is the cool lift white: green marks
+                    // ready / committed and amber explains colour contracts.
+                    className="absolute bottom-0 left-1/2 -ml-[11px] h-0.5 w-[22px] rounded-lf-pill bg-[oklch(0.96_0.006_255/0.85)]"
+                  />
+                )}
+              </m.button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

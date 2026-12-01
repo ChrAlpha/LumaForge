@@ -169,14 +169,14 @@ const TRANSFORM_EXPORT_REASON: Record<TransformExportBlock, RawReasonCode> = {
  * provider already holds. Pure: it reads no React state, router, i18n or
  * runtime, and its reasons are codes, never sentences.
  *
- * The two surfaces differ while the pipeline decodes or processes. Desktop
- * keeps its controls and locks them only for an export; mobile hands the
- * stage over to the progress handoff and waits for any busy stage. Before a
- * source, desktop keeps the reference render's split, changes the look and
- * sets its strength, while mobile has no dock or lens to act through. Transform's actions follow
- * its own frame on both surfaces alike; on mobile the deck that holds the
- * Transform panel is still reached only where `edit` is available, so it
- * stays out of reach while the runtime warms or the look reprocesses.
+ * The two surfaces differ while the pipeline decodes or processes a photo.
+ * Desktop keeps its controls and locks them only for an export; mobile
+ * hands the stage over to the progress handoff and waits for any busy stage.
+ * Before a source both surfaces change the look, set its strength and
+ * compare it on the reference scene. Transform's actions follow its own
+ * frame on both surfaces alike; on mobile the deck that holds the Transform
+ * panel is still reached only where `edit` is available, so it stays out of
+ * reach while the runtime warms or the look reprocesses.
  */
 export function deriveToolAvailability(
   input: ToolAvailabilityInput,
@@ -194,33 +194,35 @@ export function deriveToolAvailability(
   const exporting = status === 'exporting'
   const cpu = input.executor === 'cpu'
   const mobile = surface === 'mobile'
-  // Desktop locks its controls only for an export; mobile for any busy stage.
-  const editLock = mobile ? busy : exporting ? busy : null
+  // Desktop locks its controls only for an export; mobile for any busy stage
+  // of a photo. Before a source there is no photo to process, so a phone
+  // locks only for an export too.
+  const editLock = mobile && hasImage ? busy : exporting ? busy : null
 
   const edit = fromReason(
     !hasImage ? 'no-source' : previewSuspended ? 'preview-released' : editLock,
   )
-  const lookChange =
-    mobile && !hasImage
-      ? refused('no-source')
-      : fromReason(previewSuspended ? 'preview-released' : editLock)
-  // Strength goes with the look, not the photo: before a source the desktop
-  // stage draws the look on the reference frame at this strength.
-  const strength = lookChange.available
-    ? fromReason(
-        input.hasAppliedLook
-          ? null
-          : input.hasActiveLook
-            ? 'look-contract'
-            : 'no-look',
-      )
-    : lookChange
+  const lookChange = fromReason(
+    previewSuspended ? 'preview-released' : editLock,
+  )
+  // What keeps the look from drawing: none is active, or its contract does
+  // not resolve.
+  const lookReason = input.hasAppliedLook
+    ? null
+    : input.hasActiveLook
+      ? 'look-contract'
+      : 'no-look'
+  // Strength goes with the look, not the photo: before a source the stage
+  // draws the look on the reference frame at this strength.
+  const strength = lookChange.available ? fromReason(lookReason) : lookChange
 
   // A committed Transform shows the processed photo alone, so neither the
-  // original nor the split has anything to compare it with.
+  // original nor the split has anything to compare it with. Before a source
+  // the reference scene compares the look with the frame without it, so
+  // both wait for a look that draws.
   const originalView = fromReason(
     !hasImage
-      ? 'no-source'
+      ? (editLock ?? lookReason)
       : previewSuspended
         ? 'preview-released'
         : mobile && busy
@@ -229,19 +231,20 @@ export function deriveToolAvailability(
             ? 'transform-compare'
             : null,
   )
-  // The CPU preview has no split surface. Before a source the desktop stage
-  // still draws the reference render's compare, whose split is its own, and a released
-  // preview without a photo has no handoff to replace it.
+  // The CPU preview has no split surface. Before a source the stage draws
+  // the reference render's compare, whose split is its own on either
+  // executor, and a released preview without a photo has no handoff to
+  // replace it.
   const split = fromReason(
-    mobile && !hasImage
-      ? 'no-source'
-      : previewSuspended && hasImage
+    !hasImage
+      ? (editLock ?? lookReason)
+      : previewSuspended
         ? 'preview-released'
         : (mobile || exporting) && busy
           ? busy
           : transformActive
             ? 'transform-compare'
-            : hasImage && cpu
+            : cpu
               ? 'cpu-preview'
               : null,
   )

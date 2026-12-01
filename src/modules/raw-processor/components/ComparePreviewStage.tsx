@@ -256,7 +256,9 @@ export function ComparePreviewStage({
   const isExportReadyHandoff = isPreviewEvacuated && !isProcessing
   // Before a source loads the reference render draws its own compare.
   const showSplit = hasImage && splitEnabled && !isPreviewEvacuated
-  const isMobileViewport = useViewport(isRawMobileViewport)
+  // A phone opens a RAW from its topbar and has nothing to drop.
+  const mobileSurface = useViewport(isRawMobileViewport)
+  const showUploadDock = !hasImage && !mobileSurface
   const showBlockingProgress =
     isProcessing &&
     (!hasImage || blockStageInteraction || isEvacuatedProcessingHandoff)
@@ -323,9 +325,10 @@ export function ComparePreviewStage({
                 }
                 frameRef={previewFrameRef}
               />
-            ) : isMobileViewport || (hasSource && isProcessing) ? null : (
+            ) : hasSource && isProcessing ? null : (
               <ReferenceRenderStage
                 viewMode={viewMode}
+                splitShown={splitEnabled}
                 split={split}
                 onSplitChange={onSplitChange}
                 onSplitReset={onSplitReset}
@@ -349,7 +352,7 @@ export function ComparePreviewStage({
               </>
             )}
 
-            {!hasImage && (
+            {showUploadDock && (
               <UploadDock
                 onOpenFilePicker={openFilePicker}
                 onPrepareRuntime={onPrepareRuntime}

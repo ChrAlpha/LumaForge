@@ -169,13 +169,15 @@ describe('rawToolSurface', () => {
         container.querySelector('[data-raw-tool-surface="raw-finishing"]'),
       ).toBeNull()
       expect(container.querySelector('[data-mobile-topbar]')).not.toBeNull()
-      // The dock arrives with a RAW to act on; until then, the onboarding.
+      // The tool tabs arrive with a RAW; before one, Look's deck stands
+      // alone and the topbar opens a RAW.
       expect(
         screen.queryByRole('tablist', { name: /lab modes/i }) !== null,
       ).toBe(hasImage)
-      expect(
-        container.querySelector('[data-mobile-empty-state]') !== null,
-      ).toBe(!hasImage)
+      expect(screen.getByRole('group', { name: 'Looks' })).toBeInTheDocument()
+      expect(container.querySelector('[data-mobile-open-raw]') !== null).toBe(
+        !hasImage,
+      )
     },
   )
 

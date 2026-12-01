@@ -19,7 +19,6 @@ import {
   getLensHintPlacement,
   MobileCompareLens,
 } from './MobileCompareLens'
-import { MobileEmptyState } from './MobileEmptyState'
 import {
   getMobileExportActionState,
   MobileExportAction,
@@ -34,6 +33,7 @@ import { MobileLabModeDock } from './MobileLabModeDock'
 import type { MobileLookControls } from './MobileLookDeck'
 import { MobileLooksSheet } from './MobileLooksSheet'
 import { isMobileDeckVisible } from './MobileModeDock'
+import { MobileOpenRawAction } from './MobileOpenRawAction'
 import { MobileTopbar } from './MobileTopbar'
 import type { MobileLabViewMode } from './useMobileLabChromeController'
 import { useMobileLabChromeController } from './useMobileLabChromeController'
@@ -57,6 +57,11 @@ export function MobileLabChrome(props: {
   availability: ToolAvailability
   canExport?: boolean
   hasImage: boolean
+  /**
+   * Something is on the stage to compare: the photo, or before one the
+   * reference scene once it draws.
+   */
+  stageShown: boolean
   viewMode: MobileLabViewMode
   onViewModeChange: (mode: MobileLabViewMode) => void
   /**
@@ -148,7 +153,7 @@ export function MobileLabChrome(props: {
       : null,
   })
   const lensVisible =
-    props.hasImage && !immersive && !focusActive && !handoffActive
+    props.stageShown && !immersive && !focusActive && !handoffActive
   // Every lens gesture shows the original, so the lens is off where the
   // original view is refused. It is only on screen with a photo outside a
   // handoff, where what refuses it is a committed Transform.
@@ -175,11 +180,14 @@ export function MobileLabChrome(props: {
   // JPEG). Only the export panel keeps the deck then, for a running export's
   // progress or the delivered result; closing it leaves the deck empty
   // rather than hand it to a tool.
-  const toolsDisabled = !props.availability.edit.available
+  // Before a photo the deck holds Look alone, which a look change gates.
+  const toolsDisabled = props.hasImage
+    ? !props.availability.edit.available
+    : !props.availability.lookChange.available
   const exportPanelHeld = exportOpen && (isExporting || previewReleasedReady)
   const deckVisible = isMobileDeckVisible({
-    expanded: dockExpanded && props.hasImage,
-    disabled: !props.hasImage || toolsDisabled,
+    expanded: dockExpanded,
+    disabled: toolsDisabled,
     panelVisibleWhileDisabled: exportPanelHeld,
   })
   const exportPanelVisible = exportOpen && deckVisible
@@ -188,13 +196,13 @@ export function MobileLabChrome(props: {
   }, [exportPanelVisible])
 
   // The Look strip lists every online look, so its first time on screen is
-  // the first use of the catalogs. On screen means a RAW that is ready, the
-  // deck expanded on Look's strip and the chrome not receded: a deck that is
-  // mounted but collapsed, borrowed by export, showing the inline contract
-  // or leaving the screen does not count. Activation skips a catalog already
-  // requested, so coming back to the strip asks for nothing new.
+  // the first use of the catalogs. On screen means the deck expanded on
+  // Look's strip, over a photo or the reference scene, and the chrome not
+  // receded: a deck that is mounted but collapsed, borrowed by export,
+  // showing the inline contract or leaving the screen does not count.
+  // Activation skips a catalog already requested, so coming back to the
+  // strip asks for nothing new.
   const lookStripVisible =
-    props.hasImage &&
     !immersive &&
     deckVisible &&
     !exportOpen &&
@@ -227,7 +235,6 @@ export function MobileLabChrome(props: {
     exportOpen,
     deckNaturalHeight,
     immersive,
-    hasImage: props.hasImage,
   })
   const { insetTop, insetBottom } = layout
   const {
@@ -337,16 +344,6 @@ export function MobileLabChrome(props: {
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {!props.hasImage && (
-          <MobileEmptyState
-            runtimeReadinessState={props.runtimeReadinessState}
-            onPrepareRuntime={props.onPrepareRuntime}
-            onReplaceFile={props.onReplaceFile}
-          />
-        )}
-      </AnimatePresence>
-
       <MobileFloatingOverlays
         immersive={immersive}
         focusActive={focusActive}
@@ -384,6 +381,7 @@ export function MobileLabChrome(props: {
               onReplaceFile={props.onReplaceFile}
               onOpenFileDetails={() => setMoreOpen(true)}
               onResetSession={props.onResetSession}
+              runtimeReadinessState={props.runtimeReadinessState}
               exportAction={
                 props.hasImage ? (
                   <MobileExportAction
@@ -394,7 +392,12 @@ export function MobileLabChrome(props: {
                     disabled={!props.availability.exportEntry.available}
                     onClick={exportPanelVisible ? closeExport : openExport}
                   />
-                ) : null
+                ) : (
+                  <MobileOpenRawAction
+                    onOpen={props.onReplaceFile}
+                    onPrepareRuntime={props.onPrepareRuntime}
+                  />
+                )
               }
               scrubbing={focusActive}
               onHeightChange={setTopbarHeight}
@@ -416,36 +419,34 @@ export function MobileLabChrome(props: {
                 )}
               />
             )}
-            {/* No dock until a RAW is open: there is nothing for a tool to
-                act on, so the empty state shows its one action instead of
-                a row of disabled tabs. */}
-            {props.hasImage && (
-              <MobileLabModeDock
-                transform={props.transform}
-                availability={props.availability}
-                mode={mode}
-                exportOpen={exportOpen}
-                panelVisibleWhileDisabled={exportPanelHeld}
-                expanded={dockExpanded}
-                disabled={toolsDisabled}
-                onModeChange={handleModeChange}
-                onCollapse={() => setDockExpanded(false)}
-                scrubbing={focusActive}
-                prefersReduced={prefersReduced}
-                look={props.look}
-                exportPanel={props.exportPanel({
-                  onClose: closeExportPanel,
-                  onChooseLookContract: openLookContract,
-                })}
-                onScrubChange={setScrubField}
-                onOpenLooks={openLooks}
-                lookView={lookView}
-                onLookViewChange={setLookView}
-                deckHeight={layout.deckHeight}
-                onTabBarHeightChange={setTabBarHeight}
-                onDeckNaturalHeightChange={setDeckNaturalHeight}
-              />
-            )}
+            {/* Before a RAW there is no tab bar: Look is the one tool, and
+                its deck tries looks on the reference scene. */}
+            <MobileLabModeDock
+              transform={props.transform}
+              availability={props.availability}
+              tabs={props.hasImage}
+              mode={mode}
+              exportOpen={exportOpen}
+              panelVisibleWhileDisabled={exportPanelHeld}
+              expanded={dockExpanded}
+              disabled={toolsDisabled}
+              onModeChange={handleModeChange}
+              onCollapse={() => setDockExpanded(false)}
+              scrubbing={focusActive}
+              prefersReduced={prefersReduced}
+              look={props.look}
+              exportPanel={props.exportPanel({
+                onClose: closeExportPanel,
+                onChooseLookContract: openLookContract,
+              })}
+              onScrubChange={setScrubField}
+              onOpenLooks={openLooks}
+              lookView={lookView}
+              onLookViewChange={setLookView}
+              deckHeight={layout.deckHeight}
+              onTabBarHeightChange={setTabBarHeight}
+              onDeckNaturalHeightChange={setDeckNaturalHeight}
+            />
           </m.div>
         )}
       </AnimatePresence>

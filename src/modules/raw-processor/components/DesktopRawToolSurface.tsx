@@ -23,6 +23,7 @@ import {
   useRawToolCommands,
   useRawWorkflowContext,
 } from './RawWorkflowContext'
+import { useLookStage } from './ReferenceRenderContext'
 import { HistogramTool } from './shared/HistogramTool'
 import { AdjustTool } from './tools/AdjustTool'
 import { CompareTool } from './tools/CompareTool'
@@ -50,6 +51,7 @@ export function DesktopRawToolSurface() {
   const compareResetDisabled = !availability.splitReset.available
   // Wide enough, the library is a column of its own beside the stage.
   const libraryColumn = useViewport(isRawLibraryColumnViewport)
+  const lookStage = useLookStage(props.hasImage)
 
   return (
     <DesktopToolAside
@@ -99,7 +101,7 @@ export function DesktopRawToolSurface() {
         <ToolCard id="look" title={t('raw.look.title')}>
           <LookPage
             page={props.lookPage}
-            hasImage={props.hasImage}
+            stage={lookStage}
             lookContract={props.lookContract}
             previewLookReason={props.previewLookReason}
             disabled={lookChangeDisabled}

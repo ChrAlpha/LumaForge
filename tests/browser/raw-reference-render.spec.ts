@@ -5,13 +5,28 @@ import { basename } from 'node:path'
 import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-import { createCube, LOOK_FILE_INPUT } from './support/files'
-import { gateRawFixture, RAW_FIXTURE } from './support/fixtures'
 import {
+  AUDIT_CATALOG_URL,
+  AUDIT_LOOK_TITLE,
+  serveAuditCatalog,
+} from './support/catalog'
+import {
+  createCube,
+  LOOK_FILE_INPUT,
+  storedLookContracts,
+} from './support/files'
+import { gateRawFixture, PUBLIC_DNG, RAW_FIXTURE } from './support/fixtures'
+import {
+  deck,
   isChromium,
   isMobile,
+  keepFromFooter,
+  lens,
   loadRaw,
+  lookStrip,
+  moveAwayFromToasts,
   openLab,
+  openRawAction,
   prepareLab,
   waitForLoaded,
 } from './support/lab'
@@ -240,34 +255,147 @@ test('draws the reference scene again after a RAW that fails before any preview'
   )
 })
 
-test('requests no reference scene on the mobile surface', async ({
+test('opens the phone on the reference scene: a look tried, kept, split and peeked, the Looks sheet, then the photo and the scene again after a reset', async ({
   page,
 }, testInfo) => {
-  const requested: string[] = []
-  page.on('request', (request) => {
-    if (REFERENCE_ASSET.test(new URL(request.url()).pathname))
-      requested.push(request.url())
+  testInfo.setTimeout(300_000)
+  const raw = gateRawFixture(testInfo, PUBLIC_DNG)
+  await serveAuditCatalog(page)
+  await openLab(page, testInfo, {
+    surface: 'mobile',
+    path: `/raw?luts=${encodeURIComponent(AUDIT_CATALOG_URL)}`,
   })
-  await openLab(page, testInfo, { surface: 'mobile' })
   expect(isMobile(page)).toBe(true)
-  await expect(
-    page.getByRole('button', { name: 'Browse RAW files' }),
-  ).toBeVisible()
-  await page.waitForLoadState('networkidle')
 
-  expect(requested).toEqual([])
+  // The scene draws as a photo would, under the topbar, with Look's deck and
+  // no tool tabs; the topbar opens a RAW.
+  await expect(track(page)).toHaveAttribute(
+    'data-raw-reference-render',
+    'frame',
+  )
+  const frame = await meanColor(page, 'Reference scene')
+  expect(frame.width / frame.height).toBeCloseTo(4 / 3, 1)
+  await expect(page.locator('[data-raw-reference-caption]')).toBeVisible()
+  await expect(page.getByRole('tablist', { name: 'Lab modes' })).toHaveCount(0)
+  await expect(openRawAction(page)).toBeVisible()
+  await expect(page.locator('[data-raw-upload-dock]')).toHaveCount(0)
+  const trackBox = (await track(page).boundingBox())!
+  const deckBox = (await deck(page).boundingBox())!
+  expect(trackBox.y + trackBox.height).toBeLessThanOrEqual(deckBox.y + 1)
+
+  // Nothing to compare without a look.
+  await expect(lens(page)).toBeDisabled()
+
+  // A catalog look tried from the strip draws on the scene, and is kept.
+  await lookStrip(page)
+    .getByRole('button', { name: AUDIT_LOOK_TITLE })
+    .click({ timeout: 60_000 })
+  await expect(track(page)).toHaveAttribute('data-raw-reference-render', 'look')
+  const withLook = await meanColor(
+    page,
+    `Reference scene with ${AUDIT_LOOK_TITLE}`,
+  )
+  expect(
+    Math.abs(withLook.red - frame.red) +
+      Math.abs(withLook.green - frame.green) +
+      Math.abs(withLook.blue - frame.blue),
+  ).toBeGreaterThan(3)
+  expect(await storedLookContracts(page)).toEqual([])
+  await keepFromFooter(page)
+  await expect.poll(() => storedLookContracts(page)).toHaveLength(1)
+
+  // The lens splits the scene, and a hold shows it without the look.
+  await expect(lens(page)).toBeEnabled()
+  await lens(page).click()
+  await expect(lens(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(track(page)).toHaveAttribute(
+    'data-raw-reference-render',
+    'compare',
+  )
+  await expect(
+    page.getByRole('slider', {
+      name: `Compare the reference scene without and with ${AUDIT_LOOK_TITLE}`,
+    }),
+  ).toBeVisible()
+  await lens(page).click()
+  await expect(track(page)).toHaveAttribute('data-raw-reference-render', 'look')
+  await lens(page).hover()
+  await page.mouse.down()
+  // Past the 250ms long press.
+  await page.waitForTimeout(450)
+  await expect(track(page)).toHaveAttribute(
+    'data-raw-reference-render',
+    'frame',
+  )
+  await page.mouse.up()
+  await expect(track(page)).toHaveAttribute('data-raw-reference-render', 'look')
+
+  // The Looks sheet lists the kept look before any photo.
+  await page.getByRole('button', { name: 'Looks', exact: true }).click()
+  const sheet = page.locator('[data-mobile-looks-view]')
+  await expect(sheet).toHaveAttribute('data-mobile-looks-view', 'overview')
+  await expect(
+    sheet
+      .getByRole('region', { name: 'Your looks' })
+      .getByRole('button', { name: new RegExp(`^${AUDIT_LOOK_TITLE}`) }),
+  ).toContainText('Kept')
+  await moveAwayFromToasts(page)
+  await page.getByRole('button', { name: 'Close your looks' }).click()
+  await expect(sheet).toHaveCount(0)
+
+  // Open RAW: the photo replaces the scene, and the tools arrive.
+  await loadRaw(page, raw)
   await expect(track(page)).toHaveCount(0)
+  await expect(page.getByRole('tablist', { name: 'Lab modes' })).toBeVisible()
+  await expect(openRawAction(page)).toHaveCount(0)
+
+  // Reset brings the scene back, with the look still on it.
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: 'Reset session' }).click()
+  await page
+    .getByRole('alertdialog', { name: 'Reset session' })
+    .getByRole('button', { name: 'Reset session', exact: true })
+    .click()
+  await expect(track(page)).toHaveAttribute('data-raw-reference-render', 'look', {
+    timeout: 30_000,
+  })
+  await expect(lens(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(openRawAction(page)).toBeVisible()
 })
 
-test('says the reference scene could not load when its file does not arrive', async ({
-  browser,
-}, testInfo) => {
-  const page = await openDesktop(browser, testInfo)
-  await page.route(REFERENCE_ASSET, (route) => route.fulfill({ status: 404 }))
-  await page.goto('/raw')
+for (const surface of ['desktop', 'mobile'] as const) {
+  test(`says on the ${surface} stage that the reference scene could not load, while looks still change and keep`, async ({
+    browser,
+    page,
+  }, testInfo) => {
+    const lab =
+      surface === 'desktop' ? await openDesktop(browser, testInfo) : page
+    await lab.route(REFERENCE_ASSET, (route) =>
+      route.fulfill({ status: 500 }),
+    )
+    if (surface === 'desktop') await lab.goto('/raw')
+    else await openLab(lab, testInfo, { surface: 'mobile' })
 
-  await expect(
-    page.getByText('The reference scene could not load.'),
-  ).toBeVisible()
-  await expect(track(page)).toHaveCount(0)
-})
+    await expect(
+      lab.getByText('The reference scene could not load.'),
+    ).toBeVisible()
+    await expect(track(lab)).toHaveCount(0)
+
+    // A look file still lands and is kept; with nothing to draw it on, the
+    // look pages point to the RAW it will apply to.
+    const cube = await amberCube(testInfo)
+    if (surface === 'desktop') {
+      await expect(
+        lab.getByText(/Add a look file or choose one from a catalog/),
+      ).toBeVisible()
+      await lab.locator(LOOK_FILE_INPUT).first().setInputFiles(cube)
+    } else {
+      await expect(
+        lab.getByText('No look · choose one for the RAW you open'),
+      ).toBeVisible()
+      await lab.locator('[data-mobile-look-import-input]').setInputFiles(cube)
+    }
+    await expect.poll(() => storedLookContracts(lab)).toHaveLength(1)
+    await expect(track(lab)).toHaveCount(0)
+  })
+}

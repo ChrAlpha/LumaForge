@@ -13,6 +13,10 @@ import {
   useRawToolCommands,
   useRawWorkflowContext,
 } from '../RawWorkflowContext'
+import {
+  useLookStage,
+  useReferenceRenderState,
+} from '../ReferenceRenderContext'
 import { countAdjustments } from './adjustment-count'
 import { buildMobileExportRecap } from './export-recap'
 import { buildMobileDetailsSheet, getCameraName } from './mobile-details-sheet'
@@ -33,6 +37,14 @@ export function MobileRawToolSurface() {
   const progress = useRawToolProgress()
   const { t } = useI18n()
   const previewSuspended = props.previewSuspended
+  // Before a photo the stage is the reference scene, laid out by its frame.
+  // A RAW loading takes the stage, as the stage itself hides the scene then.
+  const reference = useReferenceRenderState()
+  const lookStage = useLookStage(props.hasImage)
+  const sceneAspect =
+    reference?.status === 'ready' && !props.isProcessing
+      ? reference.header.width / reference.header.height
+      : null
   // The dock, the deck, the lens and the topbar Export read the shared
   // action policy for this surface, which waits for any busy stage.
   const availability = props.toolAvailability.mobile
@@ -49,9 +61,11 @@ export function MobileRawToolSurface() {
       availability={availability}
       canExport={props.canExport}
       hasImage={props.hasImage}
+      stageShown={props.hasImage || sceneAspect !== null}
       viewMode={props.viewMode}
       onViewModeChange={commands.onViewModeChange}
-      compareSupported={props.compareSupported}
+      // The reference scene draws its own split on either executor.
+      compareSupported={props.hasImage ? props.compareSupported : true}
       fileName={props.fileName}
       fileMeta={fileMeta || props.fileName}
       onReplaceFile={commands.onReplaceFile}
@@ -64,6 +78,7 @@ export function MobileRawToolSurface() {
       onPrepareRuntime={commands.onPrepareRuntime}
       cpuPreviewNotice={props.cpuPreviewNotice}
       look={{
+        stage: lookStage,
         page: props.lookPage,
         library: props.lookLibrary,
         disabled: !availability.lookChange.available,
@@ -85,7 +100,7 @@ export function MobileRawToolSurface() {
       previewSuspended={previewSuspended}
       preferExportMode={previewSuspended && props.exportResult != null}
       previewFrameEl={props.previewFrameEl ?? null}
-      photoAspect={props.previewAspect ?? null}
+      photoAspect={props.hasImage ? (props.previewAspect ?? null) : sceneAspect}
     />
   )
 }
