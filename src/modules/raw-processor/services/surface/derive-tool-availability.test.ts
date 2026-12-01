@@ -69,6 +69,7 @@ function input(
     transformActive: false,
     transformOverlayShown: false,
     transformExportBlock: null,
+    hasActiveLook: true,
     hasAppliedLook: true,
     canExport: true,
     lookContractBlocksExport: false,
@@ -223,6 +224,8 @@ function* everyInput(): Generator<ToolAvailabilityInput> {
                             // overlay; guides alone are checked below.
                             transformOverlayShown: transformActive,
                             transformExportBlock,
+                            // A look applies only once it is active.
+                            hasActiveLook: hasAppliedLook,
                             hasAppliedLook,
                             canExport,
                             lookContractBlocksExport: canExport
@@ -695,12 +698,17 @@ describe('deriveToolAvailability', () => {
     ).toEqual({ available: false, reason: null })
   })
 
-  it('says why strength is off without a LUT, after any edit lock', () => {
+  it('says why strength is off without a look or its contract, after any edit lock', () => {
     for (const surface of ['desktop', 'mobile'] as const) {
+      const none = { hasActiveLook: false, hasAppliedLook: false }
+      expect(
+        deriveToolAvailability(input({ surface, ...none })).strength,
+      ).toEqual({ available: false, reason: 'no-look' })
+      // A look waiting for its contract has no strength until it resolves.
       expect(
         deriveToolAvailability(input({ surface, hasAppliedLook: false }))
           .strength,
-      ).toEqual({ available: false, reason: 'no-lut' })
+      ).toEqual({ available: false, reason: 'look-contract' })
       expect(
         deriveToolAvailability(
           input({ surface, hasAppliedLook: false, previewSuspended: true }),
@@ -708,9 +716,10 @@ describe('deriveToolAvailability', () => {
       ).toEqual({ available: false, reason: 'preview-released' })
     }
     expect(
-      deriveToolAvailability(input({ hasAppliedLook: false, hasImage: false }))
-        .strength,
-    ).toEqual({ available: false, reason: 'no-lut' })
+      deriveToolAvailability(
+        input({ hasActiveLook: false, hasAppliedLook: false, hasImage: false }),
+      ).strength,
+    ).toEqual({ available: false, reason: 'no-look' })
     expect(
       deriveToolAvailability(
         input({ surface: 'mobile', hasAppliedLook: false, hasImage: false }),

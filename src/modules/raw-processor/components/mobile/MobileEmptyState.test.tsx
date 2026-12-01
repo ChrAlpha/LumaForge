@@ -50,7 +50,7 @@ describe('mobileEmptyState', () => {
     ])
     expect(steps[0]).toHaveTextContent('Decoded on this device, never uploaded')
     expect(steps[1]).toHaveTextContent(
-      'LUT contracts are confirmed before they apply',
+      "A look's contract is confirmed before it applies",
     )
     expect(steps[2]).toHaveTextContent(
       'Refused when it cannot be reproduced exactly',

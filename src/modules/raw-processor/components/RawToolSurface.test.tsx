@@ -2,7 +2,6 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -25,7 +24,6 @@ import {
   toolCardOpenAtom,
 } from '../state/tool-card.atoms'
 import { enableExtendedHdrSurface } from '../test-support/workflow-store'
-import { LutDropzone } from './Dropzone'
 import { renderRawToolSurface } from './raw-tool-surface.fixture'
 import { toolAvailabilityFixture } from './tool-availability.fixture'
 
@@ -234,7 +232,7 @@ describe('rawToolSurface', () => {
       // Facts that leave every control open: the policy is what the rail draws.
       const open = toolAvailabilityFixture({
         hasImage: true,
-        currentLutName: 'look.cube',
+        lookTitle: 'look.cube',
       })
       const refused = {
         available: false as const,
@@ -242,7 +240,7 @@ describe('rawToolSurface', () => {
       }
       renderRawToolSurface({
         hasImage: true,
-        currentLutName: 'look.cube',
+        lookTitle: 'look.cube',
         onCompareReset,
         toolAvailability: refuse
           ? {
@@ -283,7 +281,7 @@ describe('rawToolSurface', () => {
 
   it('sets a continuous strength on the desktop rail from the stored look, with presets as detents', () => {
     const onIntensityChange = vi.fn()
-    const look = { hasImage: true, currentLutName: 'Sony Look.cube' }
+    const look = { hasImage: true, lookTitle: 'Sony Look.cube' }
     const view = renderRawToolSurface({
       ...look,
       activeIntensity: 0.62,
@@ -313,17 +311,17 @@ describe('rawToolSurface', () => {
     {
       state: 'before a RAW',
       hasImage: false,
-      reason: 'Choose a LUT to set its strength',
+      reason: 'Choose a look to set its strength',
       staged: true,
     },
     {
       state: 'with a RAW',
       hasImage: true,
-      reason: 'Choose a LUT to set its strength',
+      reason: 'Choose a look to set its strength',
       staged: false,
     },
   ])(
-    'keeps Strength off without an applied LUT, and LUT upload open beside the online sources, $state',
+    'keeps Strength off without a look, and look upload open beside the online sources, $state',
     ({ hasImage, reason, staged }) => {
       const onIntensityChange = vi.fn()
       renderRawToolSurface({
@@ -429,13 +427,6 @@ describe('rawToolSurface', () => {
 
     await act(async () => finishLoad())
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  })
-
-  it('keeps a long LUT name whole in its title', () => {
-    const name =
-      'Fujifilm-GFX100RF-F-Log2C-to-Classic-Negative-Rec709-Display-Extremely-Long-Client-Delivery-Name.cube'
-    render(<LutDropzone currentLut={name} onFileDrop={vi.fn()} />)
-    expect(screen.getByText(name)).toHaveAttribute('title', name)
   })
 
   it('hands the mobile shell its policy and the delivery commands: a released preview locks the tools and keeps every delivery action', async () => {

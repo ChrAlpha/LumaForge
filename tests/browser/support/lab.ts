@@ -207,7 +207,17 @@ export function restoreButton(page: Page) {
 }
 
 export function lookStrip(page: Page) {
-  return page.getByRole('group', { name: 'Looks' })
+  return page.getByRole('group', { name: 'Looks', exact: true })
+}
+
+/**
+ * Keep the look on the photo from the Look deck's footer, and wait for the
+ * footer to stop offering it.
+ */
+export async function keepFromFooter(page: Page) {
+  const keep = page.locator('[data-mobile-look-keep]')
+  await keep.click()
+  await expect(keep).toHaveCount(0)
 }
 
 export function strengthSlider(page: Page) {

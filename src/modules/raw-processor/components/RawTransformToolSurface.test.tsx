@@ -40,7 +40,6 @@ const base: RawToolSurfaceFixtureProps = {
   onResetSession: vi.fn(),
   onLookLoad: vi.fn(),
   onLookClear: vi.fn(),
-  onLutProfileSelect: vi.fn(),
   onExport: vi.fn(),
   canExport: false,
   isProcessing: false,

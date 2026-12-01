@@ -26,12 +26,12 @@ export function MobileLabModeDock({
   disabled,
   scrubbing,
   prefersReduced,
-  lutBrowser,
+  look,
   exportPanel,
   onModeChange,
   onCollapse,
   onScrubChange,
-  onOpenLutBrowser,
+  onOpenLooks,
   lookView,
   onLookViewChange,
   deckHeight,
@@ -56,12 +56,12 @@ export function MobileLabModeDock({
   disabled: boolean
   scrubbing: boolean
   prefersReduced: boolean
-  lutBrowser: MobileLookControls
+  look: MobileLookControls
   exportPanel: ReactNode
   onModeChange: (mode: MobileMode) => void
   onCollapse: () => void
   onScrubChange: (field: ScrubFieldId | null) => void
-  onOpenLutBrowser: () => void
+  onOpenLooks: (view: 'overview' | 'look') => void
   lookView: MobileLookView
   onLookViewChange: (view: MobileLookView) => void
   deckHeight?: number
@@ -103,10 +103,10 @@ export function MobileLabModeDock({
               transform={transform}
               availability={availability}
               mode={mode}
-              lutBrowser={lutBrowser}
+              look={look}
               scrubbing={scrubbing}
               onScrubChange={onScrubChange}
-              onOpenLutBrowser={onOpenLutBrowser}
+              onOpenLooks={onOpenLooks}
               lookView={lookView}
               onLookViewChange={onLookViewChange}
             />
@@ -121,20 +121,20 @@ function MobileLabModePanel({
   transform,
   availability,
   mode,
-  lutBrowser,
+  look,
   scrubbing,
   onScrubChange,
-  onOpenLutBrowser,
+  onOpenLooks,
   lookView,
   onLookViewChange,
 }: {
   transform?: RawTransformFeature
   availability: ToolAvailability
   mode: MobileMode
-  lutBrowser: MobileLookControls
+  look: MobileLookControls
   scrubbing: boolean
   onScrubChange: (field: ScrubFieldId | null) => void
-  onOpenLutBrowser: () => void
+  onOpenLooks: (view: 'overview' | 'look') => void
   lookView: MobileLookView
   onLookViewChange: (view: MobileLookView) => void
 }) {
@@ -157,8 +157,8 @@ function MobileLabModePanel({
 
   return (
     <MobileLookDeck
-      look={lutBrowser}
-      onOpenSources={onOpenLutBrowser}
+      look={look}
+      onOpenLooks={onOpenLooks}
       view={lookView}
       onViewChange={onLookViewChange}
       onScrubChange={onScrubChange}

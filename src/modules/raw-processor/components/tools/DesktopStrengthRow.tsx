@@ -1,5 +1,6 @@
 import { memo, useId } from 'react'
 
+import type { MessageKey } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 
 import {
@@ -13,7 +14,7 @@ import {
 import { DesktopAdjustRow } from './DesktopAdjustRow'
 
 /**
- * How much of the applied LUT reaches the photo, on the desktop rail. It is
+ * How much of the active look reaches the photo, on the desktop rail. It is
  * an Adjust row: grab anywhere to scrub (Shift for one tenth), arrows step
  * 1% and Shift+arrows 10%, and the amber value or a double-click returns it
  * to Standard. Light, Standard and Strong are detents the scrub sticks to.
@@ -24,8 +25,8 @@ export const DesktopStrengthRow = memo(
     intensity: number
     onIntensityChange: (value: number) => void
     disabled: boolean
-    /** No LUT applied: the row says why it is off. */
-    noLut: boolean
+    /** Why the row is off for want of a look it can act on; null otherwise. */
+    reason: MessageKey | null
   }) => {
     const { t } = useI18n()
     const reasonId = useId()
@@ -45,14 +46,14 @@ export const DesktopStrengthRow = memo(
           disabled={props.disabled}
           formatValue={format}
           valueText={format(percent)}
-          describedBy={props.noLut ? reasonId : undefined}
+          describedBy={props.reason ? reasonId : undefined}
           onChange={(next) =>
             props.onIntensityChange(strengthPercentToIntensity(next))
           }
         />
-        {props.noLut && (
+        {props.reason && (
           <span id={reasonId} className="sr-only">
-            {t('raw.strength.reason')}
+            {t(props.reason)}
           </span>
         )}
       </div>

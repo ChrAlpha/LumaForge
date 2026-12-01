@@ -97,8 +97,8 @@ export async function storedLookContracts(page: Page): Promise<unknown[]> {
 
 /**
  * The one look the library keeps for this local Display P3 CUBE, once the
- * contract choice that stores it has landed: the editor closes as the choice
- * is made, and the library writes it after the worker answers.
+ * Keep that stores it has landed: the library writes it after the worker
+ * answers.
  */
 export async function expectStoredP3Contract(
   page: Page,

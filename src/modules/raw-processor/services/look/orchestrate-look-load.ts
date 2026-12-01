@@ -406,10 +406,7 @@ export async function chooseLookContract(
  * `reconcileActiveLook` when its listing changes. Only the newest request
  * marks the page's look kept.
  */
-export async function keepActiveLook(
-  ctx: LookLoadContext,
-  { announce = true }: { announce?: boolean } = {},
-): Promise<boolean> {
+export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
   const active = ctx.store.getActiveLook()
   if (!active || active.state.kind !== 'look' || isKept(active)) return false
   const sequence = ++ctx.sequence.current
@@ -446,7 +443,7 @@ export async function keepActiveLook(
       ...current,
       libraryId: outcome.record.look_sha256,
     })
-    if (announce) ctx.services.notify({ kind: 'kept', title: current.title })
+    ctx.services.notify({ kind: 'kept', title: current.title })
     return true
   } catch (err) {
     ctx.services.notify({

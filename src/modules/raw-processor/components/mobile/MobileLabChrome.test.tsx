@@ -24,6 +24,7 @@ import type { RawToolCommands } from '../RawWorkflowContext'
 import { RawToolCommandsContext } from '../RawWorkflowContext'
 import { transformFeatureFixture } from '../shared/transform-feature.fixture'
 import { mobileAvailabilityFixture } from '../tool-availability.fixture'
+import { mobileLookControlsFixture } from './mobile-look-controls.fixture'
 import { MobileLabChrome as Chrome } from './MobileLabChrome'
 import type { MobileLookControls } from './MobileLookDeck'
 import { MobileMoreSheet } from './MobileMoreSheet'
@@ -59,15 +60,7 @@ const base = {
   onReplaceFile: vi.fn(),
   onResetSession: vi.fn(),
   isProcessing: false,
-  lutBrowser: {
-    currentLutName: null,
-    disabled: false,
-    onLookLoad: vi.fn(),
-    onLookClear: vi.fn(),
-    lookContract: null,
-    onLutProfileSelect: vi.fn(),
-    onlineLutSources: undefined,
-  } as MobileLookControls,
+  look: mobileLookControlsFixture(),
   exportPanel: ({ onClose }: { onClose: () => void }) => (
     <div>
       export panel
@@ -80,16 +73,15 @@ const base = {
     <MobileMoreSheet
       {...controls}
       pipelineSteps={[]}
-      lutRows={[]}
+      lookRows={[]}
       fileRows={[]}
     />
   ),
 }
 
-/** A user LUT whose contract is confirmed, so its footer edits it. */
-const confirmedLook: MobileLookControls = {
-  ...base.lutBrowser,
-  currentLutName: 'client-look.cube',
+/** A user look whose contract is confirmed, so its footer edits it. */
+const confirmedLook: MobileLookControls = mobileLookControlsFixture({
+  lookTitle: 'Client Look',
   lookContract: confirmedLookContract({
     ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
     role: 'combined-look-output',
@@ -97,14 +89,15 @@ const confirmedLook: MobileLookControls = {
     outputTransfer: 'srgb',
     outputRange: 'full',
   }),
-}
+})
 
 const dock = () => screen.getByRole('tablist', { name: /lab modes/i })
 const tab = (name: RegExp) => within(dock()).getByRole('tab', { name })
 const title = () => screen.queryByRole('heading', { name: 'DSC09142.ARW' })
-const lookSources = () => screen.queryByRole('button', { name: /lut sources/i })
+const lookSources = () => screen.queryByRole('button', { name: 'Looks' })
+/** The Looks sheet, whichever view it shows: its title names that view. */
 const sourcesSheet = () =>
-  screen.queryByRole('dialog', { name: /lut sources/i })
+  document.querySelector<HTMLElement>('[data-mobile-looks-view]')
 const exportAction = () =>
   document.querySelector<HTMLButtonElement>('[data-mobile-export-action]')
 const lens = () =>
@@ -224,11 +217,73 @@ describe('mobileLabChrome', () => {
     },
   )
 
+  it("opens the applied look's page from its strip tile, and hands a contract change to the deck with the photo in view", async () => {
+    render(<MobileLabChrome {...base} look={confirmedLook} />)
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Open the page of Client Look' }),
+    )
+    const sheet = sourcesSheet()!
+    expect(sheet).toHaveAttribute('data-mobile-looks-view', 'look')
+
+    await userEvent.click(
+      within(sheet).getByRole('button', { name: 'Change LUT contract' }),
+    )
+    await waitFor(() => expect(sourcesSheet()).toBeNull())
+    expect(
+      screen.getByRole('region', { name: 'Client Look: input' }),
+    ).toBeInTheDocument()
+  })
+
+  it('starts the contract where it stands when the page asks for it, whatever step an earlier edit ended on', async () => {
+    const look = mobileLookControlsFixture({
+      lookTitle: 'Client Look',
+      strength: { available: false, reason: 'look-contract' },
+      lookContract: pendingLookContract({ kind: 'unknown' }),
+    })
+    render(<MobileLabChrome {...base} look={look} />)
+    // An earlier edit in the deck ends on its output step.
+    await userEvent.click(
+      screen.getByRole('button', { name: /choose what this lut expects/i }),
+    )
+    await userEvent.type(
+      screen.getByLabelText('Search LUT contract'),
+      'panasonic',
+    )
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Use Panasonic V-Gamut / V-Log as LUT input',
+      }),
+    )
+    await userEvent.type(
+      screen.getByLabelText('Search LUT contract'),
+      'display srgb',
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Use Display sRGB as LUT output' }),
+    )
+    expect(look.onLookContractTry).toHaveBeenCalledOnce()
+
+    // The deck stays mounted under the sheet; the page's way in starts over.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Open the page of Client Look' }),
+    )
+    await userEvent.click(
+      within(sourcesSheet()!).getByRole('button', {
+        name: 'Choose LUT contract',
+      }),
+    )
+    await waitFor(() => expect(sourcesSheet()).toBeNull())
+    expect(
+      screen.getByRole('region', { name: 'Client Look: input' }),
+    ).toBeInTheDocument()
+    expect(look.onLookContractTry).toHaveBeenCalledOnce()
+  })
+
   describe('while the preview is released after export', () => {
     const props = {
       ...base,
       transform: transformFeatureFixture({ hasImage: true }),
-      lutBrowser: confirmedLook,
+      look: confirmedLook,
       exportResultKind: 'full-resolution' as const,
     }
 
@@ -242,7 +297,7 @@ describe('mobileLabChrome', () => {
         tool: 'the inline LUT contract',
         open: () => userEvent.click(editContract()),
         shown: () =>
-          screen.queryByRole('region', { name: 'client-look.cube: input' }),
+          screen.queryByRole('region', { name: 'Client Look: input' }),
       },
       {
         tool: 'an Adjust scrub',
@@ -296,15 +351,14 @@ describe('mobileLabChrome', () => {
     })
   })
 
-  it('routes a LUT-contract export block to the Look contract, focused, and hands Look its strip back after', async () => {
+  it('routes a contract export block to the Look contract, focused, and hands Look its strip back after', async () => {
     render(
       <MobileLabChrome
         {...base}
-        lutBrowser={{
-          ...base.lutBrowser,
-          currentLutName: 'unknown-look.cube',
+        look={mobileLookControlsFixture({
+          lookTitle: 'Unknown Look',
           lookContract: pendingLookContract({ kind: 'unknown' }),
-        }}
+        })}
         exportPanel={({ onChooseLookContract }) => (
           <button type="button" onClick={onChooseLookContract}>
             Choose LUT contract
@@ -318,7 +372,7 @@ describe('mobileLabChrome', () => {
     )
     expect(tab(/look/i)).toHaveAttribute('aria-selected', 'true')
     expect(
-      screen.getByRole('region', { name: 'unknown-look.cube: input' }),
+      screen.getByRole('region', { name: 'Unknown Look: input' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back to looks' })).toHaveFocus()
 
@@ -637,7 +691,7 @@ describe('mobileLabChrome', () => {
     it('anchors a landscape photo under the topbar while list tools and the inline contract size the deck', async () => {
       const { px } = renderInShell({
         photoAspect: 3 / 2,
-        lutBrowser: confirmedLook,
+        look: confirmedLook,
       })
       const expectAnchoredPhoto = () => {
         expect(px('--raw-stage-inset-top')).toBe(56)
@@ -775,7 +829,7 @@ describe('mobileLabChrome', () => {
   describe('catalog activation', () => {
     function renderWithSources(
       props: Partial<Props> = {},
-      lutBrowser: MobileLookControls = base.lutBrowser,
+      look: MobileLookControls = base.look,
     ) {
       const activateCatalogs = vi.fn()
       const onlineLutSources = {
@@ -786,7 +840,7 @@ describe('mobileLabChrome', () => {
         <MobileLabChrome
           {...base}
           {...next}
-          lutBrowser={{ ...lutBrowser, onlineLutSources }}
+          look={{ ...look, onlineLutSources }}
         />
       )
       const view = render(element(props))

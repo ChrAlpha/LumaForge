@@ -355,7 +355,7 @@ describe('useRawLookStage', () => {
       {
         name: 'an incomplete contract choice by the profile it named',
         look: true,
-        run: (stage) => stage.selectLUTProfile('not-a-profile'),
+        run: (stage) => stage.tryLookContract('not-a-profile'),
         shown: [
           'error',
           'Incomplete look contract',
@@ -364,7 +364,7 @@ describe('useRawLookStage', () => {
       },
       {
         name: 'a contract choice made with no look',
-        run: (stage) => stage.selectLUTProfile('display-srgb'),
+        run: (stage) => stage.tryLookContract('display-srgb'),
         shown: ['error', 'No look loaded'],
       },
       {

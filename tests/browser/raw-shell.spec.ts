@@ -306,7 +306,7 @@ test('keeps mobile /raw toasts below the topbar and its Export action', async ({
   // The Look strip's Import look input: loading a look announces itself.
   const cubePath = testInfo.outputPath('mobile-toast-lane.cube')
   await writeFile(cubePath, createCube('Mobile Toast Lane'), 'utf8')
-  await page.locator('[data-mobile-lut-import-input]').setInputFiles(cubePath)
+  await page.locator('[data-mobile-look-import-input]').setInputFiles(cubePath)
   const toast = page.locator('[data-sonner-toast]').first()
   await expect(toast).toBeVisible()
 

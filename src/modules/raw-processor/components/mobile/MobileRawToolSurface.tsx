@@ -16,7 +16,6 @@ import {
 import { countAdjustments } from './adjustment-count'
 import { buildMobileExportRecap } from './export-recap'
 import { buildMobileDetailsSheet, getCameraName } from './mobile-details-sheet'
-import { resolveAppliedLookTitle } from './mobile-lut-strip'
 import { MobileExportPanel } from './MobileExportPanel'
 import { MobileLabChrome } from './MobileLabChrome'
 import { MobileMoreSheet } from './MobileMoreSheet'
@@ -64,18 +63,22 @@ export function MobileRawToolSurface() {
       runtimeReadinessState={props.runtimeReadinessState}
       onPrepareRuntime={commands.onPrepareRuntime}
       cpuPreviewNotice={props.cpuPreviewNotice}
-      lutBrowser={{
-        currentLutName: props.currentLutName,
-        appliedLut: props.appliedLut,
+      look={{
+        page: props.lookPage,
+        library: props.lookLibrary,
         disabled: !availability.lookChange.available,
         onLookLoad: commands.onLookLoad,
+        onLookOpen: commands.onLookOpen,
         onLookClear: commands.onLookClear,
+        onLookKeep: commands.onLookKeep,
+        onLookRemove: commands.onLookRemove,
+        onLookExport: commands.onLookExport,
         lookContract: props.lookContract,
         previewLookReason: props.previewLookReason,
-        onLutProfileSelect: commands.onLutProfileSelect,
+        onLookContractTry: commands.onLookContractTry,
         onlineLutSources: props.onlineLutSources,
         onIntensityChange: commands.onIntensityChange,
-        strengthDisabled: !availability.strength.available,
+        strength: availability.strength,
       }}
       exportPanel={(controls) => <MobileExportPanelSlot {...controls} />}
       moreSheet={(controls) => <MobileDetailsSheetSlot {...controls} />}
@@ -106,19 +109,11 @@ function MobileExportPanelSlot({
   const progress = useRawToolProgress()
   const hdrExport = useRawToolHdrExport()
 
-  // The recap names a catalog look the way its tile does.
-  const lookTitle = resolveAppliedLookTitle({
-    entries: props.onlineLutSources?.state.entries ?? [],
-    applied: props.currentLutName
-      ? (props.appliedLut ?? { name: props.currentLutName })
-      : null,
-    loaded: props.onlineLutSources?.loadedEntry,
-  })
   const recap = buildMobileExportRecap({
     canExport: props.canExport,
     canPreviewExport: props.canPreviewExport,
     deliveredSize: props.deliveredExportSize,
-    lutName: lookTitle,
+    lookTitle: props.lookPage?.title ?? null,
     intensity: adjustments.activeIntensity,
     tone: adjustments.tone,
     color: adjustments.color,
@@ -183,7 +178,7 @@ function MobileDetailsSheetSlot({
       metadata: props.metadata,
       stats,
       adjustments: adjustedFields,
-      currentLutName: props.currentLutName,
+      lookTitle: props.lookPage?.title ?? null,
       lookContract: props.lookContract,
       previewLookReason: props.previewLookReason,
       transformActive: props.transform?.active === true,
@@ -197,7 +192,7 @@ function MobileDetailsSheetSlot({
       open={open}
       onClose={onClose}
       pipelineSteps={sheet.pipelineSteps}
-      lutRows={sheet.lutRows}
+      lookRows={sheet.lookRows}
       fileRows={sheet.fileRows}
     />
   )
