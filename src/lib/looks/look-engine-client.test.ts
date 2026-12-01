@@ -59,6 +59,37 @@ describe('the look worker client', () => {
     expect(workers).toHaveLength(1)
   })
 
+  it("asks the worker for a look export's contract file and refuses another kind of answer", async () => {
+    const contract = {
+      role: 'display-look',
+      input: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
+      output: { gamut: 'srgb-rec709', transfer: 'srgb', range: 'full' },
+    } as const
+    const file = { role: 'display-look' as const, input_gamut: 'srgb-rec709' }
+    const asked: LookEngineRequest[] = []
+    const engine = createWorkerLookEngine(() =>
+      fakeWorker((message) => {
+        asked.push(message)
+        return asked.length === 1
+          ? { id: message.id, ok: true, op: 'contract-file', file }
+          : {
+              id: message.id,
+              ok: true,
+              op: 'ingest',
+              result: {
+                kind: 'refused',
+                refusal: { code: 'format-unsupported', message: '' },
+              },
+            }
+      }),
+    )
+    await expect(engine.contractFile(contract)).resolves.toEqual(file)
+    expect(asked[0]).toMatchObject({ op: 'contract-file', contract })
+    await expect(engine.contractFile(contract)).rejects.toThrow(
+      'another kind of request',
+    )
+  })
+
   it('rejects what a failed worker held and starts another for the next request', async () => {
     let crash = true
     const workers: ReturnType<typeof fakeWorker>[] = []

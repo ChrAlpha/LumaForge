@@ -1,3 +1,5 @@
+import type { ContractFile } from '@lumaforge/look-compiler'
+import type { LookContract } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 
 import type {
@@ -16,6 +18,7 @@ export type LookEngineCall =
       readonly record: LookRecord
       readonly source: StoredSourceBytes
     }
+  | { readonly op: 'contract-file'; readonly contract: LookContract }
 
 export type LookEngineRequest = LookEngineCall & { readonly id: number }
 
@@ -31,6 +34,12 @@ export type LookEngineResponse =
       readonly ok: true
       readonly op: 'rebuild'
       readonly result: RebuildResult
+    }
+  | {
+      readonly id: number
+      readonly ok: true
+      readonly op: 'contract-file'
+      readonly file: ContractFile
     }
   | { readonly id: number; readonly ok: false; readonly message: string }
 
@@ -68,6 +77,17 @@ scope.onmessage = (event) => {
           ok: true,
           op: 'ingest',
           result: withoutCause(result),
+        }),
+      (error: unknown) => fail(message.id, error),
+    )
+  else if (message.op === 'contract-file')
+    engine.contractFile(message.contract).then(
+      (file) =>
+        scope.postMessage({
+          id: message.id,
+          ok: true,
+          op: 'contract-file',
+          file,
         }),
       (error: unknown) => fail(message.id, error),
     )

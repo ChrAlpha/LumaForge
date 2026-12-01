@@ -329,7 +329,7 @@ export async function rebuildStoredLook(
   const read = await readLookSource(sourcePath, cwd, {
     recordedFormat: recorded.kind === 'file' ? recorded.format : undefined,
   })
-  const { look, parsed } = accept(
+  const { look, contract, parsed } = accept(
     await rebuildLook(record, read),
     read.absolutePath,
     read.format,
@@ -337,6 +337,7 @@ export async function rebuildStoredLook(
   return {
     look,
     record,
+    contract,
     loaded: { ...parsed, absolutePath: read.absolutePath },
   }
 }

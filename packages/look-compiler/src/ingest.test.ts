@@ -94,6 +94,14 @@ describe('parse, resolve and inspect', () => {
       source: { kind: 'file', format: 'cube', filename: 'display.cube' },
       contract_source: 'file-metadata',
     })
+    // The contract it was built under, naming the declared input profile.
+    expect(resolved.value.contract).toEqual({
+      role: 'display-look',
+      inputProfile: 'display-srgb',
+      inputGamut: 'srgb-rec709',
+      inputTransfer: 'srgb',
+      inputRange: 'full',
+    })
     const inspected = inspectLookSource(parsed)
     expect(inspected.ok && inspected.value).toMatchObject({
       format: 'cube',
@@ -138,6 +146,11 @@ describe('parse, resolve and inspect', () => {
     })
     if (!display.ok || !technical.ok) throw new Error('resolve')
     expect(display.value.record.provenance.contract_source).toBe('user')
+    expect(technical.value.contract).toMatchObject({
+      role: 'technical-output',
+      inputProfile: 'display-srgb',
+      outputTransfer: 'srgb',
+    })
     expect(display.value.record.look_sha256).not.toBe(
       technical.value.record.look_sha256,
     )
@@ -153,6 +166,7 @@ describe('parse, resolve and inspect', () => {
       const own = resolveLookSource(parsed)
       if (!own.ok) throw new Error(own.refusal.message)
       expect(own.value.record.provenance.contract_source).toBe('format-rule')
+      expect(own.value.contract.role).toBe('display-look')
       expect(
         resolveLookSource(parsed, {
           contract: { role: 'display-look', outputGamut: 'display-p3' },
@@ -201,8 +215,15 @@ describe('parse, resolve and inspect', () => {
       refusal: {
         code: 'unsupported-output',
         issues: [expect.objectContaining({ code: 'output-transfer-linear' })],
+        // The complete contract the look rules refused.
+        contract: {
+          inputProfile: 'sony-sgamut3cine-slog3',
+          outputTransfer: 'linear',
+        },
       },
     })
+    // An unresolved contract is not one the look rules refused.
+    expect(resolveLookSource(cineon)).not.toHaveProperty('refusal.contract')
   })
 
   it('reads a LUMIX cube under its own rules', async () => {
@@ -370,6 +391,7 @@ describe('rebuildLook', () => {
       if (!rebuilt.ok) throw new Error(rebuilt.refusal.message)
       expect(rebuilt.value.record).toBe(record)
       expect(rebuilt.value.parsed.format).toBe(parsed.format)
+      expect(rebuilt.value.contract.role).toBe(record.identity.contract.role)
     }
   })
 

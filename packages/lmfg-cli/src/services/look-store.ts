@@ -170,8 +170,8 @@ export async function loadStoredLook(
   cwd = root,
 ): Promise<ResolvedLook> {
   const { path, id } = locateLook(ref, root, cwd)
-  const { look, record } = await readLookPair(path, id)
-  return { look, record }
+  const { look, record, contract } = await readLookPair(path, id)
+  return { look, record, contract }
 }
 
 /**

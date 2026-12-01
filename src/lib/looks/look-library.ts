@@ -3,7 +3,6 @@ import type {
   IngestRefusal,
   LookFileFormat,
 } from '@lumaforge/look-compiler'
-import { lookContractFile } from '@lumaforge/look-compiler'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 import {
   lookSourceSha256,
@@ -15,6 +14,7 @@ import type {
   IngestResult,
   LookEngine,
   RebuildResult,
+  SourceLook,
 } from './look-engine'
 import { createWorkerLookEngine } from './look-engine-client'
 
@@ -91,16 +91,21 @@ export type LibraryEntry = {
     }
 )
 
+/**
+ * What the library holds for a look after an add: it stored it, already held
+ * it from these bytes, holds it from other bytes (the first record stays),
+ * stored the missing bytes of the record it held, or could store nothing.
+ */
+export type StorageStatus =
+  'stored' | 'same-source' | 'different-source' | 'repaired' | 'quota-exceeded'
+
+/**
+ * The look the given bytes resolve to, its record naming them as its source,
+ * and what the library holds for it now; or why the bytes are not a look.
+ */
 export type AddOutcome =
-  | {
-      readonly kind: 'stored'
-      /** The record the library holds for this look when this build can read it, else the one offered. */
-      readonly record: LookRecord
-      readonly status:
-        'stored' | 'same-source' | 'different-source' | 'repaired'
-    }
+  | (SourceLook & { readonly status: StorageStatus })
   | Exclude<IngestResult, { kind: 'look' }>
-  | { readonly kind: 'quota-exceeded' }
 
 export type OpenOutcome =
   | RebuildResult
@@ -128,8 +133,20 @@ export interface LookLibrary {
   list: () => Promise<LibraryEntry[]>
   /** Resolve a source without storing it: contract trials and previews. */
   resolve: (request: IngestRequest) => Promise<IngestResult>
-  /** Resolve a source and store the look when it resolves. */
+  /**
+   * Resolve a source and store the look when it resolves. A source that
+   * needs a contract, from bytes the library already holds a look from, is
+   * answered with the newest such look.
+   */
   add: (request: IngestRequest) => Promise<AddOutcome>
+  /**
+   * Store the look a source resolves to and remove the look it replaces (a
+   * contract change), in one transaction.
+   */
+  replace: (
+    replacedSha256: string,
+    request: IngestRequest,
+  ) => Promise<AddOutcome>
   open: (lookSha256: string) => Promise<OpenOutcome>
   remove: (lookSha256: string) => Promise<RemoveOutcome>
   exportLook: (lookSha256: string) => Promise<LookExport | null>
@@ -301,6 +318,121 @@ export async function openLookLibrary(
     return { stored, source }
   }
 
+  /**
+   * Write a resolved look and its source in one transaction, and remove the
+   * record it replaces, unless this build cannot read that record. A source
+   * stays while any other record uses it, or might.
+   */
+  async function store(
+    resolved: SourceLook,
+    request: IngestRequest,
+    replacedSha256?: string,
+  ): Promise<AddOutcome> {
+    const { record, format } = resolved
+    const sourceSha256 = lookSourceSha256(record.provenance.source)
+    const replacing =
+      replacedSha256 !== undefined && replacedSha256 !== record.look_sha256
+        ? replacedSha256
+        : undefined
+    const transaction = db.transaction([LOOKS, SOURCES], 'readwrite')
+    const looks = transaction.objectStore(LOOKS)
+    const sources = transaction.objectStore(SOURCES)
+    const outcome = completed(transaction)
+    outcome.catch(() => {})
+    try {
+      const [existing, storedSource, replaced] = await Promise.all([
+        requested(looks.get(record.look_sha256)) as Promise<
+          StoredLook | undefined
+        >,
+        requested(sources.getKey(sourceSha256)),
+        replacing === undefined
+          ? undefined
+          : (requested(looks.get(replacing)) as Promise<
+              StoredLook | undefined
+            >),
+      ])
+      let status: Exclude<StorageStatus, 'quota-exceeded'>
+      if (!existing) status = 'stored'
+      else if (
+        classify(existing.record).state !== 'ok' ||
+        storedSourceSha256(existing.record) !== sourceSha256
+      )
+        // A record already holds this look; the first one stays.
+        status = 'different-source'
+      else status = storedSource === undefined ? 'repaired' : 'same-source'
+      if (status === 'stored')
+        looks.put(
+          { record, added_at: Date.now() } satisfies StoredLook,
+          record.look_sha256,
+        )
+      if (
+        (status === 'stored' || status === 'repaired') &&
+        storedSource === undefined
+      )
+        sources.put(
+          {
+            filename: request.filename,
+            format,
+            bytes: request.bytes.slice().buffer,
+          } satisfies StoredSource,
+          sourceSha256,
+        )
+      const removes =
+        replacing !== undefined &&
+        replaced !== undefined &&
+        classify(replaced.record).state !== 'needs-newer'
+      if (removes) {
+        looks.delete(replacing)
+        const replacedSource = storedSourceSha256(replaced.record)
+        if (replacedSource !== null && replacedSource !== sourceSha256) {
+          const remaining = (await requested(looks.getAll())) as StoredLook[]
+          const shared = remaining.some((value) => {
+            const digest = storedSourceSha256(value.record)
+            return digest === null || digest === replacedSource
+          })
+          if (!shared) sources.delete(replacedSource)
+        }
+      }
+      await outcome
+      if (status === 'stored' || status === 'repaired')
+        refused.delete(record.look_sha256)
+      if (removes) refused.delete(replacing)
+      if (status === 'stored' || status === 'repaired' || removes) changed()
+      return { ...resolved, status }
+    } catch (error) {
+      abortQuietly(transaction)
+      await outcome.catch(() => {})
+      if (isQuotaError(error)) return { ...resolved, status: 'quota-exceeded' }
+      throw error
+    }
+  }
+
+  /** The newest look this build can read that was resolved from the given bytes, rebuilt. */
+  async function newestFromSource(
+    sourceSha256: string,
+  ): Promise<OpenOutcome | null> {
+    const transaction = db.transaction(LOOKS)
+    const looks = transaction.objectStore(LOOKS)
+    const [keys, values] = await Promise.all([
+      requested(looks.getAllKeys()),
+      requested(looks.getAll()) as Promise<StoredLook[]>,
+    ])
+    let newest: { lookSha256: string; addedAt: number } | null = null
+    for (const [index, key] of keys.entries()) {
+      const value = values[index]
+      const classified = classify(value.record)
+      if (
+        classified.state === 'ok' &&
+        classified.record.look_sha256 === String(key) &&
+        lookSourceSha256(classified.record.provenance.source) ===
+          sourceSha256 &&
+        (newest === null || value.added_at > newest.addedAt)
+      )
+        newest = { lookSha256: String(key), addedAt: value.added_at }
+    }
+    return newest && library.open(newest.lookSha256)
+  }
+
   const library: LookLibrary = {
     async list() {
       const transaction = db.transaction([LOOKS, SOURCES])
@@ -362,65 +494,19 @@ export async function openLookLibrary(
 
     async add(request) {
       const result = await engine.ingest(request)
-      if (result.kind !== 'look') return result
-      const { record, format } = result
-      const sourceSha256 = lookSourceSha256(record.provenance.source)
-      const transaction = db.transaction([LOOKS, SOURCES], 'readwrite')
-      const looks = transaction.objectStore(LOOKS)
-      const sources = transaction.objectStore(SOURCES)
-      const outcome = completed(transaction)
-      outcome.catch(() => {})
-      try {
-        const [existing, storedSource] = await Promise.all([
-          requested(looks.get(record.look_sha256)) as Promise<
-            StoredLook | undefined
-          >,
-          requested(sources.getKey(sourceSha256)),
-        ])
-        const existingRecord = existing ? classify(existing.record) : undefined
-        let status: 'stored' | 'same-source' | 'different-source' | 'repaired'
-        if (!existing) status = 'stored'
-        else if (
-          existingRecord?.state !== 'ok' ||
-          storedSourceSha256(existing.record) !== sourceSha256
-        )
-          // A record already holds this look; the first one stays.
-          status = 'different-source'
-        else status = storedSource === undefined ? 'repaired' : 'same-source'
-        if (status === 'stored')
-          looks.put(
-            { record, added_at: Date.now() } satisfies StoredLook,
-            record.look_sha256,
-          )
-        if (
-          (status === 'stored' || status === 'repaired') &&
-          storedSource === undefined
-        )
-          sources.put(
-            {
-              filename: request.filename,
-              format,
-              bytes: request.bytes.slice().buffer,
-            } satisfies StoredSource,
-            sourceSha256,
-          )
-        await outcome
-        if (status === 'stored' || status === 'repaired') {
-          refused.delete(record.look_sha256)
-          changed()
-        }
-        return {
-          kind: 'stored',
-          record:
-            existingRecord?.state === 'ok' ? existingRecord.record : record,
-          status,
-        }
-      } catch (error) {
-        abortQuietly(transaction)
-        await outcome.catch(() => {})
-        if (isQuotaError(error)) return { kind: 'quota-exceeded' }
-        throw error
+      if (result.kind === 'look') return store(result, request)
+      if (result.kind === 'unconfirmed' && !request.contract) {
+        const held = await newestFromSource(result.inspection.sha256)
+        if (held?.kind === 'look') return { ...held, status: 'same-source' }
       }
+      return result
+    },
+
+    async replace(replacedSha256, request) {
+      const result = await engine.ingest(request)
+      return result.kind === 'look'
+        ? store(result, request, replacedSha256)
+        : result
     },
 
     async open(lookSha256) {
@@ -489,7 +575,9 @@ export async function openLookLibrary(
           bytes: new Uint8Array(pair.source.bytes),
         },
         format: pair.source.format,
-        contract: record && lookContractFile(record.identity.contract),
+        // The codec runs with the ingest rules, off the page's thread.
+        contract:
+          record && (await engine.contractFile(record.identity.contract)),
       }
     },
 
