@@ -16,6 +16,7 @@ import { cpuPreviewVariantForViewMode } from '~/lib/preview/preview-view'
 
 import type { CpuPreviewNotice } from './components/CpuPreviewBanner'
 import { CpuPreviewBanner } from './components/CpuPreviewBanner'
+import { DesktopLookLibraryColumn } from './components/DesktopLookLibraryColumn'
 import { PreviewHistogramRunner } from './components/PreviewHistogramRunner'
 import { ErrorOverlay } from './components/ProgressOverlay'
 import { RawPreviewStageSurface } from './components/RawPreviewStageSurface'
@@ -159,42 +160,10 @@ function RawProcessorViewInner({
       </div>
 
       <div
-        className="raw-lab-shell grid min-h-0 min-w-0 overflow-hidden [grid-template-columns:minmax(0,1fr)_minmax(332px,376px)] max-[980px]:[grid-template-columns:minmax(0,1fr)] max-[980px]:[grid-template-rows:minmax(0,1fr)_auto] max-[640px]:[grid-template-columns:minmax(0,1fr)] max-[640px]:[grid-template-rows:minmax(0,1fr)]"
+        className="raw-lab-shell grid min-h-0 min-w-0 overflow-hidden [grid-template-columns:minmax(0,1fr)_minmax(332px,376px)] min-[1200px]:[grid-template-columns:minmax(232px,272px)_minmax(0,1fr)_minmax(332px,376px)] max-[980px]:[grid-template-columns:minmax(0,1fr)] max-[980px]:[grid-template-rows:minmax(0,1fr)_auto] max-[640px]:[grid-template-columns:minmax(0,1fr)] max-[640px]:[grid-template-rows:minmax(0,1fr)]"
         data-raw-lab-layout="stage-tools"
         data-raw-desktop-layout="photo-stage-command-rail"
       >
-        <RawPreviewStageSurface
-          workflow={workflow}
-          isCpuMode={view.isCpuMode}
-          isProcessing={view.isProcessing}
-          runtimeReadinessState={view.runtimeReadinessState}
-          onPrepareRuntime={view.triggerRawRuntimePrewarm}
-          onRawDrop={view.handleFileDrop}
-          onStatsUpdate={view.handleStatsUpdate}
-          onPipelineChange={view.handlePipelineChange}
-          onPreviewFrameChange={view.setPreviewFrameEl}
-          onCpuProcessedFrame={transform.setCpuFrame}
-          onCompareReset={view.handleCompareReset}
-          transformActive={transform.active}
-          transformOverlayShown={transform.showOverlay}
-          viewportInteractionDisabled={transform.showOverlay}
-          // Mobile has no room for the CPU stage's own toggle row under the
-          // photo; its compare lens drives original / processed instead.
-          cpuVariant={
-            isMobileSurface
-              ? cpuPreviewVariantForViewMode(workflow.viewMode)
-              : undefined
-          }
-        />
-
-        <PreviewHistogramRunner
-          decodedImageRef={workflow.decodedImageRef}
-          decodedFrame={workflow.decodedFrame}
-          params={workflow.params}
-          lutData={workflow.lutData}
-          displaySource={workflow.displaySource}
-        />
-
         <RawWorkflowToolProvider
           transform={transform}
           workflow={workflow}
@@ -211,6 +180,41 @@ function RawProcessorViewInner({
           onExport={view.handleExport}
           onPrepareRuntime={view.triggerRawRuntimePrewarm}
         >
+          {/* The grid places its children in order: the library column when
+            it is wide enough for one, the stage, then the tool rail. */}
+          {!isMobileSurface && <DesktopLookLibraryColumn />}
+          <RawPreviewStageSurface
+            workflow={workflow}
+            isCpuMode={view.isCpuMode}
+            isProcessing={view.isProcessing}
+            runtimeReadinessState={view.runtimeReadinessState}
+            onPrepareRuntime={view.triggerRawRuntimePrewarm}
+            onRawDrop={view.handleFileDrop}
+            onStatsUpdate={view.handleStatsUpdate}
+            onPipelineChange={view.handlePipelineChange}
+            onPreviewFrameChange={view.setPreviewFrameEl}
+            onCpuProcessedFrame={transform.setCpuFrame}
+            onCompareReset={view.handleCompareReset}
+            transformActive={transform.active}
+            transformOverlayShown={transform.showOverlay}
+            viewportInteractionDisabled={transform.showOverlay}
+            // Mobile has no room for the CPU stage's own toggle row under the
+            // photo; its compare lens drives original / processed instead.
+            cpuVariant={
+              isMobileSurface
+                ? cpuPreviewVariantForViewMode(workflow.viewMode)
+                : undefined
+            }
+          />
+
+          <PreviewHistogramRunner
+            decodedImageRef={workflow.decodedImageRef}
+            decodedFrame={workflow.decodedFrame}
+            params={workflow.params}
+            lutData={workflow.lutData}
+            displaySource={workflow.displaySource}
+          />
+
           <RawToolSurface />
         </RawWorkflowToolProvider>
       </div>

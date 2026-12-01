@@ -64,9 +64,10 @@ export function LutBrowserDialog({
   const portalContainer = useRawLabPortalContainer(present)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const overlayStyle =
-    layout?.placement === 'sidecar' && layout.overlayRight != null
+    layout?.placement === 'sidecar'
       ? ({
-          '--raw-lut-browser-overlay-right': `${layout.overlayRight}px`,
+          '--raw-lut-browser-overlay-left': `${layout.overlayLeft ?? 0}px`,
+          '--raw-lut-browser-overlay-right': `${layout.overlayRight ?? 0}px`,
         } as CSSProperties)
       : undefined
 
@@ -166,7 +167,7 @@ export function LutBrowserDialog({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
           style={overlayStyle}
-          className="fixed inset-y-0 left-0 right-[var(--raw-lut-browser-overlay-right,0px)] z-[59] bg-[oklch(0.18_0.018_76/0.32)] backdrop-blur-[2px]"
+          className="fixed inset-y-0 left-[var(--raw-lut-browser-overlay-left,0px)] right-[var(--raw-lut-browser-overlay-right,0px)] z-[59] bg-[oklch(0.18_0.018_76/0.32)] backdrop-blur-[2px]"
         />
         <DialogPrimitive.Content
           id={id}

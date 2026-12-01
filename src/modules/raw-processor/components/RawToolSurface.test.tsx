@@ -121,6 +121,16 @@ describe('rawToolSurface', () => {
 
   const showMobile = () => jotaiStore.set(viewportWidthAtom, 390)
 
+  it('leaves the library to its own column when the desktop is wide enough', () => {
+    jotaiStore.set(viewportWidthAtom, 1280)
+    const { container } = renderRawToolSurface()
+    expect(
+      Array.from(container.querySelectorAll('[data-tool-card]'), (card) =>
+        card.getAttribute('data-tool-card'),
+      ),
+    ).toEqual(['histogram', 'look', 'adjust', 'compare', 'fileFacts'])
+  })
+
   it('mounts the desktop rail at a desktop width: its card stack and a persistent export block', () => {
     const { container } = renderRawToolSurface()
     expect(container.querySelector('[data-raw-mobile-lab]')).toBeNull()
@@ -131,7 +141,14 @@ describe('rawToolSurface', () => {
       Array.from(container.querySelectorAll('[data-tool-card]'), (card) =>
         card.getAttribute('data-tool-card'),
       ),
-    ).toEqual(['histogram', 'look', 'adjust', 'compare', 'fileFacts'])
+    ).toEqual([
+      'histogram',
+      'library',
+      'look',
+      'adjust',
+      'compare',
+      'fileFacts',
+    ])
     expect(screen.getByRole('region', { name: 'Export' })).toHaveAttribute(
       'data-raw-export-block',
       'persistent',

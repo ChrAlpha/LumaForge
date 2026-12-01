@@ -1,7 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { useMemo, useState } from 'react'
 
-import { useScrollEdgeFade } from '~/hooks/common'
+import {
+  isRawLibraryColumnViewport,
+  useScrollEdgeFade,
+  useViewport,
+} from '~/hooks/common'
 import { useI18n } from '~/lib/i18n'
 
 import {
@@ -23,7 +27,8 @@ import { CompareTool } from './tools/CompareTool'
 import { DesktopStrengthRow } from './tools/DesktopStrengthRow'
 import { ExportTool } from './tools/ExportTool'
 import { FileFactsTool } from './tools/FileFactsTool'
-import { LutContractTool } from './tools/lut/LutContractTool'
+import { DesktopLookLibrary } from './tools/library/DesktopLookLibrary'
+import { LookPage } from './tools/look/LookPage'
 import { ToolCard, ToolCardStack } from './tools/ToolCard'
 import { TransformTool } from './tools/TransformTool'
 
@@ -41,6 +46,8 @@ export function DesktopRawToolSurface() {
   const lutDropDisabled = !availability.lutApplication.available
   const strengthDisabled = !availability.strength.available
   const compareResetDisabled = !availability.splitReset.available
+  // Wide enough, the library is a column of its own beside the stage.
+  const libraryColumn = useViewport(isRawLibraryColumnViewport)
 
   return (
     <DesktopToolAside
@@ -82,17 +89,23 @@ export function DesktopRawToolSurface() {
     >
       <ToolCardStack ariaLabel={t('raw.tools.aria')}>
         <DesktopHistogramCard />
-        <ToolCard id="look" title={t('raw.lutContract.title')}>
-          <LutContractTool
-            currentLutName={props.currentLutName}
+        {!libraryColumn && (
+          <ToolCard id="library" title={t('raw.library.title')}>
+            <DesktopLookLibrary />
+          </ToolCard>
+        )}
+        <ToolCard id="look" title={t('raw.look.title')}>
+          <LookPage
+            page={props.lookPage}
             hasImage={props.hasImage}
-            disabled={lutDropDisabled}
-            onLutLoad={commands.onLutLoad}
-            onLutClear={commands.onLutClear}
             lookContract={props.lookContract}
             previewLookReason={props.previewLookReason}
-            onLutProfileSelect={commands.onLutProfileSelect}
-            onlineLutSources={props.onlineLutSources}
+            disabled={lutDropDisabled}
+            onContractTry={commands.onLookContractTry}
+            onKeep={commands.onLookKeep}
+            onExport={commands.onLookExport}
+            onRemove={commands.onLookRemove}
+            onClear={commands.onLutClear}
           />
           <div className="mt-3">
             <DesktopLookStrength

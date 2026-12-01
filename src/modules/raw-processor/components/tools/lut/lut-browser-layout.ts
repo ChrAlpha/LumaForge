@@ -2,10 +2,7 @@ import type { CSSProperties } from 'react'
 import { useLayoutEffect, useState } from 'react'
 
 export type OnlineLutBrowserPlacement =
-  | 'anchored'
-  | 'docked'
-  | 'sheet'
-  | 'sidecar'
+  'anchored' | 'docked' | 'sheet' | 'sidecar'
 
 export type OnlineLutBrowserLayout = {
   placement: OnlineLutBrowserPlacement
@@ -13,6 +10,8 @@ export type OnlineLutBrowserLayout = {
   left?: number
   width?: number
   maxHeight?: number
+  /** A sidecar's overlay leaves the column that opened it uncovered. */
+  overlayLeft?: number
   overlayRight?: number
 }
 
@@ -53,16 +52,56 @@ export function getViewportBoundedBrowserLayout(
   }
 
   const triggerRect = trigger.getBoundingClientRect()
+  const viewportBoundedHeight = Math.max(
+    LUT_BROWSER_MIN_HEIGHT,
+    viewportHeight - margin * 2,
+  )
+  const sidecarMaxHeight = clampNumber(
+    viewportBoundedHeight,
+    LUT_BROWSER_MIN_HEIGHT,
+    Math.min(LUT_BROWSER_SIDECAR_MAX_HEIGHT, viewportBoundedHeight),
+  )
+  // Opened from the look library column, a sidecar sits over the stage to
+  // its right, leaving the column itself in reach.
+  const libraryColumnRect = trigger
+    .closest('[data-raw-look-library-column]')
+    ?.getBoundingClientRect()
+  const rightOfColumn = libraryColumnRect
+    ? viewportWidth - libraryColumnRect.right - margin - LUT_BROWSER_TRIGGER_GAP
+    : 0
+  if (libraryColumnRect && rightOfColumn >= LUT_BROWSER_SIDECAR_MIN_WIDTH) {
+    const maxHeight = sidecarMaxHeight
+    return {
+      placement: 'sidecar',
+      top: clampNumber(
+        triggerRect.top,
+        margin,
+        viewportHeight - margin - maxHeight,
+      ),
+      left: libraryColumnRect.right + LUT_BROWSER_TRIGGER_GAP,
+      width: clampNumber(
+        rightOfColumn,
+        LUT_BROWSER_SIDECAR_MIN_WIDTH,
+        LUT_BROWSER_SIDECAR_MAX_WIDTH,
+      ),
+      maxHeight,
+      // The overlay covers the stage only: the library column and the rail
+      // stay in reach.
+      overlayLeft: libraryColumnRect.right,
+      overlayRight: Math.max(
+        0,
+        viewportWidth -
+          (document.querySelector('.raw-tool-surface')?.getBoundingClientRect()
+            .left ?? viewportWidth),
+      ),
+    }
+  }
   const toolSurfaceRect = trigger
     .closest('.raw-tool-surface')
     ?.getBoundingClientRect()
   const sidecarAvailableWidth = toolSurfaceRect
     ? toolSurfaceRect.left - margin - LUT_BROWSER_TRIGGER_GAP
     : 0
-  const viewportBoundedHeight = Math.max(
-    LUT_BROWSER_MIN_HEIGHT,
-    viewportHeight - margin * 2,
-  )
 
   if (
     toolSurfaceRect &&
@@ -75,11 +114,7 @@ export function getViewportBoundedBrowserLayout(
       LUT_BROWSER_SIDECAR_MIN_WIDTH,
       LUT_BROWSER_SIDECAR_MAX_WIDTH,
     )
-    const maxHeight = clampNumber(
-      viewportBoundedHeight,
-      LUT_BROWSER_MIN_HEIGHT,
-      Math.min(LUT_BROWSER_SIDECAR_MAX_HEIGHT, viewportBoundedHeight),
-    )
+    const maxHeight = sidecarMaxHeight
     const top = clampNumber(
       triggerRect.top,
       margin,
@@ -92,6 +127,14 @@ export function getViewportBoundedBrowserLayout(
       left: toolSurfaceRect.left - LUT_BROWSER_TRIGGER_GAP - sidecarWidth,
       width: sidecarWidth,
       maxHeight,
+      // The overlay covers the stage only: the rail and the library column
+      // beside it stay in reach.
+      overlayLeft: Math.max(
+        0,
+        document
+          .querySelector('[data-raw-look-library-column]')
+          ?.getBoundingClientRect().right ?? 0,
+      ),
       overlayRight: Math.max(0, viewportWidth - toolSurfaceRect.left),
     }
   }

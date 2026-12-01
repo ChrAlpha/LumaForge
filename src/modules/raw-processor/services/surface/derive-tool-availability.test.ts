@@ -114,7 +114,11 @@ function currentSurfaceRules(
         !exporting &&
         !i.transformActive &&
         (i.hasImage ? !cpu && !released : true),
-      splitReset: !editorDisabled && !cpu && !i.transformActive,
+      // The reset follows the split: the photo's, or the reference's.
+      splitReset:
+        !exporting &&
+        !i.transformActive &&
+        (i.hasImage ? !cpu && !released : true),
       exportEntry: true,
       fullExport,
       hqExport,
@@ -484,10 +488,8 @@ describe('deriveToolAvailability', () => {
         input({ hasImage: false, status: 'idle', executor }),
       )
       expect(desktop.split).toEqual({ available: true, reason: null })
-      expect(desktop.splitReset).toEqual({
-        available: false,
-        reason: 'no-source',
-      })
+      // Its reset puts the reference split back at the centre.
+      expect(desktop.splitReset).toEqual({ available: true, reason: null })
       expect(desktop.originalView).toEqual({
         available: false,
         reason: 'no-source',

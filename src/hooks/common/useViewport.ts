@@ -8,6 +8,9 @@ import { viewportWidthAtom } from '~/atoms/viewport'
 export const isRawMobileViewport = (width: number) =>
   width <= 640 && width !== 0
 
+/** Whether the desktop `/raw` surface is wide enough for its look library column. */
+export const isRawLibraryColumnViewport = (width: number) => width >= 1200
+
 export const useViewport = <T>(selector: (width: number) => T): T =>
   useAtomValue(
     selectAtom(

@@ -11,7 +11,7 @@ import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow.types'
 import { deriveLutContractExportRefusal } from '../model/derive-session'
-import { lookContractState } from '../services/look/active-look'
+import { lookContractState, lookPageState } from '../services/look/active-look'
 import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type { ActionAvailability } from '../services/surface/derive-tool-availability'
@@ -240,6 +240,11 @@ function createToolCommands(
     onLutLoad: edit((to) => to.onLutDrop),
     onLutClear: edit((to) => to.workflow.clearLUT),
     onLutProfileSelect: edit((to) => to.workflow.selectLUTProfile),
+    onLookContractTry: edit((to) => to.workflow.tryLookContract),
+    onLookKeep: edit((to) => to.workflow.keepLook),
+    onLookOpen: edit((to) => to.workflow.openLook),
+    onLookRemove: edit((to) => to.workflow.removeLook),
+    onLookExport: edit((to) => to.workflow.exportLook),
     onViewModeChange: forward((to) => to.workflow.setViewMode),
     onCompareSplitChange: forward((to) => to.workflow.setCompareSplit),
     onCompareReset: forward((to) => to.onCompareReset),
@@ -352,7 +357,6 @@ export function RawWorkflowToolProvider({
   const {
     hasImage,
     status,
-    currentLutName,
     canExport: workflowCanExport,
     exportRefusal,
     canPreviewExport: workflowCanPreviewExport,
@@ -391,6 +395,8 @@ export function RawWorkflowToolProvider({
       transformWorkerReady,
     ],
   )
+  // Strength acts on a look whose contract resolves, nothing else.
+  const hasAppliedLook = workflow.activeLook?.state.kind === 'look'
   const toolAvailability = useMemo(() => {
     const facts = {
       hasImage,
@@ -400,7 +406,7 @@ export function RawWorkflowToolProvider({
       transformActive,
       transformOverlayShown,
       transformExportBlock,
-      hasAppliedLut: Boolean(currentLutName),
+      hasAppliedLut: hasAppliedLook,
       canExport: workflowCanExport,
       lutContractBlocksExport,
       canPreviewExport: workflowCanPreviewExport,
@@ -412,7 +418,7 @@ export function RawWorkflowToolProvider({
       mobile: deriveToolAvailability({ ...facts, surface: 'mobile' }),
     }
   }, [
-    currentLutName,
+    hasAppliedLook,
     exportResult,
     hasImage,
     isCpuMode,
@@ -490,6 +496,10 @@ export function RawWorkflowToolProvider({
     () => (activeLook ? lookContractState(activeLook) : null),
     [activeLook],
   )
+  const lookPage = useMemo(
+    () => (activeLook ? lookPageState(activeLook) : null),
+    [activeLook],
+  )
   const value = useShallowStable<RawWorkflowSurfaceState>({
     transform: editableTransform,
     fileName: workflow.sourceFileName,
@@ -506,6 +516,8 @@ export function RawWorkflowToolProvider({
     currentLutName: workflow.currentLutName,
     appliedLut,
     lookContract,
+    lookPage,
+    lookLibrary: workflow.lookLibrary,
     previewLookReason,
     onlineLutSources: editableOnlineLutSources,
     // Full resolution reproduces a committed geometry, so it stays

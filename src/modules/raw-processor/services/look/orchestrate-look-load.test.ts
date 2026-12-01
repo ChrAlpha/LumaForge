@@ -21,15 +21,22 @@ import {
 } from '~/lib/profiles/fetch'
 
 import type { ActiveLook } from '../../model/active-look'
-import { createTestCube } from '../../test-support/builders'
-import { confirmedLookOf, lookContractState } from './active-look'
+import {
+  createDeferredTestCubeFile,
+  createTestCube,
+} from '../../test-support/builders'
+import { confirmedLookOf, isKept, lookContractState } from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 import type { LookLoadContext } from './orchestrate-look-load'
 import {
   chooseLookContract,
   clearActiveLook,
+  keepActiveLook,
   loadLookFile,
   loadOnlineLook,
+  openLibraryLook,
+  reconcileActiveLook,
+  removeLibraryLook,
 } from './orchestrate-look-load'
 
 vi.mock('~/lib/profiles/fetch', () => ({
@@ -116,8 +123,13 @@ async function harness({
         intent = typeof value === 'function' ? value(intent) : value
       },
     },
-    looks: { engine, library: async () => looks },
-    choices: { current: 0 },
+    looks: {
+      engine,
+      access: async () =>
+        looks ? { kind: 'open', library: looks } : { kind: 'unavailable' },
+      library: async () => looks,
+    },
+    sequence: { current: 0 },
     services: {
       notify: vi.fn(),
       invalidateExportGraph: vi.fn(),
@@ -144,6 +156,23 @@ afterEach(() => {
   for (const library of opened.splice(0)) library.close()
   localStorage.clear()
 })
+
+const portraEntry: ResolvedOnlineLUTEntry = {
+  id: 'portra',
+  title: 'Warm Portra',
+  sourceUrl: 'https://example.com/entries/portra.json',
+  sourceType: 'catalog-entry',
+  trustedContract: { role: 'display-look', inputProfile: 'display-srgb' },
+  catalogUrl: 'https://example.com/catalog.json',
+  version: '1.0.0',
+  license: 'CC0-1.0',
+  cube: {
+    url: 'https://example.com/portra.cube',
+    sha256: 'a'.repeat(64),
+    bytes: 64,
+  },
+  tags: [],
+}
 
 describe('a look file', () => {
   it('goes into the library and applies at the default strength', async () => {
@@ -239,6 +268,7 @@ describe('a look file', () => {
       { ...VLOG_TO_709, id: VLOG_TO_709.inputProfile, label: '', aliases: [] },
       h.ctx,
     )
+    await keepActiveLook(h.ctx)
     const confirmed = h.active()!
     expect(confirmed.libraryId).not.toBeNull()
 
@@ -355,40 +385,58 @@ describe('a contract choice', () => {
     aliases: [],
   }
 
-  it('confirms a file candidate into the library and keeps its strength', async () => {
+  it('tries a contract on a file candidate without storing it, keeping its strength', async () => {
     const h = await harness()
     await loadLookFile(vlogFile(), h.ctx)
     h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.37 }))
 
-    await chooseLookContract(vlogProfile, h.ctx)
+    expect(await chooseLookContract(vlogProfile, h.ctx)).toBe(true)
 
     const active = h.active()!
     expect(active.state).toMatchObject({ kind: 'look', contract: VLOG_TO_709 })
     expect(active.declared.kind).toBe('recommended')
-    expect(await h.stored()).toEqual([active.libraryId])
+    expect(active.libraryId).toBeNull()
+    expect(isKept(active)).toBe(false)
+    expect(await h.stored()).toEqual([])
     expect(h.intent().intensity).toBe(0.37)
   })
 
-  it('replaces the library look it changes', async () => {
+  it('is stored by Keep: a candidate is added, a changed library look replaced', async () => {
     const h = await harness()
     await loadLookFile(vlogFile(), h.ctx)
     await chooseLookContract(vlogProfile, h.ctx)
-    const first = h.active()!.libraryId
 
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    const first = h.active()!.libraryId
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toEqual([first])
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'kept',
+      title: h.active()!.title,
+    })
+
+    // Another contract is a trial on the library look it would replace.
     await chooseLookContract(
       { ...vlogProfile, outputTransfer: 'srgb' as const },
       h.ctx,
     )
+    expect(h.active()!.libraryId).toBe(first)
+    expect(isKept(h.active()!)).toBe(false)
+    expect(await h.stored()).toEqual([first])
 
+    await keepActiveLook(h.ctx)
     const second = h.active()!.libraryId
     expect(second).not.toBe(first)
     expect(await h.stored()).toEqual([second])
+    // A kept look has nothing more to keep.
+    expect(await keepActiveLook(h.ctx)).toBe(false)
   })
 
   it('shows a contract the look rules refuse and leaves the library as it was', async () => {
     const h = await harness()
     await loadLookFile(vlogFile(), h.ctx)
     await chooseLookContract(vlogProfile, h.ctx)
+    await keepActiveLook(h.ctx)
     const kept = h.active()!.libraryId
 
     await chooseLookContract(
@@ -405,6 +453,7 @@ describe('a contract choice', () => {
       libraryId: kept,
       state: { kind: 'refused', contract: { outputTransfer: 'linear' } },
     })
+    expect(await keepActiveLook(h.ctx)).toBe(false)
     expect(await h.stored()).toEqual([kept])
   })
 
@@ -506,22 +555,7 @@ describe('a contract choice', () => {
 })
 
 describe('an online entry', () => {
-  const entry: ResolvedOnlineLUTEntry = {
-    id: 'portra',
-    title: 'Warm Portra',
-    sourceUrl: 'https://example.com/entries/portra.json',
-    sourceType: 'catalog-entry',
-    trustedContract: { role: 'display-look', inputProfile: 'display-srgb' },
-    catalogUrl: 'https://example.com/catalog.json',
-    version: '1.0.0',
-    license: 'CC0-1.0',
-    cube: {
-      url: 'https://example.com/portra.cube',
-      sha256: 'a'.repeat(64),
-      bytes: 64,
-    },
-    tags: [],
-  }
+  const entry = portraEntry
 
   it('is tried as a candidate under its catalog contract, never stored', async () => {
     vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue({
@@ -534,10 +568,11 @@ describe('an online entry', () => {
       'loaded',
     )
 
+    // Named by its entry, not by the cube's TITLE.
     expect(h.active()).toMatchObject({
       origin: 'online',
       libraryId: null,
-      title: 'Portra',
+      title: 'Warm Portra',
       source: {
         kind: 'catalog',
         entry_id: 'portra',
@@ -563,9 +598,44 @@ describe('an online entry', () => {
     expect(h.active()).toMatchObject({
       origin: 'online',
       libraryId: null,
-      state: { kind: 'look', contract: VLOG_TO_709 },
+      state: {
+        kind: 'look',
+        contract: VLOG_TO_709,
+        record: { provenance: { contract_source: 'user' } },
+      },
     })
     expect(await h.stored()).toEqual([])
+
+    // Kept, it records its entry and the contract the user chose.
+    await keepActiveLook(h.ctx)
+    const kept = h.active()!
+    expect(await h.stored()).toEqual([kept.libraryId])
+    const reopened = await h.library!.open(kept.libraryId!)
+    expect(reopened).toMatchObject({
+      kind: 'look',
+      record: {
+        provenance: {
+          source: { kind: 'catalog', entry_id: 'portra' },
+          contract_source: 'user',
+        },
+      },
+    })
+  })
+
+  it("is kept under its catalog contract as the catalog's", async () => {
+    vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue({
+      bytes: new TextEncoder().encode(createTestCube('Portra')),
+      sha256: null,
+    })
+    const h = await harness()
+    await loadOnlineLook(entry, undefined, h.ctx)
+
+    await keepActiveLook(h.ctx)
+
+    const opened = await h.library!.open(h.active()!.libraryId!)
+    expect(opened).toMatchObject({
+      record: { provenance: { contract_source: 'catalog' } },
+    })
   })
 
   it('refuses a catalog contract that does not apply', async () => {
@@ -655,6 +725,142 @@ describe('an online entry', () => {
     await expect(load).resolves.toBe('aborted')
     expect(h.active()).toBeNull()
     expect(h.ctx.services.notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('a library look', () => {
+  it('opens as the kept active look with its source, and tries contracts on it', async () => {
+    const h = await harness()
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    const id = h.active()!.libraryId!
+    clearActiveLook(h.ctx)
+    h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.2 }))
+
+    await expect(openLibraryLook(id, h.ctx)).resolves.toBe('loaded')
+
+    const opened = h.active()!
+    expect(opened).toMatchObject({
+      origin: 'file',
+      libraryId: id,
+      title: 'Display',
+      request: { filename: 'display.cube', format: 'cube' },
+    })
+    expect(isKept(opened)).toBe(true)
+    expect(h.intent().intensity).toBe(DEFAULT_LOOK_INTENSITY)
+    expect(new TextDecoder().decode(opened.request.bytes)).toContain(
+      'TITLE "Display"',
+    )
+  })
+
+  it('leaves the page a candidate when it is removed from the library', async () => {
+    const h = await harness()
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    const id = h.active()!.libraryId!
+
+    expect(await removeLibraryLook(id, h.ctx)).toBe(true)
+
+    expect(await h.stored()).toEqual([])
+    expect(h.active()).toMatchObject({ libraryId: null, title: 'Display' })
+    expect(h.active()!.state.kind).toBe('look')
+  })
+
+  it('keeps a reopened look again, after a Remove, with the provenance it had', async () => {
+    vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue({
+      bytes: new TextEncoder().encode(createTestCube('Portra')),
+      sha256: null,
+    })
+    const h = await harness()
+    const reKept = async () => {
+      const id = h.active()!.libraryId!
+      clearActiveLook(h.ctx)
+      await openLibraryLook(id, h.ctx)
+      await removeLibraryLook(id, h.ctx)
+      await keepActiveLook(h.ctx)
+      const opened = await h.library!.open(h.active()!.libraryId!)
+      if (opened.kind !== 'look') throw new Error(opened.kind)
+      return opened.record.provenance.contract_source
+    }
+
+    // A contract the file declares stays the file's.
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    expect(await reKept()).toBe('file-metadata')
+
+    // A catalog look kept under the user's contract stays the user's.
+    await loadOnlineLook(portraEntry, undefined, h.ctx)
+    await chooseLookContract(
+      { ...VLOG_TO_709, id: VLOG_TO_709.inputProfile, label: '', aliases: [] },
+      h.ctx,
+    )
+    await keepActiveLook(h.ctx)
+    expect(await reKept()).toBe('user')
+  })
+
+  it('says so when the library cannot keep or open looks', async () => {
+    const h = await harness({ library: false })
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    await expect(openLibraryLook('0'.repeat(64), h.ctx)).resolves.toBe('failed')
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'library-unavailable',
+    })
+  })
+})
+
+describe('the page and the library', () => {
+  it('leaves a kept look on the page as it is when its entry is chosen again', async () => {
+    const h = await harness()
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    const id = h.active()!.libraryId!
+    h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.3 }))
+    const before = h.active()
+
+    await expect(openLibraryLook(id, h.ctx)).resolves.toBe('loaded')
+
+    expect(h.active()).toBe(before)
+    expect(h.intent().intensity).toBe(0.3)
+  })
+
+  it('makes the active look a candidate once the library no longer holds it', async () => {
+    const h = await harness()
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    const id = h.active()!.libraryId!
+
+    reconcileActiveLook(await h.library!.list(), h.ctx.store)
+    expect(h.active()!.libraryId).toBe(id)
+
+    // Another tab removes it.
+    await h.library!.remove(id)
+    reconcileActiveLook(await h.library!.list(), h.ctx.store)
+    expect(h.active()).toMatchObject({ libraryId: null, title: 'Display' })
+  })
+})
+
+describe('the request sequence', () => {
+  it('lets a clear drop a load still reading, and only the newest Keep land on the page', async () => {
+    const h = await harness()
+    const { file: pending, finishRead } = createDeferredTestCubeFile(
+      'Late',
+      'late.cube',
+    )
+    const late = loadLookFile(pending, h.ctx)
+    clearActiveLook(h.ctx)
+    finishRead()
+    await expect(late).resolves.toBe('aborted')
+    expect(h.active()).toBeNull()
+
+    await loadLookFile(vlogFile(), h.ctx)
+    await chooseLookContract(
+      { ...VLOG_TO_709, id: VLOG_TO_709.inputProfile, label: '', aliases: [] },
+      h.ctx,
+    )
+    const keeping = keepActiveLook(h.ctx)
+    // A newer request lands first: Keep is the user's write and still
+    // stores, while the page stays with the newer look.
+    await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
+    await expect(keeping).resolves.toBe(false)
+    expect(h.active()?.title).toBe('Display')
+    expect(await h.stored()).toHaveLength(2)
   })
 })
 

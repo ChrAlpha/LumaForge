@@ -39,6 +39,7 @@ import type { PipelineFacts } from '../services/preview/pipeline-stats'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
 import type { TransformEvent } from '../services/transform/transform-state'
 import type { PreviewPipelineHandle } from './preview/usePreviewPipelineLifecycle'
+import type { LookLibraryView } from './stages/look/useLookLibraryView'
 
 export interface UseRawWorkflowReturn {
   /**
@@ -119,7 +120,23 @@ export interface UseRawWorkflowReturn {
       onProgress?: (receivedBytes: number, totalBytes?: number) => void
     },
   ) => Promise<LookLoadOutcome>
-  selectLUTProfile: (profile: LUTColorProfile | string) => void
+  /**
+   * Choose the active look's contract where no Keep is offered: a file look
+   * is confirmed in the library at once, an online entry is tried.
+   */
+  selectLUTProfile: (profile: LUTColorProfile | string) => Promise<void>
+  /** Try a contract on the active look; Keep stores it. */
+  tryLookContract: (profile: LUTColorProfile | string) => void
+  /** Store the active look in the library as it stands. */
+  keepLook: () => void
+  /** Make a look the library keeps the active look. */
+  openLook: (lookSha256: string) => Promise<LookLoadOutcome>
+  /** Remove a look from the library; an active look stays as a candidate. */
+  removeLook: (lookSha256: string) => Promise<boolean>
+  /** Save a library look as its source and contract file. */
+  exportLook: (lookSha256: string) => Promise<void>
+  /** The looks the library keeps, as the page lists them. */
+  lookLibrary: LookLibraryView
   /** Set how much of the look reaches the photo, 0..1. */
   setIntensity: (value: number) => void
   setViewMode: (mode: PreviewViewMode) => void
