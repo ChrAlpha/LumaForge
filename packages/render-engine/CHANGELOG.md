@@ -96,6 +96,14 @@ predates this file.
 
 ### Added
 
+- `@lumaforge/render-engine/preview` reads and writes reference frames
+  (`lumaforge.reference-frame.v1`): `encodeReferenceFrame`,
+  `decodeReferenceFrame` (refusing `bad-magic`, `bad-header`,
+  `unsupported-schema`, `bad-payload` and `frame-mismatch`),
+  `referenceFrameSha256` and their types. A reference frame stores the
+  decoded RGB samples losslessly with their RAW render exposure and the RAW
+  they came from.
+
 - File look sources take the `recipe` format. `parseLookRecord` and
   `parseRenderManifest` require a recipe source and a `recipe-rbf` operator
   together; a recipe record also needs the `format-rule` contract source and

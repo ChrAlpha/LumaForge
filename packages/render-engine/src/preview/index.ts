@@ -4,6 +4,7 @@
 // worker-bridge module (CPU preview Worker abstraction), plus the
 // candidate-render and contact-sheet primitives built on top of them.
 // preview-color-plan.ts resolves the shared graph for the selected look.
+// reference-frame.ts stores the decoded frame reference renders draw.
 
 export {
   type PreviewColorPlan,
@@ -23,6 +24,18 @@ export {
   renderCpuPreviewFrame,
   type RenderCpuPreviewFrameInput,
 } from './preview-render'
+export {
+  decodeReferenceFrame,
+  type DecodeReferenceFrameResult,
+  encodeReferenceFrame,
+  type EncodeReferenceFrameInput,
+  REFERENCE_FRAME_SCHEMA,
+  type ReferenceFrame,
+  type ReferenceFrameHeader,
+  type ReferenceFrameRefusal,
+  referenceFrameSha256,
+  type ReferenceFrameSource,
+} from './reference-frame'
 export {
   CpuPreviewClient,
   type CpuPreviewFrame,

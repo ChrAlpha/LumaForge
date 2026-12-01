@@ -303,7 +303,10 @@ image-editor assumptions.
   - `packages/render-engine/src/preview`: the CPU preview renderer, the
     quick/bounded-HQ preview plan, the shared preview color graph
     (`resolvePreviewColorPlan`), JPEG preview encode,
-    contact sheets, and the CPU preview worker bridge and protocol.
+    contact sheets, the CPU preview worker bridge and protocol, and the
+    `lumaforge.reference-frame.v1` codec
+    (`packages/render-engine/src/preview/reference-frame.ts`) for the frame
+    reference renders draw.
   - `packages/render-engine/src/policy`: export and interactive policy
     decisions and resource budgets.
   - `packages/render-engine/src/manifest`: `RenderManifest` types,
