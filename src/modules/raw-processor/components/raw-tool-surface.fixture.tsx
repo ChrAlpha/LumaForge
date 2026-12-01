@@ -40,6 +40,8 @@ import {
   RawToolCommandsContext,
   RawWorkflowContext,
 } from './RawWorkflowContext'
+import type { ReferenceScene } from './ReferenceRenderContext'
+import { ReferenceSceneContext } from './ReferenceRenderContext'
 import type { ToneValue } from './tone-fields'
 import { TONE_NEUTRAL } from './tone-fields'
 import { toolAvailabilityFixture } from './tool-availability.fixture'
@@ -77,6 +79,11 @@ export type RawToolSurfaceFixtureProps = RawToolStoreFacts &
     histogram?: PreviewHistogramState
     /** The preview stats, through their own provider. */
     stats?: RawPreviewStats | null
+    /**
+     * The reference scene, through its owner's context: loading before a
+     * RAW, none with one, unless stated.
+     */
+    referenceScene?: ReferenceScene | null
   }
 
 const CONTEXT_DEFAULTS: Omit<RawWorkflowSurfaceState, 'toolAvailability'> = {
@@ -243,7 +250,17 @@ function FixtureToolProviders({
               props.histogram ?? { state: 'unavailable', reason: 'no-image' }
             }
           >
-            {children}
+            <ReferenceSceneContext
+              value={
+                props.referenceScene !== undefined
+                  ? props.referenceScene
+                  : props.hasImage
+                    ? null
+                    : { status: 'loading' }
+              }
+            >
+              {children}
+            </ReferenceSceneContext>
           </RawPreviewHistogramContext>
         </RawPreviewStatsContext>
       </RawToolCommandsContext>

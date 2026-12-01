@@ -477,11 +477,10 @@ export function RawWorkflowToolProvider({
     : undefined
   const previewAspect =
     getAspect(transformFrame) ?? getAspect(decodedPreviewSize)
-  // Without a photo there is no preview to describe.
+  // The reason is the look's: the photo and the reference scene leave out
+  // the same look alike.
   const { activeLook } = workflow
-  const previewLookReason = hasImage
-    ? resolvePreviewLookReason(activeLook)
-    : null
+  const previewLookReason = resolvePreviewLookReason(activeLook)
   const lookContract = useMemo(
     () => (activeLook ? lookContractState(activeLook) : null),
     [activeLook],
@@ -490,19 +489,22 @@ export function RawWorkflowToolProvider({
     () => (activeLook ? lookPageState(activeLook) : null),
     [activeLook],
   )
+  // The CPU preview has no split surface for a photo, though it can still
+  // show the original; before a source the reference scene draws its own
+  // split on either executor.
+  const compareSupported = !isCpuMode || !workflow.hasImage
   const value = useShallowStable<RawWorkflowSurfaceState>({
     transform: editableTransform,
     fileName: workflow.sourceFileName,
     toolAvailability,
-    // What the stage shows: the CPU preview has no split surface but
-    // can still show the original, and a committed Transform shows the
-    // processed photo alone.
+    // What the stage shows; a committed Transform shows the processed photo
+    // alone.
     viewMode: transformActive
       ? 'processed'
-      : isCpuMode && workflow.viewMode === 'compare'
+      : !compareSupported && workflow.viewMode === 'compare'
         ? 'processed'
         : workflow.viewMode,
-    compareSupported: !isCpuMode,
+    compareSupported,
     lookContract,
     lookPage,
     lookLibrary: workflow.lookLibrary,

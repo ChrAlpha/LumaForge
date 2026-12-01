@@ -18,6 +18,10 @@ export function deriveRawRuntimeReadiness(
   return 'idle'
 }
 
+/**
+ * The readiness copy: its label and detail, and a short label that names
+ * the state in the first words, for a line too narrow for the label.
+ */
 export function getRawRuntimeReadinessCopy(
   t: Translate,
   state: RawRuntimeReadinessState,
@@ -25,6 +29,7 @@ export function getRawRuntimeReadinessCopy(
   if (state === 'ready') {
     return {
       label: t('raw.runtime.ready'),
+      short: t('raw.runtime.readyShort'),
       detail: t('raw.runtime.readyDetail'),
     }
   }
@@ -32,6 +37,7 @@ export function getRawRuntimeReadinessCopy(
   if (state === 'failed') {
     return {
       label: t('raw.runtime.retry'),
+      short: t('raw.runtime.retryShort'),
       detail: t('raw.runtime.retryDetail'),
     }
   }
@@ -39,12 +45,14 @@ export function getRawRuntimeReadinessCopy(
   if (state === 'pending') {
     return {
       label: t('raw.runtime.pending'),
+      short: t('raw.runtime.pendingShort'),
       detail: t('raw.runtime.pendingDetail'),
     }
   }
 
   return {
     label: t('raw.runtime.idle'),
+    short: t('raw.runtime.idleShort'),
     detail: t('raw.runtime.idleDetail'),
   }
 }

@@ -5,14 +5,10 @@ import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 import type { PreviewViewMode } from '~/lib/preview/preview-view'
 
-import { useRawToolIntensity } from '../hooks/useRawToolState'
-import { useReferenceRender } from '../hooks/useReferenceRender'
-import {
-  useActiveLookValue,
-  useConfirmedLookValue,
-} from '../state/workflow.atoms'
+import { useActiveLookValue } from '../state/workflow.atoms'
 import { CompareLabels } from './CompareLabels'
 import { CompareSplitHandle } from './CompareSplitHandle'
+import { useReferenceRenderState } from './ReferenceRenderContext'
 
 /** One rendered frame, drawn at its pixel size and scaled by the track. */
 function FrameCanvas({
@@ -53,23 +49,25 @@ function FrameCanvas({
  */
 export function ReferenceRenderStage({
   viewMode,
+  splitShown,
   split,
   onSplitChange,
   onSplitReset,
   disabled,
 }: {
   viewMode: PreviewViewMode
+  /** The split is on and the surface's action policy allows it. */
+  splitShown: boolean
   split: number
   onSplitChange: (split: number) => void
   onSplitReset?: () => void
   disabled: boolean
 }) {
   const { t } = useI18n()
-  const look = useConfirmedLookValue()
   const title = useActiveLookValue()?.title ?? ''
-  const intensity = useRawToolIntensity()
-  const render = useReferenceRender({ look, intensity })
+  const render = useReferenceRenderState()
 
+  if (!render) return null
   if (render.status === 'unavailable') {
     return (
       <p
@@ -84,7 +82,7 @@ export function ReferenceRenderStage({
 
   const { header, neutral, processed } = render
   const withLook = processed !== null && viewMode !== 'original'
-  const compare = withLook && viewMode === 'compare'
+  const compare = withLook && splitShown
   const lookLabel = t('raw.reference.withLook', { name: title })
 
   return (

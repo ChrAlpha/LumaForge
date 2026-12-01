@@ -10,11 +10,11 @@ import { stubResizeObserver } from '~/test/resize-observer'
 
 import { CpuPreviewBanner } from '../components/CpuPreviewBanner'
 import { mobileLookControlsFixture } from '../components/mobile/mobile-look-controls.fixture'
-import { MobileEmptyState } from '../components/mobile/MobileEmptyState'
 import { MobileExportAction } from '../components/mobile/MobileExportAction'
 import { MobileExportPanel } from '../components/mobile/MobileExportPanel'
 import { MobileLookDeck } from '../components/mobile/MobileLookDeck'
 import { MobileModeDock } from '../components/mobile/MobileModeDock'
+import { MobileTopbar } from '../components/mobile/MobileTopbar'
 import {
   confirmedLookContract,
   pendingLookContract,
@@ -127,13 +127,19 @@ describe('raw lab accent grammar', () => {
   it('lights the engine readiness dot Lab Green only once the engine is ready', () => {
     for (const state of ['ready', 'pending', 'idle', 'failed'] as const) {
       const { container } = render(
-        <MobileEmptyState
+        <MobileTopbar
+          hasImage={false}
           runtimeReadinessState={state}
+          fileName=""
+          fileMeta=""
+          histogramShown={false}
+          onToggleHistogram={vi.fn()}
           onReplaceFile={vi.fn()}
-          onPrepareRuntime={vi.fn()}
+          onOpenFileDetails={vi.fn()}
+          onResetSession={vi.fn()}
         />,
       )
-      const dot = container.querySelector('[data-mobile-empty-readiness-dot]')!
+      const dot = container.querySelector('[data-mobile-readiness-dot]')!
       if (state === 'ready') expect(dot.outerHTML).toMatch(/bg-lf-green/)
       else expect(dot.outerHTML, state).not.toMatch(/lf-green/)
       cleanup()
@@ -154,6 +160,7 @@ describe('raw lab accent grammar', () => {
   it('keeps amber and readiness green off the mode tabs', () => {
     render(
       <MobileModeDock
+        tabs
         mode="look"
         expanded
         onModeChange={vi.fn()}

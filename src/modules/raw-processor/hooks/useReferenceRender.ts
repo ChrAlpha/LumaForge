@@ -6,10 +6,9 @@ import type {
 } from '@lumaforge/render-engine/preview'
 import {
   CpuPreviewClient,
-  decodeReferenceFrame,
   resolvePreviewColorPlan,
 } from '@lumaforge/render-engine/preview'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 /** The bundled frame reference renders draw looks on (see `pnpm reference-frame:derive`). */
 export const REFERENCE_FRAME_URL = new URL(
@@ -40,14 +39,18 @@ interface LoadedReference {
  * neutral user intent at the given strength, since Adjust edits belong to a
  * photo. A frame of a replaced look never stands in for the current one;
  * an older strength of the same look may, until the newest render lands.
+ * The page fetches the frame and the worker decodes it, so this thread never
+ * inflates or hashes its samples. Disabled, it holds no frame and no worker.
  */
 export function useReferenceRender({
   look,
   intensity,
+  enabled,
 }: {
   look: Look | null
   intensity: number
-}): ReferenceRender {
+  enabled: boolean
+}): ReferenceRender | null {
   const [loaded, setLoaded] = useState<LoadedReference | null>(null)
   const [failed, setFailed] = useState(false)
   const [neutral, setNeutral] = useState<CpuPreviewFrame | null>(null)
@@ -58,8 +61,9 @@ export function useReferenceRender({
   // The look each outstanding processed render draws.
   const requestLooksRef = useRef(new WeakMap<object, Look>())
 
-  // The frame loads once per mount; its worker ends with the mount.
+  // The frame loads once while enabled; its worker ends when it is not.
   useEffect(() => {
+    if (!enabled) return
     const abort = new AbortController()
     const client = new CpuPreviewClient()
     client.onError(() => setFailed(true))
@@ -77,18 +81,10 @@ export function useReferenceRender({
         signal: abort.signal,
       })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const decoded = await decodeReferenceFrame(
+      const header = await client.loadReferenceFrame(
         new Uint8Array(await response.arrayBuffer()),
       )
       if (abort.signal.aborted) return
-      if (decoded.kind !== 'frame') throw new Error(decoded.message)
-      const { header, data } = decoded.frame
-      client.loadSource({
-        sourceId: header.frame_sha256,
-        width: header.width,
-        height: header.height,
-        data,
-      })
       client.requestRender({
         variant: 'neutral',
         graph: resolvePreviewColorPlan({
@@ -112,7 +108,7 @@ export function useReferenceRender({
       setNeutral(null)
       setProcessed(null)
     }
-  }, [])
+  }, [enabled])
 
   useEffect(() => {
     if (!loaded || !look) return
@@ -133,12 +129,13 @@ export function useReferenceRender({
     loaded.client.requestRender(request)
   }, [loaded, look, intensity])
 
-  if (failed) return { status: 'unavailable' }
-  if (!loaded || !neutral) return { status: 'loading' }
-  return {
-    status: 'ready',
-    header: loaded.header,
-    neutral,
-    processed: look && processed?.look === look ? processed.frame : null,
-  }
+  const drawn = look && processed?.look === look ? processed.frame : null
+  // One value per state, so a strength step that has not drawn yet renders
+  // nothing that reads it.
+  return useMemo((): ReferenceRender | null => {
+    if (!enabled) return null
+    if (failed) return { status: 'unavailable' }
+    if (!loaded || !neutral) return { status: 'loading' }
+    return { status: 'ready', header: loaded.header, neutral, processed: drawn }
+  }, [drawn, enabled, failed, loaded, neutral])
 }

@@ -14,6 +14,7 @@ import { LOOK_STANDING_COPY } from '../../../services/look/active-look'
 import type { LookPageFact } from '../../../services/look/look-page-facts'
 import { lookPageFacts } from '../../../services/look/look-page-facts'
 import type { PreviewLookReason } from '../../../services/surface/raw-reason'
+import type { LookStage } from '../../ReferenceRenderContext'
 import { LUTProfileStatus } from '../lut/LUTProfileStatus'
 
 /** One fact of the look page: a term and its value, which never wraps. */
@@ -58,7 +59,7 @@ function FactRow({ fact }: { fact: LookPageFact }) {
 export const LookPage = memo(
   ({
     page,
-    hasImage,
+    stage,
     lookContract,
     previewLookReason,
     disabled,
@@ -70,8 +71,8 @@ export const LookPage = memo(
     onClear,
   }: {
     page: LookPageState | null
-    /** A photo is open: without a look the page points to choosing one. */
-    hasImage: boolean
+    /** What a look draws on, which the page names without a look. */
+    stage: LookStage
     lookContract: LookContractState | null
     previewLookReason: PreviewLookReason | null
     /** Looks cannot change now (an export runs or holds the preview). */
@@ -92,7 +93,11 @@ export const LookPage = memo(
           className="m-0 text-[0.72rem] leading-relaxed text-lf-on-surface/72"
           data-raw-look-page="empty"
         >
-          {hasImage ? t('raw.look.emptyWithPhoto') : t('raw.lutContract.empty')}
+          {stage === 'photo'
+            ? t('raw.look.emptyWithPhoto')
+            : stage === 'scene'
+              ? t('raw.look.emptyScene')
+              : t('raw.look.emptyNoScene')}
         </p>
       )
     }

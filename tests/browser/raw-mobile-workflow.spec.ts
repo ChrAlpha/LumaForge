@@ -51,6 +51,7 @@ import {
   lookStrip,
   nudgeExposure,
   openLab,
+  openRawAction,
   openTool,
   restoreButton,
   splitSlider,
@@ -88,12 +89,23 @@ const PRE_EXPORT_OWNERS = [
   'lut-fetch',
 ]
 
-/** The mobile lab on the CPU preview, forced on Chromium. */
-async function openMobileCpuLab(page: Page, testInfo: TestInfo) {
+/**
+ * A phone on the CPU preview (forced on Chromium) with `rawPath` open. The
+ * notice speaks of the photo's preview, so it arrives with the photo; the
+ * reference scene before it has none.
+ */
+async function openMobileCpuLab(
+  page: Page,
+  testInfo: TestInfo,
+  rawPath: string,
+) {
   await openLab(page, testInfo, {
     surface: 'mobile',
     path: isChromium(testInfo) ? '/raw?forcePreview=cpu' : '/raw',
   })
+  await expect(page.locator('[data-raw-reference-caption]')).toBeVisible()
+  await expect(page.locator('[data-cpu-preview-banner]')).toHaveCount(0)
+  await loadRaw(page, rawPath)
   await expect(page.locator('[data-cpu-preview-banner]')).toBeVisible()
   await expect(page.getByText(/GPU preview unavailable/)).toBeVisible()
 }
@@ -411,8 +423,7 @@ test('mobile CPU lab: tools stay in the dock, compare on the stage lens and Expo
 }, testInfo) => {
   const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
   testInfo.setTimeout(240_000)
-  await openMobileCpuLab(page, testInfo)
-  await loadRaw(page, rawPath)
+  await openMobileCpuLab(page, testInfo, rawPath)
 
   // The dock holds the three tools and nothing else.
   await expect(dockTabs(page)).toHaveText(['Look', 'Adjust', 'Transform'])
@@ -591,8 +602,7 @@ test('the More menu holds real actions; support and measured facts read in the t
 }, testInfo) => {
   const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
   testInfo.setTimeout(240_000)
-  await openMobileCpuLab(page, testInfo)
-  await loadRaw(page, rawPath)
+  await openMobileCpuLab(page, testInfo, rawPath)
 
   // The topbar names the support level beside the camera rather than by
   // colour alone.
@@ -1081,11 +1091,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
     .getByRole('alertdialog', { name: 'Reset session' })
     .getByRole('button', { name: 'Reset session' })
     .click()
-  await expect(
-    page.getByRole('button', { name: 'Browse RAW files' }),
-  ).toBeVisible({
-    timeout: 30_000,
-  })
+  await expect(openRawAction(page)).toBeVisible({ timeout: 30_000 })
   await expect
     .poll(async () =>
       eventPayload((await readTrace(page)).exportEvents, 'resource-cleanup'),

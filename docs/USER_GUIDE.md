@@ -23,9 +23,13 @@ upload, native helper, license manager, or local daemon.
 
 ## 2. Load One RAW File
 
-Drop a RAW file into the lab or use the file picker. LumaForge is built around a
-single-photo workflow, so start with one source file rather than a folder or
-batch.
+Drop a RAW file into the lab or use the file picker; on a phone, Open RAW in
+the top bar picks one. LumaForge is built around a single-photo workflow, so
+start with one source file rather than a folder or batch.
+
+Until a RAW is open, the lab shows a reference scene, a real photograph that
+ships with it, with the look you chose on it, on a computer and a phone alike.
+You can try, keep and compare looks there before you pick a photo.
 
 Supported files depend on what the browser runtime can inspect and decode.
 Common camera RAW extensions such as `.arw`, `.nef`, `.raf`, `.rw2`, `.orf`,
@@ -71,18 +75,19 @@ as its untouched source plus a contract file, which `lmfg look ingest <source>
 --contract <file>` reads back to the same look. Choose a look under Looks to
 apply it again later.
 
-On a phone the same rules hold. The Look strip lists the looks you keep
-beside the catalogs, and the line under it offers Keep once the look on the
-photo has its contract and is not kept yet, while this browser can keep
-looks. Looks, at the end of that line, lists the looks you keep
-and the catalogs. Tap the look on the photo in the strip for its page: where
+On a phone the same rules hold, before a photo too. The Look strip lists the
+looks you keep beside the catalogs, and the line under it offers Keep once
+the look on the photo has its contract and is not kept yet, while this
+browser can keep looks. Looks, at the end of that line, lists the looks you
+keep and the catalogs. Tap the look on the photo in the strip for its page: where
 it stands, its source and identity, Change contract, and Keep, Export, Remove
 and Clear.
 
 Online LUT catalogs are requested only when a view that lists them opens, such
 as a catalog source under Looks on a computer, or the Look strip or Looks
-sheet on a phone. A shared `?luts=` link loads the catalog it names
-right away. A catalog that fails to load waits until you choose Retry or
+sheet on a phone. The Look strip is on a phone's first screen, so there its
+catalogs load as the lab opens. A shared `?luts=` link loads the catalog it
+names right away. A catalog that fails to load waits until you choose Retry or
 Refresh.
 
 Good defaults:

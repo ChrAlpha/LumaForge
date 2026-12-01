@@ -66,8 +66,8 @@ export function getCpuNoticePlacement(
     : 'below'
 }
 
-// The photo rect never starts above the topbar's bottom edge (the empty
-// state is full bleed, so its photo top is 0).
+// The notice never starts above the topbar's bottom edge, though the photo
+// rect's top reads 0 before the layout measures and in immersive.
 const CPU_NOTICE_TOP =
   'max(var(--raw-photo-top, 0px), var(--raw-topbar-height, 0px))'
 

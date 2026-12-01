@@ -27,6 +27,7 @@ import {
 } from './components/RawToolSurface'
 import { RawTransformOverlay } from './components/RawTransformOverlay'
 import { RawWorkflowToolProvider } from './components/RawWorkflowToolProvider'
+import { ReferenceRenderProvider } from './components/ReferenceRenderContext'
 import { WorkspaceHeader } from './components/WorkspaceHeader'
 import { useRawProcessorViewController } from './hooks/useRawProcessorViewController'
 import { useRawTransformFeature } from './hooks/useRawTransformFeature'
@@ -180,42 +181,49 @@ function RawProcessorViewInner({
           onExport={view.handleExport}
           onPrepareRuntime={view.triggerRawRuntimePrewarm}
         >
-          {/* The grid places its children in order: the library column when
-            it is wide enough for one, the stage, then the tool rail. */}
-          {!isMobileSurface && <DesktopLookLibraryColumn />}
-          <RawPreviewStageSurface
-            workflow={workflow}
-            isCpuMode={view.isCpuMode}
-            isProcessing={view.isProcessing}
-            runtimeReadinessState={view.runtimeReadinessState}
-            onPrepareRuntime={view.triggerRawRuntimePrewarm}
-            onRawDrop={view.handleFileDrop}
-            onStatsUpdate={view.handleStatsUpdate}
-            onPipelineChange={view.handlePipelineChange}
-            onPreviewFrameChange={view.setPreviewFrameEl}
-            onCpuProcessedFrame={transform.setCpuFrame}
-            onCompareReset={view.handleCompareReset}
-            transformActive={transform.active}
-            transformOverlayShown={transform.showOverlay}
-            viewportInteractionDisabled={transform.showOverlay}
-            // Mobile has no room for the CPU stage's own toggle row under the
-            // photo; its compare lens drives original / processed instead.
-            cpuVariant={
-              isMobileSurface
-                ? cpuPreviewVariantForViewMode(workflow.viewMode)
-                : undefined
+          <ReferenceRenderProvider
+            photoOpen={hasImage}
+            photoLoading={
+              view.isProcessing && workflow.loadedImage.file !== null
             }
-          />
+          >
+            {/* The grid places its children in order: the library column when
+            it is wide enough for one, the stage, then the tool rail. */}
+            {!isMobileSurface && <DesktopLookLibraryColumn />}
+            <RawPreviewStageSurface
+              workflow={workflow}
+              isCpuMode={view.isCpuMode}
+              isProcessing={view.isProcessing}
+              runtimeReadinessState={view.runtimeReadinessState}
+              onPrepareRuntime={view.triggerRawRuntimePrewarm}
+              onRawDrop={view.handleFileDrop}
+              onStatsUpdate={view.handleStatsUpdate}
+              onPipelineChange={view.handlePipelineChange}
+              onPreviewFrameChange={view.setPreviewFrameEl}
+              onCpuProcessedFrame={transform.setCpuFrame}
+              onCompareReset={view.handleCompareReset}
+              transformActive={transform.active}
+              transformOverlayShown={transform.showOverlay}
+              viewportInteractionDisabled={transform.showOverlay}
+              // Mobile has no room for the CPU stage's own toggle row under the
+              // photo; its compare lens drives original / processed instead.
+              cpuVariant={
+                isMobileSurface
+                  ? cpuPreviewVariantForViewMode(workflow.viewMode)
+                  : undefined
+              }
+            />
 
-          <PreviewHistogramRunner
-            decodedImageRef={workflow.decodedImageRef}
-            decodedFrame={workflow.decodedFrame}
-            params={workflow.params}
-            lutData={workflow.lutData}
-            displaySource={workflow.displaySource}
-          />
+            <PreviewHistogramRunner
+              decodedImageRef={workflow.decodedImageRef}
+              decodedFrame={workflow.decodedFrame}
+              params={workflow.params}
+              lutData={workflow.lutData}
+              displaySource={workflow.displaySource}
+            />
 
-          <RawToolSurface />
+            <RawToolSurface />
+          </ReferenceRenderProvider>
         </RawWorkflowToolProvider>
       </div>
 

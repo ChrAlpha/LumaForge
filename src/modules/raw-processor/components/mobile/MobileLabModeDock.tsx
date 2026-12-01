@@ -19,6 +19,7 @@ import { TransformListPanel } from './TransformListPanel'
 export function MobileLabModeDock({
   transform,
   availability,
+  tabs,
   mode,
   exportOpen,
   panelVisibleWhileDisabled,
@@ -44,6 +45,8 @@ export function MobileLabModeDock({
    * gated separately, by `disabled`.
    */
   availability: ToolAvailability
+  /** The tab bar is on screen: a photo is open and every tool with it. */
+  tabs: boolean
   mode: MobileMode
   /** The export panel holds the deck instead of the active tool's panel. */
   exportOpen: boolean
@@ -71,6 +74,7 @@ export function MobileLabModeDock({
   return (
     <MobileModeDock
       showTransform={Boolean(transform)}
+      tabs={tabs}
       mode={mode}
       exportOpen={exportOpen}
       panelVisibleWhileDisabled={panelVisibleWhileDisabled}

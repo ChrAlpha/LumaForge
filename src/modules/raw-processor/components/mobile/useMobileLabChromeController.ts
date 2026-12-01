@@ -220,10 +220,13 @@ export function useMobileLabChromeController({
     setPeeking(false)
   }, [handoffActive, resetTransientChrome])
 
+  // The stage shows the split only while the lens holds it open, over the
+  // photo or the reference scene. A reset leaves the scene the view it had
+  // before the photo, which the lens closed with the photo did not open.
   useEffect(() => {
-    if (!hasImage || compareSplitOpen || viewMode !== 'compare') return
+    if (compareSplitOpen || viewMode !== 'compare') return
     requestViewMode('processed')
-  }, [compareSplitOpen, hasImage, requestViewMode, viewMode])
+  }, [compareSplitOpen, requestViewMode, viewMode])
 
   useEffect(() => {
     const shouldActivate =

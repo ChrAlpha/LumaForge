@@ -6,12 +6,15 @@ import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow'
 import { RawPreviewStageSurface } from './RawPreviewStageSurface'
+import { RawWorkflowContext } from './RawWorkflowContext'
+import { toolAvailabilityFixture } from './tool-availability.fixture'
 
 const stageProps = vi.hoisted(() => ({
   cpu: [] as Array<Record<string, unknown>>,
   gpu: [] as Array<Record<string, unknown>>,
   splitHandle: [] as Array<Record<string, unknown>>,
   reference: 0,
+  referenceSplitShown: [] as boolean[],
 }))
 
 vi.mock('./RawCpuPreviewStage', () => ({
@@ -27,8 +30,9 @@ vi.mock('./PreviewCanvas', () => ({
   },
 }))
 vi.mock('./ReferenceRenderStage', () => ({
-  ReferenceRenderStage: () => {
+  ReferenceRenderStage: (props: { splitShown: boolean }) => {
     stageProps.reference += 1
+    stageProps.referenceSplitShown.push(props.splitShown)
     return <div data-testid="reference-render" />
   },
 }))
@@ -103,27 +107,44 @@ function renderSurface(
     isProcessing = false,
     cpuVariant,
     onCompareReset,
+    lookTitle = 'Warm',
+    transformActive = false,
   }: {
     isCpuMode?: boolean
     isProcessing?: boolean
     cpuVariant?: 'processed' | 'neutral'
     onCompareReset?: () => void
+    /** The active look that draws; null without one. */
+    lookTitle?: string | null
+    transformActive?: boolean
   } = {},
 ) {
+  // The split handle follows the provider's availability for this surface.
+  const toolAvailability = toolAvailabilityFixture({
+    hasImage: current.hasImage,
+    isProcessing,
+    previewSuspended: current.previewSuspended,
+    compareSupported: !isCpuMode,
+    transform: { active: transformActive, exportBlock: null },
+    lookTitle,
+  })
   return render(
-    <RawPreviewStageSurface
-      workflow={current}
-      isCpuMode={isCpuMode}
-      isProcessing={isProcessing}
-      runtimeReadinessState={{ status: 'ready' } as never}
-      onPrepareRuntime={vi.fn()}
-      onRawDrop={vi.fn()}
-      onStatsUpdate={vi.fn()}
-      onPipelineChange={vi.fn()}
-      onPreviewFrameChange={vi.fn()}
-      cpuVariant={cpuVariant}
-      onCompareReset={onCompareReset}
-    />,
+    <RawWorkflowContext value={{ toolAvailability } as never}>
+      <RawPreviewStageSurface
+        workflow={current}
+        isCpuMode={isCpuMode}
+        isProcessing={isProcessing}
+        runtimeReadinessState={{ status: 'ready' } as never}
+        onPrepareRuntime={vi.fn()}
+        onRawDrop={vi.fn()}
+        onStatsUpdate={vi.fn()}
+        onPipelineChange={vi.fn()}
+        onPreviewFrameChange={vi.fn()}
+        cpuVariant={cpuVariant}
+        onCompareReset={onCompareReset}
+        transformActive={transformActive}
+      />
+    </RawWorkflowContext>,
   )
 }
 
@@ -230,6 +251,14 @@ describe('rawPreviewStageSurface in GPU preview mode', () => {
     expect(current.setCompareSplit).toHaveBeenLastCalledWith(0.64)
   })
 
+  it('shows no split handle in compare while the surface refuses the split', () => {
+    renderSurface(workflow({ viewMode: 'compare' }), {
+      isCpuMode: false,
+      transformActive: true,
+    })
+    expect(screen.queryByTestId('split-handle')).toBeNull()
+  })
+
   it('hands the split handle the compare reset as its one reset transaction', () => {
     const current = workflow({ viewMode: 'compare', compareSplit: 0.4 })
     const onCompareReset = vi.fn()
@@ -277,6 +306,28 @@ describe('rawPreviewStageSurface before a source', () => {
   afterEach(() => {
     cleanup()
     stageProps.reference = 0
+    stageProps.referenceSplitShown.length = 0
+  })
+
+  it('shows the reference split where the surface allows one, not from the view mode alone', () => {
+    const empty = workflow({
+      hasImage: false,
+      loadedImage: { file: null, metadata: null },
+      viewMode: 'compare',
+    })
+    renderSurface(empty, { isCpuMode: true })
+    expect(stageProps.referenceSplitShown.at(-1)).toBe(true)
+    cleanup()
+
+    // Without a look that draws there is nothing to split.
+    renderSurface(empty, { isCpuMode: false, lookTitle: null })
+    expect(stageProps.referenceSplitShown.at(-1)).toBe(false)
+    cleanup()
+
+    renderSurface(workflow({ ...empty, viewMode: 'processed' }), {
+      isCpuMode: false,
+    })
+    expect(stageProps.referenceSplitShown.at(-1)).toBe(false)
   })
 
   it('draws the reference render only while no RAW is opened or loading', () => {

@@ -13,7 +13,8 @@ function renderLens(
 ) {
   const props = {
     splitOn: false,
-    disabled: false,
+    subject: 'photo' as const,
+    refusal: null,
     onToggle: vi.fn(),
     onPeekStart: vi.fn(),
     onPeekEnd: vi.fn(),
@@ -139,7 +140,7 @@ describe('mobileCompareLens', () => {
 
   it('explains a Transform block on tap instead of comparing', () => {
     vi.useFakeTimers()
-    const { lens, props } = renderLens({ disabled: true })
+    const { lens, props } = renderLens({ refusal: 'transform-compare' })
     expect(lens).toHaveAttribute('data-state', 'disabled')
     expect(lens).toHaveAttribute('aria-disabled', 'true')
     expect(lens).toBeEnabled()
@@ -163,13 +164,61 @@ describe('mobileCompareLens', () => {
     expect(status).not.toHaveTextContent(/transform applied/i)
   })
 
+  it.each([
+    {
+      refusal: 'no-look' as const,
+      copy: 'Choose a look to compare it on the scene',
+    },
+    {
+      refusal: 'look-contract' as const,
+      copy: 'Choose a contract this look can use to compare it',
+    },
+  ])(
+    'says on the reference scene what keeps it from comparing: $refusal',
+    ({ refusal, copy }) => {
+      const { lens } = renderLens({ subject: 'scene', refusal })
+      expect(lens).toHaveAccessibleDescription(copy)
+      tap(lens)
+      expect(screen.getByRole('status')).toHaveTextContent(copy)
+    },
+  )
+
+  it('names the scene gestures, and keeps the first-run hint for a lens that works', () => {
+    localStorage.clear()
+    const props = {
+      mode: 'split' as const,
+      splitOn: false,
+      subject: 'scene' as const,
+      onToggle: vi.fn(),
+      onPeekStart: vi.fn(),
+      onPeekEnd: vi.fn(),
+    }
+    const { rerender } = render(
+      <MobileCompareLens {...props} refusal="no-look" />,
+    )
+    // Off: the hint waits, unseen.
+    expect(document.querySelector('[data-mobile-compare-lens-hint]')).toBeNull()
+    expect(localStorage.getItem(LENS_HINT_STORAGE_KEY)).toBeNull()
+
+    rerender(<MobileCompareLens {...props} refusal={null} />)
+    const lens = screen.getByRole('button', { name: 'Split compare' })
+    expect(lens).toHaveAccessibleDescription(
+      'Tap to split · hold to see it without the look',
+    )
+    expect(
+      document.querySelector('[data-mobile-compare-lens-hint="intro"]'),
+    ).toHaveTextContent('Tap to split · hold to see it without the look')
+    expect(localStorage.getItem(LENS_HINT_STORAGE_KEY)).not.toBeNull()
+  })
+
   it('becomes a pressed original toggle where there is no split surface', () => {
     const onToggle = vi.fn()
     const { rerender } = render(
       <MobileCompareLens
         mode="original"
         splitOn={false}
-        disabled={false}
+        subject="photo"
+        refusal={null}
         onToggle={onToggle}
         onPeekStart={vi.fn()}
         onPeekEnd={vi.fn()}
@@ -189,7 +238,8 @@ describe('mobileCompareLens', () => {
       <MobileCompareLens
         mode="original"
         splitOn
-        disabled={false}
+        subject="photo"
+        refusal={null}
         onToggle={onToggle}
         onPeekStart={vi.fn()}
         onPeekEnd={vi.fn()}
@@ -270,7 +320,10 @@ describe('mobileCompareLens', () => {
   })
 
   it('drops a hint below the lens, right-aligned to the circle, on a narrow photo', () => {
-    const { lens } = renderLens({ disabled: true, hintPlacement: 'below' })
+    const { lens } = renderLens({
+      refusal: 'transform-compare',
+      hintPlacement: 'below',
+    })
     tap(lens)
     const slot = document.querySelector('[data-mobile-compare-lens-hint-slot]')
     expect(slot).toHaveAttribute('data-mobile-compare-lens-hint-slot', 'below')

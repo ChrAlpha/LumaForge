@@ -29,6 +29,7 @@ import {
   previewLookReasonContractSide,
   strengthLookReason,
 } from '../../services/surface/raw-reason'
+import type { LookStage } from '../ReferenceRenderContext'
 import type { ScrubFieldId } from './AdjustListPanel'
 import { handLostFocusTo } from './focus-handoff'
 import { buildLookStripItems } from './mobile-look-strip'
@@ -45,6 +46,8 @@ const STRENGTH_REASON_MS = 2500
 
 /** Everything the mobile Look tool and the Looks sheet read and drive. */
 export interface MobileLookControls {
+  /** What the look draws on: the photo, or before one the reference scene. */
+  stage: LookStage
   /** What the look page shows of the active look; null without one. */
   page: LookPageState | null
   /** The looks the library keeps. */
@@ -354,6 +357,7 @@ export function MobileLookDeck(props: {
       >
         <MobileLookFooter
           lookApplied={lookApplied}
+          stage={look.stage}
           contractView={editor.contractView}
           previewLookReason={look.previewLookReason}
           contractFixed={look.lookContract?.fixed ?? false}

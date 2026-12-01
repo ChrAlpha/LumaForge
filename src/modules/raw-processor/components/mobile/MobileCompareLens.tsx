@@ -4,12 +4,25 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { clsxm } from '~/lib/cn'
+import type { MessageKey } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 import { surfaceFade } from '~/lib/spring'
 
 import { TAP_SPRING } from '../../motion'
+import type { RawReasonCode } from '../../services/surface/raw-reason'
+import { RAW_REASON_COPY } from '../../services/surface/raw-reason'
 import type { MobileCompareLensMode } from './useMobileLabChromeController'
 import { LONG_PRESS_MS, TAP_SLOP_PX } from './useMobilePreviewGestures'
+
+/**
+ * What a tap on a lens that is off says. Before a photo only the look can
+ * keep the scene from comparing; the strength copy would name the wrong
+ * control.
+ */
+const LENS_REFUSAL_COPY: Partial<Record<RawReasonCode, MessageKey>> = {
+  'no-look': 'raw.mobile.compare.noLook',
+  'look-contract': 'raw.mobile.compare.lookContract',
+}
 
 /**
  * Where the lens sits, as CSS variables on the mobile chrome. The values
@@ -108,8 +121,13 @@ export function MobileCompareLens(props: {
   mode?: MobileCompareLensMode
   /** The split is open, or (`original` mode) the original is pinned. */
   splitOn: boolean
-  /** A committed Transform cannot be compared; a tap explains why. */
-  disabled: boolean
+  /**
+   * What the lens compares: the photo, or before one the reference scene
+   * with and without the look.
+   */
+  subject: 'photo' | 'scene'
+  /** Why the lens is off (a committed Transform, no look to compare), which a tap explains; null while it works. */
+  refusal: RawReasonCode | null
   onToggle: () => void
   onPeekStart: () => void
   onPeekEnd: () => void
@@ -117,6 +135,7 @@ export function MobileCompareLens(props: {
   hintPlacement?: LensHintPlacement
 }) {
   const { t } = useI18n()
+  const disabled = props.refusal !== null
   const originalMode = props.mode === 'original'
   const hintBelow = props.hintPlacement === 'below'
   const reduced = useReducedMotion() ?? false
@@ -154,13 +173,14 @@ export function MobileCompareLens(props: {
     [],
   )
 
-  // First image on this device: name both gestures once, then get out of
-  // the way after a few seconds or the first touch anywhere.
+  // The first time the lens works on this device: name both gestures once,
+  // then get out of the way after a few seconds or the first touch
+  // anywhere. A lens that is off keeps the hint for one that works.
   useEffect(() => {
-    if (readLensHintSeen()) return
+    if (disabled || readLensHintSeen()) return
     markLensHintSeen()
     setIntroHint(true)
-  }, [])
+  }, [disabled])
 
   useEffect(() => {
     if (!introHint) return
@@ -201,7 +221,7 @@ export function MobileCompareLens(props: {
     // it, so a peek always ends cleanly.
     tryCapture(event.currentTarget, event.pointerId)
     clearHoldTimer()
-    if (props.disabled) return
+    if (disabled) return
     holdTimer.current = setTimeout(() => {
       holdTimer.current = null
       if (!press.current) return
@@ -243,22 +263,24 @@ export function MobileCompareLens(props: {
       return
     }
     setIntroHint(false)
-    if (props.disabled) {
+    if (disabled) {
       setBlockedHint(true)
       return
     }
     props.onToggle()
   }
 
-  const state = props.disabled ? 'disabled' : props.splitOn ? 'on' : 'off'
-  const gestureHint = originalMode
-    ? t('raw.mobile.compare.originalHint')
-    : t('raw.mobile.compare.lensHint')
-  const hint = blockedHint
-    ? t('raw.mobile.compare.unavailable')
-    : introHint
-      ? gestureHint
-      : null
+  const state = disabled ? 'disabled' : props.splitOn ? 'on' : 'off'
+  const gestureHint =
+    props.subject === 'scene'
+      ? t('raw.mobile.compare.sceneHint')
+      : originalMode
+        ? t('raw.mobile.compare.originalHint')
+        : t('raw.mobile.compare.lensHint')
+  const refusalCopy = props.refusal
+    ? t(LENS_REFUSAL_COPY[props.refusal] ?? RAW_REASON_COPY[props.refusal])
+    : null
+  const hint = blockedHint ? refusalCopy : introHint ? gestureHint : null
   const LensIcon = originalMode ? Contrast : Columns2
 
   return (
@@ -323,7 +345,7 @@ export function MobileCompareLens(props: {
         </AnimatePresence>
       </div>
       <span id={descriptionId} className="sr-only">
-        {props.disabled ? t('raw.mobile.compare.unavailable') : gestureHint}
+        {refusalCopy ?? gestureHint}
       </span>
       <m.button
         type="button"
@@ -336,7 +358,7 @@ export function MobileCompareLens(props: {
             : t('raw.mobile.compare.split')
         }
         aria-pressed={props.splitOn}
-        aria-disabled={props.disabled || undefined}
+        aria-disabled={disabled || undefined}
         aria-describedby={descriptionId}
         whileTap={{ y: 0.5 }}
         transition={TAP_SPRING}
@@ -360,7 +382,7 @@ export function MobileCompareLens(props: {
         onClick={onClick}
         className={clsxm(
           'group pointer-events-auto grid size-11 shrink-0 touch-none select-none place-items-center rounded-full outline-none [-webkit-touch-callout:none]',
-          props.disabled && 'cursor-not-allowed',
+          disabled && 'cursor-not-allowed',
         )}
       >
         <span
@@ -373,10 +395,10 @@ export function MobileCompareLens(props: {
                 // original) is on.
                 'bg-[oklch(0.96_0.006_255/0.9)] text-lf-surface shadow-[0_1px_6px_oklch(0.04_0.006_255/0.4)]'
               : 'bg-[oklch(0.1_0.006_255/0.72)] text-lf-on-photo-ink shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.2)] backdrop-blur-background',
-            !props.disabled &&
+            !disabled &&
               !props.splitOn &&
               'group-hover:shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.36)] group-active:bg-[oklch(0.14_0.006_255/0.8)]',
-            props.disabled && 'opacity-40',
+            disabled && 'opacity-40',
           )}
         >
           <LensIcon className="size-4" />

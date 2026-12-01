@@ -938,7 +938,6 @@ for (const surface of ['mobile', 'desktop'] as const) {
     await openLab(page, testInfo, { surface, path: '/' })
     await seedInterruptedExport(page, testInfo, rawPath)
     await page.goto(isChromium(testInfo) ? '/raw?forcePreview=cpu' : '/raw')
-    await expect(page.locator('[data-cpu-preview-banner]')).toBeVisible()
     // Loading the RAW opens the one file chooser this test expects.
     let choosers = 0
     page.on('filechooser', () => {
@@ -946,6 +945,8 @@ for (const surface of ['mobile', 'desktop'] as const) {
     })
     await loadRaw(page, rawPath)
     expect(choosers).toBe(1)
+    // The CPU preview runs it; a phone's notice arrives with the photo.
+    await expect(page.locator('[data-cpu-preview-banner]')).toBeVisible()
 
     await openTool(page, 'Export')
     const panel = exportSurface(page)

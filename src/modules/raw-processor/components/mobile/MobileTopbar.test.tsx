@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
+import { SUPPORTED_RAW_EXTENSIONS } from '~/lib/raw/decoder'
 
 import { MobileTopbar } from './MobileTopbar'
 
@@ -104,6 +105,25 @@ describe('mobileTopbar', () => {
     expect(onToggleHistogram).toHaveBeenCalledTimes(1)
     // Selecting an item closes the menu.
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
+  it('names the formats it opens and the engine readiness before a RAW, with Open RAW as its action', () => {
+    renderTopbar({
+      hasImage: false,
+      runtimeReadinessState: 'pending',
+      exportAction: <button type="button">Open RAW</button>,
+    })
+    expect(
+      screen.getByRole('heading', { name: 'LumaForge RAW Lab' }),
+    ).toBeInTheDocument()
+    // The state comes first, so a narrow line cuts the count, not the
+    // state, and its change is announced.
+    const readiness = screen.getByText('Engine waking')
+    expect(readiness).toHaveAttribute('aria-live', 'polite')
+    expect(readiness.parentElement).toHaveTextContent(
+      `Engine waking · ${SUPPORTED_RAW_EXTENSIONS.size} RAW formats`,
+    )
+    expect(screen.getByRole('button', { name: 'Open RAW' })).toBeInTheDocument()
   })
 
   it('offers only the language switch before a RAW is loaded', async () => {

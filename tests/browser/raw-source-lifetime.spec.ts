@@ -38,6 +38,7 @@ import {
   moveAwayFromToasts,
   nudgeExposure,
   openLab,
+  openRawAction,
   openTool,
   previewFrame,
   restoreButton,
@@ -793,11 +794,13 @@ test('runtime: an idle prewarmed runtime ends on its own, the next RAW warms a f
 }, testInfo) => {
   const rawPath = gateRawFixture(testInfo, PUBLIC_DNG)
   testInfo.setTimeout(240_000)
-  // The desktop empty stage shows the runtime's readiness; mobile has no
-  // such row, so there only the workers say it.
+  // The desktop empty stage shows the runtime's readiness, and the phone's
+  // topbar its dot beside Open RAW.
   await openLab(page, testInfo, { surface: 'project' })
-  const readiness = page.locator('[data-raw-runtime-readiness]')
   const desktop = !isMobile(page)
+  const readiness = page.locator(
+    desktop ? '[data-raw-runtime-readiness]' : '[data-mobile-readiness-dot]',
+  )
 
   // The page warms one runtime on its own, without a source.
   await expect
@@ -805,11 +808,9 @@ test('runtime: an idle prewarmed runtime ends on its own, the next RAW warms a f
       timeout: 30_000,
     })
     .toBe(1)
-  if (desktop) {
-    await expect(readiness).toHaveAttribute('data-state', 'ready', {
-      timeout: 60_000,
-    })
-  }
+  await expect(readiness).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  })
 
   // Nothing leases it, so the idle window ends it: an idle termination long
   // after its last answer, not an explicit one, and no source ever opened
@@ -825,15 +826,14 @@ test('runtime: an idle prewarmed runtime ends on its own, the next RAW warms a f
   expect(idle.terminatedAt! - idle.lastReplyAt!).toBeGreaterThanOrEqual(
     IDLE_GAP_MIN_MS,
   )
-  if (desktop) {
-    await expect(readiness).toHaveAttribute('data-state', 'idle')
-    // Pointing at the upload rewarms a fresh generation.
-    await uploadDock(page).hover({ position: { x: 24, y: 24 } })
-    await expect(readiness).toHaveAttribute('data-state', 'ready', {
-      timeout: 60_000,
-    })
-    expect(rawWorkers(await readTrace(page))).toHaveLength(2)
-  }
+  await expect(readiness).toHaveAttribute('data-state', 'idle')
+  // Pointing at the upload, or at Open RAW, rewarms a fresh generation.
+  if (desktop) await uploadDock(page).hover({ position: { x: 24, y: 24 } })
+  else await openRawAction(page).hover()
+  await expect(readiness).toHaveAttribute('data-state', 'ready', {
+    timeout: 60_000,
+  })
+  expect(rawWorkers(await readTrace(page))).toHaveLength(2)
 
   // The RAW loads on a runtime started after the idle one ended.
   await chooseRaw(page, rawPath)

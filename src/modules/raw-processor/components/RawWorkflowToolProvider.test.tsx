@@ -434,6 +434,19 @@ describe('rawWorkflowToolProvider stage facts', () => {
     expect(onCompareReset).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the reference scene split in the CPU preview before a source, where the scene draws its own', () => {
+    const view = renderProvider({
+      isCpuMode: true,
+      workflow: workflowFixture({ hasImage: false, viewMode: 'compare' }),
+    })
+    // The surfaces see the split the stage draws, so a lens that closed with
+    // a photo can put the scene back without one.
+    expect(view.result.current.surface).toMatchObject({
+      viewMode: 'compare',
+      compareSupported: true,
+    })
+  })
+
   it('reports the aspect the stage displays: the decoded preview, or the Transform frame drawn over it', () => {
     const view = renderProvider({
       workflow: workflowFixture({

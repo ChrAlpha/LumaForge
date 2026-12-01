@@ -675,19 +675,31 @@ cached. With no accepted frame the client is disposed, which ends its worker.
 
 ### Reference Render
 
-Before a RAW opens, the desktop stage draws the active look on the bundled
-reference frame (`src/modules/raw-processor/assets/reference-frame.bin`,
-892 x 672, about 2.1 MB). `src/modules/raw-processor/hooks/useReferenceRender.ts`
-fetches it when the empty desktop stage mounts, decodes it on the main
-thread, and hands one copy to a CPU preview worker of its own, which renders
-the frame without the look once and with it for each look and strength (the
-newest request waits behind the one in flight). It mounts only while no
-photo is on the stage and no RAW is loading: picking a RAW to open, or a
-replacement, unmounts it before the RAW's preview arrives, which aborts the
-download, disposes the worker and drops the frame, so a replacement never
-draws the reference between two photos. A reset, or a load that failed
-before any preview, mounts it again and the frame comes from the HTTP
-cache. The mobile surface never mounts it and downloads nothing.
+Before a RAW opens, the stage on both surfaces draws the active look on the
+bundled reference frame (`src/modules/raw-processor/assets/reference-frame.bin`,
+892 x 672, about 2.1 MB).
+`src/modules/raw-processor/components/ReferenceRenderContext.tsx` is its one
+owner, held by the `/raw` view.
+`src/modules/raw-processor/hooks/useReferenceRender.ts` fetches the frame and
+transfers the bytes to a CPU preview worker of its own. The worker decodes
+the frame and keeps it as its source, so the page's thread neither inflates
+nor hashes it. The worker renders the frame without the look once, and again
+with it for each look and strength; the newest request waits behind the one
+in flight.
+
+The owner holds the frame while no photo is on the stage, and a RAW loading
+neither starts nor ends it:
+- The first RAW's load keeps the frame, hidden behind the load, so a load
+  that fails before any preview shows the scene again without a fetch.
+- Once a RAW opens, the download is aborted, the worker disposed and the
+  frame dropped.
+- A replacement loads with no photo on screen and starts nothing, so no
+  scene appears between two photos.
+- A reset fetches the frame again, and unmount releases it.
+
+The surfaces read only the scene's state (loading, shown with its aspect, or
+absent) through a context of their own, so a strength step or a new frame
+renders the stage alone.
 
 ### Preview Histogram
 

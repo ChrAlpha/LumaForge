@@ -13,17 +13,22 @@ import {
   setColorIntent,
 } from '../state/workflow.atoms'
 import { testActiveLook } from '../test-support/builders'
+import { ReferenceRenderProvider } from './ReferenceRenderContext'
 import { ReferenceRenderStage } from './ReferenceRenderStage'
 
 const reference = vi.hoisted(() => ({
   current: { status: 'loading' } as ReferenceRender,
-  calls: [] as Array<{ look: unknown; intensity: number }>,
+  calls: [] as Array<{ look: unknown; intensity: number; enabled: boolean }>,
 }))
 
 vi.mock('../hooks/useReferenceRender', () => ({
-  useReferenceRender: (input: { look: unknown; intensity: number }) => {
+  useReferenceRender: (input: {
+    look: unknown
+    intensity: number
+    enabled: boolean
+  }) => {
     reference.calls.push(input)
-    return reference.current
+    return input.enabled ? reference.current : null
   },
 }))
 vi.mock('./CompareSplitHandle', () => ({
@@ -57,14 +62,21 @@ const frame = (): CpuPreviewFrame => ({
   height: 3,
 })
 
-function stage(viewMode: 'compare' | 'processed' | 'original' = 'compare') {
+/** The stage under its owner, with the split shown where the surface allows one. */
+function stage(
+  viewMode: 'compare' | 'processed' | 'original' = 'compare',
+  splitAllowed = true,
+) {
   return render(
-    <ReferenceRenderStage
-      viewMode={viewMode}
-      split={0.3}
-      onSplitChange={vi.fn()}
-      disabled={false}
-    />,
+    <ReferenceRenderProvider photoOpen={false} photoLoading={false}>
+      <ReferenceRenderStage
+        viewMode={viewMode}
+        splitShown={viewMode === 'compare' && splitAllowed}
+        split={0.3}
+        onSplitChange={vi.fn()}
+        disabled={false}
+      />
+    </ReferenceRenderProvider>,
   )
 }
 
@@ -89,6 +101,7 @@ describe('referenceRenderStage', () => {
     expect(reference.calls.at(-1)).toEqual({
       look: active.state.kind === 'look' ? active.state.look : null,
       intensity: 0.4,
+      enabled: true,
     })
   })
 
@@ -179,5 +192,39 @@ describe('referenceRenderStage', () => {
         .getAllByRole('img')
         .map((image) => image.getAttribute('aria-label')),
     ).toEqual(['Reference scene'])
+  })
+
+  it('shows no split where the surface refuses one, and draws the look alone', () => {
+    setActiveLook(testActiveLook({ title: 'Warm Fade' }))
+    reference.current = {
+      status: 'ready',
+      header,
+      neutral: frame(),
+      processed: frame(),
+    }
+    stage('compare', false)
+    expect(track()!.dataset.rawReferenceRender).toBe('look')
+    expect(screen.queryByTestId('split-handle')).toBeNull()
+  })
+
+  it('draws nothing while a photo is open', () => {
+    reference.current = {
+      status: 'ready',
+      header,
+      neutral: frame(),
+      processed: null,
+    }
+    render(
+      <ReferenceRenderProvider photoOpen photoLoading={false}>
+        <ReferenceRenderStage
+          viewMode="compare"
+          splitShown
+          split={0.3}
+          onSplitChange={vi.fn()}
+          disabled={false}
+        />
+      </ReferenceRenderProvider>,
+    )
+    expect(track()).toBeNull()
   })
 })

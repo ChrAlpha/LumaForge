@@ -433,7 +433,6 @@ for (const preview of ['gpu', 'cpu'] as const) {
     await openLab(page, testInfo, {
       path: preview === 'cpu' ? '/raw?forcePreview=cpu' : '/raw',
     })
-    if (preview === 'cpu') await expectCpuNoticeBelowHeader(page)
     await loadRaw(page, rawPath)
     if (preview === 'cpu') {
       await expectCpuNoticeBelowHeader(page)

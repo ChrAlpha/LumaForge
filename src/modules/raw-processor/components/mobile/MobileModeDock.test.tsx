@@ -9,6 +9,7 @@ describe('mobileModeDock', () => {
     const onModeChange = vi.fn()
     render(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         onModeChange={onModeChange}
@@ -36,9 +37,25 @@ describe('mobileModeDock', () => {
     expect(onModeChange).toHaveBeenCalledWith('look')
   })
 
+  it('shows the deck alone, with no tab bar, before a photo', () => {
+    render(
+      <MobileModeDock
+        tabs={false}
+        mode="look"
+        expanded
+        onModeChange={vi.fn()}
+        onCollapse={vi.fn()}
+        panel={<div data-testid="panel">look-panel</div>}
+      />,
+    )
+    expect(screen.getByTestId('panel')).toHaveTextContent('look-panel')
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
   it('adds Transform as the third tool when the feature exists', () => {
     render(
       <MobileModeDock
+        tabs
         mode="look"
         expanded
         showTransform
@@ -59,6 +76,7 @@ describe('mobileModeDock', () => {
     const onCollapse = vi.fn()
     render(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         exportOpen
@@ -89,10 +107,10 @@ describe('mobileModeDock', () => {
       onCollapse: vi.fn(),
       panel: <div data-testid="panel">export-progress</div>,
     }
-    const { rerender } = render(<MobileModeDock {...common} />)
+    const { rerender } = render(<MobileModeDock tabs {...common} />)
     expect(screen.queryByTestId('panel')).toBeNull()
 
-    rerender(<MobileModeDock {...common} panelVisibleWhileDisabled />)
+    rerender(<MobileModeDock tabs {...common} panelVisibleWhileDisabled />)
     expect(screen.getByTestId('panel')).toBeInTheDocument()
     for (const tab of screen.getAllByRole('tab')) expect(tab).toBeDisabled()
   })
@@ -100,6 +118,7 @@ describe('mobileModeDock', () => {
   it('keeps the bottom dock close to the visible mobile viewport edge', () => {
     render(
       <MobileModeDock
+        tabs
         mode="look"
         expanded
         onModeChange={vi.fn()}
@@ -117,6 +136,7 @@ describe('mobileModeDock', () => {
   it('takes its height from the stage layout and anchors natural content to the bottom', () => {
     const { rerender } = render(
       <MobileModeDock
+        tabs
         mode="look"
         exportOpen
         expanded
@@ -138,6 +158,7 @@ describe('mobileModeDock', () => {
 
     rerender(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         deckHeight={250}
@@ -158,6 +179,7 @@ describe('mobileModeDock', () => {
   it('dims the mode tabs while a slider scrub is active', () => {
     render(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         scrubbing
@@ -174,6 +196,7 @@ describe('mobileModeDock', () => {
   it('fades the dock panel backdrop while scrubbing so the photo dominates', () => {
     const { rerender } = render(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         onModeChange={vi.fn()}
@@ -188,6 +211,7 @@ describe('mobileModeDock', () => {
 
     rerender(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         scrubbing
@@ -205,6 +229,7 @@ describe('mobileModeDock', () => {
   it('overlays the expanded panel above the dock without growing the dock box', () => {
     render(
       <MobileModeDock
+        tabs
         mode="look"
         expanded
         onModeChange={vi.fn()}
@@ -224,6 +249,7 @@ describe('mobileModeDock', () => {
     const onCollapse = vi.fn()
     const { rerender } = render(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded={false}
         onModeChange={onModeChange}
@@ -237,6 +263,7 @@ describe('mobileModeDock', () => {
 
     rerender(
       <MobileModeDock
+        tabs
         mode="tone"
         expanded
         onModeChange={onModeChange}
@@ -256,12 +283,14 @@ describe('mobileModeDock', () => {
       onCollapse: vi.fn(),
       panel: <div>x</div>,
     }
-    const { rerender } = render(<MobileModeDock {...common} expanded={false} />)
+    const { rerender } = render(
+      <MobileModeDock tabs {...common} expanded={false} />,
+    )
     expect(
       screen.queryByRole('tab', { selected: true }),
     ).not.toBeInTheDocument()
 
-    rerender(<MobileModeDock {...common} expanded />)
+    rerender(<MobileModeDock tabs {...common} expanded />)
     expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(
       /adjust/i,
     )
@@ -318,6 +347,7 @@ describe('mobileModeDock measurements', () => {
       const onTabBarHeightChange = vi.fn()
       const { container } = render(
         <MobileModeDock
+          tabs
           mode="tone"
           expanded
           deckHeight={250}
@@ -345,6 +375,7 @@ describe('mobileModeDock measurements', () => {
       const onDeckNaturalHeightChange = vi.fn()
       const { container, rerender } = render(
         <MobileModeDock
+          tabs
           mode="look"
           expanded
           deckHeight={0}
@@ -365,6 +396,7 @@ describe('mobileModeDock measurements', () => {
       onDeckNaturalHeightChange.mockClear()
       rerender(
         <MobileModeDock
+          tabs
           mode="tone"
           expanded
           deckHeight={250}
