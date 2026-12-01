@@ -45,6 +45,7 @@
     "fixtures:diagnose-mobile-raw:ci": "node fixtures/scripts/diagnose-raw-compatibility.mjs --purpose=ci-smoke",
     "fixtures:fetch-public": "node fixtures/scripts/fetch-public-fixtures.mjs --purpose=ci-smoke",
     "fixtures:fetch-public:all": "node fixtures/scripts/fetch-public-fixtures.mjs --all",
+    "fixtures:fetch-reference": "node fixtures/scripts/fetch-public-fixtures.mjs --purpose=reference-frame",
     "native:fetch": "node native/scripts/fetch-sources.mjs",
     "native:verify": "node native/scripts/verify-native-artifacts.mjs",
     "native:check-window-normalization": "node native/scripts/check-window-normalization.mjs --profile desktop && node native/scripts/check-window-normalization.mjs --profile low-memory",

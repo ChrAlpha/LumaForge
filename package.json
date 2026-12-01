@@ -29,6 +29,8 @@
     "native:prepare": "node scripts/native-runtime/prepare-native-assets.mjs",
     "native:verify": "pnpm --filter @lumaforge/luma-raw-runtime native:verify && pnpm --filter @lumaforge/luma-jpeg-runtime native:verify",
     "prepare": "simple-git-hooks",
+    "reference-frame:check": "node scripts/reference-frame/derive-reference-frame.mjs --check",
+    "reference-frame:derive": "node scripts/reference-frame/derive-reference-frame.mjs",
     "serve": "vite preview",
     "test": "vitest",
     "test:app": "vitest run --project app --project tooling --project luma-color-runtime",

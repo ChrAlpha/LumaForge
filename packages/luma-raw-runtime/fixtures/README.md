@@ -27,6 +27,19 @@ Its fixture-gated specs skip when the file or the native artifacts are
 missing, unless `LMFG_REQUIRE_FIXTURE=1` turns that into a failure;
 `LMFG_FIXTURE_PATH` points them at another file.
 
+The `reference-frame` fixture is the RAW the `/raw` reference frame
+(`src/modules/raw-processor/assets/reference-frame.bin`) is decoded from.
+Fetch it before deriving or checking that frame. The derivation reads the
+built packages and the prebuilt native runtime, so prepare and build them
+first:
+
+```bash
+pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-reference
+LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare
+pnpm cli:build:deps
+pnpm reference-frame:check
+```
+
 For local compatibility diagnostics, fetch every locked public fixture:
 
 ```bash

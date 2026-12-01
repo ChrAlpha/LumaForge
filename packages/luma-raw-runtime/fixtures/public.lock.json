@@ -35,7 +35,7 @@
       "deviceBrand": "Google",
       "deviceModel": "Pixel 8 Pro",
       "rawFamily": "android-dng",
-      "purpose": "local-compatibility"
+      "purpose": "reference-frame"
     },
     {
       "name": "raw-pixls-galaxy-s23-ultra-dng",

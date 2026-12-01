@@ -106,7 +106,7 @@ describe('fixture registry', () => {
     expect(() =>
       validateFixtureLock(lockWithFixture({ purpose: 'manual' })),
     ).toThrow(
-      'Invalid public fixture lockfile: fixtures[0].purpose must be one of ci-smoke, local-compatibility',
+      'Invalid public fixture lockfile: fixtures[0].purpose must be one of ci-smoke, local-compatibility, reference-frame',
     )
   })
 
@@ -143,7 +143,11 @@ describe('fixture registry', () => {
     )
     expect(
       selectFixtures(lock.fixtures, { purpose: 'local-compatibility' }),
-    ).toHaveLength(3)
+    ).toHaveLength(2)
+    // The /raw reference frame is decoded from exactly one fixture.
+    expect(
+      selectFixtures(lock.fixtures, { purpose: 'reference-frame' }).map((fixture) => fixture.name),
+    ).toEqual(['raw-pixls-pixel-8-pro-dng'])
   })
 })
 
