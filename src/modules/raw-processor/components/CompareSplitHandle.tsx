@@ -242,6 +242,7 @@ export const CompareSplitHandle = memo(
     onChange,
     onReset,
     disabled = false,
+    label,
     className,
   }: {
     value: number
@@ -257,6 +258,8 @@ export const CompareSplitHandle = memo(
      */
     onReset?: () => void
     disabled?: boolean
+    /** What the two sides compare; the RAW against its JPEG when omitted. */
+    label?: string
     className?: string
   }) => {
     const { t } = useI18n()
@@ -560,7 +563,7 @@ export const CompareSplitHandle = memo(
         ref={handleRef}
         type="button"
         role="slider"
-        aria-label={t('raw.stage.sliderAria')}
+        aria-label={label ?? t('raw.stage.sliderAria')}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={ariaValueNow}

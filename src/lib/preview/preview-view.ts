@@ -3,9 +3,9 @@ import type { HdrPreviewView } from '@lumaforge/luma-color-runtime'
 /**
  * How the app shows the photo, apart from the color the user asked for and
  * from the executor that draws it. The mode and compare split live on the
- * session (or on the detached sample view before a source loads); zoom and
- * pan stay with the preview viewport. Executors never own this state: each
- * one receives only the output selection a mode maps to.
+ * session (or on the reference render's detached view before a source
+ * loads); zoom and pan stay with the preview viewport. Executors never own
+ * this state: each one receives only the output selection a mode maps to.
  */
 
 export type PreviewViewMode = 'processed' | 'original' | 'compare'
