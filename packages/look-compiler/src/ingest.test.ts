@@ -11,6 +11,7 @@ import {
   lookFileFormat,
   maxLookSourceBytes,
   parseLookSource,
+  rebuildLook,
   resolveLookSource,
 } from './ingest'
 import { maxAdobeXmpBytes } from './targets/adobe-xmp-packet'
@@ -318,5 +319,119 @@ describe('parse, resolve and inspect', () => {
       ok: false,
       refusal: { code: 'parse-failed' },
     })
+  })
+})
+
+describe('rebuildLook', () => {
+  async function stored(
+    text: string | Uint8Array,
+    filename: string,
+    format: LookFileFormat,
+    contract?: Parameters<typeof resolveLookSource>[1],
+  ) {
+    const parsed = await parse(text, filename, format)
+    const resolved = resolveLookSource(parsed, contract)
+    if (!resolved.ok) throw new Error(resolved.refusal.message)
+    return { parsed, record: resolved.value.record }
+  }
+
+  it('rebuilds every format from its source, a legal range included', async () => {
+    const cases = [
+      await stored(cube(metadata), 'display.cube', 'cube'),
+      await stored(cube([]), 'legal.cube', 'cube', {
+        contract: {
+          role: 'technical-output',
+          inputProfile: 'display-srgb',
+          inputRange: 'legal',
+          outputGamut: 'srgb-rec709',
+          outputTransfer: 'srgb',
+          outputRange: 'legal',
+        },
+      }),
+      await stored(await neon(), 'neon.xmp', 'adobe-xmp'),
+      await stored(recipe, 'warm.json', 'recipe'),
+      await stored(
+        cube(['TITLE "Card"', '#LUMIXPHOTOSTYLE VLOG'], 2),
+        'CARD.CUBE',
+        'cube',
+        {
+          contract: {
+            role: 'combined-look-output',
+            outputGamut: 'srgb-rec709',
+            outputTransfer: 'srgb',
+            outputRange: 'full',
+          },
+        },
+      ),
+    ]
+    expect(cases[1].record.identity.contract.input.range).toBe('legal')
+    for (const { parsed, record } of cases) {
+      const rebuilt = await rebuildLook(record, parsed)
+      if (!rebuilt.ok) throw new Error(rebuilt.refusal.message)
+      expect(rebuilt.value.record).toBe(record)
+      expect(rebuilt.value.parsed.format).toBe(parsed.format)
+    }
+  })
+
+  it('refuses other bytes and a record whose identity the source no longer gives', async () => {
+    const { parsed, record } = await stored(
+      cube(metadata),
+      'display.cube',
+      'cube',
+    )
+    const other = encoder.encode(cube([...metadata, '# changed']))
+    expect(
+      await rebuildLook(record, {
+        filename: 'display.cube',
+        sha256: sha256Hex(other),
+        bytes: other,
+      }),
+    ).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'source-mismatch',
+        expectedSha256: parsed.sha256,
+        actualSha256: sha256Hex(other),
+      },
+    })
+    expect(
+      await rebuildLook({ ...record, look_sha256: '0'.repeat(64) }, parsed),
+    ).toMatchObject({ ok: false, refusal: { code: 'identity-mismatch' } })
+  })
+
+  it('records a catalog source in place of the file', async () => {
+    const parsed = await parse(cube(metadata), 'entry.cube', 'cube')
+    const source = {
+      kind: 'catalog',
+      catalog_url: null,
+      entry_url: 'https://example.com/entry.json',
+      entry_id: 'warm',
+      entry_version: '1',
+      asset_sha256: parsed.sha256,
+      license: 'CC0-1.0',
+    } as const
+    const file = resolveLookSource(parsed)
+    const kept = resolveLookSource(parsed, { source })
+    if (!file.ok || !kept.ok) throw new Error('resolve')
+    expect(kept.value.record.provenance.source).toEqual(source)
+    expect(kept.value.record.provenance.contract_source).toBe('file-metadata')
+    expect(kept.value.record.look_sha256).toBe(file.value.record.look_sha256)
+    const rebuilt = await rebuildLook(kept.value.record, parsed)
+    expect(rebuilt.ok).toBe(true)
+    // A catalog contract is the catalog's, and a title names the asset.
+    const titled = await parse(cube([]), 'Warm Portra', 'cube')
+    const supplied = resolveLookSource(titled, {
+      source: { ...source, asset_sha256: titled.sha256 },
+      contract: { role: 'display-look', inputProfile: 'display-srgb' },
+    })
+    if (!supplied.ok) throw new Error(supplied.refusal.message)
+    expect(supplied.value.record.provenance.contract_source).toBe('catalog')
+    expect(await rebuildLook(supplied.value.record, titled)).toMatchObject({
+      ok: false,
+      refusal: { code: 'format-unsupported' },
+    })
+    expect(
+      await rebuildLook(supplied.value.record, titled, { format: 'cube' }),
+    ).toMatchObject({ ok: true })
   })
 })

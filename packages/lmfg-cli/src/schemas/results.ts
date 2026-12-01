@@ -1,6 +1,7 @@
 import type { TargetDelivery } from '@lumaforge/look-compiler'
 import {
   COMPILE_TARGETS,
+  ContractFileSchema,
   lookFidelityReportSchema,
 } from '@lumaforge/look-compiler'
 import { DISPLAY_BASE_RENDERING } from '@lumaforge/luma-color-runtime'
@@ -8,7 +9,7 @@ import { z } from 'zod'
 
 import { CLEANUP_STEPS, MAX_CLEANUP_FAILURES } from '../protocol/errors'
 import { isPortablePathSegment } from '../workspace/paths'
-import { LutContractInputSchema, RenderParamsSchema } from './params'
+import { RenderParamsSchema } from './params'
 import { MAX_CANDIDATES_PER_SWEEP } from './plan'
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/)
@@ -323,7 +324,7 @@ export const LookInspectResultSchema = z.object({
   valid: z.boolean(),
   validation_errors: z.array(z.string()),
   resolution: LutResolutionSchema,
-  candidates: z.array(LutContractInputSchema),
+  candidates: z.array(ContractFileSchema),
   look_sha256: sha256.nullable(),
   contract: lookContract.nullable(),
   assumptions,

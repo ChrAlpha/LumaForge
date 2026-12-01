@@ -27,6 +27,7 @@ import {
   fileLookSource,
   fingerprintLook,
   lookIdentity,
+  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
 import { AdobeRgbTableError } from './targets/adobe-rgbtable'
@@ -49,6 +50,8 @@ export type IngestRefusalCode =
   | 'contract-conflict'
   | 'contract-incomplete'
   | 'unsupported-output'
+  | 'source-mismatch'
+  | 'identity-mismatch'
 
 export interface IngestRefusal {
   readonly code: IngestRefusalCode
@@ -57,6 +60,9 @@ export interface IngestRefusal {
   readonly issue?: string
   /** The size limit a source exceeded. */
   readonly maxBytes?: number
+  /** The source digest a record expects, and the one it was given. */
+  readonly expectedSha256?: string
+  readonly actualSha256?: string
   readonly issues?: readonly (string | LookIssue)[]
   readonly resolution?: LUTContractResolution
   /** Contracts to offer, each naming its input profile when the registry knows it. */
@@ -463,11 +469,83 @@ function resolveTable(
  */
 export function resolveLookSource(
   parsed: ParsedLookSource,
-  options: { readonly contract?: UncheckedContractSelection } = {},
+  options: {
+    readonly contract?: UncheckedContractSelection
+    /** The source to record instead of the file, for a look kept from a catalog entry. */
+    readonly source?: LookSource
+  } = {},
 ): IngestOutcome<ResolvedLook> {
-  return parsed.format === 'recipe'
-    ? resolveRecipe(parsed, options.contract)
-    : resolveTable(parsed, options.contract)
+  const resolved =
+    parsed.format === 'recipe'
+      ? resolveRecipe(parsed, options.contract)
+      : resolveTable(parsed, options.contract)
+  if (!resolved.ok || !options.source) return resolved
+  const { record } = resolved.value
+  // A catalog entry's contract is the catalog's, not the user's.
+  const catalogContract =
+    options.source.kind === 'catalog' && options.contract !== undefined
+  return accepted({
+    ...resolved.value,
+    record: {
+      ...record,
+      provenance: {
+        ...record.provenance,
+        source: options.source,
+        ...(catalogContract && { contract_source: 'catalog' as const }),
+      },
+    },
+  })
+}
+
+/** A stored look rebuilt from its source, with the parse it was rebuilt from. */
+export interface RebuiltLook extends ResolvedLook {
+  readonly parsed: ParsedLookSource
+}
+
+/**
+ * Rebuild a stored look from its source bytes: the bytes must be the ones
+ * its record names, read in the recorded format under the recorded contract,
+ * and must resolve to the recorded `look_sha256`.
+ */
+export async function rebuildLook(
+  record: LookRecord,
+  source: LookSourceBytes,
+  /** The format a catalog asset was stored in; without it the bytes decide. */
+  options: { readonly format?: LookFileFormat } = {},
+): Promise<IngestOutcome<RebuiltLook>> {
+  const recorded = record.provenance.source
+  const expected = lookSourceSha256(recorded)
+  if (source.sha256 !== expected)
+    return refused({
+      code: 'source-mismatch',
+      message: 'The stored source bytes do not match the look record.',
+      expectedSha256: expected,
+      actualSha256: source.sha256,
+    })
+  // A file source names its format; a catalog asset is read in the format
+  // it was stored in, or as its bytes show.
+  let format: LookFileFormat
+  if (recorded.kind === 'file') format = recorded.format
+  else if (options.format) format = options.format
+  else {
+    const detected = lookFileFormat(source.filename, { prefix: source.bytes })
+    if (!detected.ok) return detected
+    format = detected.value
+  }
+  const parsed = await parseLookSource(source, format, {
+    reopen: recorded.kind === 'file',
+  })
+  if (!parsed.ok) return parsed
+  const resolved = resolveLookSource(parsed.value, {
+    contract: lookContractSelection(record.identity.contract),
+  })
+  if (!resolved.ok) return resolved
+  if (resolved.value.record.look_sha256 !== record.look_sha256)
+    return refused({
+      code: 'identity-mismatch',
+      message: `The stored source does not match look ${record.look_sha256}.`,
+    })
+  return accepted({ look: resolved.value.look, record, parsed: parsed.value })
 }
 
 /** What a surface reports about a source before anything is stored. */
