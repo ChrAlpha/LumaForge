@@ -188,35 +188,45 @@ export function MobileLookDeck(props: {
   }, [shownView])
 
   // A file the user imports opens its contract when nothing resolved it,
-  // once the page reports the new look. Armed by the import alone: a failed
-  // or no-op import, or a look chosen from the strip, disarms it, so a later
-  // unrelated look never opens a contract by surprise.
-  const importBaseline = useRef<string | null | undefined>(undefined)
-  const importAttempt = useRef<object | null>(null)
-  const [importSettled, setImportSettled] = useState<object | null>(null)
+  // once the page reports the look it landed. Armed by the import alone: an
+  // import that lands nothing or lands the look already applied, or a look
+  // chosen from the strip, disarms it, so a later unrelated look never opens
+  // a contract by surprise. The load settles and the page reports its look
+  // in either order: the page may follow the settle by a commit when the
+  // import lands while a render is under way.
+  const importArm = useRef<{
+    /** The applied look's identity when the import began. */
+    baseline: string | null
+    /** The page the import was made over; a landing replaces it. */
+    page: LookPageState | null
+    /** The load settled with its look applied. */
+    landed: boolean
+  } | null>(null)
   const disarmImport = () => {
-    importBaseline.current = undefined
-    importAttempt.current = null
+    importArm.current = null
   }
   const appliedIdentity = page
     ? `${lookSourceSha256(page.source)}|${page.title}`
     : null
+  const latestPage = useRef(page)
+  useLayoutEffect(() => {
+    latestPage.current = page
+  })
   const contractStatus = editor.contractView.status
   useEffect(() => {
-    const baseline = importBaseline.current
-    if (baseline === undefined || !appliedIdentity) return
-    if (appliedIdentity === baseline) return
-    importBaseline.current = undefined
-    importAttempt.current = null
-    if (contractStatus !== 'confirmed') openContractRef.current()
-  }, [appliedIdentity, contractStatus])
-  // Runs after the effect above in the commit that carries the import's
-  // result, so a look that did land has already been answered.
-  useEffect(() => {
-    if (!importSettled || importAttempt.current !== importSettled) return
-    importBaseline.current = undefined
-    importAttempt.current = null
-  }, [importSettled])
+    const arm = importArm.current
+    if (!arm || page === arm.page) return
+    if (appliedIdentity !== arm.baseline) {
+      importArm.current = null
+      if (appliedIdentity && contractStatus !== 'confirmed') {
+        openContractRef.current()
+      }
+      return
+    }
+    // The same look landed again: nothing to open. Before the settle says
+    // so, the settle ends the import instead.
+    if (arm.landed) importArm.current = null
+  }, [appliedIdentity, contractStatus, page])
 
   useEffect(() => {
     if (!strengthReasonShown) return
@@ -325,15 +335,24 @@ export function MobileLookDeck(props: {
           onImport={(files) => {
             setDismissedFailureId(failedEntryId)
             cancelOnlineLutEntry()
-            importBaseline.current = appliedIdentity
-            const attempt = {}
-            importAttempt.current = attempt
+            const arm = { baseline: appliedIdentity, page, landed: false }
+            importArm.current = arm
             const settling = look.onLookLoad(files)
             // Without a promise there is no settle to wait for; the next
             // strip tap disarms it instead.
             if (settling) {
-              const settle = () => setImportSettled(attempt)
-              settling.then(settle, settle)
+              const settle = (outcome: unknown) => {
+                if (importArm.current !== arm) return
+                // Landed before the page reported it: the page's report
+                // answers. Landed and already reported as the same look, or
+                // landed nothing: the import is over.
+                if (outcome === 'loaded' && latestPage.current === arm.page) {
+                  arm.landed = true
+                } else {
+                  importArm.current = null
+                }
+              }
+              settling.then(settle, () => settle('failed'))
             }
           }}
         />
