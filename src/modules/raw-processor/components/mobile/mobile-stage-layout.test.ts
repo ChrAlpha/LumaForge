@@ -29,7 +29,6 @@ function input(
     exportOpen: false,
     deckNaturalHeight: LOOK_NATURAL,
     immersive: false,
-    hasImage: true,
     ...overrides,
   }
 }
@@ -293,13 +292,16 @@ describe('computeMobileStageLayout full-bleed and fallback states', () => {
     expect(layout.deckHeight).toBeCloseTo(250.8)
   })
 
-  it('drops both insets and the deck while no image is loaded', () => {
+  it('lays the reference scene out as a photo before a RAW, with no tab bar under the deck', () => {
     const layout = computeMobileStageLayout(
-      input({ hasImage: false, photoAspect: null }),
+      input({ photoAspect: 892 / 672, dockBarHeight: 8 }),
     )
-    expect(layout.insetTop).toBe(0)
-    expect(layout.insetBottom).toBe(0)
-    expect(layout.deckHeight).toBe(0)
+    // Under the topbar, the frame's full width, the Look deck below it.
+    expect(layout.photoRect.top).toBe(TOPBAR)
+    expect(layout.photoRect.left).toBeCloseTo(0)
+    expect(layout.photoRect.width).toBeCloseTo(393)
+    expect(layout.photoRect.height).toBeCloseTo(393 / (892 / 672))
+    expect(layout.deckHeight).toBe(LOOK_NATURAL)
   })
 
   it('falls back to the region above the deck when the aspect is unknown', () => {

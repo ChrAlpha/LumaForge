@@ -1,7 +1,6 @@
 import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { Check, Upload } from 'lucide-react'
 
-import { isRawMobileViewport, useViewport } from '~/hooks/common'
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
@@ -26,6 +25,7 @@ import { PreviewCanvas } from './PreviewCanvas'
 import { ProgressOverlay } from './ProgressOverlay'
 import type { RawRuntimeReadinessState } from './raw-runtime-readiness'
 import { getRawRuntimeReadinessCopy } from './raw-runtime-readiness'
+import { useIsMobileRawSurface } from './RawToolSurface'
 import { ReferenceRenderStage } from './ReferenceRenderStage'
 
 export interface ComparePreviewStageProps {
@@ -256,7 +256,9 @@ export function ComparePreviewStage({
   const isExportReadyHandoff = isPreviewEvacuated && !isProcessing
   // Before a source loads the reference render draws its own compare.
   const showSplit = hasImage && splitEnabled && !isPreviewEvacuated
-  const isMobileViewport = useViewport(isRawMobileViewport)
+  // A phone opens a RAW from its topbar and has nothing to drop.
+  const mobileSurface = useIsMobileRawSurface()
+  const showUploadDock = !hasImage && !mobileSurface
   const showBlockingProgress =
     isProcessing &&
     (!hasImage || blockStageInteraction || isEvacuatedProcessingHandoff)
@@ -323,9 +325,10 @@ export function ComparePreviewStage({
                 }
                 frameRef={previewFrameRef}
               />
-            ) : isMobileViewport || (hasSource && isProcessing) ? null : (
+            ) : hasSource && isProcessing ? null : (
               <ReferenceRenderStage
                 viewMode={viewMode}
+                splitShown={splitEnabled}
                 split={split}
                 onSplitChange={onSplitChange}
                 onSplitReset={onSplitReset}
@@ -349,7 +352,7 @@ export function ComparePreviewStage({
               </>
             )}
 
-            {!hasImage && (
+            {showUploadDock && (
               <UploadDock
                 onOpenFilePicker={openFilePicker}
                 onPrepareRuntime={onPrepareRuntime}

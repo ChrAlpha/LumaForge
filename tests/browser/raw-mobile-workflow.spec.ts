@@ -51,6 +51,7 @@ import {
   lookStrip,
   nudgeExposure,
   openLab,
+  openRawAction,
   openTool,
   restoreButton,
   splitSlider,
@@ -1081,11 +1082,7 @@ test('export round trip on the executor’s own preview: a 37% look at quality 9
     .getByRole('alertdialog', { name: 'Reset session' })
     .getByRole('button', { name: 'Reset session' })
     .click()
-  await expect(
-    page.getByRole('button', { name: 'Browse RAW files' }),
-  ).toBeVisible({
-    timeout: 30_000,
-  })
+  await expect(openRawAction(page)).toBeVisible({ timeout: 30_000 })
   await expect
     .poll(async () =>
       eventPayload((await readTrace(page)).exportEvents, 'resource-cleanup'),

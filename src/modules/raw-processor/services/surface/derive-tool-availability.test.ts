@@ -99,6 +99,11 @@ function currentSurfaceRules(
   const hdrPreview =
     i.hasImage && !exporting && !released && !i.transformOverlayShown
 
+  // Before a source both surfaces try looks on the reference scene: they
+  // change the look and its strength, and compare a look that draws with
+  // the frame without it on either executor, until an export runs.
+  const sceneCompare = !exporting && i.hasAppliedLook
+
   if (i.surface === 'desktop') {
     const editorDisabled = !i.hasImage || exporting || released
     return {
@@ -108,18 +113,15 @@ function currentSurfaceRules(
       lookChange: !(exporting || released),
       // The CPU stage's own toggle, or the GPU stage's view mode; the
       // export-ready handoff replaces either while the preview is released.
-      originalView: i.hasImage && !released && !i.transformActive,
-      // Before a source the reference compare keeps its split, on either
-      // executor: only a loaded photo moves to the CPU stage or the handoff.
-      split:
-        !exporting &&
-        !i.transformActive &&
-        (i.hasImage ? !cpu && !released : true),
+      originalView: i.hasImage ? !released && !i.transformActive : sceneCompare,
+      // Only a loaded photo moves to the CPU stage or the handoff.
+      split: i.hasImage
+        ? !exporting && !i.transformActive && !cpu && !released
+        : sceneCompare,
       // The reset follows the split: the photo's, or the reference's.
-      splitReset:
-        !exporting &&
-        !i.transformActive &&
-        (i.hasImage ? !cpu && !released : true),
+      splitReset: i.hasImage
+        ? !exporting && !i.transformActive && !cpu && !released
+        : sceneCompare,
       exportEntry: true,
       fullExport,
       hqExport,
@@ -134,15 +136,20 @@ function currentSurfaceRules(
   const mobileEditorDisabled = !i.hasImage || busy || released
   const handoffActive = i.hasImage && (busy || released)
   const lensVisible = i.hasImage && !handoffActive
+  // Over a photo the Look deck waits for any busy stage; before one, only
+  // for an export, as on desktop.
+  const lookChange = i.hasImage ? !(busy || released) : !(exporting || released)
   return {
     edit: !mobileEditorDisabled,
-    strength: !mobileEditorDisabled && i.hasAppliedLook,
-    // The Look deck only exists with a photo, and the browser is disabled
-    // while busy or released.
-    lookChange: i.hasImage && !(busy || exporting || released),
-    originalView: lensVisible && !i.transformActive,
-    split: lensVisible && !i.transformActive && !cpu,
-    splitReset: lensVisible && !i.transformActive && !cpu,
+    strength: lookChange && i.hasAppliedLook,
+    lookChange,
+    originalView: i.hasImage ? lensVisible && !i.transformActive : sceneCompare,
+    split: i.hasImage
+      ? lensVisible && !i.transformActive && !cpu
+      : sceneCompare,
+    splitReset: i.hasImage
+      ? lensVisible && !i.transformActive && !cpu
+      : sceneCompare,
     exportEntry,
     // The export panel, and the result in it, is reached only through the
     // topbar action.
@@ -485,26 +492,46 @@ describe('deriveToolAvailability', () => {
     }
   })
 
-  it('keeps the reference compare split before a source on desktop only', () => {
-    for (const executor of ['webgpu', 'cpu'] as const) {
-      const desktop = deriveToolAvailability(
-        input({ hasImage: false, status: 'idle', executor }),
-      )
-      expect(desktop.split).toEqual({ available: true, reason: null })
-      // Its reset puts the reference split back at the centre.
-      expect(desktop.splitReset).toEqual({ available: true, reason: null })
-      expect(desktop.originalView).toEqual({
-        available: false,
-        reason: 'no-source',
-      })
+  it('compares a look that draws on the reference scene before a source, on both surfaces and executors', () => {
+    for (const surface of ['desktop', 'mobile'] as const) {
+      for (const executor of ['webgpu', 'cpu'] as const) {
+        const empty: Partial<ToolAvailabilityInput> = {
+          surface,
+          hasImage: false,
+          status: 'idle',
+          executor,
+        }
+        const scene = deriveToolAvailability(input(empty))
+        expect(scene.split).toEqual({ available: true, reason: null })
+        // Its reset puts the reference split back at the centre.
+        expect(scene.splitReset).toEqual({ available: true, reason: null })
+        expect(scene.originalView).toEqual({ available: true, reason: null })
+
+        // Without a look that draws there is nothing to compare.
+        const none = deriveToolAvailability(
+          input({
+            ...empty,
+            hasActiveLook: false,
+            hasAppliedLook: false,
+          } as const),
+        )
+        expect(none.split).toEqual({ available: false, reason: 'no-look' })
+        expect(none.originalView).toEqual({
+          available: false,
+          reason: 'no-look',
+        })
+        const pending = deriveToolAvailability(
+          input({ ...empty, hasAppliedLook: false }),
+        )
+        expect(pending.split).toEqual({
+          available: false,
+          reason: 'look-contract',
+        })
+      }
     }
-    const mobile = deriveToolAvailability(
-      input({ surface: 'mobile', hasImage: false, status: 'idle' }),
-    )
-    expect(mobile.split).toEqual({ available: false, reason: 'no-source' })
   })
 
-  it('stages a LUT before a source on desktop, while mobile has no deck to take it', () => {
+  it('stages a look before a source on both surfaces, and keeps only the desktop export block on screen', () => {
     const empty = { hasImage: false, status: 'idle' as const }
     expect(deriveToolAvailability(input(empty)).lookChange).toEqual({
       available: true,
@@ -530,10 +557,14 @@ describe('deriveToolAvailability', () => {
     const mobile = deriveToolAvailability(
       input({ ...empty, surface: 'mobile' }),
     )
-    expect(mobile.lookChange).toEqual({
-      available: false,
-      reason: 'no-source',
-    })
+    expect(mobile.lookChange).toEqual({ available: true, reason: null })
+    // A RAW loading on a phone leaves the look free to change; an export
+    // would not.
+    expect(
+      deriveToolAvailability(
+        input({ ...empty, surface: 'mobile', status: 'loading' }),
+      ).lookChange,
+    ).toEqual({ available: true, reason: null })
     expect(mobile.exportEntry).toEqual({
       available: false,
       reason: 'no-source',
@@ -724,10 +755,10 @@ describe('deriveToolAvailability', () => {
       deriveToolAvailability(
         input({ surface: 'mobile', hasAppliedLook: false, hasImage: false }),
       ).strength,
-    ).toEqual({ available: false, reason: 'no-source' })
+    ).toEqual({ available: false, reason: 'look-contract' })
   })
 
-  it("sets a look's strength before a source on desktop, where the reference render draws it", () => {
+  it("sets a look's strength before a source on both surfaces, where the reference render draws it", () => {
     const empty = {
       hasImage: false,
       status: 'idle' as const,
@@ -743,7 +774,7 @@ describe('deriveToolAvailability', () => {
     })
     expect(
       deriveToolAvailability(input({ ...empty, surface: 'mobile' })).strength,
-    ).toEqual({ available: false, reason: 'no-source' })
+    ).toEqual({ available: true, reason: null })
     expect(
       deriveToolAvailability(input({ ...empty, status: 'exporting' })).strength
         .available,

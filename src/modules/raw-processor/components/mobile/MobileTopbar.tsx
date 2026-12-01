@@ -4,7 +4,10 @@ import { useLayoutEffect, useRef } from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
+import { SUPPORTED_RAW_EXTENSIONS } from '~/lib/raw/decoder'
 
+import type { RawRuntimeReadinessState } from '../raw-runtime-readiness'
+import { getRawRuntimeReadinessCopy } from '../raw-runtime-readiness'
 import type { MobileMoreMenuItem } from './MobileMoreMenu'
 import { MobileMoreMenu } from './MobileMoreMenu'
 
@@ -12,6 +15,8 @@ const appIcon = '/favicon.png'
 
 export function MobileTopbar(props: {
   hasImage: boolean
+  /** The RAW engine's readiness, named before a photo is open. */
+  runtimeReadinessState?: RawRuntimeReadinessState
   fileName: string
   fileMeta: string
   histogramShown: boolean
@@ -93,8 +98,15 @@ export function MobileTopbar(props: {
     return () => observer.disconnect()
   }, [onHeightChange])
   const title = props.hasImage ? props.fileName : t('raw.header.title')
-  // The desktop empty subtitle invites a drop; a phone has nothing to drag.
-  const meta = props.hasImage ? props.fileMeta : t('raw.mobile.empty.subtitle')
+  // Before a photo the meta line says whether the engine is ready, first so
+  // a narrow line cuts the format count rather than the state, and what can
+  // be opened, counted from the decoder's real support set.
+  const readiness = props.runtimeReadinessState
+    ? getRawRuntimeReadinessCopy(t, props.runtimeReadinessState)
+    : null
+  const formats = t('raw.mobile.formats', {
+    count: SUPPORTED_RAW_EXTENSIONS.size,
+  })
   const scrubbing = props.scrubbing === true
   // During a slider scrub the topbar yields its content slot to the
   // ScrubValueHud: same band, same solid backdrop. The file title, app mark,
@@ -136,13 +148,43 @@ export function MobileTopbar(props: {
         <p className="m-0 truncate text-[0.68rem] leading-tight text-lf-on-photo-ink/72 tabular-nums">
           {/* Glance cue only. The support level is named in the meta string
               beside it, so the state is never colour-alone. */}
-          {props.hasImage && (
+          {props.hasImage ? (
             <span
               aria-hidden="true"
               className="mr-1.5 inline-block size-[7px] translate-y-px rounded-full bg-lf-amber"
             />
+          ) : (
+            // Green once the engine is ready; the words beside it name every
+            // state.
+            <span
+              aria-hidden="true"
+              data-mobile-readiness-dot
+              data-state={props.runtimeReadinessState}
+              className={clsxm(
+                'mr-1.5 inline-block size-[7px] translate-y-px rounded-full',
+                props.runtimeReadinessState === 'ready'
+                  ? 'bg-lf-green'
+                  : 'bg-lf-on-photo-ink/40',
+                props.runtimeReadinessState === 'pending' &&
+                  'motion-safe:animate-pulse',
+              )}
+            />
           )}
-          {meta}
+          {props.hasImage ? (
+            props.fileMeta
+          ) : (
+            <>
+              {readiness && (
+                <>
+                  <span aria-live="polite" data-mobile-readiness>
+                    {readiness.short}
+                  </span>
+                  {' · '}
+                </>
+              )}
+              {formats}
+            </>
+          )}
         </p>
       </div>
       <div

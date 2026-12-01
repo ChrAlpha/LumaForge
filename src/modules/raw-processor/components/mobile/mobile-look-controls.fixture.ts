@@ -20,6 +20,7 @@ export function mobileLookControlsFixture({
     ? lookPageState(testActiveLook({ title: lookTitle }))
     : null
   return {
+    stage: 'photo',
     page,
     library: { status: 'ready', entries: [] },
     disabled: false,

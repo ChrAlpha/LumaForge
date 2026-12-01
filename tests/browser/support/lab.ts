@@ -70,15 +70,20 @@ export async function openLab(
   if (surface === 'desktop') expect(isMobile(page)).toBe(false)
 }
 
+/** The phone's topbar action before a RAW opens. */
+export function openRawAction(page: Page) {
+  return page.getByRole('button', { name: 'Open RAW', exact: true })
+}
+
 export function uploadDock(page: Page) {
   return page.getByRole('button', { name: /finish a raw with a lut/i })
 }
 
-/** Picks a RAW from the empty lab: Browse on mobile, the upload dock on desktop. */
+/** Picks a RAW from the empty lab: the topbar's Open RAW on mobile, the upload dock on desktop. */
 export async function chooseRaw(page: Page, file: string | RawFile) {
   const choosing = page.waitForEvent('filechooser')
   if (isMobile(page)) {
-    await page.getByRole('button', { name: 'Browse RAW files' }).click()
+    await openRawAction(page).click()
   } else {
     await uploadDock(page).click({ position: { x: 24, y: 24 } })
   }

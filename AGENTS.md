@@ -159,19 +159,26 @@ image-editor assumptions.
   surfaces are disabled then. The page draws and exports its own
   `IdentifiedLook` copy, made once as the look lands
   (`src/modules/raw-processor/services/look/active-look.ts`).
-- Before a RAW opens, the desktop stage shows the active look's reference
-  render (`src/modules/raw-processor/components/ReferenceRenderStage.tsx`):
-  the bundled reference frame
+- Before a RAW opens, the stage on both surfaces shows the active look's
+  reference render
+  (`src/modules/raw-processor/components/ReferenceRenderStage.tsx`): the
+  bundled reference frame
   (`src/modules/raw-processor/assets/reference-frame.bin`) without the look,
-  split against it with the look at the stored strength over neutral edits.
-  `src/modules/raw-processor/hooks/useReferenceRender.ts` renders both on a
-  CPU preview worker of its own, the authoritative TS executor. The frame is
-  the quick decode of the locked `reference-frame` RAW fixture at 600k
-  pixels with the exposure `lmfg` resolves for it, so
+  split against it with the look at the stored strength over neutral edits
+  where the surface's availability offers a split.
+  `src/modules/raw-processor/components/ReferenceRenderContext.tsx` is its
+  one owner: the `/raw` view holds it while no RAW is open and publishes its
+  state to the stage, the phone's layout (the frame's aspect) and the look
+  pages (whether the scene is there).
+  `src/modules/raw-processor/hooks/useReferenceRender.ts` hands the fetched
+  bytes to a CPU preview worker of its own, which decodes the frame
+  (`loadReferenceFrame`) and renders both with the authoritative TS
+  executor; the page's main thread decodes nothing. The frame is the quick
+  decode of the locked `reference-frame` RAW fixture at 600k pixels with the
+  exposure `lmfg` resolves for it, so
   `lmfg render preview --max-pixels 600000` of that fixture renders the same
   picture; `scripts/reference-frame/derive-reference-frame.mjs` derives it
-  (`pnpm reference-frame:derive`). The mobile surface keeps its own empty
-  state and downloads no frame.
+  (`pnpm reference-frame:derive`).
 - `src/modules/raw-processor/components/RawWorkflowToolProvider.tsx` is the
   bridge from workflow state/actions to tool surfaces. Surfaces read the
   adjustments, the workflow stage, and its progress as store slices from
@@ -208,8 +215,10 @@ image-editor assumptions.
   mobile shell never import each other (`plugins/eslint-import-boundaries.mjs`
   refuses it); they share through services, hooks, or this folder.
 - `src/modules/raw-processor/components/mobile/` is the mobile photo-first
-  shell: a topbar with the Export action and a More menu of real actions, a
-  dock of tools over a deck, the compare lens on the photo, and the Looks
+  shell: a topbar with the Export action (Open RAW before a photo) and a More
+  menu of real actions, a dock of tools over a deck (Look's deck alone
+  before a photo, over the reference scene), the compare lens on the photo
+  or the scene, and the Looks
   sheet (`src/modules/raw-processor/components/mobile/MobileLooksSheet.tsx`:
   the user's looks and the catalogs, and the active look's page, opened from
   its strip tile). `DESIGN.md` "Mobile Shell: Tools, Lens, Action" is its

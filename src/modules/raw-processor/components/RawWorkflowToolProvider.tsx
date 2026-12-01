@@ -477,11 +477,10 @@ export function RawWorkflowToolProvider({
     : undefined
   const previewAspect =
     getAspect(transformFrame) ?? getAspect(decodedPreviewSize)
-  // Without a photo there is no preview to describe.
+  // The reason is the look's: the photo and the reference scene leave out
+  // the same look alike.
   const { activeLook } = workflow
-  const previewLookReason = hasImage
-    ? resolvePreviewLookReason(activeLook)
-    : null
+  const previewLookReason = resolvePreviewLookReason(activeLook)
   const lookContract = useMemo(
     () => (activeLook ? lookContractState(activeLook) : null),
     [activeLook],

@@ -128,6 +128,40 @@ describe('useMobileLabChromeController', () => {
     expect(result.current.peeking).toBe(false)
   })
 
+  it('splits the reference scene through the lens, and closes it as a RAW hands off its load', () => {
+    const { result, rerender, initialProps, onViewModeChange } =
+      renderController({ hasImage: false })
+
+    act(() => result.current.setCompareSplitMode(true))
+    expect(onViewModeChange).toHaveBeenLastCalledWith('compare')
+    rerender({ ...initialProps, viewMode: 'compare' })
+    expect(result.current.compareSplitOpen).toBe(true)
+
+    // A RAW's embedded preview lands while it still decodes: the handoff
+    // closes the split, as it closes one on a photo.
+    rerender({
+      ...initialProps,
+      hasImage: true,
+      isProcessing: true,
+      viewMode: 'compare',
+    })
+    expect(result.current.compareSplitOpen).toBe(false)
+    expect(onViewModeChange).toHaveBeenLastCalledWith('processed')
+  })
+
+  it('shows the scene without a split after a reset, whatever view it had before the photo', () => {
+    const { result, rerender, initialProps, onViewModeChange } =
+      renderController({ viewMode: 'compare' })
+    act(() => result.current.setCompareSplitMode(true))
+    expect(result.current.compareSplitOpen).toBe(true)
+
+    // Reset: the scene's own view was a split, but the lens closed.
+    onViewModeChange.mockClear()
+    rerender({ ...initialProps, hasImage: false, viewMode: 'compare' })
+    expect(result.current.compareSplitOpen).toBe(false)
+    expect(onViewModeChange).toHaveBeenLastCalledWith('processed')
+  })
+
   it('closes the split when something else moves the stage off compare', () => {
     const { result, rerender, initialProps, onViewModeChange } =
       renderController()

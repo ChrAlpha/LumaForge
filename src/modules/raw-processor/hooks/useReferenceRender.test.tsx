@@ -19,7 +19,7 @@ type RenderRequest = { variant: CpuPreviewVariant; graph: unknown }
 const clients = vi.hoisted(
   () =>
     [] as Array<{
-      loadSource: ReturnType<typeof vi.fn>
+      loadReferenceFrame: ReturnType<typeof vi.fn>
       requestRender: ReturnType<typeof vi.fn>
       dispose: ReturnType<typeof vi.fn>
       answer: (request: RenderRequest) => void
@@ -36,7 +36,12 @@ vi.mock('@lumaforge/render-engine/preview', async (importOriginal) => {
       request: RenderRequest,
     ) => void = () => {}
     private errorHandler: () => void = () => {}
-    loadSource = vi.fn()
+    /** The worker decodes the frame as the real one does, off this thread. */
+    loadReferenceFrame = vi.fn(async (bytes: Uint8Array) => {
+      const decoded = await actual.decodeReferenceFrame(bytes)
+      if (decoded.kind !== 'frame') throw new Error('reference-frame-refused')
+      return decoded.frame.header
+    })
     requestRender = vi.fn()
     dispose = vi.fn()
     constructor() {
@@ -135,11 +140,11 @@ function requests(): RenderRequest[] {
 
 async function ready(props: { look: Look | null; intensity: number }) {
   const hook = renderHook((current) => useReferenceRender(current), {
-    initialProps: props,
+    initialProps: { ...props, enabled: true },
   })
   await waitFor(() => expect(requests()[0]?.variant).toBe('neutral'))
   act(() => client().answer(requests()[0]))
-  await waitFor(() => expect(hook.result.current.status).toBe('ready'))
+  await waitFor(() => expect(hook.result.current?.status).toBe('ready'))
   return hook
 }
 
@@ -150,11 +155,9 @@ describe('useReferenceRender', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
     expect(fetchMock.mock.calls[0][0]).toBe(REFERENCE_FRAME_URL)
     expect(clients).toHaveLength(1)
-    const [loaded] = client().loadSource.mock.calls[0]
-    expect(loaded).toMatchObject({ width: 2, height: 1 })
-    expect(Array.from(loaded.data)).toEqual([
-      1000, 2000, 3000, 4000, 5000, 6000,
-    ])
+    // The worker gets the encoded frame; this thread decodes nothing.
+    const [loaded] = client().loadReferenceFrame.mock.calls[0]
+    expect(loaded).toEqual(await referenceFrameBytes())
     expect(requests()[0].variant).toBe('neutral')
     expect(result.current).toMatchObject({
       status: 'ready',
@@ -172,24 +175,24 @@ describe('useReferenceRender', () => {
     expect(processed.graph).toEqual(referenceGraph(look, 0.4))
     act(() => client().answer(processed))
     expect(
-      result.current.status === 'ready' && result.current.processed,
+      result.current?.status === 'ready' && result.current.processed,
     ).not.toBeNull()
   })
 
   it('asks for a new render as the strength moves and shows the latest frame of the same look', async () => {
     const look = lookOf('Warm')
     const { result, rerender } = await ready({ look, intensity: 0.4 })
-    rerender({ look, intensity: 0.9 })
+    rerender({ look, intensity: 0.9, enabled: true })
 
     const [, older, newer] = requests()
     expect(newer.graph).toEqual(referenceGraph(look, 0.9))
     act(() => client().answer(older))
     expect(
-      result.current.status === 'ready' && result.current.processed,
+      result.current?.status === 'ready' && result.current.processed,
     ).not.toBeNull()
     act(() => client().answer(newer))
     expect(
-      result.current.status === 'ready' && result.current.processed,
+      result.current?.status === 'ready' && result.current.processed,
     ).not.toBeNull()
   })
 
@@ -197,14 +200,14 @@ describe('useReferenceRender', () => {
     const warm = lookOf('Warm')
     const cool = lookOf('Cool')
     const { result, rerender } = await ready({ look: warm, intensity: 0.7 })
-    rerender({ look: cool, intensity: 0.7 })
+    rerender({ look: cool, intensity: 0.7, enabled: true })
 
     const [, warmRender, coolRender] = requests()
     act(() => client().answer(warmRender))
     expect(result.current).toMatchObject({ status: 'ready', processed: null })
     act(() => client().answer(coolRender))
     expect(
-      result.current.status === 'ready' && result.current.processed,
+      result.current?.status === 'ready' && result.current.processed,
     ).not.toBeNull()
   })
 
@@ -213,9 +216,9 @@ describe('useReferenceRender', () => {
     const { result, rerender } = await ready({ look: null, intensity: 0.7 })
     expect(requests()).toHaveLength(1)
 
-    rerender({ look, intensity: 0.7 })
+    rerender({ look, intensity: 0.7, enabled: true })
     act(() => client().answer(requests()[1]))
-    rerender({ look: null, intensity: 0.7 })
+    rerender({ look: null, intensity: 0.7, enabled: true })
     expect(result.current).toMatchObject({ status: 'ready', processed: null })
     expect(requests()).toHaveLength(2)
   })
@@ -225,10 +228,10 @@ describe('useReferenceRender', () => {
       async () => new Response(null, { status: 404 }),
     )
     const missing = renderHook(() =>
-      useReferenceRender({ look: null, intensity: 0.7 }),
+      useReferenceRender({ look: null, intensity: 0.7, enabled: true }),
     )
     await waitFor(() =>
-      expect(missing.result.current.status).toBe('unavailable'),
+      expect(missing.result.current?.status).toBe('unavailable'),
     )
     missing.unmount()
 
@@ -236,20 +239,20 @@ describe('useReferenceRender', () => {
       async () => new Response(new Uint8Array(8)),
     )
     const garbled = renderHook(() =>
-      useReferenceRender({ look: null, intensity: 0.7 }),
+      useReferenceRender({ look: null, intensity: 0.7, enabled: true }),
     )
     await waitFor(() =>
-      expect(garbled.result.current.status).toBe('unavailable'),
+      expect(garbled.result.current?.status).toBe('unavailable'),
     )
     garbled.unmount()
 
     clients.length = 0
     const broken = renderHook(() =>
-      useReferenceRender({ look: null, intensity: 0.7 }),
+      useReferenceRender({ look: null, intensity: 0.7, enabled: true }),
     )
     await waitFor(() => expect(clients[0]?.requestRender).toHaveBeenCalled())
     act(() => client().fail())
-    expect(broken.result.current.status).toBe('unavailable')
+    expect(broken.result.current?.status).toBe('unavailable')
   })
 
   it('ends its worker and its download with the mount', async () => {
@@ -259,16 +262,35 @@ describe('useReferenceRender', () => {
       return new Promise<Response>(() => {})
     })
     const pending = renderHook(() =>
-      useReferenceRender({ look: null, intensity: 0.7 }),
+      useReferenceRender({ look: null, intensity: 0.7, enabled: true }),
     )
     await waitFor(() => expect(signal).toBeDefined())
     pending.unmount()
     expect(signal!.aborted).toBe(true)
     expect(client().dispose).toHaveBeenCalledOnce()
-    expect(client().loadSource).not.toHaveBeenCalled()
+    expect(client().loadReferenceFrame).not.toHaveBeenCalled()
 
     const { unmount } = await ready({ look: null, intensity: 0.7 })
     unmount()
     expect(clients.at(-1)!.dispose).toHaveBeenCalledOnce()
+  })
+
+  it('holds no frame and no worker while disabled, and ends them when a photo opens', async () => {
+    const hook = renderHook((current) => useReferenceRender(current), {
+      initialProps: {
+        look: null as Look | null,
+        intensity: 0.7,
+        enabled: false,
+      },
+    })
+    expect(hook.result.current).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(clients).toHaveLength(0)
+
+    hook.rerender({ look: null, intensity: 0.7, enabled: true })
+    await waitFor(() => expect(requests()[0]?.variant).toBe('neutral'))
+    hook.rerender({ look: null, intensity: 0.7, enabled: false })
+    expect(hook.result.current).toBeNull()
+    expect(client().dispose).toHaveBeenCalledOnce()
   })
 })

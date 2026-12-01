@@ -313,7 +313,7 @@ test.describe('online LUT catalogs load on first use', () => {
     expect(catalogs.count(SHARED_CATALOG_URL)).toBe(0)
   })
 
-  test('mobile: the empty state requests nothing; the Look strip on a ready RAW loads the default catalog once', async ({
+  test('mobile: the Look strip on the first screen loads the default catalog once, and a RAW opening asks nothing more', async ({
     context,
     page,
   }, testInfo) => {
@@ -322,19 +322,18 @@ test.describe('online LUT catalogs load on first use', () => {
     testInfo.setTimeout(240_000)
     const catalogs = await serveCatalogs(context)
     await openLab(page, testInfo, { surface: 'mobile' })
-    await expect(
-      page.getByRole('button', { name: 'Browse RAW files' }),
-    ).toBeVisible()
-    await page.waitForTimeout(QUIET_MS)
-    expect(catalogs.all()).toEqual([])
-
-    // The strip is the mobile browser: once it shows, its looks load.
-    await loadRaw(page, rawPath)
+    // The strip is the mobile browser, on screen before a RAW: its looks
+    // load once it shows.
     const strip = page.getByRole('group', { name: 'Looks', exact: true })
     await expect(strip).toBeVisible()
     await expect(
       strip.locator('[data-mobile-look-tile="entry"]').first(),
     ).toBeVisible({ timeout: 60_000 })
+    expect(catalogs.count(DEFAULT_CATALOG_URL)).toBe(1)
+
+    await loadRaw(page, rawPath)
+    await expect(strip).toBeVisible()
+    await page.waitForTimeout(QUIET_MS)
     expect(catalogs.count(DEFAULT_CATALOG_URL)).toBe(1)
 
     // Neither the sources sheet nor coming back to Look asks again.
