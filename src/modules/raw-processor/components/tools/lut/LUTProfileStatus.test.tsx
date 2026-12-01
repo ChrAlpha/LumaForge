@@ -123,7 +123,7 @@ describe('desktop LUT contract status', () => {
 
   it('keeps pending LUT suggestions collapsed until the contract browser opens', async () => {
     const user = userEvent.setup()
-    const onLutProfileSelect = vi.fn()
+    const onLookContractTry = vi.fn()
     const profile = {
       ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
       role: 'combined-look-output' as const,
@@ -139,7 +139,7 @@ describe('desktop LUT contract status', () => {
           { kind: 'recommended', recommendations: [profile] },
           'abc123',
         ),
-        onLutProfileSelect,
+        onLookContractTry,
       }),
     )
 
@@ -385,13 +385,13 @@ describe('desktop LUT contract status', () => {
 
   it('uses a dedicated LUT contract browser with separate input and output panels', async () => {
     const user = userEvent.setup()
-    const onLutProfileSelect = vi.fn()
+    const onLookContractTry = vi.fn()
 
     renderRawToolSurface(
       surfaceProps({
         currentLutName: 'Unknown Look.cube',
         lookContract: pendingLookContract({ kind: 'unknown' }, 'def456'),
-        onLutProfileSelect,
+        onLookContractTry,
       }),
     )
 
@@ -441,7 +441,7 @@ describe('desktop LUT contract status', () => {
       }),
     )
 
-    expect(onLutProfileSelect).toHaveBeenCalledWith(
+    expect(onLookContractTry).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'panasonic-vgamut-vlog',
         role: 'scene-creative',
@@ -459,7 +459,7 @@ describe('desktop LUT contract status', () => {
 
   it('passes the full suggested LUT contract when a LUT input is chosen', async () => {
     const user = userEvent.setup()
-    const onLutProfileSelect = vi.fn()
+    const onLookContractTry = vi.fn()
     const suggestion = {
       ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
       role: 'combined-look-output' as const,
@@ -475,7 +475,7 @@ describe('desktop LUT contract status', () => {
           { kind: 'recommended', recommendations: [suggestion] },
           'ghi789',
         ),
-        onLutProfileSelect,
+        onLookContractTry,
       }),
     )
 
@@ -498,7 +498,7 @@ describe('desktop LUT contract status', () => {
       }),
     )
 
-    expect(onLutProfileSelect).toHaveBeenCalledWith(suggestion)
+    expect(onLookContractTry).toHaveBeenCalledWith(suggestion)
   })
 
   it('warns unsupported output LUTs without showing the input selector', () => {
@@ -618,7 +618,7 @@ describe('desktop LUT contract status', () => {
     })
 
     const contractRegions = screen.getAllByRole('region', {
-      name: 'LUT contract',
+      name: 'Look',
     })
     const contractRegion = contractRegions[0]
     expect(within(contractRegion).getByText('LUT input:')).toBeInTheDocument()
@@ -630,9 +630,9 @@ describe('desktop LUT contract status', () => {
     ).toHaveAttribute('data-raw-lut', 'apply-contract')
   })
 
-  it('clicking apply-contract calls onLutProfileSelect with the recommendation profile', async () => {
+  it('clicking apply-contract calls onLookContractTry with the recommendation profile', async () => {
     const user = userEvent.setup()
-    const onLutProfileSelect = vi.fn()
+    const onLookContractTry = vi.fn()
     const vlog709 = getLUTColorProfile('panasonic-vgamut-vlog')!
     const completeProfile = {
       ...vlog709,
@@ -645,7 +645,7 @@ describe('desktop LUT contract status', () => {
     renderRawToolSurface({
       ...surfaceProps(),
       currentLutName: 'VLog-to-Rec709.cube',
-      onLutProfileSelect,
+      onLookContractTry,
       lookContract: pendingLookContract(
         { kind: 'recommended', recommendations: [completeProfile] },
         'vlog-rec709',
@@ -654,7 +654,7 @@ describe('desktop LUT contract status', () => {
 
     await user.click(screen.getByRole('button', { name: 'Use this contract' }))
 
-    expect(onLutProfileSelect).toHaveBeenCalledWith(completeProfile)
+    expect(onLookContractTry).toHaveBeenCalledWith(completeProfile)
   })
 
   it('renders choose-output button for input-only recommendation and opens browser on click', async () => {
@@ -671,7 +671,7 @@ describe('desktop LUT contract status', () => {
     })
 
     const contractRegions = screen.getAllByRole('region', {
-      name: 'LUT contract',
+      name: 'Look',
     })
     const contractRegion = contractRegions[0]
     const chooseOutputBtn = within(contractRegion).getByRole('button', {

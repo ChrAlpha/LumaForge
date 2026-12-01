@@ -1,6 +1,7 @@
 import { atomWithStorage } from 'jotai/utils'
 
 export const TOOL_CARD_IDS = [
+  'library',
   'look',
   'adjust',
   'transform',
@@ -11,7 +12,7 @@ export const TOOL_CARD_IDS = [
 
 export type ToolCardId = (typeof TOOL_CARD_IDS)[number]
 
-export const DEFAULT_OPEN_TOOL_CARDS: ToolCardId[] = ['look', 'adjust']
+export const DEFAULT_OPEN_TOOL_CARDS: ToolCardId[] = ['library', 'look', 'adjust']
 
 export const toolCardOpenAtom = atomWithStorage<ToolCardId[]>(
   'raw-tool-cards-open',

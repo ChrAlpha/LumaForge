@@ -14,12 +14,17 @@ afterEach(() => {
 })
 
 describe('toolCardOpenAtom', () => {
-  it('defaults to look and adjust open', () => {
-    expect(jotaiStore.get(toolCardOpenAtom)).toEqual(['look', 'adjust'])
+  it('defaults to the library, look and adjust open', () => {
+    expect(jotaiStore.get(toolCardOpenAtom)).toEqual([
+      'library',
+      'look',
+      'adjust',
+    ])
   })
 
   it('exposes the canonical card id set', () => {
     expect(TOOL_CARD_IDS).toEqual([
+      'library',
       'look',
       'adjust',
       'transform',

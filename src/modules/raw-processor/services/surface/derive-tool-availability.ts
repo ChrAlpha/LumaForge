@@ -20,7 +20,10 @@ export type ToolAction =
   | 'edit'
   /** How much of the applied LUT reaches the photo. */
   | 'strength'
-  /** Loading, clearing or choosing the contract of a LUT. */
+  /**
+   * Every look action: adding, opening, trying a contract, keeping,
+   * removing, exporting or clearing a look, and loading a catalog entry.
+   */
   | 'lutApplication'
   /** Showing the original in place of the processed photo: a peek or toggle. */
   | 'originalView'
@@ -233,11 +236,9 @@ export function deriveToolAvailability(
               ? 'cpu-preview'
               : null,
   )
-  const splitReset = !split.available
-    ? split
-    : !hasImage
-      ? refused('no-source')
-      : AVAILABLE
+  // The reset puts back the split there is: the photo's, or before a source
+  // the reference render's.
+  const splitReset = split
 
   // Desktop keeps its export block on screen; mobile reaches export only
   // through the topbar action, which waits for a stage that is not export.

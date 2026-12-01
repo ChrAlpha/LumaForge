@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { createLookAccess } from '~/lib/looks/look-access'
 
 import { hasActiveExport } from '../services/export/export-state'
+import { reconcileActiveLook } from '../services/look/orchestrate-look-load'
 import { getHdrExport, useHdrExportValue } from '../state/export-options.atoms'
 import {
   useDetachedPreviewViewValue,
@@ -34,6 +35,7 @@ import { useHqPreviewExportAction } from './stages/export/useHqPreviewExportActi
 import { useRawIngestStage } from './stages/ingest/useRawIngestStage'
 import { useRawRuntimeControls } from './stages/ingest/useRawRuntimeControls'
 import { useRawSourceState } from './stages/ingest/useRawSourceState'
+import { useLookLibraryView } from './stages/look/useLookLibraryView'
 import { useRawLookStage } from './stages/look/useRawLookStage'
 import { useDecodedPreviewResource } from './stages/preview/useDecodedPreviewResource'
 import { useEmbeddedPreviewUrlLifecycle } from './stages/preview/useEmbeddedPreviewUrlLifecycle'
@@ -146,6 +148,13 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     invalidateExportGraph,
     canApplyLoadedLut,
   })
+  // Read after the effect above opens the library.
+  const lookLibrary = useLookLibraryView(looks)
+  // The page follows the library: a look it no longer holds is a candidate.
+  useEffect(() => {
+    if (lookLibrary.status === 'ready')
+      reconcileActiveLook(lookLibrary.entries, rawWorkflowStore)
+  }, [lookLibrary])
 
   // Embedded URL cleanup and restore read the session in the store when they
   // run, so a load or reset landing before this rerenders is the source they
@@ -270,6 +279,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     ...sourceState,
     ...compareStage,
     ...lookStage,
+    lookLibrary,
     ...exportState,
     ...exportResultActions,
     ...originalReference,

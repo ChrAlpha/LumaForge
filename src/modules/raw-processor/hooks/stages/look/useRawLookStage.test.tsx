@@ -110,6 +110,7 @@ function renderLookStage({
   setProcessingParams(params)
   const looks: LookAccess = {
     engine: createLookEngine(),
+    access: () => Promise.resolve({ kind: 'unavailable' as const }),
     library: () => Promise.resolve(null),
   }
   const invalidations: Array<{ intensity: number; look: string | null }> = []
@@ -287,7 +288,7 @@ describe('useRawLookStage', () => {
           stage.loadLUT(createTestCubeFile('Client Look', 'look.cube')),
         shown: [
           'success',
-          'Loaded LUT: Client Look',
+          'Loaded look: Client Look',
           { description: '17³ grid' },
         ],
       },
@@ -314,7 +315,7 @@ describe('useRawLookStage', () => {
           ),
         shown: [
           'error',
-          'Failed to load LUT',
+          'Failed to load the look',
           {
             description:
               'Failed to parse broken.cube: Invalid .cube file: expected 4913 entries, got 1',
@@ -329,8 +330,8 @@ describe('useRawLookStage', () => {
         },
         shown: [
           'error',
-          'Failed to load LUT',
-          { description: 'Failed to parse LUT' },
+          'Failed to load the look',
+          { description: 'The look could not be read' },
         ],
       },
       {
@@ -347,8 +348,8 @@ describe('useRawLookStage', () => {
         },
         shown: [
           'error',
-          'Failed to load LUT',
-          { description: 'Unsupported LUT color contract.' },
+          'Failed to load the look',
+          { description: 'Unsupported look color contract.' },
         ],
       },
       {
@@ -357,20 +358,20 @@ describe('useRawLookStage', () => {
         run: (stage) => stage.selectLUTProfile('not-a-profile'),
         shown: [
           'error',
-          'Incomplete LUT contract',
+          'Incomplete look contract',
           { description: 'not-a-profile' },
         ],
       },
       {
         name: 'a contract choice made with no look',
         run: (stage) => stage.selectLUTProfile('display-srgb'),
-        shown: ['error', 'No LUT loaded'],
+        shown: ['error', 'No look loaded'],
       },
       {
         name: 'a cleared look',
         look: true,
         run: (stage) => stage.clearLUT(),
-        shown: ['info', 'LUT cleared'],
+        shown: ['info', 'Look cleared'],
       },
     ])(
       'reports $name only when its scheduled task runs',
@@ -438,7 +439,7 @@ describe('useRawLookStage', () => {
 
         harness.runScheduled()
         expect(shownToasts()).toEqual([
-          ['success', '已载入 LUT：Online Look', { description: '17³ 网格' }],
+          ['success', '已载入风格：Online Look', { description: '17³ 网格' }],
         ])
       })
     })

@@ -88,6 +88,8 @@ const CONTEXT_DEFAULTS: Omit<RawWorkflowSurfaceState, 'toolAvailability'> = {
   currentLutName: null,
   appliedLut: null,
   lookContract: null,
+  lookPage: null,
+  lookLibrary: { status: 'ready', entries: [] },
   previewLookReason: null,
   previewAspect: null,
   isProcessing: false,
@@ -156,6 +158,11 @@ function createFixtureCommands(latest: {
     onLutClear: () => latest.current.onLutClear?.(),
     onLutProfileSelect: (profile) =>
       latest.current.onLutProfileSelect?.(profile),
+    onLookContractTry: (profile) => latest.current.onLookContractTry?.(profile),
+    onLookKeep: () => latest.current.onLookKeep?.(),
+    onLookOpen: (id) => latest.current.onLookOpen?.(id),
+    onLookRemove: (id) => latest.current.onLookRemove?.(id),
+    onLookExport: (id) => latest.current.onLookExport?.(id),
     onViewModeChange: (mode) => latest.current.onViewModeChange?.(mode),
     onCompareSplitChange: (split) =>
       latest.current.onCompareSplitChange?.(split),
@@ -195,9 +202,27 @@ function contextFacts(
     stats: _stats,
     ...rest
   } = props
-  return Object.fromEntries(
+  const facts: Partial<RawWorkflowSurfaceState> = Object.fromEntries(
     Object.entries(rest).filter(([name]) => !(name in commands)),
   )
+  // Production derives the look page and the look's name from one active
+  // look; a test that names a look gets the candidate page for it.
+  if (facts.currentLutName && facts.lookPage === undefined)
+    facts.lookPage = {
+      title: facts.currentLutName,
+      standing: 'candidate',
+      libraryId: null,
+      format: 'cube',
+      source: {
+        kind: 'file',
+        format: 'cube',
+        filename: facts.currentLutName,
+        sha256: 'a'.repeat(64),
+      },
+      lookSha256: null,
+      hdrRendition: null,
+    }
+  return facts
 }
 
 /**

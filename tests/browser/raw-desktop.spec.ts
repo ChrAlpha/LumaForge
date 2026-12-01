@@ -144,7 +144,10 @@ test('desktop forced CPU: Reset compare view is off and the original row switche
   expect((await readTrace(page)).cpuRenders.at(-1)?.variant).toBe('processed')
 })
 
-/** A popover beside the rail: wide, anchored left of it, with its own scroll. */
+/**
+ * A popover beside the column that opened it, with its own scroll: left of
+ * the rail for the look page's contract, right of the library for a catalog.
+ */
 async function readSidecar(page: Page, kind: 'contract' | 'source') {
   return page.evaluate((kind) => {
     const box = (element: Element | null | undefined) =>
@@ -162,6 +165,7 @@ async function readSidecar(page: Page, kind: 'contract' | 'source') {
       listOverflowY: list ? getComputedStyle(list).overflowY : '',
       placement: dialog?.getAttribute('data-lut-source-placement'),
       rail: box(document.querySelector('.raw-tool-surface')),
+      library: box(document.querySelector('[data-raw-look-library-column]')),
     }
   }, kind)
 }
@@ -270,6 +274,8 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
     .locator('p')
     .filter({ has: page.getByText('LUT output:', { exact: true }) })
   await expect(output).toHaveText('LUT output:Display P3 / sRGB')
+  // The contract is a trial until Keep stores it.
+  await page.locator('[data-raw-look-action="keep"]').click()
   await expectStoredP3Contract(page, 'display-look', 'display-p3', 'srgb')
   await expect
     .poll(() => settledGpuFrame(page), { timeout: 60_000 })
@@ -312,6 +318,8 @@ test('applies the registry Display P3 contract despite a filename suggesting Rec
     await (fromRegistry ? suggested : registry).click()
     await (fromRegistry ? rec709Output : p3Output).click()
     await expect(picker).toHaveCount(0)
+    // Keeping the changed contract replaces the look it was opened as.
+    await page.locator('[data-raw-look-action="keep"]').click()
     if (fromRegistry) {
       await expectStoredP3Contract(
         page,
@@ -342,7 +350,10 @@ test('keeps sparse online LUT resource entries compact on desktop', async ({
   expect(metrics.entry).toBeTruthy()
   expect(metrics.placement).toBe('sidecar')
   expect(metrics.dialog!.width).toBeGreaterThanOrEqual(500)
-  expect(metrics.dialog!.right).toBeLessThanOrEqual(metrics.rail!.left - 8)
+  expect(metrics.dialog!.left).toBeGreaterThanOrEqual(
+    metrics.library!.right + 8,
+  )
+  expect(metrics.dialog!.right).toBeLessThanOrEqual(metrics.rail!.left)
   expect(metrics.dialog!.height).toBeLessThanOrEqual(280)
 
   const layout = await browser
