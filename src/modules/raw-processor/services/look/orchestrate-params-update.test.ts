@@ -2,18 +2,12 @@ import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
-
-import type { ImageSession } from '../../model/session'
-import { createImageSession } from '../../model/session-factory'
-import { projectSessionLookIntensity } from './effective-color-intent'
+import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 import {
   computeColorParams,
-  computeDetachedIntensityChange,
-  computeSessionIntensityChange,
+  computeIntensityChange,
   computeToneParams,
 } from './orchestrate-params-update'
-import { DEFAULT_LOOK_INTENSITY, LOOK_INTENSITY_PRESETS } from './style-system'
 
 const NEUTRAL_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
@@ -27,24 +21,6 @@ function createIntent(
   return { ...NEUTRAL_INTENT, ...overrides }
 }
 
-function createSessionWithLook(currentIntensity: number): ImageSession {
-  const session = createImageSession(new File(['raw'], 'frame.ARW'))
-  return {
-    ...session,
-    activeStyle: {
-      lutAsset: testLutAsset(),
-      name: 'Client Look',
-      defaultIntensity: DEFAULT_LOOK_INTENSITY,
-      currentIntensity,
-    },
-    viewState: {
-      ...session.viewState,
-      mode: 'original',
-      compareSplit: 0.62,
-    },
-  }
-}
-
 function expectNoViewFields(value: object) {
   expect(value).not.toHaveProperty('viewMode')
   expect(value).not.toHaveProperty('compareSplit')
@@ -52,9 +28,9 @@ function expectNoViewFields(value: object) {
 
 describe('look strength stays continuous', () => {
   it.each([0.37, 0.62, 0.05, 0.999])(
-    'stores the detached strength %s as given, not snapped to a detent',
+    'stores the strength %s as given, not snapped to a detent',
     (value) => {
-      const change = computeDetachedIntensityChange(createIntent(), value)
+      const change = computeIntensityChange(createIntent(), value)
 
       expect(change.params.intensity).toBe(value)
       expect(change.shouldInvalidateExportGraph).toBe(true)
@@ -62,60 +38,24 @@ describe('look strength stays continuous', () => {
     },
   )
 
-  it.each([0.37, 0.62])(
-    'stores the session strength %s as given on the session look',
-    (value) => {
-      const session = createSessionWithLook(LOOK_INTENSITY_PRESETS.strong)
-      const change = computeSessionIntensityChange(session, value)
-
-      expect(change.session.activeStyle?.currentIntensity).toBe(value)
-      expect(projectSessionLookIntensity(change.session)).toBe(value)
-      expect(change.shouldInvalidateExportGraph).toBe(true)
-      expect(change.session.viewState).toBe(session.viewState)
-    },
-  )
-
   it('clamps out-of-range strengths to 0..1 and a non-number to the default', () => {
     const intent = createIntent({ intensity: 0.37 })
 
-    expect(computeDetachedIntensityChange(intent, -0.2).params.intensity).toBe(
-      0,
+    expect(computeIntensityChange(intent, -0.2).params.intensity).toBe(0)
+    expect(computeIntensityChange(intent, 1.4).params.intensity).toBe(1)
+    expect(computeIntensityChange(intent, Number.NaN).params.intensity).toBe(
+      DEFAULT_LOOK_INTENSITY,
     )
-    expect(computeDetachedIntensityChange(intent, 1.4).params.intensity).toBe(1)
     expect(
-      computeDetachedIntensityChange(intent, Number.NaN).params.intensity,
-    ).toBe(DEFAULT_LOOK_INTENSITY)
-    expect(
-      computeDetachedIntensityChange(intent, Number.POSITIVE_INFINITY).params
-        .intensity,
-    ).toBe(DEFAULT_LOOK_INTENSITY)
-
-    const session = createSessionWithLook(0.37)
-    expect(
-      computeSessionIntensityChange(session, Number.NaN).session.activeStyle
-        ?.currentIntensity,
+      computeIntensityChange(intent, Number.POSITIVE_INFINITY).params.intensity,
     ).toBe(DEFAULT_LOOK_INTENSITY)
   })
 
-  it('returns the same intent and session when the strength is unchanged', () => {
+  it('returns the same intent when the strength is unchanged', () => {
     const intent = createIntent({ intensity: 0.62 })
-    const detached = computeDetachedIntensityChange(intent, 0.62)
-    expect(detached.params).toBe(intent)
-    expect(detached.shouldInvalidateExportGraph).toBe(false)
-
-    const session = createSessionWithLook(0.62)
-    const attached = computeSessionIntensityChange(session, 0.62)
-    expect(attached.session).toBe(session)
-    expect(attached.shouldInvalidateExportGraph).toBe(false)
-  })
-
-  it('projects the default strength for a session that owns no look', () => {
-    const session = {
-      ...createSessionWithLook(0.37),
-      activeStyle: null,
-    }
-
-    expect(projectSessionLookIntensity(session)).toBe(DEFAULT_LOOK_INTENSITY)
+    const change = computeIntensityChange(intent, 0.62)
+    expect(change.params).toBe(intent)
+    expect(change.shouldInvalidateExportGraph).toBe(false)
   })
 })
 

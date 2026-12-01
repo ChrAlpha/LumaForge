@@ -1,16 +1,31 @@
-import type { LUTContractResolution } from '@lumaforge/luma-color-runtime'
-import { generateIdentityLUT } from '@lumaforge/luma-color-runtime'
+import type { IngestRefusal } from '@lumaforge/look-compiler'
+import type {
+  LUTContractResolution,
+  LUTContractSelection,
+  ParsedLUT,
+} from '@lumaforge/luma-color-runtime'
+import {
+  buildStoredContractSelection,
+  createTableLook,
+  generateIdentityLUT,
+} from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
+import {
+  fileLookSource,
+  fingerprintLook,
+  IdentifiedLook,
+  lookIdentity,
+} from '@lumaforge/render-engine/manifest'
 
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
+import type { ActiveLook } from '../model/active-look'
 import type { ImageSession, TransformState } from '../model/session'
 import {
   createImageSession,
   createTransformState,
 } from '../model/session-factory'
-import { toCustomStyle } from '../services/look/style-system'
 import type {
   TransformEvent,
   TransformStatus,
@@ -195,25 +210,77 @@ export function createDeferredTestCubeFile(title: string, name: string) {
   return { file, finishRead }
 }
 
-export function testLoadedLut(
-  resolution?: LUTContractResolution,
-  table = generateIdentityLUT(17),
-) {
-  return prepareLoadedLUT({
-    fingerprint: `test-identity-${table.size}`,
-    ...table,
-    profileResolution: resolution ?? table.profileResolution,
-  })
+const DISPLAY_SRGB: LUTContractSelection = {
+  role: 'display-look',
+  inputProfile: 'display-srgb',
 }
 
-export function testLutAsset({
-  dimension = 17,
-  profileResolution,
-  ...metadata
-}: Partial<
-  Omit<NonNullable<ImageSession['activeStyle']>['lutAsset'], 'lookResult'>
-> = {}) {
-  const table = generateIdentityLUT(dimension)
-  const asset = toCustomStyle(testLoadedLut(profileResolution, table)).lutAsset
-  return { ...asset, ...metadata, lookResult: asset.lookResult }
+/**
+ * An active look over an identity table, built as the ingest rules build one:
+ * under `contract` it resolves (or, with `refusal`, the look rules refuse it);
+ * with `contract: null` it waits for one. The source is a file unless given.
+ */
+export function testActiveLook({
+  contract = DISPLAY_SRGB,
+  refusal,
+  table = generateIdentityLUT(17),
+  title = 'Test Look',
+  filename = 'test-look.cube',
+  source,
+  declared,
+  origin = 'file',
+  libraryId = null,
+}: {
+  contract?: LUTContractSelection | null
+  refusal?: IngestRefusal
+  table?: ParsedLUT
+  title?: string
+  filename?: string
+  source?: LookSource
+  declared?: LUTContractResolution
+  origin?: ActiveLook['origin']
+  libraryId?: string | null
+} = {}): ActiveLook {
+  const bytes = new TextEncoder().encode(`${title}\n${table.size}`)
+  const lookSource = source ?? fileLookSource(filename, 'a'.repeat(64))
+  const base = {
+    origin,
+    request: { bytes, filename },
+    format: 'cube' as const,
+    title,
+    size: table.size,
+    source: lookSource,
+    declared: declared ?? table.profileResolution,
+    libraryId,
+  }
+  if (contract === null) return { ...base, state: { kind: 'unconfirmed' } }
+  const stored = buildStoredContractSelection(contract)
+  if (!stored.ok) throw new Error(stored.issues[0].message)
+  if (refusal)
+    return {
+      ...base,
+      state: { kind: 'refused', contract: stored.value, refusal },
+    }
+  const resolved = createTableLook(table, contract)
+  if (!resolved.ok) throw new Error(resolved.issues[0].message)
+  const identity = lookIdentity(resolved.look)
+  return {
+    ...base,
+    state: {
+      kind: 'look',
+      look: new IdentifiedLook(resolved.look),
+      contract: stored.value,
+      record: {
+        schema: 'lumaforge.look.v1',
+        look_sha256: fingerprintLook(identity),
+        identity,
+        title,
+        provenance: {
+          source: lookSource,
+          contract_source: 'file-metadata',
+          assumptions: resolved.assumptions,
+        },
+      },
+    },
+  }
 }

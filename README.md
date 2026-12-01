@@ -95,7 +95,10 @@ finished JPEG with a look they already enjoy.
   horizontal perspective, rotate, aspect, scale, and offset, with constrained
   crop on by default. The full-resolution export reproduces the committed
   framing and refuses a geometry it cannot plan.
-- Upload a custom `.cube` LUT and declare its input and output contract.
+- Add your own look: a `.cube` LUT (LUMIX Photo Style cubes included) with
+  its input and output contract, a Camera Raw `.xmp` profile, or a LumaForge
+  `.json` recipe. The browser keeps the looks you add in a local look
+  library, so a file you add again opens with the contract you chose.
 - Work with profile families such as ARRI LogC, RED Log3G10, Sony S-Log,
   Panasonic V-Log, Fujifilm F-Log, Canon Log, Nikon N-Log, ACES, Rec.2100 HLG
   and PQ inputs and outputs, and display sRGB. A LUT that outputs HLG or PQ

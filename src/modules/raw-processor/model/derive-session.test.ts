@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
+import { testActiveLook } from '../test-support/builders'
 import {
   deriveCanEdit,
   deriveExportRefusal,
+  deriveLookHdrExportRefusal,
+  deriveLutContractExportRefusal,
   selectDisplaySource,
 } from './derive-session'
 import type { ImageSession, PreviewBundle } from './session'
@@ -58,12 +61,74 @@ describe('session derivation', () => {
       SUPPORTED,
     )
     expect(selectDisplaySource(hqFailed.previewBundle)).toBe('quick')
-    expect(deriveExportRefusal(hqFailed)).toBeUndefined()
+    expect(deriveExportRefusal(hqFailed, null)).toBeUndefined()
     expect(
-      deriveExportRefusal({
-        ...hqFailed,
-        exportState: { ...hqFailed.exportState, status: 'ready' },
-      }),
+      deriveExportRefusal(
+        {
+          ...hqFailed,
+          exportState: { ...hqFailed.exportState, status: 'ready' },
+        },
+        null,
+      ),
     ).toBeUndefined()
+  })
+})
+
+describe('the active look and full-resolution export', () => {
+  const vlog = {
+    role: 'scene-creative',
+    inputProfile: 'panasonic-vgamut-vlog',
+    outputGamut: 'v-gamut',
+    outputTransfer: 'v-log',
+    outputRange: 'full',
+  } as const
+
+  it('refuses a look that waits for a contract, naming which side to choose', () => {
+    expect(deriveLutContractExportRefusal(null)).toBeUndefined()
+    expect(deriveLutContractExportRefusal(testActiveLook())).toBeUndefined()
+    expect(
+      deriveLutContractExportRefusal(testActiveLook({ contract: null })),
+    ).toEqual({ code: 'lut-input-unconfirmed' })
+    expect(
+      deriveLutContractExportRefusal(
+        testActiveLook({
+          contract: null,
+          declared: { kind: 'unsupported-output', recommendations: [] },
+        }),
+      ),
+    ).toEqual({ code: 'lut-output-unsupported' })
+  })
+
+  it('refuses a contract the look rules refuse with their reason', () => {
+    const refused = testActiveLook({
+      refusal: {
+        code: 'unsupported-output',
+        message: 'A linear output is not supported.',
+      },
+    })
+    expect(deriveLutContractExportRefusal(refused)).toEqual({
+      code: 'lut-output-refused',
+      detail: 'A linear output is not supported.',
+    })
+    const session = sessionWith(
+      { quickDecodePreview: { status: 'ready', width: 8, height: 6 } },
+      SUPPORTED,
+    )
+    expect(deriveExportRefusal(session, refused)).toEqual(
+      deriveLutContractExportRefusal(refused),
+    )
+  })
+
+  it('takes HDR eligibility from the resolved look alone', () => {
+    expect(deriveLookHdrExportRefusal(null)).toBeUndefined()
+    expect(deriveLookHdrExportRefusal(testActiveLook())).toEqual({
+      code: 'hdr-look-unsupported',
+    })
+    expect(
+      deriveLookHdrExportRefusal(testActiveLook({ contract: vlog })),
+    ).toBeUndefined()
+    expect(
+      deriveLookHdrExportRefusal(testActiveLook({ contract: null })),
+    ).toEqual({ code: 'look-unsupported' })
   })
 })

@@ -1,8 +1,5 @@
 import type { NormalizedSelectiveColorBands } from '@lumaforge/luma-color-runtime'
-import {
-  getLUTColorProfile,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { Translate } from '~/lib/i18n'
@@ -10,6 +7,10 @@ import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 import enMessages from '~/locales/en.json'
 
+import {
+  confirmedLookContract,
+  pendingLookContract,
+} from '../../services/look/look-contract.fixture'
 import { COLOR_NEUTRAL } from '../color-fields'
 import { TONE_NEUTRAL } from '../tone-fields'
 import { countAdjustments } from './adjustment-count'
@@ -56,6 +57,7 @@ const base = {
   },
   adjustments: 0,
   currentLutName: null,
+  lookContract: null,
   transformActive: false,
   canExport: true,
   canPreviewExport: true,
@@ -97,24 +99,22 @@ describe('the Adjust step', () => {
 
 describe('getLutContractStatus', () => {
   it('separates no LUT, an unresolved contract, and a confirmed one', () => {
-    expect(getLutContractStatus({ currentLutName: null })).toBe('not-used')
+    expect(
+      getLutContractStatus({ currentLutName: null, lookContract: null }),
+    ).toBe('not-used')
     expect(
       getLutContractStatus({
         currentLutName: 'Film.cube',
-        lutProfileResolution: { kind: 'unknown' },
+        lookContract: pendingLookContract({ kind: 'unknown' }),
       }),
     ).toBe('needs-contract')
-    expect(getLutContractStatus({ currentLutName: 'Film.cube' })).toBe(
-      'needs-contract',
-    )
+    expect(
+      getLutContractStatus({ currentLutName: 'Film.cube', lookContract: null }),
+    ).toBe('needs-contract')
     expect(
       getLutContractStatus({
         currentLutName: 'Film.cube',
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(displayLook),
-          confidence: 'user',
-        },
+        lookContract: confirmedLookContract(displayLook),
       }),
     ).toBe('confirmed')
   })
@@ -123,13 +123,9 @@ describe('getLutContractStatus', () => {
     expect(
       getLutContractStatus({
         currentLutName: 'Film.cube',
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(
-            getLUTColorProfile('sony-sgamut3cine-slog3')!,
-          ),
-          confidence: 'metadata',
-        },
+        lookContract: confirmedLookContract(
+          getLUTColorProfile('sony-sgamut3cine-slog3')!,
+        ),
       }),
     ).toBe('needs-contract')
   })
@@ -183,11 +179,7 @@ describe('buildMobileDetailsSheet', () => {
         supportLevel: 'unsupported',
         adjustments: 1,
         currentLutName: 'Film.cube',
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(displayLook),
-          confidence: 'user',
-        },
+        lookContract: confirmedLookContract(displayLook),
         transformActive: true,
       },
       t,
@@ -213,7 +205,7 @@ describe('buildMobileDetailsSheet', () => {
         ...base,
         adjustments: 2,
         currentLutName: 'Film.cube',
-        lutProfileResolution: { kind: 'unknown' },
+        lookContract: pendingLookContract({ kind: 'unknown' }),
       },
       t,
     )
@@ -234,11 +226,7 @@ describe('buildMobileDetailsSheet', () => {
       {
         ...base,
         currentLutName: 'Linear.cube',
-        lutProfileResolution: {
-          kind: 'confirmed',
-          contract: toLUTContractSelection(linear),
-          confidence: 'user',
-        },
+        lookContract: confirmedLookContract(linear),
         previewLookReason: 'lut-output-transfer-linear',
       },
       t,
@@ -251,7 +239,7 @@ describe('buildMobileDetailsSheet', () => {
       {
         ...base,
         currentLutName: 'Film.cube',
-        lutProfileResolution: { kind: 'unknown' },
+        lookContract: pendingLookContract({ kind: 'unknown' }),
         previewLookReason: 'lut-input-unconfirmed',
       },
       t,

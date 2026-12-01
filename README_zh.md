@@ -83,7 +83,9 @@
 - 用 Transform 校正和重新构图：自动校正（upright）模式，以及手动的垂直和
   水平透视、旋转、宽高比、缩放和偏移，并默认开启约束裁切。全分辨率导出会
   重现已提交的构图，无法规划的几何变换会拒绝导出。
-- 上传自定义 `.cube` LUT 并声明其输入和输出契约。
+- 添加你自己的风格：带输入和输出契约的 `.cube` LUT（包括 LUMIX Photo Style
+  cube）、Camera Raw `.xmp` 配置文件或 LumaForge `.json` 配方。浏览器会把你添加的
+  风格保存在本地风格库中，再次添加同一文件时会带上你选的契约。
 - 处理各种配置文件系列，如 ARRI LogC、RED Log3G10、Sony S-Log、Panasonic
   V-Log、Fujifilm F-Log、Canon Log、Nikon N-Log、ACES、Rec.2100 HLG 与 PQ
   输入和输出，以及显示 sRGB。输出 HLG 或 PQ 的 LUT，其 SDR 画面把高光平滑

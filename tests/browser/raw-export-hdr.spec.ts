@@ -8,6 +8,7 @@ import {
   createCube,
   downloadJpeg,
   downloadManifest,
+  LOOK_FILE_INPUT,
   sha256,
 } from './support/files'
 import { dngFile, PUBLIC_DNG_SIZE } from './support/fixtures'
@@ -25,16 +26,16 @@ import {
 } from './support/lab'
 
 const ISO_21496_URN = 'urn:iso:std:iso:ts:21496:-1\0'
-const MP_ENTRY_TAG = 0xB0_02
+const MP_ENTRY_TAG = 0xb0_02
 
 type Segment = { marker: number; start: number; end: number; payload: Buffer }
 
 /** The marker segments of the JPEG starting at `start`, up to its scan. */
 function headerSegments(bytes: Buffer, start = 0): Segment[] {
-  expect(bytes.readUInt16BE(start), 'an image starts with SOI').toBe(0xFF_D8)
+  expect(bytes.readUInt16BE(start), 'an image starts with SOI').toBe(0xff_d8)
   const segments: Segment[] = []
   let offset = start + 2
-  while (bytes[offset] === 0xFF && bytes[offset + 1] !== 0xDA) {
+  while (bytes[offset] === 0xff && bytes[offset + 1] !== 0xda) {
     const marker = bytes[offset + 1]
     const end = offset + 2 + bytes.readUInt16BE(offset + 2)
     segments.push({
@@ -51,7 +52,7 @@ function headerSegments(bytes: Buffer, start = 0): Segment[] {
 function app2(segments: Segment[], identifier: string) {
   return segments.filter(
     (segment) =>
-      segment.marker === 0xE2 &&
+      segment.marker === 0xe2 &&
       segment.payload.toString('latin1', 0, identifier.length) === identifier,
   )
 }
@@ -85,7 +86,7 @@ function withoutApp2(jpeg: Buffer) {
   const kept: Buffer[] = [jpeg.subarray(0, 2)]
   const segments = headerSegments(jpeg)
   for (const segment of segments) {
-    if (segment.marker !== 0xE2)
+    if (segment.marker !== 0xe2)
       kept.push(jpeg.subarray(segment.start, segment.end))
   }
   kept.push(jpeg.subarray(segments.at(-1)!.end))
@@ -290,10 +291,7 @@ for (const look of [
     await chooseRaw(page, raw)
     await waitForLoaded(page, raw.name)
     await openTool(page, 'Look')
-    await page
-      .locator('input[type="file"][accept=".cube"]')
-      .first()
-      .setInputFiles(cubePath)
+    await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
     await expect(
       page.getByText(`Loaded LUT: ${look.title}`, { exact: true }),
     ).toBeVisible()

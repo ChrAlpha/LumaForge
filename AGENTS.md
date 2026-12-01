@@ -122,19 +122,32 @@ image-editor assumptions.
   `src/modules/raw-processor/state/session.atoms.ts` holds the current image
   session on the production store the root providers mount;
   `src/modules/raw-processor/state/workflow.atoms.ts` stores the color intent
-  and the LUT, holds no view state, and exports `rawWorkflowStore`, the store
-  accessors the workflow's commands and services read and write through;
+  and the active look, holds no view state, and exports `rawWorkflowStore`,
+  the store accessors the workflow's commands and services read and write
+  through;
   `src/modules/raw-processor/state/preview-view.atoms.ts` holds only the view
   of the sample shown before a source loads.
   `src/modules/raw-processor/state/export-options.atoms.ts` holds the HDR
   gain map option, an export option rather than color intent, and
   `src/modules/raw-processor/state/hdr-preview.atoms.ts` the HDR preview view,
   view state that only the preview executors draw. Load, restore, export, and
-  delivery read the session, the color intent, and the LUT from the store
-  when they run, not from the last render, and fence on that read before
-  they write. The effective intent the photo renders and exports with is the
-  stored intent with the session's look projected over it
-  (`src/modules/raw-processor/services/look/effective-color-intent.ts`).
+  delivery read the session, the color intent, and the active look from the
+  store when they run, not from the last render, and fence on that read
+  before they write. The stored intent is the one the photo renders and
+  exports with; its `intensity` is the active look's strength, the default
+  while there is none.
+- The active look (`src/modules/raw-processor/model/active-look.ts`) belongs
+  to the `/raw` page, not to a photo: a new RAW, a reset and a return to
+  `/raw` keep it. It is a look the browser library keeps or a candidate
+  under trial, resolved, refused under a complete contract, or waiting for
+  one. `src/modules/raw-processor/services/look/orchestrate-look-load.ts`
+  loads it: a look file goes into the library (`.cube`, Camera Raw `.xmp`,
+  `.json` recipe), an online entry is tried under its catalog contract and
+  never stored, and a contract choice confirms a file look (the library
+  replaces the look it changes) or tries an online one. A look from another
+  source starts at the default strength; a contract choice keeps it. The
+  page draws and exports its own `IdentifiedLook` copy, made once as the
+  look lands (`src/modules/raw-processor/services/look/active-look.ts`).
 - `src/modules/raw-processor/components/RawWorkflowToolProvider.tsx` is the
   bridge from workflow state/actions to tool surfaces. Surfaces read the
   adjustments, the workflow stage, and its progress as store slices from
@@ -244,15 +257,20 @@ image-editor assumptions.
   inspection and never stored, or, when the library holds a look from the
   same bytes, with the newest such look. A contract change replaces a stored
   look in one transaction. A database a newer build upgraded is reported as
-  needing a newer build.
+  needing a newer build. `src/lib/looks/look-access.ts` holds the engine and
+  the library a page opens on mount and closes on unmount; while the library
+  cannot open, looks resolve through the engine alone. The page's main
+  thread imports no look compiler code: the worker also writes the contract
+  file of an export.
   `src/lib/looks/look-library.worker.ts` runs ingest, rebuild and contract
   files off the main thread for `src/lib/looks/look-engine-client.ts`,
   cloning tables rather than transferring them; other tabs relist on the
   `lumaforge-looks` broadcast channel.
-- `src/lib/lut` runs the `@lumaforge/luma-color-runtime` `.cube` parser off
-  the main thread (`src/lib/lut/cube-parse-async.ts`) and persists LUT
-  contract choices in the browser. `src/lib/lut/profile-resolution.ts` computes
-  the deployed FNV-1a storage key from the original cube text and parsed fields.
+- `src/lib/lut/profile-resolution.ts` reads the LUT contract choices earlier
+  builds stored in the browser, under the deployed FNV-1a key of the original
+  cube text and parsed fields. Nothing writes them now; a stored choice
+  confirms a cube the library does not hold, and the confirmed look goes into
+  the library.
   `src/lib/profiles` parses and fetches online LUT catalogs and source URLs
   (catalog entries and source URLs pass one shared transport URL check). A
   catalog entry's LUT contract is mapped by `mapProfileLUTContract` in
@@ -483,11 +501,12 @@ variant:
 - Export result currency: `src/modules/raw-processor/model/export-result.ts`
   defines the immutable identity a completed result carries, and
   `src/modules/raw-processor/services/export/export-result-identity.ts`
-  captures it from the request before any work. At confirmation the browser
-  takes an owned copy of the table and its declared look hash through
-  `src/lib/lut/profile-resolution.ts`. Before starting the worker, full export
-  captures its own graph and descriptor through `captureRenderGraph` and
-  refuses `input-changed` if that look hash differs from the acquired hash.
+  captures it from the request before any work. When a look lands the page
+  takes an owned copy of its table and its look hash
+  (`src/modules/raw-processor/services/look/active-look.ts`). Before starting
+  the worker, full export captures its own graph and descriptor through
+  `captureRenderGraph` and refuses `input-changed` if that look hash differs
+  from the acquired hash.
   The worker renders the snapshot and its manifest seals the captured descriptor.
   Delivery compares a sealed look hash with the request digest. Download, copy,
   share and manifest delivery go through
@@ -514,12 +533,9 @@ variant:
   Both input and output use `formatLUTSignalLabel` in
   `packages/luma-color-runtime/src/lut-contract.ts` to name a gamut/transfer pair.
 
-Known duplication. Two off-main-thread look parsers run until the
-look-centric shell replaces `/raw`'s look plumbing:
-`src/lib/lut/cube-parse-async.ts` (the current LUT tool) and
-`src/lib/looks/look-library.worker.ts` (the look library). The shell's
-unit deletes the first. A copy found later is listed here, with the move
-that removes it, until that move lands; do not extend a listed copy.
+Known duplication. None is listed. A copy found later is listed here, with
+the move that removes it, until that move lands; do not extend a listed
+copy.
 
 Retired public API. No published export is deprecated: a replaced export is
 deleted in the change that replaces it, with a `### Breaking` CHANGELOG entry,
@@ -539,12 +555,13 @@ active export directory before outputs moved into per-tab directories, read
 by `src/lib/export/output-sink.ts` and `src/lib/export/opfs-output-lifetime.ts`;
 the online LUT source registry and its removed-default tombstones in
 `src/modules/raw-processor/services/look/online-lut-sources.ts`; the LUT
-contract choices `src/lib/lut/profile-resolution.ts` stores, which it trusts
-only in the exact canonical form it writes; and the look library
+contract choices earlier builds stored, which
+`src/lib/lut/profile-resolution.ts` reads and trusts only in the exact
+canonical form they were written in; and the look library
 `src/lib/looks/look-library.ts` keeps in IndexedDB, whose records a build
 that cannot read yet lists as needing a newer build and never removes. The
-retired API check also fails when the OPFS, online LUT source or look library
-readers it lists disappear.
+retired API check also fails when the OPFS, online LUT source, contract
+choice or look library readers it lists disappear.
 
 Close the extraction. When you move code to its canonical owner, switch every
 consumer to the owner's export and delete the old copy in the same change: no

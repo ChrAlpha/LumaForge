@@ -39,7 +39,7 @@ function createInput(
     session: null,
     getSession: vi.fn(() => null),
     getColorIntent: vi.fn(() => NEUTRAL_INTENT),
-    getLutData: vi.fn(() => null),
+    getActiveLook: vi.fn(() => null),
     decodedImageRef: { current: null },
     exportAbortControllerRef: { current: null },
     exportGraphVersionRef: { current: 0 },
@@ -112,7 +112,7 @@ describe('useFullResExportAction', () => {
     const exportFromRender = result.current.exportImage
 
     // Both land in the store in the same tick, before any rerender.
-    const written = { ...rendered, activeStyle: null, createdAt: 2 }
+    const written = { ...rendered, createdAt: 2 }
     store.session = written
     store.intent = { ...NEUTRAL_INTENT, userContrast: 25 }
     await exportFromRender()

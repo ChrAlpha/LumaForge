@@ -4,6 +4,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, vi } from 'vitest'
 
+import { LOOK_FILE_ACCEPT } from '~/lib/looks/look-access'
 import { SUPPORTED_RAW_EXTENSIONS } from '~/lib/raw/decoder'
 import { createRawRuntimeHost } from '~/lib/raw/raw-runtime-host'
 
@@ -63,8 +64,7 @@ function rawProcessorViewState(
       reasonCode: 'no-result',
     },
     exportInterrupted: false,
-    activeStyle: null,
-    lutProfileSelection: null,
+    activeLook: null,
     viewMode: 'compare',
     compareSplit: 0.5,
     currentLutName: null,
@@ -220,7 +220,7 @@ describe('rawProcessorView', () => {
 
     const rawInputs = Array.from(
       container.querySelectorAll<HTMLInputElement>('input[type="file"]'),
-    ).filter((input) => input.accept !== '.cube')
+    ).filter((input) => input.accept !== LOOK_FILE_ACCEPT.join(','))
 
     // Stage dropzone plus the replace picker; there is no recovery-only one.
     expect(rawInputs).toHaveLength(2)

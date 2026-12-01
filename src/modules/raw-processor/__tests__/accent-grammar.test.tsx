@@ -14,6 +14,10 @@ import { MobileExportAction } from '../components/mobile/MobileExportAction'
 import { MobileExportPanel } from '../components/mobile/MobileExportPanel'
 import { MobileLookDeck } from '../components/mobile/MobileLookDeck'
 import { MobileModeDock } from '../components/mobile/MobileModeDock'
+import {
+  confirmedLookContract,
+  pendingLookContract,
+} from '../services/look/look-contract.fixture'
 
 // The one guard on the RAW Lab colour grammar (DESIGN.md): Lab Green marks
 // ready / focus / committed, amber explains a colour contract, rose is for
@@ -48,8 +52,7 @@ const lutBrowser = {
   disabled: false,
   onLutLoad: vi.fn(),
   onLutClear: vi.fn(),
-  lutProfileSelection: null,
-  lutProfileResolution: null,
+  lookContract: null,
   onLutProfileSelect: vi.fn(),
   onlineLutSources: undefined,
 }
@@ -197,11 +200,7 @@ describe('raw lab accent grammar', () => {
         look={{
           ...lutBrowser,
           currentLutName: 'Film.cube',
-          lutProfileResolution: {
-            kind: 'confirmed',
-            contract: displayLook,
-            confidence: 'user',
-          },
+          lookContract: confirmedLookContract(displayLook),
         }}
         onOpenSources={vi.fn()}
         view="strip"
@@ -218,7 +217,7 @@ describe('raw lab accent grammar', () => {
         look={{
           ...lutBrowser,
           currentLutName: 'Film.cube',
-          lutProfileResolution: { kind: 'unknown' },
+          lookContract: pendingLookContract({ kind: 'unknown' }),
         }}
         onOpenSources={vi.fn()}
         view="strip"

@@ -31,7 +31,7 @@ import {
   resolveProfileSourceResource,
   summarizeOnlineLUTCatalogActivation,
 } from '../services/look/online-lut-sources'
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 
 export interface UseOnlineLutSourcesOptions {
   search: string
@@ -42,7 +42,7 @@ export interface UseOnlineLutSourcesOptions {
       signal?: AbortSignal
       onProgress?: (receivedBytes: number, totalBytes?: number) => void
     },
-  ) => Promise<LutLoadOutcome>
+  ) => Promise<LookLoadOutcome>
   /**
    * SHA-256 of the LUT the session applies, if any. An entry that declares
    * no hash (a direct .cube URL) is known applied only by pairing its load
@@ -81,7 +81,7 @@ export interface UseOnlineLutSourcesResult {
   addSourceFromInput: () => Promise<void>
   refreshSource: (resourceId: string) => Promise<void>
   removeSource: (resourceId: string) => void
-  loadEntry: (entryId: string) => Promise<LutLoadOutcome>
+  loadEntry: (entryId: string) => Promise<LookLoadOutcome>
   /** Authoritative across every surface; at most one entry loads at a time. */
   loadingEntryId: string | null
   failedEntryId: string | null
@@ -502,7 +502,7 @@ export function useOnlineLutSources({
   )
 
   const loadEntry = useCallback(
-    async (entryId: string): Promise<LutLoadOutcome> => {
+    async (entryId: string): Promise<LookLoadOutcome> => {
       // One entry load at a time across every surface (desktop inline, dialog,
       // mobile pills, mobile catalog). A second surface racing in must not
       // steal the active load's cancel handle or progress slot.

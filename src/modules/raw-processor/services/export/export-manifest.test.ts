@@ -6,6 +6,8 @@ import type {
 } from '@lumaforge/luma-color-runtime'
 import {
   createRowBandProcessor,
+  createTableLook,
+  generateIdentityLUT,
   NEUTRAL_SELECTIVE_COLOR,
   NEUTRAL_USER_COLOR_INTENT,
   resolveExportColorGraph,
@@ -24,17 +26,15 @@ import {
 } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it, vi } from 'vitest'
 
-import { testBrowserTable } from '~/lib/lut/look.fixture'
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 import {
   createTestSession,
-  testLutAsset,
+  testActiveLook,
 } from '~/modules/raw-processor/test-support/builders'
 
+import type { ActiveLook } from '../../model/active-look'
 import type { ExportResult } from '../../model/export-result'
 import { createExportResult } from '../../model/export-result'
-import type { StyleAsset } from '../../model/session'
-import { toCustomStyle } from '../look/style-system'
+import { activeLookFromSource, confirmedLookOf } from '../look/active-look'
 import type { BuildExportManifestInput } from './export-manifest'
 import {
   buildManifestForExportResult,
@@ -76,38 +76,18 @@ function params(overrides: Partial<ColorGraphIntent> = {}): ColorGraphIntent {
   }
 }
 
-const CONFIRMED_STYLE: StyleAsset = {
-  name: 'Look',
-  defaultIntensity: 0.7,
-  currentIntensity: 0.37,
-  lutAsset: testLutAsset({
-    format: 'cube',
-    dimension: 17,
-    sourceName: 'look.cube',
-    source: {
-      kind: 'file',
-      format: 'cube',
-      filename: 'look.cube',
-      sha256: 'a'.repeat(64),
-    },
-    profileResolution: {
-      kind: 'confirmed',
-      confidence: 'metadata',
-      contract: {
-        inputProfile: 'display-srgb',
-
-        role: 'display-look',
-        inputGamut: 'srgb-rec709',
-        inputTransfer: 'srgb',
-        inputRange: 'full',
-      },
-    },
-  }),
-}
-
-const result = CONFIRMED_STYLE.lutAsset.lookResult
-if (!result?.ok) throw new Error('Expected a confirmed style')
-const LOOK_LUT = result.look
+const LOOK_SOURCE = {
+  kind: 'file',
+  format: 'cube',
+  filename: 'look.cube',
+  sha256: 'a'.repeat(64),
+} as const
+const CONFIRMED_LOOK = testActiveLook({
+  title: 'Look',
+  filename: 'look.cube',
+  source: LOOK_SOURCE,
+})
+const LOOK_LUT = confirmedLookOf(CONFIRMED_LOOK)!
 
 function sha256(data: string | Uint8Array): string {
   return createHash('sha256').update(data).digest('hex')
@@ -117,12 +97,12 @@ function sha256(data: string | Uint8Array): string {
 function setup({
   intent = params(),
   lut = null,
-  style = null,
+  activeLook = null,
   identity = {},
 }: {
   intent?: ColorGraphIntent
   lut?: IdentifiedLook | null
-  style?: StyleAsset | null
+  activeLook?: ActiveLook | null
   identity?: Partial<ExportResultIdentityInput>
 } = {}) {
   const jpegBytes = new TextEncoder().encode('jpeg-bytes')
@@ -167,7 +147,7 @@ function setup({
     sourceFile,
     descriptor: captureRenderGraph(graph).descriptor,
     sourceDimensions: { width: 4, height: 2 },
-    style,
+    activeLook,
     policy: { kind: 'export-full', row_slice: 256, concurrency: 2 },
     environment: resolveExportEnvironment('desktop'),
     now: () => PRODUCED_AT,
@@ -201,23 +181,13 @@ describe('buildManifestForExportResult', () => {
     })
   })
 
-  it.each([
-    ['lut-unhashed', { source: undefined }],
-    ['lut-unconfirmed', { profileResolution: { kind: 'unknown' } }],
-  ] as const)(
-    'refuses to seal a custom LUT it cannot identify (%s)',
-    async (reason, asset) => {
-      const style = {
-        ...CONFIRMED_STYLE,
-        lutAsset: testLutAsset({ ...CONFIRMED_STYLE.lutAsset!, ...asset }),
-      } as StyleAsset
-      const { input } = setup({ style })
+  it('refuses to seal a look whose contract is not confirmed', async () => {
+    const { input } = setup({ activeLook: testActiveLook({ contract: null }) })
 
-      await expect(buildManifestForExportResult(input)).rejects.toMatchObject({
-        reason,
-      })
-    },
-  )
+    await expect(buildManifestForExportResult(input)).rejects.toMatchObject({
+      reason: 'lut-unconfirmed',
+    })
+  })
 
   it.each([
     [
@@ -427,7 +397,7 @@ describe('buildManifestForExportResult current record', () => {
     const { graph, input } = setup({
       intent,
       lut: LOOK_LUT,
-      style: CONFIRMED_STYLE,
+      activeLook: CONFIRMED_LOOK,
     })
 
     const manifest = await buildManifestForExportResult(input)
@@ -438,7 +408,7 @@ describe('buildManifestForExportResult current record', () => {
     })
     expect(manifest.look).toEqual({
       look_sha256: input.result.identity.lookSha256,
-      source: CONFIRMED_STYLE.lutAsset.source,
+      source: LOOK_SOURCE,
     })
     expect(manifest.color_graph.descriptor.lut_profile).toEqual(
       LOOK_LUT.contract,
@@ -446,7 +416,17 @@ describe('buildManifestForExportResult current record', () => {
   })
 
   it('scans a 65³ look once at acquisition and once at render capture through sealing and guarded download', async () => {
-    const table = testBrowserTable(65)
+    // The worker's answer: the look resolved from a 65³ table and its record.
+    const table = generateIdentityLUT(65)
+    const contract = {
+      role: 'display-look',
+      inputProfile: 'display-srgb',
+    } as const
+    const resolved = createTableLook(table, contract)
+    if (!resolved.ok) throw new Error(resolved.issues[0].message)
+    const answered = testActiveLook({ table, source: LOOK_SOURCE })
+    if (answered.state.kind !== 'look') throw new Error('Expected a look')
+    const { record } = answered.state
     const scans = vi.spyOn(Float32Array.prototype, Symbol.iterator)
     const tableScans = () =>
       scans.mock.contexts.filter(
@@ -457,9 +437,22 @@ describe('buildManifestForExportResult current record', () => {
       .spyOn(HTMLAnchorElement.prototype, 'click')
       .mockImplementation(() => {})
     try {
-      const loaded = prepareLoadedLUT(table, CONFIRMED_STYLE.lutAsset.source)
-      if (!loaded.lookResult?.ok) throw new Error('Expected a confirmed look')
-      const lut = loaded.lookResult.look
+      // The page acquires it: its own copy, hashed once.
+      const activeLook = activeLookFromSource(
+        {
+          kind: 'look',
+          look: resolved.look,
+          record,
+          contract: answered.state.contract,
+          declared: table.profileResolution,
+          format: 'cube',
+        },
+        { bytes: new Uint8Array(), filename: 'look.cube' },
+        'file',
+        null,
+      )
+      const lut = confirmedLookOf(activeLook)!
+      expect(lut.lookSha256).toBe(record.look_sha256)
       expect(lut.operator.data.buffer).not.toBe(table.data.buffer)
       table.data[0] = 0.5
       table.domainMin[0] = -1
@@ -467,7 +460,7 @@ describe('buildManifestForExportResult current record', () => {
       expect(lut.operator.domainMin[0]).toBe(0)
       expect(tableScans()).toBe(1)
       scans.mockClear()
-      const { input } = setup({ lut, style: toCustomStyle(loaded) })
+      const { input } = setup({ lut, activeLook })
       expect(tableScans()).toBe(1)
       const manifest = await buildManifestForExportResult(input)
       expect(manifest.look?.look_sha256).toBe(lut.lookSha256)
@@ -507,16 +500,15 @@ describe('buildManifestForExportResult current record', () => {
   })
 
   it('seals the captured red sample even when the live graph restores black before sealing', async () => {
-    const loaded = prepareLoadedLUT(
-      testBrowserTable(65),
-      CONFIRMED_STYLE.lutAsset.source,
-    )
-    if (!loaded.lookResult?.ok) throw new Error('Expected a confirmed look')
-    const lut = loaded.lookResult.look
+    const activeLook = testActiveLook({
+      table: generateIdentityLUT(65),
+      source: LOOK_SOURCE,
+    })
+    const lut = confirmedLookOf(activeLook)!
     const { graph, input } = setup({
       intent: params(NEUTRAL_USER_COLOR_INTENT),
       lut,
-      style: toCustomStyle(loaded),
+      activeLook,
     })
     const step = graph.steps.find((step) => step.kind === 'lut3d')!
     expect(step.data).toBe(lut.operator.data)
@@ -658,12 +650,12 @@ describe('sealExportResultManifest', () => {
 
     const sealed = sealExportResultManifest(result, {
       status: 'unavailable',
-      reason: 'lut-unhashed',
+      reason: 'output-unhashed',
     })
 
     expect(sealed).toEqual({
       ...result,
-      manifestState: { status: 'unavailable', reason: 'lut-unhashed' },
+      manifestState: { status: 'unavailable', reason: 'output-unhashed' },
     })
     expect(sealed).not.toHaveProperty('manifest')
     expect(sealed.identity).toBe(result.identity)

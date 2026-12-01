@@ -23,7 +23,7 @@ import {
 import { viewportWidthAtom } from '~/atoms/viewport'
 import { jotaiStore } from '~/lib/jotai'
 import { NEUTRAL_TRANSFORM } from '~/lib/transform/transform-types'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
+import { testActiveLook } from '~/modules/raw-processor/test-support/builders'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import { useHdrPreview } from '../hooks/preview/useHdrPreview'
@@ -31,7 +31,7 @@ import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow.types'
 import type { ExportResult } from '../model/export-result'
-import type { LutLoadOutcome } from '../services/look/orchestrate-lut-load'
+import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type {
   ActionAvailability,
   ToolAvailability,
@@ -127,7 +127,7 @@ function onlineLutSourcesFixture() {
     addSourceFromInput: vi.fn(),
     refreshSource: vi.fn(),
     removeSource: vi.fn(),
-    loadEntry: vi.fn(async (): Promise<LutLoadOutcome> => 'loaded'),
+    loadEntry: vi.fn(async (): Promise<LookLoadOutcome> => 'loaded'),
     loadingEntryId: null,
     failedEntryId: null,
     entryLoadProgress: null,
@@ -332,16 +332,11 @@ describe('rawWorkflowToolProvider export decisions', () => {
   const unresolvedLut = {
     canExport: false,
     exportRefusal: { code: 'lut-input-unconfirmed' },
-    activeStyle: {
-      name: 'Unknown',
-      defaultIntensity: 0.7,
-      currentIntensity: 0.7,
-      lutAsset: testLutAsset({
-        format: 'cube',
-        dimension: 33,
-        profileResolution: { kind: 'unknown' },
-      }),
-    },
+    activeLook: testActiveLook({
+      title: 'Unknown',
+      contract: null,
+      declared: { kind: 'unknown' },
+    }),
   }
   it.each([
     {
@@ -494,30 +489,30 @@ describe('rawWorkflowToolProvider stage facts', () => {
     })
 
     view.updateWorkflow({
-      activeStyle: {
-        name: 'Kodak 2383',
-        defaultIntensity: 0.7,
-        currentIntensity: 0.7,
-        lutAsset: testLutAsset({
+      activeLook: testActiveLook({
+        title: 'Kodak 2383',
+        filename: 'kodak-2383.cube',
+        source: {
+          kind: 'file',
           format: 'cube',
-          dimension: 33,
-          source: {
-            kind: 'file',
-            format: 'cube',
-            filename: 'kodak-2383.cube',
-            sha256: 'a'.repeat(64),
-          },
-          sourceName: 'kodak-2383.cube',
-        }),
-      },
+          filename: 'kodak-2383.cube',
+          sha256: 'a'.repeat(64),
+        },
+      }),
       deliveredExportSize: { width: 9728, height: 6656 },
       exportInterrupted: true,
     })
-    // The Look strip matches the applied LUT by its cube hash.
+    // The Look strip matches the applied look by its source hash.
     expect(view.result.current.surface.appliedLut).toEqual({
       name: 'Kodak 2383',
       sha256: 'a'.repeat(64),
       sourceName: 'kodak-2383.cube',
+    })
+    // Its contract editor follows the same source.
+    expect(view.result.current.surface.lookContract).toMatchObject({
+      sourceKey: 'a'.repeat(64),
+      contract: { role: 'display-look', inputProfile: 'display-srgb' },
+      fixed: false,
     })
     expect(view.result.current.surface.deliveredExportSize).toEqual({
       width: 9728,

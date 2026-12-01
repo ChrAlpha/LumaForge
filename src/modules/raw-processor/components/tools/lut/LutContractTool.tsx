@@ -1,13 +1,10 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { memo } from 'react'
 
 import { useI18n } from '~/lib/i18n'
 
 import type { UseOnlineLutSourcesResult } from '../../../hooks/useOnlineLutSources'
-import type { LUTContractSelectionState } from '../../../model/session'
+import type { LookContractState } from '../../../services/look/active-look'
 import type { PreviewLookReason } from '../../../services/surface/raw-reason'
 import { LutDropzone } from '../../Dropzone'
 import { LUTProfileStatus } from './LUTProfileStatus'
@@ -20,8 +17,7 @@ export const LutContractTool = memo(
     disabled,
     onLutLoad,
     onLutClear,
-    lutProfileSelection,
-    lutProfileResolution,
+    lookContract,
     previewLookReason,
     onLutProfileSelect,
     onlineLutSources,
@@ -32,8 +28,8 @@ export const LutContractTool = memo(
     disabled: boolean
     onLutLoad: (files: File[]) => void
     onLutClear: () => void
-    lutProfileSelection?: LUTContractSelectionState | null
-    lutProfileResolution?: LUTContractResolution | null
+    /** The active look's contract and what its source declares. */
+    lookContract: LookContractState | null
     /** Why the preview does not draw the applied look; null when it does. */
     previewLookReason?: PreviewLookReason | null
     onLutProfileSelect: (profile: LUTColorProfile) => void
@@ -54,9 +50,8 @@ export const LutContractTool = memo(
         />
         {currentLutName ? (
           <LUTProfileStatus
-            key={lutProfileSelection?.fingerprint ?? currentLutName}
-            selection={lutProfileSelection}
-            resolution={lutProfileResolution}
+            key={lookContract?.sourceKey ?? currentLutName}
+            lookContract={lookContract}
             previewLookReason={previewLookReason}
             onSelect={onLutProfileSelect}
           />

@@ -11,7 +11,7 @@ import {
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
+import { testLook } from '~/lib/lut/look.fixture'
 
 import type { ExportResultIdentity } from '../../model/export-result'
 import type { ExportResultIdentityInput } from './export-result-identity'
@@ -38,13 +38,12 @@ const displayLook: LUTColorProfile = {
 const lutTable = new Float32Array(17 ** 3 * 3).fill(0.5)
 
 function makeLut(overrides: Partial<ParsedLUT> = {}) {
-  const parsed = testLoadedLut(undefined, {
-    ...generateIdentityLUT(17),
-    data: lutTable,
-    ...overrides,
-  })
-  if (!parsed.lookResult?.ok) throw new Error('Expected a confirmed look')
-  return parsed.lookResult.look
+  const table = { ...generateIdentityLUT(17), data: lutTable, ...overrides }
+  const resolution = table.profileResolution
+  return testLook(
+    resolution.kind === 'confirmed' ? resolution.contract : undefined,
+    table,
+  )
 }
 
 function makeIntent(

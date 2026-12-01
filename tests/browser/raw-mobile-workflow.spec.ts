@@ -252,11 +252,11 @@ async function expectPublicDngFileFacts(sheet: Locator, gpu: boolean) {
   return files
 }
 
-/** Opens the Look strip's Import .cube and picks `path`. */
+/** Opens the Look strip's Import look and picks `path`. */
 async function importCube(page: Page, path: string) {
   await openTool(page, 'Look')
   const importing = page.waitForEvent('filechooser')
-  await lookStrip(page).getByRole('button', { name: 'Import .cube' }).click()
+  await lookStrip(page).getByRole('button', { name: 'Import look' }).click()
   await (await importing).setFiles(path)
 }
 
@@ -1444,9 +1444,7 @@ test('tries a catalog look on the photo from the Look strip', async ({
   await expect(original).toHaveAttribute('aria-pressed', 'true')
   const look = lookTile(page, ACCEPTED_TITLE)
   await expect(look).toBeVisible({ timeout: 60_000 })
-  await expect(
-    strip.getByRole('button', { name: 'Import .cube' }),
-  ).toBeVisible()
+  await expect(strip.getByRole('button', { name: 'Import look' })).toBeVisible()
   await expect(page.getByText('No LUT · tone and color only')).toBeVisible()
   // Strength is a slider row in the deck; without a LUT it is off.
   const strength = strengthSlider(page)

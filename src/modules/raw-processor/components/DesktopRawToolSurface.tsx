@@ -90,8 +90,7 @@ export function DesktopRawToolSurface() {
             disabled={lutDropDisabled}
             onLutLoad={commands.onLutLoad}
             onLutClear={commands.onLutClear}
-            lutProfileSelection={props.lutProfileSelection}
-            lutProfileResolution={props.lutProfileResolution}
+            lookContract={props.lookContract}
             previewLookReason={props.previewLookReason}
             onLutProfileSelect={commands.onLutProfileSelect}
             onlineLutSources={props.onlineLutSources}

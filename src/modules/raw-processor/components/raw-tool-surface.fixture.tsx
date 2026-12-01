@@ -11,20 +11,19 @@ import { useRef, useState } from 'react'
 import { onTestFinished } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
-import { testBrowserTable } from '~/lib/lut/look.fixture'
-import { prepareLoadedLUT } from '~/lib/lut/profile-resolution'
 
 import type { ProcessingStatus } from '../model/workflow'
-import { DEFAULT_LOOK_INTENSITY } from '../services/look/style-system'
+import { DEFAULT_LOOK_INTENSITY } from '../services/look/look-strength'
 import { setHdrExport } from '../state/export-options.atoms'
 import { setCurrentSession } from '../state/session.atoms'
 import {
   getProcessingParams,
-  setLut,
+  setActiveLook,
   setProcessingParams,
   setProcessingStatus,
   setProgress,
 } from '../state/workflow.atoms'
+import { testActiveLook } from '../test-support/builders'
 import { resetToDefaults } from '../test-support/workflow-store'
 import type { ColorValue } from './color-fields'
 import { COLOR_NEUTRAL } from './color-fields'
@@ -88,6 +87,7 @@ const CONTEXT_DEFAULTS: Omit<RawWorkflowSurfaceState, 'toolAvailability'> = {
   interruptionNote: null,
   currentLutName: null,
   appliedLut: null,
+  lookContract: null,
   previewLookReason: null,
   previewAspect: null,
   isProcessing: false,
@@ -111,9 +111,8 @@ function resetToolStore() {
 }
 
 /**
- * Write the store facts the way the workflow holds them before a session:
- * the stored intent and, for an applied LUT, the detached look the strength
- * resolves through.
+ * Write the store facts the way the workflow holds them: the color intent,
+ * its look strength included, and for an applied look the active look.
  */
 function seedToolStore(props: RawToolSurfaceFixtureProps) {
   resetToolStore()
@@ -131,11 +130,7 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
     selectiveColor: props.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
     ...(lutName ? { intensity } : {}),
   })
-  setLut(
-    lutName
-      ? prepareLoadedLUT({ ...testBrowserTable(17), title: lutName })
-      : null,
-  )
+  setActiveLook(lutName ? testActiveLook({ title: lutName }) : null)
   setProcessingStatus(statusFor(props))
   setProgress(props.progress ?? 0)
   setHdrExport(props.hdrExport === true)

@@ -30,7 +30,7 @@ import { renderRawToolSurface } from './raw-tool-surface.fixture'
 import { toolAvailabilityFixture } from './tool-availability.fixture'
 
 const STAGED_LUT_HINT =
-  'Add a .cube LUT now, it stays staged until a RAW file is loaded.'
+  'Add a look file now, it stays staged until a RAW file is loaded.'
 
 function catalogEntry(id: string, title: string) {
   return {
@@ -251,7 +251,8 @@ describe('rawToolSurface', () => {
         expect(slider.hasAttribute('data-disabled')).toBe(refuse)
       }
       expect(
-        screen.getByLabelText<HTMLInputElement>(/add \.cube lut/i).disabled,
+        screen.getByLabelText<HTMLInputElement>(/add \.cube, \.xmp or recipe/i)
+          .disabled,
       ).toBe(refuse)
       await user.click(screen.getByRole('button', { name: 'Compare' }))
       const compareReset = screen.getByRole<HTMLButtonElement>('button', {
@@ -308,7 +309,9 @@ describe('rawToolSurface', () => {
         onlineLutSources: onlineLutSourcesFixture(),
         onIntensityChange,
       })
-      expect(screen.getByLabelText(/add \.cube lut/i)).toBeEnabled()
+      expect(
+        screen.getByLabelText(/add \.cube, \.xmp or recipe/i),
+      ).toBeEnabled()
       expect(screen.queryByText(STAGED_LUT_HINT) !== null).toBe(staged)
       const strength = screen.getByRole('slider', { name: 'Strength' })
       expect(strength).toHaveAttribute('data-disabled')

@@ -8,7 +8,6 @@ import type {
   ExportGeometry,
   ExportOutputResult,
 } from '@lumaforge/render-engine/export'
-import type { IdentifiedLook } from '@lumaforge/render-engine/manifest'
 import {
   captureRenderGraph,
   lookSha256FromDescriptor,
@@ -28,6 +27,7 @@ import {
 import type { ResourceRegistry } from '~/lib/export/resource-registry'
 import type { DecodedImage, ImageMetadata } from '~/lib/raw/decoder'
 
+import type { ActiveLook } from '../../model/active-look'
 import { hdrExportRefusal } from '../../model/derive-session'
 import type {
   ExportResult,
@@ -40,6 +40,7 @@ import {
   isRetryableFullResExportFailure,
   toUserFacingErrorCode,
 } from '../ingest/workflow-status'
+import { confirmedLookOf } from '../look/active-look'
 import { evacuateBeforeExport } from './export-evacuation'
 import type {
   ExportAttemptOutcome,
@@ -133,12 +134,11 @@ export interface ExportContext {
    */
   getColorIntent: () => ColorGraphIntent
   /**
-   * Reads the LUT the store holds when called. A LUT apply or a contract
-   * change writes it in the same tick as the session's look and the
-   * color, so the export samples all three together, when the command is
-   * admitted.
+   * Reads the active look from the store when called. A look apply or a
+   * contract choice writes it in the same tick as the strength, so the
+   * export samples both together, when the command is admitted.
    */
-  getLutData: () => IdentifiedLook | null
+  getActiveLook: () => ActiveLook | null
   decodedImageRef: { current: DecodedImage | null }
   /** Asks the page to read the loaded source's interruption hint again. */
   refreshExportInterruption: () => void
@@ -252,9 +252,11 @@ export async function orchestrateFullResExport(
   // The live session answers only for the source the caller rendered: a
   // source loaded since then is still loading as far as this command knows.
   const currentSession = ctx.getSession()
+  const activeLook = ctx.getActiveLook()
   const exportReadiness = deriveFullResExportReadiness({
     sourceFile,
     session: currentSession?.id === ctx.session?.id ? currentSession : null,
+    activeLook,
     rawRenderExposure,
     hdrGainMap,
   })
@@ -307,13 +309,13 @@ export async function orchestrateFullResExport(
   })
 
   // Sampled once, from the store, as the command is admitted: one copy of
-  // the full intent and the LUT read in the same instant as the session
+  // the full intent and the look read in the same instant as the session
   // feeds the graph, the pre-export snapshot, the result's identity and the
   // manifest's look, whatever the store holds afterwards. The strength goes
-  // in as given: zero keeps the LUT and its contract checks, it does not
-  // clear the look.
+  // in as given: zero keeps the look and its contract checks, it does not
+  // clear it.
   const colorIntent = pickColorGraphIntent(ctx.getColorIntent())
-  const lut = ctx.getLutData()
+  const lut = confirmedLookOf(activeLook)
   const resolved = resolveExportColorGraph({
     ...colorIntent,
     look: lut,
@@ -500,7 +502,7 @@ export async function orchestrateFullResExport(
 
     const filename = buildExportFilename(
       activeSession.sourceFile.name,
-      activeSession.activeStyle?.name ?? 'neutral',
+      activeLook?.title ?? 'neutral',
     )
 
     const result = await runFullResolutionExportJob({
@@ -618,7 +620,7 @@ export async function orchestrateFullResExport(
         width: completedCapability.width,
         height: completedCapability.height,
       },
-      style: activeSession.activeStyle,
+      activeLook,
       policy: {
         kind: 'export-full',
         row_slice: jobExecutionPlan.preferredRows,

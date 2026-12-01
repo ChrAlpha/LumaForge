@@ -34,21 +34,76 @@ export function createCube(
   return lines.join('\n')
 }
 
-/** The complete contract saved by the two-step picker for this local CUBE. */
+/** The file input that adds a look on the desktop rail. */
+export const LOOK_FILE_INPUT = 'input[type="file"][accept=".cube,.xmp,.json"]'
+
+interface ContractFields {
+  role: string
+  inputGamut: string
+  inputTransfer: string
+  inputRange: string
+  outputGamut: string
+  outputTransfer: string
+  outputRange: string
+}
+
+/** A contract as a look record states it: its role and both signals. */
+export function recordedContract(contract: ContractFields) {
+  return {
+    role: contract.role,
+    input: {
+      gamut: contract.inputGamut,
+      transfer: contract.inputTransfer,
+      range: contract.inputRange,
+    },
+    output: {
+      gamut: contract.outputGamut,
+      transfer: contract.outputTransfer,
+      range: contract.outputRange,
+    },
+  }
+}
+
+/**
+ * The contracts of the looks the browser library keeps, read without
+ * creating the database when the page has not.
+ */
+export async function storedLookContracts(page: Page): Promise<unknown[]> {
+  return page.evaluate(async () => {
+    const databases = await indexedDB.databases()
+    if (!databases.some((database) => database.name === 'lumaforge-looks'))
+      return []
+    return new Promise<unknown[]>((resolve, reject) => {
+      const opening = indexedDB.open('lumaforge-looks')
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        const db = opening.result
+        const request = db.transaction('looks').objectStore('looks').getAll()
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          db.close()
+          resolve(
+            (
+              request.result as Array<{
+                record: { identity: { contract: unknown } }
+              }>
+            ).map((stored) => stored.record.identity.contract),
+          )
+        }
+      }
+    })
+  })
+}
+
+/** The one look the library keeps for this local Display P3 CUBE. */
 export async function expectStoredP3Contract(
   page: Page,
   role: 'display-look' | 'combined-look-output',
   outputGamut: 'display-p3' | 'srgb-rec709',
   outputTransfer: 'srgb' | 'linear' | 'gamma24',
 ) {
-  const selections = await page.evaluate(() =>
-    Object.values(
-      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
-    ),
-  )
-  expect(selections).toEqual([
-    {
-      inputProfile: 'display-p3-srgb',
+  expect(await storedLookContracts(page)).toEqual([
+    recordedContract({
       role,
       inputGamut: 'display-p3',
       inputTransfer: 'srgb',
@@ -56,7 +111,7 @@ export async function expectStoredP3Contract(
       outputGamut,
       outputTransfer,
       outputRange: 'full',
-    },
+    }),
   ])
 }
 
@@ -96,20 +151,20 @@ function libjpegQuality(table: number[]) {
 
 /** Frame size and luminance quantization read from the JPEG's markers. */
 function readJpegFacts(bytes: Buffer) {
-  expect(bytes.readUInt16BE(0), 'a JPEG starts with SOI').toBe(0xFFD8)
+  expect(bytes.readUInt16BE(0), 'a JPEG starts with SOI').toBe(0xffd8)
   let offset = 2
   let width = 0
   let height = 0
   let luminance: number[] | null = null
   while (offset + 4 <= bytes.length) {
-    expect(bytes[offset], `JPEG marker at ${offset}`).toBe(0xFF)
+    expect(bytes[offset], `JPEG marker at ${offset}`).toBe(0xff)
     const marker = bytes[offset + 1]!
     const length = bytes.readUInt16BE(offset + 2)
-    if (marker === 0xDB) {
+    if (marker === 0xdb) {
       let table = offset + 4
       while (table < offset + 2 + length) {
         const precision = bytes[table]! >> 4
-        const id = bytes[table]! & 0x0F
+        const id = bytes[table]! & 0x0f
         const values: number[] = []
         for (let index = 0; index < 64; index += 1) {
           values.push(
@@ -122,11 +177,11 @@ function readJpegFacts(bytes: Buffer) {
         table += 1 + 64 * (precision ? 2 : 1)
       }
     }
-    if (marker >= 0xC0 && marker <= 0xC2) {
+    if (marker >= 0xc0 && marker <= 0xc2) {
       height = bytes.readUInt16BE(offset + 5)
       width = bytes.readUInt16BE(offset + 7)
     }
-    if (marker === 0xDA) break
+    if (marker === 0xda) break
     offset += 2 + length
   }
   expect(width, 'the JPEG has a frame header').toBeGreaterThan(0)

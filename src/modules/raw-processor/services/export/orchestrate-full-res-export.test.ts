@@ -1,12 +1,14 @@
 import type {
   ColorGraphIntent,
   LUTContractResolution,
+  LUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import {
   getLUTColorProfile,
   NEUTRAL_SELECTIVE_COLOR,
   pickColorGraphIntent,
   resolveExportColorGraph,
+  toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import type {
   ExportGeometry,
@@ -18,10 +20,7 @@ import {
   INVALID_EXPORT_GEOMETRY,
   planExportGeometry,
 } from '@lumaforge/render-engine/export'
-import type {
-  IdentifiedLook,
-  RenderManifest,
-} from '@lumaforge/render-engine/manifest'
+import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import { describeColorGraph } from '@lumaforge/render-engine/manifest'
 import type {
   CapabilityVector,
@@ -46,13 +45,12 @@ import type {
 import { selectExportPlan } from '~/lib/export/export-plan'
 import type { ResourceRegistry } from '~/lib/export/resource-registry'
 import { createResourceRegistry } from '~/lib/export/resource-registry'
-import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import { getCapabilityVectorSnapshot } from '~/lib/runtime/capability-vector'
 import { composeManualTransform } from '~/lib/transform/transform-render'
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
 import { FOLDING_TRANSFORM } from '~/modules/raw-processor/test-support/transform-geometry-test-cases'
 
+import type { ActiveLook } from '../../model/active-look'
 import type {
   ExportResult,
   FullResExportReason,
@@ -63,9 +61,11 @@ import type { ProcessingStatus } from '../../model/workflow'
 import {
   createTestDecodedImage,
   createTestSession,
+  testActiveLook,
   transformAt,
 } from '../../test-support/builders'
 import { createFakeLocks } from '../../test-support/web-locks'
+import { confirmedLookOf } from '../look/active-look'
 import type { TransformEvent } from '../transform/transform-state'
 import {
   deriveTransformStatus,
@@ -236,11 +236,12 @@ const SEALED_MANIFEST = {
 /** The explicit export command carries no quality or fidelity choice. */
 const OPTIONS = {} as const
 
-/** A parsed two-point "Teal" cube carrying the given contract resolution. */
-function tealLut(profileResolution: LUTContractResolution) {
-  return profileResolution.kind === 'confirmed'
-    ? testLook(profileResolution.contract)
-    : null
+/** A "Teal" look under the given contract, or waiting for one it declares. */
+function tealLook(
+  contract: LUTContractSelection | null,
+  declared?: LUTContractResolution,
+): ActiveLook {
+  return testActiveLook({ title: 'Teal', contract, declared })
 }
 
 /** Its projective horizon crosses the unconstrained output frame. */
@@ -260,7 +261,6 @@ function createSession(
   id = 'session-1',
   overrides: {
     exportState?: Partial<ImageSession['exportState']>
-    activeStyle?: ImageSession['activeStyle']
     exportGeometry?: ExportGeometry
     transform?: TransformState
   } = {},
@@ -522,7 +522,8 @@ type HarnessOptions = {
   atomsSession?: ImageSession | null
   /** The color intent the store holds when the test starts. */
   params?: ColorGraphIntent
-  lut?: IdentifiedLook | null
+  /** The active look the store holds when the test starts. */
+  look?: ActiveLook | null
   registry?: ResourceRegistry | null
   capability?: CapabilityVector
   runtime?: ExportRuntimeResources
@@ -568,7 +569,7 @@ function createHarness(options: HarnessOptions = {}) {
     session: initialSession,
   }
   let colorIntent: ColorGraphIntent = options.params ?? DEFAULT_PARAMS
-  let storedLut: IdentifiedLook | null = options.lut ?? null
+  let storedLook: ActiveLook | null = options.look ?? null
 
   function createMarkerPage(page: string) {
     let attempts = 0
@@ -651,7 +652,7 @@ function createHarness(options: HarnessOptions = {}) {
     // renders again.
     getSession: () => state.session,
     getColorIntent: () => colorIntent,
-    getLutData: () => storedLut,
+    getActiveLook: () => storedLook,
     decodedImageRef: { current: createDecodedImage() },
     refreshExportInterruption: vi.fn(() => {
       trace.push('state:interruption-refresh')
@@ -825,11 +826,11 @@ function createHarness(options: HarnessOptions = {}) {
       colorIntent = next
     },
     /**
-     * Writes the LUT to the store, as a LUT apply or a contract change does,
-     * before the workflow's LUT effect runs.
+     * Writes the active look to the store, as a look apply or a contract
+     * choice does, before the workflow's preview effects run.
      */
-    writeLut(next: IdentifiedLook | null) {
-      storedLut = next
+    writeLook(next: ActiveLook | null) {
+      storedLook = next
     },
   }
 }
@@ -1096,7 +1097,7 @@ describe('orchestrateFullResExport success', () => {
     expect(manifestInput).toMatchObject({
       sourceFile: SOURCE_FILE,
       sourceDimensions: { width: 6000, height: 4000 },
-      style: null,
+      activeLook: null,
       policy: { kind: 'export-full', row_slice: 512, concurrency: 2 },
       environment: resolveExportEnvironment('desktop'),
     })
@@ -1645,14 +1646,7 @@ describe('orchestrateFullResExport refusals', () => {
   })
 
   it('refuses a stored look the export graph cannot reproduce without touching other export work', async () => {
-    const lut = tealLut({ kind: 'unknown' })
     const session = createSession('session-1', {
-      activeStyle: {
-        name: 'Teal',
-        defaultIntensity: 0.7,
-        currentIntensity: 0.7,
-        lutAsset: testLutAsset({ profileResolution: { kind: 'unknown' } }),
-      },
       exportState: {
         status: 'ready',
         result: createPreviousResult(),
@@ -1660,7 +1654,7 @@ describe('orchestrateFullResExport refusals', () => {
     })
     const h = createHarness({
       params: { ...DEFAULT_PARAMS },
-      lut,
+      look: tealLook(null, { kind: 'unknown' }),
       session,
     })
     const otherExport = new AbortController()
@@ -1693,14 +1687,9 @@ describe('orchestrateFullResExport refusals', () => {
   ] as const)(
     'reports the HDR refusal for the stored LUT contract',
     async (profile, code) => {
-      const lut = tealLut({
-        kind: 'confirmed',
-        confidence: 'metadata',
-        contract: profile,
-      })
       const h = createHarness({
         params: { ...DEFAULT_PARAMS },
-        lut,
+        look: tealLook(toLUTContractSelection(profile)),
       })
 
       await orchestrateFullResExport({ ...OPTIONS, hdrGainMap: true }, h.ctx)
@@ -3041,24 +3030,11 @@ describe('orchestrateFullResExport color intent', () => {
     >().toEqualTypeOf<ColorGraphIntent>()
   })
 
-  const CONFIRMED_LUT = tealLut({
-    kind: 'confirmed',
-    confidence: 'metadata',
-    contract: {
-      inputProfile: 'display-srgb',
-
-      role: 'display-look',
-      inputGamut: 'srgb-rec709',
-      inputTransfer: 'srgb',
-      inputRange: 'full',
-    },
+  const CONFIRMED_LOOK = tealLook({
+    role: 'display-look',
+    inputProfile: 'display-srgb',
   })
-  const TEAL_STYLE: ImageSession['activeStyle'] = {
-    name: 'Teal',
-    defaultIntensity: 0.7,
-    currentIntensity: 0.37,
-    lutAsset: testLutAsset({ format: 'cube', dimension: 17 }),
-  }
+  const CONFIRMED_LUT = confirmedLookOf(CONFIRMED_LOOK)!
   const EDITED_PARAMS: ColorGraphIntent = {
     ...DEFAULT_PARAMS,
 
@@ -3078,12 +3054,12 @@ describe('orchestrateFullResExport color intent', () => {
   }
 
   it('refuses input-changed before starting the worker or publishing a JPEG when the acquired table was edited', async () => {
-    const lut = testLook()
-    const h = createHarness({
-      params: EDITED_PARAMS,
-      lut,
-      session: createSession('session-1', { activeStyle: TEAL_STYLE }),
+    const look = tealLook({
+      role: 'display-look',
+      inputProfile: 'display-srgb',
     })
+    const lut = confirmedLookOf(look)!
+    const h = createHarness({ params: EDITED_PARAMS, look })
     const liveGraph = resolveExportColorGraph({ ...EDITED_PARAMS, look: lut })
     if (!liveGraph.supported) throw new Error(liveGraph.message)
     liveGraph.steps.find((step) => step.kind === 'lut3d')!.data[0] = 0.25
@@ -3097,12 +3073,12 @@ describe('orchestrateFullResExport color intent', () => {
   })
 
   it('keeps the rendered table for sealing when a session graph edits the same look mid-export', async () => {
-    const lut = testLook()
-    const h = createHarness({
-      params: EDITED_PARAMS,
-      lut,
-      session: createSession('session-1', { activeStyle: TEAL_STYLE }),
+    const look = tealLook({
+      role: 'display-look',
+      inputProfile: 'display-srgb',
     })
+    const lut = confirmedLookOf(look)!
+    const h = createHarness({ params: EDITED_PARAMS, look })
     const otherGraph = resolveExportColorGraph({ ...EDITED_PARAMS, look: lut })
     if (!otherGraph.supported) throw new Error(otherGraph.message)
     const otherTable = otherGraph.steps.find((step) => step.kind === 'lut3d')!
@@ -3137,8 +3113,8 @@ describe('orchestrateFullResExport color intent', () => {
     })
     const h = createHarness({
       params,
-      lut: CONFIRMED_LUT,
-      session: createGeometrySession(geometry, { activeStyle: TEAL_STYLE }),
+      look: CONFIRMED_LOOK,
+      session: createGeometrySession(geometry),
     })
     const changeView = (mode: ImageSession['viewState']['mode']) => {
       const live = h.state.session!
@@ -3155,7 +3131,9 @@ describe('orchestrateFullResExport color intent', () => {
     // without ending the attempt: the intent record in place, the LUT the
     // store holds, the decoded image the ref holds, and the view.
     Object.assign(params, { intensity: 1, userContrast: -40 })
-    h.writeLut(testLook())
+    h.writeLook(
+      tealLook({ role: 'display-look', inputProfile: 'display-srgb' }),
+    )
     h.ctx.decodedImageRef.current = {
       ...createDecodedImage(),
       renderExposure: { ev: 2, multiplier: 4, source: 'user' },
@@ -3217,8 +3195,7 @@ describe('orchestrateFullResExport color intent', () => {
   it('exports the color written after the caller rendered, and only that request', async () => {
     const h = createHarness({
       params: { ...EDITED_PARAMS, intensity: 0.7, userContrast: 0 },
-      lut: CONFIRMED_LUT,
-      session: createSession('session-1', { activeStyle: TEAL_STYLE }),
+      look: CONFIRMED_LOOK,
     })
     // The color moved in the store after the caller rendered and before
     // the action ran.
@@ -3258,17 +3235,12 @@ describe('orchestrateFullResExport color intent', () => {
     expect(h.manifestInputs[0].result).toBe(published)
   })
 
-  it('reads the look strength and the color from the same instant', async () => {
-    const renderedStyle = { ...TEAL_STYLE!, currentIntensity: 0.7 }
+  it('reads the look and its strength from the same instant', async () => {
     const h = createHarness({
       params: { ...EDITED_PARAMS, intensity: 0.7 },
-      lut: CONFIRMED_LUT,
-      session: createSession('session-1', { activeStyle: renderedStyle }),
+      look: CONFIRMED_LOOK,
     })
-    // One strength change writes the session's look and the color it
-    // projects; both land before the action an older render built runs.
-    const liveSession = createSession('session-1', { activeStyle: TEAL_STYLE })
-    h.replaceSession(liveSession)
+    // A strength change lands before the action an older render built runs.
     h.writeColorIntent(EDITED_PARAMS)
     const job = h.installJob()
 
@@ -3278,7 +3250,7 @@ describe('orchestrateFullResExport color intent', () => {
     await run
 
     expect(lutOutputStep(input)).toMatchObject({ intensity: 0.37 })
-    expect(h.manifestInputs[0].style).toBe(liveSession.activeStyle)
+    expect(h.manifestInputs[0].activeLook).toBe(CONFIRMED_LOOK)
     expect(h.state.session?.exportState.result?.identity).toEqual(
       captureExportResultIdentity({
         resultKind: 'full-resolution',
@@ -3293,12 +3265,12 @@ describe('orchestrateFullResExport color intent', () => {
     )
   })
 
-  // A LUT apply or a contract change writes the LUT, the session's look and
-  // the color in one tick, after it bumps the export graph version. An
-  // action an older render built that runs in that tick, or before the
-  // workflow's LUT effect catches up, must still export one LUT: the graph,
-  // the result's identity and the manifest's look all name the store's.
-  describe('when the LUT changes in the same tick as an older action runs', () => {
+  // A look apply or a contract choice writes the active look and the
+  // strength in one tick, after it bumps the export graph version. An action
+  // an older render built that runs in that tick, or before the workflow's
+  // preview effects catch up, must still export one look: the graph, the
+  // result's identity and the manifest's look all name the store's.
+  describe('when the look changes in the same tick as an older action runs', () => {
     // A scene LUT names its output, so it exports once it is confirmed.
     const SLOG3_PROFILE = {
       ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
@@ -3306,56 +3278,30 @@ describe('orchestrateFullResExport color intent', () => {
       outputTransfer: 'srgb',
       outputRange: 'full',
     } as const
-    const SLATE_LUT = testLook(SLOG3_PROFILE)
+    const SLATE_LOOK = testActiveLook({
+      title: 'Slate',
+      contract: toLUTContractSelection(SLOG3_PROFILE),
+      source: {
+        kind: 'file',
+        format: 'cube',
+        filename: 'slate.cube',
+        sha256: 'e'.repeat(64),
+      },
+    })
 
-    function styleFor(
-      sha256: string,
-    ): NonNullable<ImageSession['activeStyle']> {
-      return {
-        name: 'Slate',
-        defaultIntensity: 0.7,
-        currentIntensity: 0.37,
-        lutAsset: testLutAsset({
-          profileResolution: {
-            kind: 'confirmed',
-            confidence: 'metadata',
-            contract: SLOG3_PROFILE,
-          },
-          source: {
-            kind: 'file',
-            format: 'cube',
-            filename: 'slate.cube',
-            sha256,
-          },
-        }),
-      }
-    }
-
-    async function exportAfterSameTickLutChange(setup: {
-      rendered: {
-        lut: IdentifiedLook | null
-        style: ImageSession['activeStyle']
-      }
+    async function exportAfterSameTickLookChange(setup: {
+      rendered: ActiveLook | null
       renderedParams: ColorGraphIntent
-      written: {
-        lut: IdentifiedLook
-        style: NonNullable<ImageSession['activeStyle']>
-      }
+      written: ActiveLook
     }) {
       const h = createHarness({
         params: setup.renderedParams,
-        lut: setup.rendered.lut,
-        session: createSession('session-1', {
-          activeStyle: setup.rendered.style,
-        }),
+        look: setup.rendered,
       })
-      // The change invalidates the export graph first, then writes the LUT,
-      // the look and the color, all before the older action runs.
+      // The change invalidates the export graph first, then writes the look
+      // and the color, all before the older action runs.
       h.ctx.exportGraphVersionRef.current += 1
-      h.writeLut(setup.written.lut)
-      h.replaceSession(
-        createSession('session-1', { activeStyle: setup.written.style }),
-      )
+      h.writeLook(setup.written)
       h.writeColorIntent(EDITED_PARAMS)
       const job = h.installJob()
 
@@ -3364,7 +3310,7 @@ describe('orchestrateFullResExport color intent', () => {
       job.resolve()
       await run
 
-      const lut = setup.written.lut
+      const lut = confirmedLookOf(setup.written)
       expect(structuredClone(input.graph)).toEqual(
         structuredClone(
           resolveExportColorGraph({
@@ -3391,18 +3337,15 @@ describe('orchestrateFullResExport color intent', () => {
       const [manifestInput] = h.manifestInputs
       expect(manifestInput.result).toBe(published)
       expect(manifestInput.descriptor).toEqual(jobDescriptor(input))
-      expect(manifestInput.style).toBe(setup.written.style)
-      expect(manifestInput.style?.lutAsset?.profileResolution).toBe(
-        setup.written.style.lutAsset.profileResolution,
-      )
+      expect(manifestInput.activeLook).toBe(setup.written)
       return input
     }
 
-    it('exports the LUT applied over another one', async () => {
-      const input = await exportAfterSameTickLutChange({
-        rendered: { lut: CONFIRMED_LUT, style: TEAL_STYLE },
+    it('exports the look applied over another one', async () => {
+      const input = await exportAfterSameTickLookChange({
+        rendered: CONFIRMED_LOOK,
         renderedParams: EDITED_PARAMS,
-        written: { lut: SLATE_LUT, style: styleFor('slate-sha') },
+        written: SLATE_LOOK,
       })
 
       expect(structuredClone(input.graph)).not.toEqual(
