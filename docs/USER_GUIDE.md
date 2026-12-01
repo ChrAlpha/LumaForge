@@ -55,15 +55,27 @@ file.
 
 For your own `.cube` LUT, add the file and choose the input and output contract
 if LumaForge asks for it. The contract tells the app what kind of image the LUT
-expects and what kind of image it produces. A look you add, with the contract
-you chose, is kept in this browser's look library, so the same file opens with
-it the next time you add it. A Camera Raw profile and a recipe declare their
-own contract.
+expects and what kind of image it produces. A Camera Raw profile and a recipe
+declare their own contract.
+
+On a computer, the looks you keep are listed under Looks, beside the photo on a
+wide window or as the first card of the tool rail on a narrower one. A file
+whose contract is known is kept as you add it. A file that waits for a
+contract, a catalog entry, and any contract you try on a look are only tried:
+they draw on the photo, or on the reference scene before you open one, and
+nothing is stored until you choose Keep. Keeping a changed contract replaces
+the look you opened. The Look card shows where the active look stands (Kept,
+Not kept, Contract changed), its source and identity, and exports a kept look
+as its untouched source plus a contract file, which `lmfg look ingest <source>
+--contract <file>` reads back to the same look. Choose a look under Looks to
+apply it again later. On a phone, choosing a contract for your own file keeps
+it at once.
 
 Online LUT catalogs are requested only when a view that lists them opens, such
-as a catalog source in the desktop LUT tool, or the Look strip or LUT sources
-sheet on a phone. A shared `?luts=` link loads the catalog it names right away.
-A catalog that fails to load waits until you choose Retry or Refresh.
+as a catalog source under Looks on a computer, or the Look strip or LUT
+sources sheet on a phone. A shared `?luts=` link loads the catalog it names
+right away. A catalog that fails to load waits until you choose Retry or
+Refresh.
 
 Good defaults:
 

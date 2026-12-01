@@ -123,7 +123,12 @@ async function harness({
         intent = typeof value === 'function' ? value(intent) : value
       },
     },
-    looks: { engine, library: async () => looks },
+    looks: {
+      engine,
+      access: async () =>
+        looks ? { kind: 'open', library: looks } : { kind: 'unavailable' },
+      library: async () => looks,
+    },
     sequence: { current: 0 },
     services: {
       notify: vi.fn(),

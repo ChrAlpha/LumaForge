@@ -1,0 +1,120 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { LookPageState } from '../../../services/look/active-look'
+import { LookPage } from './LookPage'
+
+const page = (overrides: Partial<LookPageState> = {}): LookPageState => ({
+  title: 'Warm Fade',
+  standing: 'kept',
+  libraryId: 'b'.repeat(64),
+  format: 'cube',
+  source: {
+    kind: 'file',
+    format: 'cube',
+    filename: 'warm.cube',
+    sha256: 'c'.repeat(64),
+  },
+  lookSha256: 'b'.repeat(64),
+  hdrRendition: false,
+  ...overrides,
+})
+
+function renderPage(state: LookPageState | null, hasImage = false) {
+  const commands = {
+    onContractTry: vi.fn(),
+    onKeep: vi.fn(),
+    onExport: vi.fn(),
+    onRemove: vi.fn(),
+    onClear: vi.fn(),
+  }
+  render(
+    <LookPage
+      page={state}
+      hasImage={hasImage}
+      lookContract={null}
+      previewLookReason={null}
+      disabled={false}
+      {...commands}
+    />,
+  )
+  return commands
+}
+
+afterEach(cleanup)
+
+describe('the look page', () => {
+  it('points to the reference scene, or to choosing a look over a photo, without one', () => {
+    renderPage(null)
+    expect(screen.getByText(/see it on the reference scene/)).toBeTruthy()
+    cleanup()
+    renderPage(null, true)
+    expect(screen.getByText(/to apply it to the photo/)).toBeTruthy()
+  })
+
+  it('shows a kept look with its source and identity, exports and removes it, and offers no Keep', () => {
+    const commands = renderPage(page())
+    expect(screen.getByText('Kept')).toBeTruthy()
+    expect(screen.getByText('warm.cube · cube')).toBeTruthy()
+    expect(screen.getByText('b'.repeat(12))).toBeTruthy()
+    expect(screen.getByText('SDR')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Export source and contract' }),
+    )
+    expect(commands.onExport).toHaveBeenCalledWith('b'.repeat(64))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove from your looks' }),
+    )
+    expect(commands.onRemove).toHaveBeenCalledWith('b'.repeat(64))
+  })
+
+  it('keeps a candidate, which cannot be exported or removed before it is kept', () => {
+    const commands = renderPage(
+      page({ standing: 'candidate', libraryId: null, hdrRendition: true }),
+    )
+    expect(screen.getByText('Not kept')).toBeTruthy()
+    expect(screen.getByText('SDR and HDR')).toBeTruthy()
+    expect(
+      screen.getByRole('button', { name: 'Export source and contract' }),
+    ).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Remove from your looks' }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(commands.onKeep).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a changed contract over the library look it was opened as', () => {
+    const commands = renderPage(
+      page({ standing: 'changed', lookSha256: 'd'.repeat(64) }),
+    )
+    expect(screen.getByText('Contract changed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this contract' }))
+    expect(commands.onKeep).toHaveBeenCalledOnce()
+  })
+
+  it('names a catalog source by its entry and license, and has nothing to keep while the contract is pending', () => {
+    renderPage(
+      page({
+        standing: 'candidate',
+        libraryId: null,
+        lookSha256: null,
+        hdrRendition: null,
+        source: {
+          kind: 'catalog',
+          catalog_url: 'https://example.com/catalog.json',
+          entry_url: 'https://example.com/entries/portra.json',
+          entry_id: 'portra',
+          entry_version: '1.0.0',
+          license: 'CC0-1.0',
+          asset_sha256: 'e'.repeat(64),
+        },
+      }),
+    )
+    expect(screen.getByText('portra 1.0.0 · CC0-1.0')).toBeTruthy()
+    expect(screen.getByText('Waiting for its contract')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull()
+  })
+})

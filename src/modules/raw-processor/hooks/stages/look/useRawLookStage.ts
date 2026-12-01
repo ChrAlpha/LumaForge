@@ -6,6 +6,7 @@ import type { Translate } from '~/lib/i18n'
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 
+import { downloadLookExport } from '../../../services/look/look-export-download'
 import type {
   LookLoadContext,
   LookNotification,
@@ -13,6 +14,7 @@ import type {
 import {
   chooseLookContract,
   clearActiveLook,
+  exportLibraryLook,
   keepActiveLook,
   loadLookFile,
   loadOnlineLook,
@@ -184,6 +186,13 @@ export function useRawLookStage({
     (lookSha256: string) => removeLibraryLook(lookSha256, lookCtx),
     [lookCtx],
   )
+  const exportLook = useCallback(
+    async (lookSha256: string) => {
+      const exported = await exportLibraryLook(lookSha256, lookCtx)
+      if (exported) downloadLookExport(exported)
+    },
+    [lookCtx],
+  )
 
   // Strength is part of the color intent, written through an updater the
   // store applies synchronously, so a scrub step sees the intent as it is
@@ -223,6 +232,7 @@ export function useRawLookStage({
     keepLook,
     openLook,
     removeLook,
+    exportLook,
     setIntensity,
     clearLUT,
     ...adjustmentActions,

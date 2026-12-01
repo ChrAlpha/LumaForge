@@ -51,6 +51,12 @@ async function ingestedLook(
   return resolved.value.record
 }
 
+/** Keep the look under trial; the look page then says it is kept. */
+async function keep(page: Page) {
+  await page.locator('[data-raw-look-action="keep"]').click()
+  await expect(page.locator('[data-raw-look-standing="kept"]')).toBeVisible()
+}
+
 async function addLookFile(page: Page, name: string, bytes: Uint8Array) {
   await page
     .locator(LOOK_FILE_INPUT)
@@ -152,7 +158,10 @@ test('exports a look from every source format, each recorded as its source and i
   ]
   for (const look of files) {
     await addLookFile(page, look.name, look.bytes)
-    await look.choose?.()
+    if (look.choose) {
+      await look.choose()
+      await keep(page)
+    }
     await expect(page.getByText('LUT input:')).toBeVisible({ timeout: 60_000 })
     const manifest = await exportManifest(page)
     const expected = await ingestedLook(
@@ -226,6 +235,9 @@ test('keeps a confirmed contract through a reload, in the look library', async (
   const apply = page.getByRole('button', { name: 'Use this contract' })
   await apply.click()
   await expect(apply).toBeHidden()
+  // The contract is a trial until Keep stores it.
+  expect(await storedLookContracts(page)).toEqual([])
+  await keep(page)
   const confirmed = recordedContract({
     role: 'combined-look-output',
     inputGamut: 'v-gamut',
@@ -235,7 +247,7 @@ test('keeps a confirmed contract through a reload, in the look library', async (
     outputTransfer: 'gamma24',
     outputRange: 'full',
   })
-  expect(await storedLookContracts(page)).toEqual([confirmed])
+  await expect.poll(() => storedLookContracts(page)).toEqual([confirmed])
 
   await page.reload()
   await loadRaw(page, raw)

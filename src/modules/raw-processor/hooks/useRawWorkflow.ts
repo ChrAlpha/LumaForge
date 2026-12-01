@@ -34,6 +34,7 @@ import { useHqPreviewExportAction } from './stages/export/useHqPreviewExportActi
 import { useRawIngestStage } from './stages/ingest/useRawIngestStage'
 import { useRawRuntimeControls } from './stages/ingest/useRawRuntimeControls'
 import { useRawSourceState } from './stages/ingest/useRawSourceState'
+import { useLookLibraryView } from './stages/look/useLookLibraryView'
 import { useRawLookStage } from './stages/look/useRawLookStage'
 import { useDecodedPreviewResource } from './stages/preview/useDecodedPreviewResource'
 import { useEmbeddedPreviewUrlLifecycle } from './stages/preview/useEmbeddedPreviewUrlLifecycle'
@@ -146,6 +147,8 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     invalidateExportGraph,
     canApplyLoadedLut,
   })
+  // Read after the effect above opens the library.
+  const lookLibrary = useLookLibraryView(looks)
 
   // Embedded URL cleanup and restore read the session in the store when they
   // run, so a load or reset landing before this rerenders is the source they
@@ -270,6 +273,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     ...sourceState,
     ...compareStage,
     ...lookStage,
+    lookLibrary,
     ...exportState,
     ...exportResultActions,
     ...originalReference,

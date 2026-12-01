@@ -12,7 +12,7 @@ import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
 
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { IngestRequest, IngestResult } from '~/lib/looks/look-engine'
-import type { AddOutcome } from '~/lib/looks/look-library'
+import type { AddOutcome, LookExport } from '~/lib/looks/look-library'
 import { getStoredLUTContractSelection } from '~/lib/lut/profile-resolution'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import type { OnlineProfileFetchProgress } from '~/lib/profiles/fetch'
@@ -528,6 +528,29 @@ export async function removeLibraryLook(
   if (current?.libraryId === lookSha256)
     ctx.store.setActiveLook({ ...current, libraryId: null })
   return true
+}
+
+/** A look the library keeps, as its source and contract file, or null after saying why not. */
+export async function exportLibraryLook(
+  lookSha256: string,
+  ctx: LookLoadContext,
+): Promise<LookExport | null> {
+  try {
+    const library = await ctx.looks.library()
+    if (!library) {
+      ctx.services.notify({ kind: 'library-unavailable' })
+      return null
+    }
+    const exported = await library.exportLook(lookSha256)
+    if (!exported) ctx.services.notify({ kind: 'load-failed', message: null })
+    return exported
+  } catch (err) {
+    ctx.services.notify({
+      kind: 'load-failed',
+      message: err instanceof Error ? err.message : null,
+    })
+    return null
+  }
 }
 
 /** Leave the photo without a look; strength returns to the default. */

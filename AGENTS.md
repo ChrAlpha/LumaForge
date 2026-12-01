@@ -141,14 +141,19 @@ image-editor assumptions.
   `/raw` keep it. It is a look the browser library keeps or a candidate
   under trial, resolved, refused under a complete contract, or waiting for
   one. `src/modules/raw-processor/services/look/orchestrate-look-load.ts`
-  loads it: a look file goes into the library (`.cube`, Camera Raw `.xmp`,
-  `.json` recipe), an online entry is tried under its catalog contract (a
-  direct `.cube` URL under the contract an earlier build stored for its
-  bytes) and never stored, and a contract choice confirms a file look (the
-  library replaces the look it changes) or tries an online one. A look from
-  another source starts at the default strength; a contract choice keeps it.
-  Neither a load nor a choice lands while an export runs or holds the
-  preview. The page draws and exports its own `IdentifiedLook` copy, made
+  loads it: a look file whose contract resolves goes into the library
+  (`.cube`, Camera Raw `.xmp`, `.json` recipe), while a file that waits for
+  a contract, an online entry (a direct `.cube` URL under the contract an
+  earlier build stored for its bytes) and every contract choice are trials
+  that write nothing. Keep stores the active look: a candidate is added, a
+  library look under another contract replaces the one it was opened as. A
+  look is kept when its `libraryId` is its record's `look_sha256`. A
+  library look opens with its source bytes; removing it leaves the page a
+  candidate. Loads, choices, Keep and Clear share one request sequence, so
+  only the newest lands. The mobile deck has no Keep yet: a choice there
+  confirms a file look at once. A look from another source starts at the
+  default strength; a contract choice keeps it. Nothing lands while an
+  export runs or holds the preview. The page draws and exports its own `IdentifiedLook` copy, made
   once as the look lands
   (`src/modules/raw-processor/services/look/active-look.ts`).
 - Before a RAW opens, the desktop stage shows the active look's reference
@@ -180,10 +185,18 @@ image-editor assumptions.
 - `src/modules/raw-processor/components/RawToolSurface.tsx` switches desktop vs
   mobile surfaces by viewport. Respect that split.
 - `src/modules/raw-processor/components/tools/` is the desktop command rail:
-  Adjust (Tone, Color, and HSL sections), Transform, Compare, Export, File
-  Facts, the LUT contract tool under
+  the look page (`src/modules/raw-processor/components/tools/look/LookPage.tsx`:
+  the active look, where it stands against the library, its source,
+  identity, contract and renditions, Keep, Export, Remove and Clear), Adjust
+  (Tone, Color, and HSL sections), Transform, Compare, Export, File Facts,
+  the contract status, contract browser and catalog source controls under
   `src/modules/raw-processor/components/tools/lut/`, and the rail's tool
-  chrome.
+  chrome. The look library
+  (`src/modules/raw-processor/components/tools/library/LookLibrary.tsx`:
+  the kept looks, the candidate, adding a look file, the catalogs) is a
+  column beside the stage at 1200 CSS px and wider
+  (`src/modules/raw-processor/components/DesktopLookLibraryColumn.tsx`) and
+  the rail's first card below that.
 - `src/modules/raw-processor/components/shared/` holds what both surfaces
   render: the histogram, slider ticks and tracks, the segmented control paint
   (`src/modules/raw-processor/components/shared/segmented-chrome.ts`), and
@@ -272,10 +285,12 @@ image-editor assumptions.
   `lmfg.contract.v1` file. An unconfirmed source is answered with its
   inspection and never stored, or, when the library holds a look from the
   same bytes, with the newest such look. A contract change replaces a stored
-  look in one transaction. A database a newer build upgraded is reported as
-  needing a newer build. `src/lib/looks/look-access.ts` holds the engine and
-  the library a page opens on mount and closes on unmount; while the library
-  cannot open, looks resolve through the engine alone. The page's main
+  look in one transaction, and opening a look answers it with the source
+  bytes it was rebuilt from. A database a newer build upgraded is reported
+  as needing a newer build. `src/lib/looks/look-access.ts` holds the engine
+  and the library a page opens on mount and closes on unmount, and says why
+  it holds none; while the library cannot open, looks resolve through the
+  engine alone. The page's main
   thread imports no look compiler code: the worker also writes the contract
   file of an export.
   `src/lib/looks/look-library.worker.ts` runs ingest, rebuild and contract
@@ -632,9 +647,9 @@ These are owner decisions. They override cleanup advice that says otherwise.
 - Online LUT catalog activation is lazy.
   `src/modules/raw-processor/hooks/useOnlineLutSources.ts` requests no catalog
   when it mounts. A listed source (the default or a saved one) is requested
-  when a surface that shows its catalog asks for it: opening that source on
-  the desktop rail, the mobile Look strip coming on screen, or the mobile LUT
-  sources sheet opening. A `?luts=` link, adding a source, and Refresh request
+  when a surface that shows its catalog asks for it: opening that source in
+  the desktop look library, the mobile Look strip coming on screen, or the
+  mobile LUT sources sheet opening. A `?luts=` link, adding a source, and Refresh request
   at once; a failed source waits for Retry or Refresh. `?luts=` deep links and
   Share stay.
 - Export interruption is a hint, not a recovery.

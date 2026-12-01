@@ -110,6 +110,7 @@ function renderLookStage({
   setProcessingParams(params)
   const looks: LookAccess = {
     engine: createLookEngine(),
+    access: () => Promise.resolve({ kind: 'unavailable' as const }),
     library: () => Promise.resolve(null),
   }
   const invalidations: Array<{ intensity: number; look: string | null }> = []

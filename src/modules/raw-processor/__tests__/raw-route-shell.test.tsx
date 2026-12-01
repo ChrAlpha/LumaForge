@@ -352,7 +352,10 @@ describe('rawProcessorView online LUT route sources', () => {
       screen.getByRole('button', { name: 'Load valid.cube' }),
     ).toBeInTheDocument()
 
-    const status = await screen.findByRole('status')
+    // The source warning, beside the library's own status line.
+    const status = (await screen.findAllByRole('status')).find((region) =>
+      region.textContent?.includes('Only https'),
+    )!
     // Rejected sources surface translated copy, not the raw runtime string.
     expect(status).toHaveTextContent('Only https sources are supported.')
     // One collapsed warning, not a stack: no "+N more" affordance.

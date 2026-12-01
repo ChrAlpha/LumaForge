@@ -3,6 +3,8 @@ import type {
   LUTContractResolution,
   StoredLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
+import { resolveLookRenditions } from '@lumaforge/luma-color-runtime'
+import type { LookSource } from '@lumaforge/render-engine/manifest'
 import {
   fileLookSource,
   IdentifiedLook,
@@ -120,5 +122,49 @@ export function lookContractState(active: ActiveLook): LookContractState {
         ? declared.recommendations
         : [],
     fixed: fixesContract(active.format),
+  }
+}
+
+/** Where the active look stands against the library. */
+export type LookStanding =
+  /** The library holds it as it stands. */
+  | 'kept'
+  /** The library holds no look it stands for. */
+  | 'candidate'
+  /** A library look under a contract the library does not hold. */
+  | 'changed'
+
+/** What the look page shows of the active look and offers to do with it. */
+export interface LookPageState {
+  readonly title: string
+  readonly standing: LookStanding
+  /** The library look it stands for, which Export, Remove and Keep act on. */
+  readonly libraryId: string | null
+  readonly format: ActiveLook['format']
+  readonly source: LookSource
+  /** The look's identity, once its contract resolves. */
+  readonly lookSha256: string | null
+  /** Whether the look carries an HDR rendition; null until it resolves. */
+  readonly hdrRendition: boolean | null
+}
+
+export function lookPageState(active: ActiveLook): LookPageState {
+  const resolved = active.state.kind === 'look' ? active.state : null
+  const lookSha256 = resolved?.record.look_sha256 ?? null
+  return {
+    title: active.title,
+    standing:
+      active.libraryId === null
+        ? 'candidate'
+        : active.libraryId === lookSha256
+          ? 'kept'
+          : 'changed',
+    libraryId: active.libraryId,
+    format: active.format,
+    source: active.source,
+    lookSha256,
+    hdrRendition: resolved
+      ? resolveLookRenditions(resolved.look).hdr !== 'none'
+      : null,
   }
 }
