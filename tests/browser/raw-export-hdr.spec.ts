@@ -293,7 +293,7 @@ for (const look of [
     await openTool(page, 'Look')
     await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
     await expect(
-      page.getByText(`Loaded LUT: ${look.title}`, { exact: true }),
+      page.getByText(`Loaded look: ${look.title}`, { exact: true }),
     ).toBeVisible()
     await openTool(page, 'Export')
     await hdrOption(page).check()

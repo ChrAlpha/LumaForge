@@ -594,7 +594,7 @@ describe('rawProcessorView online LUT route sources', () => {
     )
     await waitFor(() =>
       expect(mockedToastError).toHaveBeenCalledWith(
-        'Failed to load LUT',
+        'Failed to load the look',
         expect.objectContaining({
           description: 'Online profile asset hash does not match the manifest.',
         }),
