@@ -1,9 +1,11 @@
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { getDefaultStore } from 'jotai'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
+import { viewportWidthAtom } from '~/atoms/viewport'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 
 import type { ComparePreviewStageProps } from './ComparePreviewStage'
@@ -13,12 +15,19 @@ import type { PreviewCanvasProps } from './PreviewCanvas'
 const stageProps = vi.hoisted(() => ({
   canvas: [] as Array<Record<string, unknown>>,
   splitHandle: [] as Array<Record<string, unknown>>,
+  reference: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('./PreviewCanvas', () => ({
   PreviewCanvas: (props: Record<string, unknown>) => {
     stageProps.canvas.push(props)
     return <div data-testid="gpu-preview-canvas" />
+  },
+}))
+vi.mock('./ReferenceRenderStage', () => ({
+  ReferenceRenderStage: (props: Record<string, unknown>) => {
+    stageProps.reference.push(props)
+    return <div data-testid="reference-render" />
   },
 }))
 vi.mock('./CompareSplitHandle', () => ({
@@ -47,6 +56,7 @@ function stage(
   return (
     <ComparePreviewStage
       hasImage
+      hasSource
       imageRef={{ current: null }}
       decodedFrame={null}
       color={{
@@ -72,6 +82,8 @@ describe('comparePreviewStage', () => {
     cleanup()
     stageProps.canvas.length = 0
     stageProps.splitHandle.length = 0
+    stageProps.reference.length = 0
+    getDefaultStore().set(viewportWidthAtom, 1280)
   })
 
   it('requires every composition to name the accepted frame, null included', () => {
@@ -108,18 +120,71 @@ describe('comparePreviewStage', () => {
     expect(stageProps.canvas.at(-1)!.decodedFrame).toBeNull()
   })
 
-  it('keeps the empty sample and the split handle without a canvas before a source loads', () => {
+  it('draws the reference render with the view and split before a source loads on desktop', () => {
     const onSplitChange = vi.fn()
+    const onSplitReset = vi.fn()
     const { container } = render(
-      stage({ hasImage: false, decodedFrame: null, onSplitChange }),
+      stage({
+        hasImage: false,
+        hasSource: false,
+        decodedFrame: null,
+        viewMode: 'original',
+        onSplitChange,
+        onSplitReset,
+      }),
     )
 
     expect(stageProps.canvas).toHaveLength(0)
-    expect(container.querySelector('.raw-lab-sample')).not.toBeNull()
+    // The reference render draws its own compare; the RAW split is not shown.
+    expect(stageProps.splitHandle).toHaveLength(0)
     expect(container.querySelector('[data-raw-upload-dock]')).not.toBeNull()
-    const handle = stageProps.splitHandle.at(-1)!
-    expect(handle.value).toBe(0.4)
-    expect(handle.onChange).toBe(onSplitChange)
+    expect(stageProps.reference.at(-1)).toEqual({
+      viewMode: 'original',
+      split: 0.4,
+      onSplitChange,
+      onSplitReset,
+      disabled: false,
+    })
+  })
+
+  it('mounts no reference render on the mobile surface, which has its own empty state', () => {
+    getDefaultStore().set(viewportWidthAtom, 390)
+    const { container } = render(
+      stage({ hasImage: false, hasSource: false, decodedFrame: null }),
+    )
+
+    expect(stageProps.reference).toHaveLength(0)
+    expect(stageProps.splitHandle).toHaveLength(0)
+    expect(container.querySelector('[data-raw-upload-dock]')).not.toBeNull()
+  })
+
+  it('ends the reference render once a RAW is opened or replaced, before its preview arrives', () => {
+    render(
+      stage({
+        hasImage: false,
+        hasSource: true,
+        isProcessing: true,
+        decodedFrame: null,
+      }),
+    )
+
+    expect(stageProps.reference).toHaveLength(0)
+    expect(stageProps.splitHandle).toHaveLength(0)
+    expect(stageProps.canvas).toHaveLength(0)
+  })
+
+  it('draws the reference render again after a load that failed before any preview', () => {
+    render(
+      stage({
+        hasImage: false,
+        hasSource: true,
+        isProcessing: false,
+        decodedFrame: null,
+      }),
+    )
+
+    expect(stageProps.reference).toHaveLength(1)
+    expect(stageProps.canvas).toHaveLength(0)
   })
 
   it('mounts no canvas and no split handle once export released the preview', () => {

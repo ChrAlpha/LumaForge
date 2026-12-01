@@ -30,7 +30,7 @@ import { renderRawToolSurface } from './raw-tool-surface.fixture'
 import { toolAvailabilityFixture } from './tool-availability.fixture'
 
 const STAGED_LUT_HINT =
-  'Add a look file now, it stays staged until a RAW file is loaded.'
+  'Add a look file to see it on the reference scene. It stays on for the RAW you open.'
 
 function catalogEntry(id: string, title: string) {
   return {
@@ -293,7 +293,12 @@ describe('rawToolSurface', () => {
   })
 
   it.each([
-    { state: 'before a RAW', hasImage: false, reason: '', staged: true },
+    {
+      state: 'before a RAW',
+      hasImage: false,
+      reason: 'Choose a LUT to set its strength',
+      staged: true,
+    },
     {
       state: 'with a RAW',
       hasImage: true,

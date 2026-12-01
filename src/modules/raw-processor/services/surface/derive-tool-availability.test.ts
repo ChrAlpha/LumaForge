@@ -102,12 +102,13 @@ function currentSurfaceRules(
     const editorDisabled = !i.hasImage || exporting || released
     return {
       edit: !editorDisabled,
-      strength: !editorDisabled && i.hasAppliedLut,
+      // The look's strength draws on the reference frame before a source.
+      strength: !(exporting || released) && i.hasAppliedLut,
       lutApplication: !(exporting || released),
       // The CPU stage's own toggle, or the GPU stage's view mode; the
       // export-ready handoff replaces either while the preview is released.
       originalView: i.hasImage && !released && !i.transformActive,
-      // Before a source the sample compare keeps its split, on either
+      // Before a source the reference compare keeps its split, on either
       // executor: only a loaded photo moves to the CPU stage or the handoff.
       split:
         !exporting &&
@@ -477,7 +478,7 @@ describe('deriveToolAvailability', () => {
     }
   })
 
-  it('keeps the sample compare split before a source on desktop only', () => {
+  it('keeps the reference compare split before a source on desktop only', () => {
     for (const executor of ['webgpu', 'cpu'] as const) {
       const desktop = deriveToolAvailability(
         input({ hasImage: false, status: 'idle', executor }),
@@ -703,11 +704,38 @@ describe('deriveToolAvailability', () => {
           input({ surface, hasAppliedLut: false, previewSuspended: true }),
         ).strength,
       ).toEqual({ available: false, reason: 'preview-released' })
-      expect(
-        deriveToolAvailability(
-          input({ surface, hasAppliedLut: false, hasImage: false }),
-        ).strength,
-      ).toEqual({ available: false, reason: 'no-source' })
     }
+    expect(
+      deriveToolAvailability(input({ hasAppliedLut: false, hasImage: false }))
+        .strength,
+    ).toEqual({ available: false, reason: 'no-lut' })
+    expect(
+      deriveToolAvailability(
+        input({ surface: 'mobile', hasAppliedLut: false, hasImage: false }),
+      ).strength,
+    ).toEqual({ available: false, reason: 'no-source' })
+  })
+
+  it("sets a look's strength before a source on desktop, where the reference render draws it", () => {
+    const empty = {
+      hasImage: false,
+      status: 'idle' as const,
+      hasAppliedLut: true,
+    }
+    expect(deriveToolAvailability(input(empty)).strength).toEqual({
+      available: true,
+      reason: null,
+    })
+    expect(deriveToolAvailability(input(empty)).edit).toEqual({
+      available: false,
+      reason: 'no-source',
+    })
+    expect(
+      deriveToolAvailability(input({ ...empty, surface: 'mobile' })).strength,
+    ).toEqual({ available: false, reason: 'no-source' })
+    expect(
+      deriveToolAvailability(input({ ...empty, status: 'exporting' })).strength
+        .available,
+    ).toBe(false)
   })
 })

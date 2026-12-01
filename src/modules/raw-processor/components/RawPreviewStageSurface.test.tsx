@@ -11,6 +11,7 @@ const stageProps = vi.hoisted(() => ({
   cpu: [] as Array<Record<string, unknown>>,
   gpu: [] as Array<Record<string, unknown>>,
   splitHandle: [] as Array<Record<string, unknown>>,
+  reference: 0,
 }))
 
 vi.mock('./RawCpuPreviewStage', () => ({
@@ -23,6 +24,12 @@ vi.mock('./PreviewCanvas', () => ({
   PreviewCanvas: (props: Record<string, unknown>) => {
     stageProps.gpu.push(props)
     return <div data-testid="gpu-preview-canvas" />
+  },
+}))
+vi.mock('./ReferenceRenderStage', () => ({
+  ReferenceRenderStage: () => {
+    stageProps.reference += 1
+    return <div data-testid="reference-render" />
   },
 }))
 vi.mock('./CompareSplitHandle', () => ({
@@ -62,6 +69,7 @@ const acceptedFrame: DecodedPreviewFrame = {
 function workflow(overrides: Partial<UseRawWorkflowReturn>) {
   return {
     hasImage: true,
+    loadedImage: { file: new File([], 'photo.dng'), metadata: null },
     previewSuspended: false,
     status: 'ready',
     decodedImageRef: { current: null },
@@ -262,5 +270,34 @@ describe('rawPreviewStageSurface in GPU preview mode', () => {
     expect(
       container.querySelector('[data-raw-export-ready-handoff]'),
     ).not.toBeNull()
+  })
+})
+
+describe('rawPreviewStageSurface before a source', () => {
+  afterEach(() => {
+    cleanup()
+    stageProps.reference = 0
+  })
+
+  it('draws the reference render only while no RAW is opened or loading', () => {
+    renderSurface(
+      workflow({
+        hasImage: false,
+        loadedImage: { file: null, metadata: null },
+      }),
+      {
+        isCpuMode: false,
+      },
+    )
+    expect(stageProps.reference).toBeGreaterThan(0)
+    cleanup()
+    stageProps.reference = 0
+
+    // A RAW being opened or replaced: its session exists, its preview not yet.
+    renderSurface(workflow({ hasImage: false }), {
+      isCpuMode: false,
+      isProcessing: true,
+    })
+    expect(stageProps.reference).toBe(0)
   })
 })

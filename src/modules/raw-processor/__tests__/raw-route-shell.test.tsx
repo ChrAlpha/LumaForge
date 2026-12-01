@@ -32,6 +32,11 @@ vi.mock(
   () => import('~/lib/looks/look-engine.fixture'),
 )
 vi.mock('../components/tools/AdjustTool', () => ({ AdjustTool: () => null }))
+// The reference render has its own tests; here it stays loading, so the
+// only downloads are the ones the Look card's sources make.
+vi.mock('../hooks/useReferenceRender', () => ({
+  useReferenceRender: () => ({ status: 'loading' }),
+}))
 
 vi.mock('../hooks/useCapabilityGate', () => ({
   useCapabilityGate: vi.fn(),
@@ -220,8 +225,9 @@ describe('rawProcessorView', () => {
     )
     expect(screen.getByText('LumaForge RAW Lab')).toBeInTheDocument()
     expect(screen.getByText('Finish a RAW with a LUT')).toBeInTheDocument()
-    expect(screen.getByText('Unprocessed RAW')).toBeInTheDocument()
-    expect(screen.getByText('Final JPEG')).toBeInTheDocument()
+    // No RAW to compare: the stage is the reference render's.
+    expect(screen.queryByText('Unprocessed RAW')).not.toBeInTheDocument()
+    expect(screen.queryByText('Final JPEG')).not.toBeInTheDocument()
     expect(
       screen.queryByText('Browser-local RAW styling'),
     ).not.toBeInTheDocument()
