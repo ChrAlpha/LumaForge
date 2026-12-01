@@ -57,8 +57,8 @@ function workflowFixture(
     status: 'idle',
     hasImage: true,
     loadFile: vi.fn(),
-    loadLUT: vi.fn(),
-    loadOnlineLUT: vi.fn(),
+    loadLook: vi.fn(),
+    loadOnlineEntry: vi.fn(),
     setViewMode: vi.fn(),
     setCompareSplit: vi.fn(),
     resetCompareView: vi.fn(),
@@ -164,7 +164,7 @@ describe('useRawProcessorViewController', () => {
 
   it('hands a LUT load back to the caller so it can wait for it to settle', async () => {
     const workflow = workflowFixture()
-    vi.mocked(workflow.loadLUT).mockResolvedValue('failed')
+    vi.mocked(workflow.loadLook).mockResolvedValue('failed')
     const { result } = renderHook(() =>
       useRawProcessorViewController({
         rawRouteLocation: { search: '', pathname: '/raw' },
@@ -172,8 +172,8 @@ describe('useRawProcessorViewController', () => {
       }),
     )
     const file = new File(['x'], 'look.cube')
-    await expect(result.current.handleLutDrop([file])).resolves.toBe('failed')
-    expect(result.current.handleLutDrop([])).toBeUndefined()
+    await expect(result.current.handleLookDrop([file])).resolves.toBe('failed')
+    expect(result.current.handleLookDrop([])).toBeUndefined()
   })
 
   describe('runtime readiness', () => {

@@ -94,7 +94,7 @@ export interface RawWorkflowSurfaceState {
    * Full-resolution export is blocked by the applied LUT's colour contract,
    * so choosing a contract is the way forward.
    */
-  exportBlockedByLutContract: boolean
+  exportBlockedByLookContract: boolean
   /**
    * The frame a full-resolution export will write (Transform included);
    * null or unset while unknown.
@@ -160,8 +160,8 @@ export interface RawToolCommands {
   ) => void
   onSelectiveColorReset: () => void
   /** Resolves once the load settles, applied or not. */
-  onLutLoad: (files: File[]) => void | Promise<unknown>
-  onLutClear: () => void
+  onLookLoad: (files: File[]) => void | Promise<unknown>
+  onLookClear: () => void
   onLutProfileSelect: (profile: LUTColorProfile) => void
   /** Try a contract on the active look; Keep stores it. */
   onLookContractTry: (profile: LUTColorProfile) => void

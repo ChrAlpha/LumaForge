@@ -131,7 +131,7 @@ function renderLookStage({
         looks,
         scheduleToast,
         invalidateExportGraph,
-        canApplyLoadedLut: () => true,
+        canChangeLook: () => true,
       }),
     { wrapper },
   )
@@ -188,7 +188,7 @@ describe('useRawLookStage', () => {
         params: { ...baseIntent, intensity: 0.37 },
       })
 
-      act(() => harness.actions.clearLUT())
+      act(() => harness.actions.clearLook())
 
       expect(getActiveLook()).toBeNull()
       expect(getProcessingParams().intensity).toBe(DEFAULT_LOOK_INTENSITY)
@@ -204,12 +204,12 @@ describe('useRawLookStage', () => {
       const slow = createDeferredTestCubeFile('Slow Look', 'slow.cube')
       let slowLoad!: Promise<LookLoadOutcome>
       act(() => {
-        slowLoad = harness.actions.loadLUT(slow.file)
+        slowLoad = harness.actions.loadLook(slow.file)
       })
 
       await act(async () => {
         await expect(
-          harness.actions.loadLUT(
+          harness.actions.loadLook(
             createTestCubeFile('Quick Look', 'quick.cube'),
           ),
         ).resolves.toBe('loaded')
@@ -225,7 +225,7 @@ describe('useRawLookStage', () => {
     it.each<[string, (harness: LookStageHarness) => void]>([
       [
         'the stage cancels it',
-        (harness) => harness.actions.cancelLUTFileLoad(),
+        (harness) => harness.actions.cancelLookFileLoad(),
       ],
       // The store keeps the look for a return to /raw.
       ['the stage unmounts', (harness) => harness.unmount()],
@@ -234,7 +234,7 @@ describe('useRawLookStage', () => {
       const pick = createDeferredTestCubeFile('Dropped Look', 'dropped.cube')
       let load!: Promise<LookLoadOutcome>
       act(() => {
-        load = harness.actions.loadLUT(pick.file)
+        load = harness.actions.loadLook(pick.file)
       })
 
       drop(harness)
@@ -254,7 +254,7 @@ describe('useRawLookStage', () => {
       const pick = createDeferredTestCubeFile('Client Look', 'client.cube')
       let load!: Promise<LookLoadOutcome>
       act(() => {
-        load = harness.actions.loadLUT(pick.file)
+        load = harness.actions.loadLook(pick.file)
       })
       const replacement = createTestSession({ id: 'replacement' })
       setCurrentSession(replacement)
@@ -285,7 +285,7 @@ describe('useRawLookStage', () => {
       {
         name: 'a loaded look by title and grid',
         run: (stage) =>
-          stage.loadLUT(createTestCubeFile('Client Look', 'look.cube')),
+          stage.loadLook(createTestCubeFile('Client Look', 'look.cube')),
         shown: [
           'success',
           'Loaded look: Client Look',
@@ -294,7 +294,7 @@ describe('useRawLookStage', () => {
       },
       {
         name: 'an unsupported file format',
-        run: (stage) => stage.loadLUT(new File(['not a lut'], 'look.txt')),
+        run: (stage) => stage.loadLook(new File(['not a lut'], 'look.txt')),
         shown: [
           'error',
           'Unsupported look file',
@@ -307,7 +307,7 @@ describe('useRawLookStage', () => {
       {
         name: 'a parser failure with its detail',
         run: (stage) =>
-          stage.loadLUT(
+          stage.loadLook(
             new File(
               ['TITLE "Broken"\nLUT_3D_SIZE 17\n0 0 0\n'],
               'broken.cube',
@@ -326,7 +326,7 @@ describe('useRawLookStage', () => {
         name: 'a failure that carried no message of its own',
         run: (stage) => {
           vi.mocked(fetchVerifiedCubeAsset).mockRejectedValue('socket closed')
-          return stage.loadOnlineLUT(onlineEntry)
+          return stage.loadOnlineEntry(onlineEntry)
         },
         shown: [
           'error',
@@ -338,7 +338,7 @@ describe('useRawLookStage', () => {
         name: 'a catalog contract that does not apply',
         run: (stage) => {
           vi.mocked(fetchVerifiedCubeAsset).mockResolvedValue(cubeDownload())
-          return stage.loadOnlineLUT({
+          return stage.loadOnlineEntry({
             ...onlineEntry,
             trustedContract: {
               role: 'combined-look-output',
@@ -370,7 +370,7 @@ describe('useRawLookStage', () => {
       {
         name: 'a cleared look',
         look: true,
-        run: (stage) => stage.clearLUT(),
+        run: (stage) => stage.clearLook(),
         shown: ['info', 'Look cleared'],
       },
     ])(
@@ -398,7 +398,7 @@ describe('useRawLookStage', () => {
       const controller = new AbortController()
       let load!: Promise<LookLoadOutcome>
       act(() => {
-        load = harness.actions.loadOnlineLUT(onlineEntry, {
+        load = harness.actions.loadOnlineEntry(onlineEntry, {
           signal: controller.signal,
         })
       })
@@ -426,7 +426,7 @@ describe('useRawLookStage', () => {
         const harness = renderLookStage({ wrapper: I18nProvider })
         let load!: Promise<LookLoadOutcome>
         act(() => {
-          load = harness.actions.loadOnlineLUT(onlineEntry)
+          load = harness.actions.loadOnlineEntry(onlineEntry)
         })
 
         // The language menu switches while the look downloads.

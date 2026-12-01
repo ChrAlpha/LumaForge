@@ -100,7 +100,7 @@ function workflowFixture(overrides: Record<string, unknown> = {}) {
     resetColor: vi.fn(),
     setSelectiveColorBand: vi.fn(),
     resetSelectiveColor: vi.fn(),
-    clearLUT: vi.fn(),
+    clearLook: vi.fn(),
     selectLUTProfile: vi.fn(),
     setViewMode: vi.fn(),
     setCompareSplit: vi.fn(),
@@ -149,7 +149,7 @@ interface HarnessProps {
   previewFrameEl: HTMLDivElement | null
   onExport: () => void
   onCompareReset: () => void
-  onLutDrop: (files: File[]) => void
+  onLookDrop: (files: File[]) => void
 }
 
 function harnessProps(patch: Partial<HarnessProps> = {}): HarnessProps {
@@ -161,7 +161,7 @@ function harnessProps(patch: Partial<HarnessProps> = {}): HarnessProps {
     previewFrameEl: null,
     onExport: vi.fn(),
     onCompareReset: vi.fn(),
-    onLutDrop: vi.fn(),
+    onLookDrop: vi.fn(),
     ...patch,
   }
 }
@@ -227,13 +227,13 @@ function editThroughCommands(commands: RawToolCommands) {
   commands.onSelectiveColorChange('red', { hue: 10 })
   commands.onSelectiveColorReset()
   commands.onIntensityChange(0.4)
-  void commands.onLutLoad([new File(['LUT_3D_SIZE 2'], 'look.cube')])
-  commands.onLutClear()
+  void commands.onLookLoad([new File(['LUT_3D_SIZE 2'], 'look.cube')])
+  commands.onLookClear()
   commands.onLutProfileSelect({ id: 'slog3' } as unknown as LUTColorProfile)
 }
 
 /** What `editThroughCommands` reaches when nothing refuses it. */
-function commandEdits({ workflow, onLutDrop }: HarnessProps) {
+function commandEdits({ workflow, onLookDrop }: HarnessProps) {
   return [
     workflow.setToneParams,
     workflow.resetTone,
@@ -242,8 +242,8 @@ function commandEdits({ workflow, onLutDrop }: HarnessProps) {
     workflow.setSelectiveColorBand,
     workflow.resetSelectiveColor,
     workflow.setIntensity,
-    onLutDrop,
-    workflow.clearLUT,
+    onLookDrop,
+    workflow.clearLook,
     workflow.selectLUTProfile,
   ]
 }
@@ -387,7 +387,7 @@ describe('rawWorkflowToolProvider export decisions', () => {
         canExport: false,
         disabledReason: reason,
         // Choosing a contract is offered only where it would unblock export.
-        exportBlockedByLutContract: routesToContract,
+        exportBlockedByLookContract: routesToContract,
       })
     },
   )
@@ -653,7 +653,7 @@ describe('rawWorkflowToolProvider tool commands', () => {
     // The workflow hands new targets; the surfaces keep the commands they hold.
     view.update({
       workflow: workflowFixture(),
-      onLutDrop: vi.fn(),
+      onLookDrop: vi.fn(),
       onExport: vi.fn(),
       onCompareReset: vi.fn(),
     })

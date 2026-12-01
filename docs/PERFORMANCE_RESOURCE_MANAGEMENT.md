@@ -499,7 +499,7 @@ compatibility strategy.
 While the export runs, and afterwards while a ready result stands with no
 decoded frame and no embedded preview URL, the preview is released: the stage
 shows the export handoff in place of the WebGPU or CPU preview, whose owners
-release what they hold as it unmounts. Edits, LUT application, the original
+release what they hold as it unmounts. Edits, look changes, the original
 view and split, Transform, and HQ preview export are refused with the
 `preview-released` reason. Delivering the result (download, copy, share,
 manifest) does not read preview pixels and stays available.

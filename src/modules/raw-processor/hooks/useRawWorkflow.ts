@@ -113,11 +113,11 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     abortExportWork,
     queueExportResultResourceDisposal,
   })
-  // A LUT landing while an export runs or holds the preview released would
-  // cancel that export or discard its JPEG, so it never applies then. The
-  // export state is read from the store when the LUT is about to land.
+  // A look landing while an export runs or holds the preview released would
+  // cancel that export or discard its JPEG, so it never lands then. The
+  // export state is read from the store when the look is about to land.
   const previewSuspendedRef = useRef(false)
-  const canApplyLoadedLut = useCallback(
+  const canChangeLook = useCallback(
     () =>
       !previewSuspendedRef.current &&
       !hasActiveExport(
@@ -142,11 +142,11 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     looks.open()
     return looks.close
   }, [looks])
-  const { cancelLUTFileLoad, ...lookStage } = useRawLookStage({
+  const { cancelLookFileLoad, ...lookStage } = useRawLookStage({
     looks,
     scheduleToast,
     invalidateExportGraph,
-    canApplyLoadedLut,
+    canChangeLook,
   })
   // Read after the effect above opens the library.
   const lookLibrary = useLookLibraryView(looks)
@@ -260,11 +260,11 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     queueExportResultResourceDisposal,
     toast,
   })
-  // Export commits the look on screen, so a local LUT still reading or
-  // parsing when it starts is dropped rather than held for afterwards.
+  // Export commits the look on screen, so a look file still reading or
+  // resolving when it starts is dropped rather than held for afterwards.
   useEffect(() => {
-    if (status === 'exporting' || previewSuspended) cancelLUTFileLoad()
-  }, [cancelLUTFileLoad, previewSuspended, status])
+    if (status === 'exporting' || previewSuspended) cancelLookFileLoad()
+  }, [cancelLookFileLoad, previewSuspended, status])
 
   const originalReference = useOriginalReference({
     ...runtime,

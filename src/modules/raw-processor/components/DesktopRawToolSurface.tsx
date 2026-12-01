@@ -43,7 +43,7 @@ export function DesktopRawToolSurface() {
   // stage has none: the CPU preview, or a committed Transform.
   const availability = props.toolAvailability.desktop
   const editorDisabled = !availability.edit.available
-  const lutDropDisabled = !availability.lutApplication.available
+  const lookChangeDisabled = !availability.lookChange.available
   const strengthDisabled = !availability.strength.available
   const compareResetDisabled = !availability.splitReset.available
   // Wide enough, the library is a column of its own beside the stage.
@@ -100,12 +100,12 @@ export function DesktopRawToolSurface() {
             hasImage={props.hasImage}
             lookContract={props.lookContract}
             previewLookReason={props.previewLookReason}
-            disabled={lutDropDisabled}
+            disabled={lookChangeDisabled}
             onContractTry={commands.onLookContractTry}
             onKeep={commands.onLookKeep}
             onExport={commands.onLookExport}
             onRemove={commands.onLookRemove}
-            onClear={commands.onLutClear}
+            onClear={commands.onLookClear}
           />
           <div className="mt-3">
             <DesktopLookStrength

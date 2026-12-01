@@ -36,7 +36,7 @@ import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 export interface UseOnlineLutSourcesOptions {
   search: string
   pathname: string
-  loadOnlineLUT: (
+  loadOnlineEntry: (
     entry: ResolvedOnlineLUTEntry,
     options?: {
       signal?: AbortSignal
@@ -48,7 +48,7 @@ export interface UseOnlineLutSourcesOptions {
    * no hash (a direct .cube URL) is known applied only by pairing its load
    * with the hash the session reports after it.
    */
-  appliedLutSha256?: string | null
+  appliedLookSha256?: string | null
 }
 
 /**
@@ -213,8 +213,8 @@ function mergeEntryResolution(
 export function useOnlineLutSources({
   search,
   pathname,
-  loadOnlineLUT,
-  appliedLutSha256 = null,
+  loadOnlineEntry,
+  appliedLookSha256 = null,
 }: UseOnlineLutSourcesOptions): UseOnlineLutSourcesResult {
   const [state, setState] = useState<OnlineLUTSourceState>(createInitialState)
   const [sourceUrlInput, setSourceUrlInput] = useState('')
@@ -556,7 +556,7 @@ export function useOnlineLutSources({
           setFailedEntryId(entryId)
           return 'failed'
         }
-        const outcome = await loadOnlineLUT(entryResolution.entry, {
+        const outcome = await loadOnlineEntry(entryResolution.entry, {
           signal: controller.signal,
           onProgress,
         })
@@ -580,16 +580,16 @@ export function useOnlineLutSources({
         }
       }
     },
-    [loadOnlineLUT],
+    [loadOnlineEntry],
   )
 
   // The session reports the applied hash once the load's style lands; pair
   // it with the entry that loaded it.
   useEffect(() => {
-    if (!justLoadedEntryId || !appliedLutSha256) return
-    setLoadedEntry({ entryId: justLoadedEntryId, sha256: appliedLutSha256 })
+    if (!justLoadedEntryId || !appliedLookSha256) return
+    setLoadedEntry({ entryId: justLoadedEntryId, sha256: appliedLookSha256 })
     setJustLoadedEntryId(null)
-  }, [appliedLutSha256, justLoadedEntryId])
+  }, [appliedLookSha256, justLoadedEntryId])
 
   // Cancelling releases the one-load lock at once, so a surface can cancel
   // and start another entry in the same tap. The aborted load never applies:

@@ -67,9 +67,9 @@ export function MobileRawToolSurface() {
       lutBrowser={{
         currentLutName: props.currentLutName,
         appliedLut: props.appliedLut,
-        disabled: !availability.lutApplication.available,
-        onLutLoad: commands.onLutLoad,
-        onLutClear: commands.onLutClear,
+        disabled: !availability.lookChange.available,
+        onLookLoad: commands.onLookLoad,
+        onLookClear: commands.onLookClear,
         lookContract: props.lookContract,
         previewLookReason: props.previewLookReason,
         onLutProfileSelect: commands.onLutProfileSelect,
@@ -94,10 +94,10 @@ export function MobileRawToolSurface() {
  */
 function MobileExportPanelSlot({
   onClose,
-  onChooseLutContract,
+  onChooseLookContract,
 }: {
   onClose: () => void
-  onChooseLutContract: () => void
+  onChooseLookContract: () => void
 }) {
   const props = useRawWorkflowContext()
   const commands = useRawToolCommands()
@@ -146,8 +146,8 @@ function MobileExportPanelSlot({
       isExporting={isExporting}
       progress={progress}
       onClose={onClose}
-      onChooseLutContract={
-        props.exportBlockedByLutContract ? onChooseLutContract : undefined
+      onChooseLookContract={
+        props.exportBlockedByLookContract ? onChooseLookContract : undefined
       }
       recap={recap}
       hdrExport={hdrExport}

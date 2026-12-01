@@ -176,7 +176,7 @@ function RawProcessorViewInner({
           onReplaceFile={view.handleReplaceFile}
           onResetSession={view.requestSessionReset}
           onCompareReset={view.handleCompareReset}
-          onLutDrop={view.handleLutDrop}
+          onLookDrop={view.handleLookDrop}
           onExport={view.handleExport}
           onPrepareRuntime={view.triggerRawRuntimePrewarm}
         >
