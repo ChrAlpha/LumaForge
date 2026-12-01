@@ -226,8 +226,8 @@ test('exports a kept look as its source and a contract file that ingest reads ba
   await expect(action(page, 'export')).toBeDisabled()
   await action(page, 'keep').click()
   const lookSha256 = await lookPage(page)
-    .locator('[data-raw-look-sha256]')
-    .getAttribute('data-raw-look-sha256')
+    .locator('[data-raw-look-fact="identity"] span[title]')
+    .getAttribute('title')
 
   const downloads: Array<{ name: string; path: string }> = []
   page.on('download', async (download) => {

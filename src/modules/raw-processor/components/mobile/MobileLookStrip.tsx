@@ -9,10 +9,20 @@ import { LOOK_FILE_ACCEPT } from '~/lib/looks/look-access'
 
 import type { OnlineLutEntryLoadProgress } from '../../hooks/useOnlineLutSources'
 import { entryLoadPercent } from '../../services/look/lut-entry-progress'
-import type { LutStripEntryItem, LutStripItem } from './mobile-lut-strip'
-import { getAppliedStripKey } from './mobile-lut-strip'
+import type {
+  LookStripEntryItem,
+  LookStripItem,
+  LookStripLibraryItem,
+} from './mobile-look-strip'
+import { getAppliedStripKey } from './mobile-look-strip'
 
-export type LutTileState =
+const STANDING_LABELS = {
+  kept: 'raw.look.standing.kept',
+  candidate: 'raw.look.standing.candidate',
+  changed: 'raw.look.standing.changed',
+} as const
+
+export type LookTileState =
   'idle' | 'loading' | 'applied' | 'failed' | 'needs-contract' | 'disabled'
 
 /** Width (px) of the fade drawn on a side that has more tiles past it. */
@@ -20,18 +30,23 @@ const EDGE_FADE_PX = 20
 /** Opaque stop for the mask: only its alpha matters. */
 const MASK_OPAQUE = 'oklch(0.5 0.006 255)'
 
-export interface MobileLutStripProps {
-  items: readonly LutStripItem[]
+export interface MobileLookStripProps {
+  items: readonly LookStripItem[]
   loadingEntryId: string | null
   failedEntryId: string | null
   entryLoadProgress: OnlineLutEntryLoadProgress | null
+  /** The library look on its way to the photo; null when none opens. */
+  openingLookId: string | null
   /** Processing or exporting: no tile takes a tap. */
   disabled: boolean
-  /** The applied LUT still needs its colour contract chosen. */
+  /** The applied look still needs its colour contract chosen. */
   appliedNeedsContract: boolean
   onSelectOriginal: () => void
   onSelectEntry: (entryId: string) => void
   onCancelEntry: () => void
+  onOpenLook: (lookSha256: string) => void
+  /** The applied tile tapped again: the look's own page. */
+  onOpenPage: () => void
   onImport: (files: File[]) => void
 }
 
@@ -71,11 +86,11 @@ export function scrollTileIntoStrip(
 
 /**
  * The Look strip: every look the photo can wear, tried on the photo. A tap
- * applies a look (or cancels one still loading); the applied tile carries
- * a cool ring and a check, and the preview keeps the current look until a
- * new one is ready.
+ * applies a look (or cancels one still loading), and a tap on the applied
+ * look opens its page. The applied tile carries a cool ring and a check,
+ * and the preview keeps the current look until a new one is ready.
  */
-export function MobileLutStrip(props: MobileLutStripProps) {
+export function MobileLookStrip(props: MobileLookStripProps) {
   const { t } = useI18n()
   const reduced = useReducedMotion() ?? false
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -132,18 +147,22 @@ export function MobileLutStrip(props: MobileLutStripProps) {
     else tileRefs.current.delete(key)
   }
 
-  const renderEntry = (item: LutStripEntryItem) => {
+  // An applied tile waits for its contract while the look still needs one.
+  const appliedState = (): LookTileState =>
+    props.appliedNeedsContract ? 'needs-contract' : 'applied'
+  const openPageLabel = (title: string) =>
+    t('raw.mobile.look.openPage', { name: title })
+
+  const renderEntry = (item: LookStripEntryItem) => {
     const { entry } = item
     const loading = props.loadingEntryId === entry.id
     const failed = !loading && props.failedEntryId === entry.id
-    const state: LutTileState = props.disabled
+    const state: LookTileState = props.disabled
       ? 'disabled'
       : loading
         ? 'loading'
         : item.applied
-          ? props.appliedNeedsContract
-            ? 'needs-contract'
-            : 'applied'
+          ? appliedState()
           : failed
             ? 'failed'
             : 'idle'
@@ -152,7 +171,7 @@ export function MobileLutStrip(props: MobileLutStripProps) {
         ? entryLoadPercent(props.entryLoadProgress)
         : null
     return (
-      <LutTile
+      <LookTile
         key={item.key}
         ref={tileRef(item.key)}
         kind="entry"
@@ -163,12 +182,43 @@ export function MobileLutStrip(props: MobileLutStripProps) {
         ariaLabel={
           loading
             ? t('raw.lutSource.cancelDownload', { label: entry.title })
-            : failed
-              ? t('raw.lutSource.loadFailedRetry', { label: entry.title })
-              : entry.title
+            : item.applied
+              ? openPageLabel(entry.title)
+              : failed
+                ? t('raw.lutSource.loadFailedRetry', { label: entry.title })
+                : entry.title
         }
         onClick={() =>
-          loading ? props.onCancelEntry() : props.onSelectEntry(entry.id)
+          loading
+            ? props.onCancelEntry()
+            : item.applied
+              ? props.onOpenPage()
+              : props.onSelectEntry(entry.id)
+        }
+      />
+    )
+  }
+
+  const renderLibraryLook = (item: LookStripLibraryItem) => {
+    const opening = props.openingLookId === item.lookSha256
+    const state: LookTileState = props.disabled
+      ? 'disabled'
+      : opening
+        ? 'loading'
+        : item.applied
+          ? appliedState()
+          : 'idle'
+    return (
+      <LookTile
+        key={item.key}
+        ref={tileRef(item.key)}
+        kind="library"
+        state={state}
+        applied={item.applied}
+        title={item.title}
+        ariaLabel={item.applied ? openPageLabel(item.title) : item.title}
+        onClick={() =>
+          item.applied ? props.onOpenPage() : props.onOpenLook(item.lookSha256)
         }
       />
     )
@@ -179,7 +229,7 @@ export function MobileLutStrip(props: MobileLutStripProps) {
       ref={scrollerRef}
       role="group"
       aria-label={t('raw.mobile.look.strip')}
-      data-mobile-lut-strip
+      data-mobile-look-strip
       data-fade-left={edges.left || undefined}
       data-fade-right={edges.right || undefined}
       style={edgeMask(edges.left, edges.right)}
@@ -194,7 +244,7 @@ export function MobileLutStrip(props: MobileLutStripProps) {
       {props.items.map((item) => {
         if (item.kind === 'original') {
           return (
-            <LutTile
+            <LookTile
               key={item.key}
               ref={tileRef(item.key)}
               kind="original"
@@ -208,31 +258,34 @@ export function MobileLutStrip(props: MobileLutStripProps) {
             />
           )
         }
-        if (item.kind === 'custom') {
+        if (item.kind === 'active') {
           return (
-            <LutTileGroup key={item.key} label={t('raw.mobile.look.myFile')}>
-              <LutTile
+            <LookTileGroup
+              key={item.key}
+              label={t(STANDING_LABELS[item.standing])}
+            >
+              <LookTile
                 ref={tileRef(item.key)}
-                kind="custom"
-                state={
-                  props.disabled
-                    ? 'disabled'
-                    : props.appliedNeedsContract
-                      ? 'needs-contract'
-                      : 'applied'
-                }
+                kind="active"
+                state={props.disabled ? 'disabled' : appliedState()}
                 applied
                 title={item.title}
-                ariaLabel={item.title}
-                // A file only shows while it is the applied look.
-                onClick={() => {}}
+                ariaLabel={openPageLabel(item.title)}
+                onClick={props.onOpenPage}
               />
-            </LutTileGroup>
+            </LookTileGroup>
+          )
+        }
+        if (item.kind === 'library') {
+          return (
+            <LookTileGroup key={item.key} label={t('raw.library.aria')}>
+              {item.entries.map(renderLibraryLook)}
+            </LookTileGroup>
           )
         }
         if (item.kind === 'import') {
           return (
-            <LutTile
+            <LookTile
               key={item.key}
               kind="import"
               state={props.disabled ? 'disabled' : 'idle'}
@@ -247,9 +300,9 @@ export function MobileLutStrip(props: MobileLutStripProps) {
         const tiles = item.entries.map(renderEntry)
         if (!item.label) return tiles
         return (
-          <LutTileGroup key={item.key} label={item.label}>
+          <LookTileGroup key={item.key} label={item.label}>
             {tiles}
-          </LutTileGroup>
+          </LookTileGroup>
         )
       })}
       <input
@@ -259,7 +312,7 @@ export function MobileLutStrip(props: MobileLutStripProps) {
         tabIndex={-1}
         aria-hidden="true"
         className="hidden"
-        data-mobile-lut-import-input
+        data-mobile-look-import-input
         onChange={(event) => {
           const files = Array.from(event.currentTarget.files ?? [])
           // Let the same file be chosen again.
@@ -272,21 +325,21 @@ export function MobileLutStrip(props: MobileLutStripProps) {
 }
 
 /**
- * Tiles of one family (or one source, or the user's file) behind a slim
- * vertical divider label. The label names the group once, so no tile
- * repeats it.
+ * Tiles of one family (or one source, the user's looks, or the active look
+ * where it stands) behind a slim vertical divider label. The label names
+ * the group once, so no tile repeats it.
  */
-function LutTileGroup(props: { label: string; children: ReactNode }) {
+function LookTileGroup(props: { label: string; children: ReactNode }) {
   return (
     <div
       role="group"
       aria-label={props.label}
-      data-mobile-lut-group={props.label}
+      data-mobile-look-group={props.label}
       className="flex shrink-0 items-stretch gap-1.5"
     >
       <span
         aria-hidden="true"
-        data-mobile-lut-group-label
+        data-mobile-look-group-label
         className="flex w-3.5 shrink-0 items-center justify-center overflow-hidden"
       >
         <span className="max-h-[60px] rotate-180 truncate text-[0.56rem] font-semibold tracking-wide text-lf-on-photo-ink/44 [writing-mode:vertical-rl]">
@@ -298,10 +351,10 @@ function LutTileGroup(props: { label: string; children: ReactNode }) {
   )
 }
 
-function LutTile(props: {
+function LookTile(props: {
   ref?: (node: HTMLButtonElement | null) => void
-  kind: 'original' | 'custom' | 'entry' | 'import'
-  state: LutTileState
+  kind: 'original' | 'active' | 'library' | 'entry' | 'import'
+  state: LookTileState
   applied: boolean
   title: string
   ariaLabel: string
@@ -318,9 +371,9 @@ function LutTile(props: {
     <button
       ref={props.ref}
       type="button"
-      data-mobile-lut-tile={props.kind}
+      data-mobile-look-tile={props.kind}
       data-state={state}
-      data-lut-title={props.title}
+      data-look-title={props.title}
       aria-label={props.ariaLabel}
       aria-pressed={props.kind === 'import' ? undefined : props.applied}
       aria-busy={loading || undefined}

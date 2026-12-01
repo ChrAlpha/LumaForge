@@ -99,6 +99,9 @@ export interface ToolAvailabilityInput {
   transformOverlayShown: boolean
   /** Why full resolution cannot reproduce the Transform asked for yet. */
   transformExportBlock: TransformExportBlock | null
+  /** A look is active, whether or not its contract resolves. */
+  hasActiveLook: boolean
+  /** The active look's contract resolves, so it draws and has a strength. */
   hasAppliedLook: boolean
   /** The workflow's own full-resolution readiness, before Transform. */
   canExport: boolean
@@ -204,7 +207,13 @@ export function deriveToolAvailability(
   // Strength goes with the look, not the photo: before a source the desktop
   // stage draws the look on the reference frame at this strength.
   const strength = lookChange.available
-    ? fromReason(input.hasAppliedLook ? null : 'no-lut')
+    ? fromReason(
+        input.hasAppliedLook
+          ? null
+          : input.hasActiveLook
+            ? 'look-contract'
+            : 'no-look',
+      )
     : lookChange
 
   // A committed Transform shows the processed photo alone, so neither the

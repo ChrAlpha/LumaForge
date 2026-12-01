@@ -69,12 +69,18 @@ the look you opened. The Look card shows where the active look stands (Kept,
 Not kept, Contract changed), its source and identity, and exports a kept look
 as its untouched source plus a contract file, which `lmfg look ingest <source>
 --contract <file>` reads back to the same look. Choose a look under Looks to
-apply it again later. On a phone, choosing a contract for your own file keeps
-it at once.
+apply it again later.
+
+On a phone the same rules hold. The Look strip lists the looks you keep
+beside the catalogs, and the line under it offers Keep while the look on the
+photo is not kept. Looks, at the end of that line, lists the looks you keep
+and the catalogs. Tap the look on the photo in the strip for its page: where
+it stands, its source and identity, Change contract, and Keep, Export, Remove
+and Clear.
 
 Online LUT catalogs are requested only when a view that lists them opens, such
-as a catalog source under Looks on a computer, or the Look strip or LUT
-sources sheet on a phone. A shared `?luts=` link loads the catalog it names
+as a catalog source under Looks on a computer, or the Look strip or Looks
+sheet on a phone. A shared `?luts=` link loads the catalog it names
 right away. A catalog that fails to load waits until you choose Retry or
 Refresh.
 

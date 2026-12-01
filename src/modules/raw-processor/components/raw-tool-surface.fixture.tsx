@@ -13,6 +13,7 @@ import { onTestFinished } from 'vitest'
 import { jotaiStore } from '~/lib/jotai'
 
 import type { ProcessingStatus } from '../model/workflow'
+import { lookPageState } from '../services/look/active-look'
 import { DEFAULT_LOOK_INTENSITY } from '../services/look/look-strength'
 import { setHdrExport } from '../state/export-options.atoms'
 import { setCurrentSession } from '../state/session.atoms'
@@ -49,7 +50,9 @@ import { toolAvailabilityFixture } from './tool-availability.fixture'
  * the workflow stage and its progress.
  */
 interface RawToolStoreFacts {
-  /** Needs an applied LUT (`currentLutName`) unless it is the default. */
+  /** An active look under this title, whose contract resolves. */
+  lookTitle?: string | null
+  /** Needs an active look (`lookTitle`) unless it is the default. */
   activeIntensity?: number
   tone?: Partial<ToneValue>
   color?: Partial<ColorValue>
@@ -85,8 +88,6 @@ const CONTEXT_DEFAULTS: Omit<RawWorkflowSurfaceState, 'toolAvailability'> = {
   deliveredExportSize: null,
   previewSuspended: false,
   interruptionNote: null,
-  currentLutName: null,
-  appliedLut: null,
   lookContract: null,
   lookPage: null,
   lookLibrary: { status: 'ready', entries: [] },
@@ -119,9 +120,9 @@ function resetToolStore() {
 function seedToolStore(props: RawToolSurfaceFixtureProps) {
   resetToolStore()
   const intensity = props.activeIntensity ?? DEFAULT_LOOK_INTENSITY
-  const lutName = props.currentLutName
-  if (!lutName && intensity !== DEFAULT_LOOK_INTENSITY) {
-    throw new Error('A look strength needs an applied LUT (currentLutName)')
+  const lookTitle = props.lookTitle
+  if (!lookTitle && intensity !== DEFAULT_LOOK_INTENSITY) {
+    throw new Error('A look strength needs an active look (lookTitle)')
   }
   setProcessingParams({
     ...getProcessingParams(),
@@ -130,9 +131,9 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
     ...COLOR_NEUTRAL,
     ...props.color,
     selectiveColor: props.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
-    ...(lutName ? { intensity } : {}),
+    ...(lookTitle ? { intensity } : {}),
   })
-  setActiveLook(lutName ? testActiveLook({ title: lutName }) : null)
+  setActiveLook(lookTitle ? testActiveLook({ title: lookTitle }) : null)
   setProcessingStatus(statusFor(props))
   setProgress(props.progress ?? 0)
   setHdrExport(props.hdrExport === true)
@@ -156,8 +157,6 @@ function createFixtureCommands(latest: {
     onSelectiveColorReset: () => latest.current.onSelectiveColorReset?.(),
     onLookLoad: (files) => latest.current.onLookLoad?.(files),
     onLookClear: () => latest.current.onLookClear?.(),
-    onLutProfileSelect: (profile) =>
-      latest.current.onLutProfileSelect?.(profile),
     onLookContractTry: (profile) => latest.current.onLookContractTry?.(profile),
     onLookKeep: () => latest.current.onLookKeep?.(),
     onLookOpen: (id) => latest.current.onLookOpen?.(id),
@@ -191,6 +190,7 @@ function contextFacts(
   commands: RawToolCommands,
 ): Partial<RawWorkflowSurfaceState> {
   const {
+    lookTitle,
     activeIntensity: _activeIntensity,
     tone: _tone,
     color: _color,
@@ -205,23 +205,10 @@ function contextFacts(
   const facts: Partial<RawWorkflowSurfaceState> = Object.fromEntries(
     Object.entries(rest).filter(([name]) => !(name in commands)),
   )
-  // Production derives the look page and the look's name from one active
-  // look; a test that names a look gets the candidate page for it.
-  if (facts.currentLutName && facts.lookPage === undefined)
-    facts.lookPage = {
-      title: facts.currentLutName,
-      standing: 'candidate',
-      libraryId: null,
-      format: 'cube',
-      source: {
-        kind: 'file',
-        format: 'cube',
-        filename: facts.currentLutName,
-        sha256: 'a'.repeat(64),
-      },
-      lookSha256: null,
-      hdrRendition: null,
-    }
+  // Production derives the look page from the active look; a test that
+  // names a look gets the page of the look the store holds.
+  if (lookTitle && facts.lookPage === undefined)
+    facts.lookPage = lookPageState(testActiveLook({ title: lookTitle }))
   return facts
 }
 
@@ -284,9 +271,7 @@ export type RawToolSurfaceRenderResult = Omit<RenderResult, 'rerender'> & {
  * a part of a surface that reads its own store slice. The store returns to
  * its defaults when the test finishes.
  */
-export function seedRawToolStore(
-  facts: RawToolStoreFacts & { currentLutName?: string | null } = {},
-) {
+export function seedRawToolStore(facts: RawToolStoreFacts = {}) {
   onTestFinished(resetToolStore)
   act(() => seedToolStore(facts))
 }

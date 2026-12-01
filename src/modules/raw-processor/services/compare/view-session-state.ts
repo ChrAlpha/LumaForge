@@ -65,6 +65,7 @@ export function canRunSessionViewCommand(
     transformActive: Boolean(session.exportGeometry),
     transformOverlayShown: Boolean(session.exportGeometry),
     transformExportBlock: null,
+    hasActiveLook: false,
     hasAppliedLook: false,
     canExport: false,
     lookContractBlocksExport: false,

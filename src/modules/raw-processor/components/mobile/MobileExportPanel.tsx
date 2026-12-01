@@ -185,7 +185,9 @@ function ExportRecapLines({ recap }: { recap: MobileExportRecap }) {
             <span className="shrink-0 whitespace-pre">{look.tail}</span>
           </>
         ) : (
-          <span className="shrink-0">{t('raw.mobile.export.recap.noLut')}</span>
+          <span className="shrink-0">
+            {t('raw.mobile.export.recap.noLook')}
+          </span>
         )}
         {details.length > 0 && (
           <span className="shrink-0 whitespace-pre">{` · ${details.join(' · ')}`}</span>

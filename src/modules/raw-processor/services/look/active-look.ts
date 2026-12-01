@@ -173,3 +173,19 @@ export function lookPageState(active: ActiveLook): LookPageState {
       : null,
   }
 }
+
+/**
+ * Whether Keep can store the active look now: its contract resolves, the
+ * library does not hold it as it stands, and the library is open to write.
+ */
+export function canKeepLook(
+  page: LookPageState | null,
+  libraryOpen: boolean,
+): boolean {
+  return (
+    libraryOpen &&
+    page !== null &&
+    page.standing !== 'kept' &&
+    page.lookSha256 !== null
+  )
+}

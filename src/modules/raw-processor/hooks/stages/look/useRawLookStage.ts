@@ -166,17 +166,6 @@ export function useRawLookStage({
     [lookCtx],
   )
 
-  // The mobile deck has no Keep: a choice there confirms a file look in the
-  // library at once and stays a trial for an online entry.
-  const selectLUTProfile = useCallback(
-    async (profile: LUTColorProfile | string) => {
-      const landed = await chooseLookContract(profile, lookCtx)
-      if (landed && rawWorkflowStore.getActiveLook()?.origin === 'file')
-        await keepActiveLook(lookCtx, { announce: false })
-    },
-    [lookCtx],
-  )
-
   const keepLook = useCallback(() => void keepActiveLook(lookCtx), [lookCtx])
   const openLook = useCallback(
     (lookSha256: string) => openLibraryLook(lookSha256, lookCtx),
@@ -223,11 +212,9 @@ export function useRawLookStage({
 
   return {
     activeLook,
-    currentLutName: activeLook?.title ?? null,
     loadLook,
     cancelLookFileLoad,
     loadOnlineEntry,
-    selectLUTProfile,
     tryLookContract,
     keepLook,
     openLook,

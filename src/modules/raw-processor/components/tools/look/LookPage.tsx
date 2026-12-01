@@ -3,12 +3,15 @@ import { Copy, Download, Trash2, X } from 'lucide-react'
 import { memo } from 'react'
 
 import { Button } from '~/components/ui/button'
+import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
 import type {
   LookContractState,
   LookPageState,
 } from '../../../services/look/active-look'
+import type { LookPageFact } from '../../../services/look/look-page-facts'
+import { lookPageFacts } from '../../../services/look/look-page-facts'
 import type { PreviewLookReason } from '../../../services/surface/raw-reason'
 import { LUTProfileStatus } from '../lut/LUTProfileStatus'
 
@@ -18,61 +21,35 @@ const STANDING_LABELS = {
   changed: 'raw.look.standing.changed',
 } as const
 
-/** The short form of a digest a person compares by eye. */
-function shortDigest(sha256: string) {
-  return sha256.slice(0, 12)
-}
-
-const TERM = 'text-lf-on-surface/55'
-const VALUE = 'm-0 flex min-w-0 text-lf-on-surface/85'
-
-/**
- * Where the look comes from, one fact per row so none is cut off: its file,
- * format and bytes, or its catalog entry, license and catalog.
- */
-function SourceRows({ page }: { page: LookPageState }) {
+/** One fact of the look page: a term and its value, which never wraps. */
+function FactRow({ fact }: { fact: LookPageFact }) {
   const { t } = useI18n()
-  const { source } = page
-  if (source.kind === 'file')
-    return (
-      <>
-        <dt className={TERM}>{t('raw.look.source')}</dt>
-        <dd className={VALUE}>
-          <span className="min-w-0 truncate" title={source.filename}>
-            {source.filename}
-          </span>
-        </dd>
-        <dt className={TERM}>{t('raw.look.format')}</dt>
-        <dd className={VALUE}>{page.format}</dd>
-        <dt className={TERM}>{t('raw.look.sourceSha256')}</dt>
-        <dd className={`${VALUE} font-mono`} title={source.sha256}>
-          {shortDigest(source.sha256)}
-        </dd>
-      </>
-    )
+  const value = typeof fact.value === 'string' ? fact.value : t(fact.value.key)
   return (
     <>
-      <dt className={TERM}>{t('raw.look.source')}</dt>
-      <dd className={VALUE}>
-        <span
-          className="min-w-0 truncate"
-          title={`${source.entry_id} ${source.entry_version}`}
-        >
-          {source.entry_id} {source.entry_version}
+      <dt className="text-lf-on-surface/55">{t(fact.term)}</dt>
+      <dd
+        className={clsxm(
+          'm-0 flex min-w-0 items-center gap-1.5 text-lf-on-surface/85',
+          fact.mono && 'font-mono',
+          typeof fact.value !== 'string' && 'text-lf-on-surface/60',
+        )}
+        data-raw-look-fact={fact.id}
+      >
+        <span className="min-w-0 truncate" title={fact.title}>
+          {value}
         </span>
-      </dd>
-      <dt className={TERM}>{t('raw.look.license')}</dt>
-      <dd className={VALUE}>{source.license}</dd>
-      <dt className={TERM}>{t('raw.look.catalog')}</dt>
-      <dd className={VALUE}>
-        <span
-          className="min-w-0 truncate"
-          title={source.catalog_url ?? source.entry_url}
-        >
-          {source.catalog_url
-            ? new URL(source.catalog_url).host
-            : t('raw.look.entryDirect')}
-        </span>
+        {fact.copy && (
+          <button
+            type="button"
+            className="inline-grid size-5 shrink-0 place-items-center rounded text-lf-on-surface/55 hover:text-lf-on-surface focus-visible:outline-2 focus-visible:outline-lf-green [&_svg]:size-3"
+            aria-label={t('raw.look.copyIdentity')}
+            title={t('raw.look.copyIdentity')}
+            onClick={() => void navigator.clipboard?.writeText(fact.copy!)}
+          >
+            <Copy aria-hidden="true" />
+          </button>
+        )}
       </dd>
     </>
   )
@@ -90,6 +67,7 @@ export const LookPage = memo(
     lookContract,
     previewLookReason,
     disabled,
+    canKeep,
     onContractTry,
     onKeep,
     onExport,
@@ -103,6 +81,8 @@ export const LookPage = memo(
     previewLookReason: PreviewLookReason | null
     /** Looks cannot change now (an export runs or holds the preview). */
     disabled: boolean
+    /** Keep can store the look: it resolves, is not kept, and the library is open. */
+    canKeep: boolean
     onContractTry: (profile: LUTColorProfile) => void
     onKeep: () => void
     onExport: (lookSha256: string) => void
@@ -123,7 +103,6 @@ export const LookPage = memo(
     }
 
     const kept = page.standing === 'kept'
-    const canKeep = !kept && page.lookSha256 !== null
     return (
       <div className="grid gap-3" data-raw-look-page={page.standing}>
         <div className="flex min-w-0 items-center justify-between gap-2">
@@ -146,44 +125,9 @@ export const LookPage = memo(
         </div>
 
         <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[0.72rem] leading-snug">
-          <SourceRows page={page} />
-          <dt className="text-lf-on-surface/55">{t('raw.look.identity')}</dt>
-          <dd className="m-0 flex min-w-0 items-center gap-1.5 font-mono text-lf-on-surface/85">
-            {page.lookSha256 ? (
-              <>
-                <span data-raw-look-sha256={page.lookSha256}>
-                  {shortDigest(page.lookSha256)}
-                </span>
-                <button
-                  type="button"
-                  className="inline-grid size-5 place-items-center rounded text-lf-on-surface/55 hover:text-lf-on-surface focus-visible:outline-2 focus-visible:outline-lf-green [&_svg]:size-3"
-                  aria-label={t('raw.look.copyIdentity')}
-                  title={t('raw.look.copyIdentity')}
-                  onClick={() =>
-                    void navigator.clipboard?.writeText(page.lookSha256!)
-                  }
-                >
-                  <Copy aria-hidden="true" />
-                </button>
-              </>
-            ) : (
-              <span className="font-sans text-lf-on-surface/60">
-                {t('raw.look.pending')}
-              </span>
-            )}
-          </dd>
-          {page.hdrRendition !== null && (
-            <>
-              <dt className="text-lf-on-surface/55">
-                {t('raw.look.renditions')}
-              </dt>
-              <dd className="m-0 text-lf-on-surface/85">
-                {page.hdrRendition
-                  ? t('raw.look.sdrHdr')
-                  : t('raw.look.sdrOnly')}
-              </dd>
-            </>
-          )}
+          {lookPageFacts(page).map((fact) => (
+            <FactRow key={fact.id} fact={fact} />
+          ))}
         </dl>
 
         {/* A held look takes no contract: the fieldset disables every
@@ -193,6 +137,7 @@ export const LookPage = memo(
             key={lookContract?.sourceKey ?? page.title}
             lookContract={lookContract}
             previewLookReason={previewLookReason}
+            disabled={disabled}
             onSelect={onContractTry}
           />
         </fieldset>

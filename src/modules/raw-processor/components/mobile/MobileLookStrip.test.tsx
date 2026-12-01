@@ -1,8 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { LutStripItem } from './mobile-lut-strip'
-import { MobileLutStrip, scrollTileIntoStrip } from './MobileLutStrip'
+import type { LookStripItem } from './mobile-look-strip'
+import { MobileLookStrip, scrollTileIntoStrip } from './MobileLookStrip'
 
 function rect(left: number, width: number): DOMRect {
   return {
@@ -18,7 +18,7 @@ function rect(left: number, width: number): DOMRect {
   }
 }
 
-function items(appliedId: string | null): LutStripItem[] {
+function items(appliedId: string | null): LookStripItem[] {
   const entry = (id: string) => ({
     key: `src:${id}`,
     applied: id === appliedId,
@@ -75,7 +75,7 @@ describe('scrollTileIntoStrip', () => {
   })
 })
 
-describe('mobileLutStrip', () => {
+describe('mobileLookStrip', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo
@@ -90,7 +90,7 @@ describe('mobileLutStrip', () => {
     })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
       function (this: HTMLElement) {
-        if (this.dataset.mobileLutStrip !== undefined) return rect(0, 393)
+        if (this.dataset.mobileLookStrip !== undefined) return rect(0, 393)
         // Every tile reads as past the right edge.
         return rect(500, 72)
       },
@@ -101,39 +101,45 @@ describe('mobileLutStrip', () => {
       entryLoadProgress: null,
       disabled: false,
       appliedNeedsContract: false,
+      openingLookId: null,
       onSelectOriginal: vi.fn(),
       onSelectEntry: vi.fn(),
       onCancelEntry: vi.fn(),
+      onOpenLook: vi.fn(),
+      onOpenPage: vi.fn(),
       onImport: vi.fn(),
     }
     const { rerender } = render(
-      <MobileLutStrip {...props} items={items('e')} />,
+      <MobileLookStrip {...props} items={items('e')} />,
     )
     expect(scrollTo).toHaveBeenCalledTimes(1)
     expect(scrollTo.mock.calls[0][0]).toMatchObject({ behavior: 'instant' })
 
-    rerender(<MobileLutStrip {...props} items={items('f')} />)
+    rerender(<MobileLookStrip {...props} items={items('f')} />)
     expect(scrollTo).toHaveBeenCalledTimes(2)
     expect(scrollTo.mock.calls[1][0]).toMatchObject({ behavior: 'smooth' })
   })
 
   it('fades only the side with more tiles past it', () => {
     const { container } = render(
-      <MobileLutStrip
+      <MobileLookStrip
         items={items(null)}
         loadingEntryId={null}
         failedEntryId={null}
         entryLoadProgress={null}
         disabled={false}
         appliedNeedsContract={false}
+        openingLookId={null}
         onSelectOriginal={vi.fn()}
         onSelectEntry={vi.fn()}
         onCancelEntry={vi.fn()}
+        onOpenLook={vi.fn()}
+        onOpenPage={vi.fn()}
         onImport={vi.fn()}
       />,
     )
     const strip = container.querySelector<HTMLElement>(
-      '[data-mobile-lut-strip]',
+      '[data-mobile-look-strip]',
     )!
     // jsdom lays nothing out, so nothing overflows: no mask at all.
     expect(strip.style.maskImage).toBe('')
@@ -170,7 +176,7 @@ describe('mobileLutStrip', () => {
       cube: { url: '', sha256: 'a'.repeat(64) },
       tags: [],
     }
-    const strip = (applied: boolean): LutStripItem[] => [
+    const strip = (applied: boolean): LookStripItem[] => [
       { kind: 'original', key: 'original', applied: !applied },
       {
         kind: 'group',
@@ -186,37 +192,137 @@ describe('mobileLutStrip', () => {
       entryLoadProgress: null,
       disabled: false,
       appliedNeedsContract: false,
+      openingLookId: null,
       onSelectOriginal: vi.fn(),
       onSelectEntry: vi.fn(),
       onCancelEntry: vi.fn(),
+      onOpenLook: vi.fn(),
+      onOpenPage: vi.fn(),
       onImport: vi.fn(),
     }
     const titleOf = () => {
       const tile = document.querySelector<HTMLElement>(
-        '[data-mobile-lut-tile="entry"]',
+        '[data-mobile-look-tile="entry"]',
       )!
       return { state: tile.dataset.state, text: tile.textContent }
     }
     const { rerender } = render(
-      <MobileLutStrip {...props} items={strip(false)} loadingEntryId={null} />,
+      <MobileLookStrip {...props} items={strip(false)} loadingEntryId={null} />,
     )
     expect(titleOf()).toEqual({ state: 'idle', text: 'ARRI 3110 Film A' })
 
     rerender(
-      <MobileLutStrip {...props} items={strip(false)} loadingEntryId="3110" />,
+      <MobileLookStrip {...props} items={strip(false)} loadingEntryId="3110" />,
     )
     expect(titleOf()).toEqual({ state: 'loading', text: 'ARRI 3110 Film A' })
 
     rerender(
-      <MobileLutStrip {...props} items={strip(true)} loadingEntryId={null} />,
+      <MobileLookStrip {...props} items={strip(true)} loadingEntryId={null} />,
     )
     expect(titleOf()).toEqual({ state: 'applied', text: 'ARRI 3110 Film A' })
 
     // No eyebrow on the tile; the family is named once, by the divider.
     const group = screen.getByRole('group', { name: 'ARRI' })
-    const divider = group.querySelector('[data-mobile-lut-group-label]')
+    const divider = group.querySelector('[data-mobile-look-group-label]')
     expect(divider).toHaveTextContent('ARRI')
     expect(divider).toHaveAttribute('aria-hidden', 'true')
     expect(within(group).getAllByRole('button')).toHaveLength(1)
+  })
+
+  it("opens the user's looks on the photo, and a tap on the applied look opens its page", () => {
+    const onOpenLook = vi.fn()
+    const onOpenPage = vi.fn()
+    const strip = (opening: string | null) => (
+      <MobileLookStrip
+        items={[
+          { kind: 'original', key: 'original', applied: false },
+          {
+            kind: 'library',
+            key: 'library',
+            entries: [
+              {
+                key: 'library:1',
+                lookSha256: '1'.repeat(64),
+                title: 'Warm Fade',
+                applied: true,
+              },
+              {
+                key: 'library:2',
+                lookSha256: '2'.repeat(64),
+                title: 'Cool Fade',
+                applied: false,
+              },
+            ],
+          },
+          { kind: 'import', key: 'import' },
+        ]}
+        loadingEntryId={null}
+        failedEntryId={null}
+        entryLoadProgress={null}
+        openingLookId={opening}
+        disabled={false}
+        appliedNeedsContract={false}
+        onSelectOriginal={vi.fn()}
+        onSelectEntry={vi.fn()}
+        onCancelEntry={vi.fn()}
+        onOpenLook={onOpenLook}
+        onOpenPage={onOpenPage}
+        onImport={vi.fn()}
+      />
+    )
+    const { rerender } = render(strip(null))
+    const group = screen.getByRole('group', { name: 'Your looks' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Cool Fade' }))
+    expect(onOpenLook).toHaveBeenCalledWith('2'.repeat(64))
+    fireEvent.click(
+      within(group).getByRole('button', {
+        name: 'Open the page of Warm Fade',
+      }),
+    )
+    expect(onOpenPage).toHaveBeenCalledOnce()
+    expect(onOpenLook).toHaveBeenCalledOnce()
+
+    // A look on its way to the photo shows it on its tile.
+    rerender(strip('2'.repeat(64)))
+    expect(
+      within(group).getByRole('button', { name: 'Cool Fade' }),
+    ).toHaveAttribute('data-state', 'loading')
+  })
+
+  it('names the active look where no other tile stands for it by where it stands, and opens its page', () => {
+    const onOpenPage = vi.fn()
+    render(
+      <MobileLookStrip
+        items={[
+          { kind: 'original', key: 'original', applied: false },
+          {
+            kind: 'active',
+            key: 'active',
+            title: 'Client Grade',
+            standing: 'candidate',
+          },
+          { kind: 'import', key: 'import' },
+        ]}
+        loadingEntryId={null}
+        failedEntryId={null}
+        entryLoadProgress={null}
+        openingLookId={null}
+        disabled={false}
+        appliedNeedsContract
+        onSelectOriginal={vi.fn()}
+        onSelectEntry={vi.fn()}
+        onCancelEntry={vi.fn()}
+        onOpenLook={vi.fn()}
+        onOpenPage={onOpenPage}
+        onImport={vi.fn()}
+      />,
+    )
+    const tile = within(
+      screen.getByRole('group', { name: 'Not kept' }),
+    ).getByRole('button', { name: 'Open the page of Client Grade' })
+    // Still waiting for its contract: the amber dot, not the check.
+    expect(tile).toHaveAttribute('data-state', 'needs-contract')
+    fireEvent.click(tile)
+    expect(onOpenPage).toHaveBeenCalledOnce()
   })
 })

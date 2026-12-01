@@ -14,7 +14,9 @@ import {
   useRawToolIntensity,
   useRawToolStatus,
 } from '../hooks/useRawToolState'
+import { canKeepLook } from '../services/look/active-look'
 import { histogramClippingLabels } from '../services/preview/histogram-clipping'
+import { strengthLookReason } from '../services/surface/raw-reason'
 import {
   useRawPreviewHistogram,
   useRawPreviewStats,
@@ -101,6 +103,10 @@ export function DesktopRawToolSurface() {
             lookContract={props.lookContract}
             previewLookReason={props.previewLookReason}
             disabled={lookChangeDisabled}
+            canKeep={canKeepLook(
+              props.lookPage,
+              props.lookLibrary.status === 'ready',
+            )}
             onContractTry={commands.onLookContractTry}
             onKeep={commands.onLookKeep}
             onExport={commands.onLookExport}
@@ -111,7 +117,7 @@ export function DesktopRawToolSurface() {
             <DesktopLookStrength
               onIntensityChange={commands.onIntensityChange}
               disabled={strengthDisabled}
-              noLut={availability.strength.reason === 'no-lut'}
+              reason={strengthLookReason(availability.strength.reason)}
             />
           </div>
         </ToolCard>
