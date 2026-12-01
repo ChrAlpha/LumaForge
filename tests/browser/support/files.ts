@@ -34,21 +34,76 @@ export function createCube(
   return lines.join('\n')
 }
 
-/** The complete contract saved by the two-step picker for this local CUBE. */
+/** The file input that adds a look on the desktop rail. */
+export const LOOK_FILE_INPUT = 'input[type="file"][accept=".cube,.xmp,.json"]'
+
+interface ContractFields {
+  role: string
+  inputGamut: string
+  inputTransfer: string
+  inputRange: string
+  outputGamut: string
+  outputTransfer: string
+  outputRange: string
+}
+
+/** A contract as a look record states it: its role and both signals. */
+export function recordedContract(contract: ContractFields) {
+  return {
+    role: contract.role,
+    input: {
+      gamut: contract.inputGamut,
+      transfer: contract.inputTransfer,
+      range: contract.inputRange,
+    },
+    output: {
+      gamut: contract.outputGamut,
+      transfer: contract.outputTransfer,
+      range: contract.outputRange,
+    },
+  }
+}
+
+/**
+ * The contracts of the looks the browser library keeps, read without
+ * creating the database when the page has not.
+ */
+export async function storedLookContracts(page: Page): Promise<unknown[]> {
+  return page.evaluate(async () => {
+    const databases = await indexedDB.databases()
+    if (!databases.some((database) => database.name === 'lumaforge-looks'))
+      return []
+    return new Promise<unknown[]>((resolve, reject) => {
+      const opening = indexedDB.open('lumaforge-looks')
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        const db = opening.result
+        const request = db.transaction('looks').objectStore('looks').getAll()
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          db.close()
+          resolve(
+            (
+              request.result as Array<{
+                record: { identity: { contract: unknown } }
+              }>
+            ).map((stored) => stored.record.identity.contract),
+          )
+        }
+      }
+    })
+  })
+}
+
+/** The one look the library keeps for this local Display P3 CUBE. */
 export async function expectStoredP3Contract(
   page: Page,
   role: 'display-look' | 'combined-look-output',
   outputGamut: 'display-p3' | 'srgb-rec709',
   outputTransfer: 'srgb' | 'linear' | 'gamma24',
 ) {
-  const selections = await page.evaluate(() =>
-    Object.values(
-      JSON.parse(localStorage.getItem('lumaforge.lutProfileSelections.v1')!),
-    ),
-  )
-  expect(selections).toEqual([
-    {
-      inputProfile: 'display-p3-srgb',
+  expect(await storedLookContracts(page)).toEqual([
+    recordedContract({
       role,
       inputGamut: 'display-p3',
       inputTransfer: 'srgb',
@@ -56,7 +111,7 @@ export async function expectStoredP3Contract(
       outputGamut,
       outputTransfer,
       outputRange: 'full',
-    },
+    }),
   ])
 }
 

@@ -10,7 +10,6 @@ const MANIFEST_UNAVAILABLE_KEYS: Record<
   MessageKey
 > = {
   'lut-unconfirmed': 'raw.export.manifestUnavailableLutUnconfirmed',
-  'lut-unhashed': 'raw.export.manifestUnavailableLutUnhashed',
   'output-unhashed': 'raw.export.manifestUnavailableOutputUnhashed',
   internal: 'raw.export.manifestUnavailableInternal',
 }

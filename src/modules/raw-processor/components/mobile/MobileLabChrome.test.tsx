@@ -1,7 +1,4 @@
-import {
-  getLUTColorProfile,
-  toLUTContractSelection,
-} from '@lumaforge/luma-color-runtime'
+import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import {
   act,
   fireEvent,
@@ -18,6 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
+import {
+  confirmedLookContract,
+  pendingLookContract,
+} from '../../services/look/look-contract.fixture'
 import { mobileHistogramShownAtom } from '../../state/histogram.atoms'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { RawToolCommandsContext } from '../RawWorkflowContext'
@@ -63,8 +64,7 @@ const base = {
     disabled: false,
     onLutLoad: vi.fn(),
     onLutClear: vi.fn(),
-    lutProfileSelection: null,
-    lutProfileResolution: null,
+    lookContract: null,
     onLutProfileSelect: vi.fn(),
     onlineLutSources: undefined,
   } as MobileLookControls,
@@ -90,23 +90,13 @@ const base = {
 const confirmedLook: MobileLookControls = {
   ...base.lutBrowser,
   currentLutName: 'client-look.cube',
-  lutProfileSelection: {
-    status: 'confirmed',
-    fingerprint: 'lut-fingerprint',
-    profileId: 'sony-sgamut3cine-slog3',
-    confidence: 'metadata',
-  },
-  lutProfileResolution: {
-    kind: 'confirmed',
-    contract: toLUTContractSelection({
-      ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
-      role: 'combined-look-output',
-      outputGamut: 'srgb-rec709',
-      outputTransfer: 'srgb',
-      outputRange: 'full',
-    }),
-    confidence: 'metadata',
-  },
+  lookContract: confirmedLookContract({
+    ...getLUTColorProfile('sony-sgamut3cine-slog3')!,
+    role: 'combined-look-output',
+    outputGamut: 'srgb-rec709',
+    outputTransfer: 'srgb',
+    outputRange: 'full',
+  }),
 }
 
 const dock = () => screen.getByRole('tablist', { name: /lab modes/i })
@@ -313,7 +303,7 @@ describe('mobileLabChrome', () => {
         lutBrowser={{
           ...base.lutBrowser,
           currentLutName: 'unknown-look.cube',
-          lutProfileResolution: { kind: 'unknown' },
+          lookContract: pendingLookContract({ kind: 'unknown' }),
         }}
         exportPanel={({ onChooseLutContract }) => (
           <button type="button" onClick={onChooseLutContract}>

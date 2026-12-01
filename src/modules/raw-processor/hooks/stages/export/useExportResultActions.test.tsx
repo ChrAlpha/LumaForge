@@ -15,9 +15,9 @@ import type { ComponentType, PropsWithChildren } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
+import { testLook } from '~/lib/lut/look.fixture'
 import type { DecodedImage } from '~/lib/raw/decoder'
 import type { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
-import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
 
 import type {
   ExportCopyCapability,
@@ -53,13 +53,12 @@ const sourceFile = new File(['raw'], 'frame.dng', { lastModified: 1_000 })
 const lutTable = new Float32Array(17 ** 3 * 3).fill(0.5)
 
 function makeLut(overrides: Partial<ParsedLUT> = {}) {
-  const parsed = testLoadedLut(undefined, {
-    ...generateIdentityLUT(17),
-    data: lutTable,
-    ...overrides,
-  })
-  if (!parsed.lookResult?.ok) throw new Error('Expected a confirmed look')
-  return parsed.lookResult.look
+  const table = { ...generateIdentityLUT(17), data: lutTable, ...overrides }
+  const resolution = table.profileResolution
+  return testLook(
+    resolution.kind === 'confirmed' ? resolution.contract : undefined,
+    table,
+  )
 }
 
 const manifest = {

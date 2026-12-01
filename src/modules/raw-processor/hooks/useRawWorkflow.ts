@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+
+import { createLookAccess } from '~/lib/looks/look-access'
 
 import { hasActiveExport } from '../services/export/export-state'
 import { getHdrExport, useHdrExportValue } from '../state/export-options.atoms'
@@ -9,11 +11,11 @@ import {
 } from '../state/preview-view.atoms'
 import { useCurrentSession } from '../state/session.atoms'
 import {
-  getActiveLook,
+  getConfirmedLook,
   getPipelineStats,
   rawWorkflowStore,
+  useConfirmedLookValue,
   useErrorMessageValue,
-  useLutValue,
   usePipelineFactsValue,
   useProcessingParamsValue,
   useProcessingStatusValue,
@@ -53,7 +55,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
   const colorIntent = useProcessingParamsValue()
   const detachedView = useDetachedPreviewViewValue()
   const setDetachedView = useSetDetachedPreviewView()
-  const lut = useLutValue()
+  const look = useConfirmedLookValue()
   const status = useProcessingStatusValue()
   const error = useErrorMessageValue()
   const progress = useProgressValue()
@@ -131,20 +133,19 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     invalidateExportGraph,
   })
 
+  // The look engine and library live as long as the workflow: unmounting
+  // closes the library and ends the engine's worker.
+  const [looks] = useState(createLookAccess)
+  useEffect(() => {
+    looks.open()
+    return looks.close
+  }, [looks])
   const { cancelLUTFileLoad, ...lookStage } = useRawLookStage({
-    baseParams: colorIntent,
-    session,
-    lut,
+    looks,
     scheduleToast,
     invalidateExportGraph,
     canApplyLoadedLut,
   })
-  // The color the photo renders with is read from the store wherever a
-  // command needs it; only the view it is shown in is published here, and
-  // never through a color setter.
-  const { activeStyle } = lookStage
-  const result = activeStyle?.lutAsset.lookResult
-  const look = result?.ok ? result.look : null
 
   // Embedded URL cleanup and restore read the session in the store when they
   // run, so a load or reset landing before this rerenders is the source they
@@ -196,7 +197,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
   const exportCommandInput = {
     ...runtime,
     ...rawWorkflowStore,
-    getLutData: getActiveLook,
+    getLutData: getConfirmedLook,
     scheduleToast,
     abortExportWork,
     registerExportResultResource,
@@ -213,6 +214,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
   })
   const exportState = useExportDerivedState({
     session,
+    activeLook: lookStage.activeLook,
     exportInterruption,
     decodedImageRef,
     status,
@@ -272,6 +274,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     ...exportResultActions,
     ...originalReference,
     transform,
+    params: colorIntent,
     decodedImageRef,
     decodedFrame,
     status,

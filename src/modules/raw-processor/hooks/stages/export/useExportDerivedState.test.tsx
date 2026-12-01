@@ -1,14 +1,16 @@
 import type {
   ColorGraphIntent,
   LUTColorProfile,
-  LUTContractResolution,
 } from '@lumaforge/luma-color-runtime'
-import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
+import {
+  NEUTRAL_USER_COLOR_INTENT,
+  toLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { DecodedImage } from '~/lib/raw/decoder'
-import { testLoadedLut } from '~/modules/raw-processor/test-support/builders'
+import { testActiveLook } from '~/modules/raw-processor/test-support/builders'
 
 import type {
   ExportResult,
@@ -18,7 +20,6 @@ import type { ImageSession } from '../../../model/session'
 import { createTransformState } from '../../../model/session-factory'
 import { encodeExportSourceHint } from '../../../services/export/export-interruption'
 import { captureExportResultIdentity } from '../../../services/export/export-result-identity'
-import { toCustomStyle } from '../../../services/look/style-system'
 import type { PipelineFacts } from '../../../services/preview/pipeline-stats'
 import { createTestDecodedImage } from '../../../test-support/builders'
 import { useExportDerivedState } from './useExportDerivedState'
@@ -44,20 +45,24 @@ function lutProfile(overrides: Partial<LUTColorProfile> = {}): LUTColorProfile {
   }
 }
 
-function lutData(profileResolution: LUTContractResolution) {
-  return toCustomStyle(testLoadedLut(profileResolution))
-}
-
-/** Confirmed, but with a linear output export refuses. */
-const LINEAR_OUTPUT_LUT = lutData({
-  kind: 'confirmed',
-  confidence: 'user',
-  contract: lutProfile({ outputGamut: 'rec2020', outputTransfer: 'linear' }),
+/** Confirmed, but with a linear output the look rules refuse. */
+const LINEAR_OUTPUT_LUT = testActiveLook({
+  contract: toLUTContractSelection(
+    lutProfile({ outputGamut: 'rec2020', outputTransfer: 'linear' }),
+  ),
+  refusal: {
+    code: 'unsupported-output',
+    message: 'linear',
+    issues: [{ code: 'output-transfer-linear', message: 'linear' }],
+  },
 })
 /** A recommended contract the user has not confirmed. */
-const UNCONFIRMED_LUT = lutData({
-  kind: 'recommended',
-  recommendations: [lutProfile()],
+const UNCONFIRMED_LUT = testActiveLook({
+  contract: null,
+  declared: {
+    kind: 'recommended',
+    recommendations: [lutProfile()],
+  },
 })
 
 function createExportResult(session: ImageSession): ExportResult {
@@ -108,7 +113,6 @@ function createSession(): ImageSession {
       boundedHqPreview: { status: 'ready', width: 800, height: 600 },
       displaySource: 'bounded-hq',
     },
-    activeStyle: null,
     viewState: {
       mode: 'processed',
       compareSplit: 0.5,
@@ -146,6 +150,7 @@ describe('useExportDerivedState', () => {
     const { result } = renderHook(() =>
       useExportDerivedState({
         session,
+        activeLook: null,
         exportInterruption: null,
         decodedImageRef: { current: createBoundedHqImage() },
         status: 'ready',
@@ -177,6 +182,7 @@ describe('useExportDerivedState', () => {
     const { result } = renderHook(() =>
       useExportDerivedState({
         session,
+        activeLook: null,
         exportInterruption: null,
         decodedImageRef,
         status: 'ready',
@@ -200,7 +206,8 @@ describe('useExportDerivedState', () => {
     for (const selectedLut of [LINEAR_OUTPUT_LUT, UNCONFIRMED_LUT]) {
       const { result } = renderHook(() =>
         useExportDerivedState({
-          session: { ...session, activeStyle: selectedLut },
+          session,
+          activeLook: selectedLut,
           exportInterruption: null,
           decodedImageRef: { current: createBoundedHqImage() },
           status: 'ready',
@@ -225,6 +232,7 @@ describe('useExportDerivedState', () => {
     const { result } = renderHook(() =>
       useExportDerivedState({
         session,
+        activeLook: null,
         exportInterruption: null,
         decodedImageRef: { current: createBoundedHqImage() },
         status: 'ready',
@@ -262,6 +270,7 @@ describe('useExportDerivedState', () => {
     const { result } = renderHook(() =>
       useExportDerivedState({
         session,
+        activeLook: null,
         exportInterruption: null,
         decodedImageRef: { current: null },
         status: 'ready',
@@ -285,6 +294,7 @@ describe('useExportDerivedState', () => {
     const session = createSession()
     const ready = {
       session,
+      activeLook: null,
       exportInterruption: null,
       decodedImageRef: { current: createBoundedHqImage() },
       status: 'ready' as const,
@@ -335,7 +345,8 @@ describe('useExportDerivedState', () => {
       [
         {
           ...ready,
-          session: { ...session, activeStyle: UNCONFIRMED_LUT },
+          session,
+          activeLook: UNCONFIRMED_LUT,
           displaySource: 'quick',
         },
         'look-dropped',
@@ -358,6 +369,7 @@ describe('useExportDerivedState', () => {
     const session = createSession()
     const base = {
       session,
+      activeLook: null,
       exportInterruption: null,
       decodedImageRef: { current: createBoundedHqImage() },
       status: 'ready' as const,
@@ -406,6 +418,7 @@ describe('useExportDerivedState', () => {
     const { result } = renderHook(() =>
       useExportDerivedState({
         session,
+        activeLook: null,
         exportInterruption: null,
         decodedImageRef: { current: null },
         status: 'ready',
@@ -439,6 +452,7 @@ describe('useExportDerivedState', () => {
       renderHook(() =>
         useExportDerivedState({
           session,
+          activeLook: null,
           exportInterruption,
           decodedImageRef: { current: null },
           status: 'ready',

@@ -1,14 +1,9 @@
-import type { LUTContractSelection } from '@lumaforge/luma-color-runtime'
-import { resolveLUTProfile } from '@lumaforge/luma-color-runtime'
+import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  applyLUTContractSelection,
-  applyTrustedLUTContract,
+  contractChoiceKey,
   getStoredLUTContractSelection,
-  parseBrowserCube,
-  restorePersistedLUTContract,
-  storeLUTContractSelection,
 } from './profile-resolution'
 
 const SELECTIONS_KEY = 'lumaforge.lutProfileSelections.v1'
@@ -90,55 +85,6 @@ const PRODUCTION_RECORDS = {
   },
 } as const
 
-// The selections that produced PRODUCTION_RECORDS, keyed the same way.
-const PRODUCTION_SELECTIONS: Record<
-  keyof typeof PRODUCTION_RECORDS,
-  LUTContractSelection
-> = {
-  'fp-combined-p3': PRODUCTION_RECORDS['fp-combined-p3'],
-  'fp-display-srgb': { role: 'display-look', inputProfile: 'display-srgb' },
-  'fp-rec709-gamma24': { role: 'display-look', inputProfile: 'rec709-gamma24' },
-  'fp-vlog-rec709': {
-    role: 'combined-look-output',
-    inputProfile: 'panasonic-vgamut-vlog',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'bt709',
-    outputRange: 'full',
-  },
-  'fp-slog3-scene': {
-    role: 'scene-creative',
-    inputProfile: 'sony-sgamut3cine-slog3',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'gamma24',
-    outputRange: 'legal',
-  },
-  'fp-nikon-zr': {
-    role: 'technical-output',
-    inputProfile: 'nikon-zr-rwg-log3g10',
-    outputGamut: 'rec2020',
-    outputTransfer: 'linear',
-    outputRange: 'unknown',
-  },
-  'fp-custom-rwg': {
-    role: 'combined-look-output',
-    inputGamut: 'red-wide-gamut-rgb',
-    inputTransfer: 'log3g10',
-    inputRange: 'legal',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'srgb',
-    outputRange: 'full',
-  },
-  'fp-gamut-only-match': {
-    role: 'combined-look-output',
-    inputGamut: 'f-gamut',
-    inputTransfer: 'f-log2',
-    inputRange: 'full',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'bt709',
-    outputRange: 'full',
-  },
-}
-
 const PRODUCTION_FINGERPRINTS = Object.keys(
   PRODUCTION_RECORDS,
 ) as (keyof typeof PRODUCTION_RECORDS)[]
@@ -147,209 +93,7 @@ function seedSelections(records: Record<string, unknown>) {
   localStorage.setItem(SELECTIONS_KEY, JSON.stringify(records))
 }
 
-function makeParsedLUTForProfileSelection(sourceName: string) {
-  const profileResolution = resolveLUTProfile({
-    title: 'Sony technical LUT',
-    sourceName,
-    comments: [],
-  })
-
-  return {
-    title: 'Sony technical LUT',
-    sourceName,
-    comments: [],
-    size: 2 as const,
-    domainMin: [0, 0, 0] as [number, number, number],
-    domainMax: [1, 1, 1] as [number, number, number],
-    data: new Float32Array(2 * 2 * 2 * 3),
-    fingerprint: sourceName,
-    profileResolution,
-    inputProfile: 'display-srgb' as const,
-  }
-}
-
-describe('lUT profile selection persistence', () => {
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
-  afterEach(() => {
-    localStorage.clear()
-  })
-
-  it('refuses an incomplete or inconsistent selection without writing it', () => {
-    const selections: LUTContractSelection[] = [
-      { role: 'scene-creative', inputProfile: 'sony-sgamut3cine-slog3' },
-      { role: 'combined-look-output', inputProfile: 'panasonic-vgamut-vlog' },
-      {
-        role: 'display-look',
-        inputProfile: 'panasonic-vgamut-vlog',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'full',
-      },
-    ]
-    for (const selection of selections) {
-      const fingerprint = `${selection.role}.cube`
-      expect(
-        applyLUTContractSelection(
-          makeParsedLUTForProfileSelection(fingerprint),
-          selection,
-        ),
-      ).toBeUndefined()
-      expect(getStoredLUTContractSelection(fingerprint)).toBeUndefined()
-    }
-    expect(localStorage.getItem(SELECTIONS_KEY)).toBeNull()
-  })
-})
-
-describe('lUT contract provenance', () => {
-  const vLogToRec709: LUTContractSelection = {
-    role: 'combined-look-output',
-    inputProfile: 'panasonic-vgamut-vlog',
-    outputGamut: 'srgb-rec709',
-    outputTransfer: 'bt709',
-    outputRange: 'full',
-  }
-
-  function selectionWrites(setItem: { mock: { calls: unknown[][] } }) {
-    return setItem.mock.calls.filter(([key]) => key === SELECTIONS_KEY)
-  }
-
-  beforeEach(() => {
-    localStorage.clear()
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-    localStorage.clear()
-  })
-
-  it('applies trusted catalog contracts as metadata without writing user storage', () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem')
-    const lut = makeParsedLUTForProfileSelection('catalog-entry.cube')
-
-    const trusted = applyTrustedLUTContract(lut, vLogToRec709)
-
-    expect(trusted?.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'metadata',
-      contract: {
-        inputProfile: 'panasonic-vgamut-vlog',
-        inputGamut: 'v-gamut',
-        inputTransfer: 'v-log',
-        role: 'combined-look-output',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'full',
-      },
-    })
-    expect(trusted?.fingerprint).toBe(lut.fingerprint)
-    expect(lut.profileResolution.kind).not.toBe('confirmed')
-    expect(selectionWrites(setItem)).toHaveLength(0)
-    expect(getStoredLUTContractSelection('catalog-entry.cube')).toBeUndefined()
-  })
-
-  it('rejects incomplete trusted contracts without writing user storage', () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem')
-
-    expect(
-      applyTrustedLUTContract(
-        makeParsedLUTForProfileSelection('catalog-incomplete.cube'),
-        { role: 'combined-look-output', inputProfile: 'panasonic-vgamut-vlog' },
-      ),
-    ).toBeUndefined()
-    expect(selectionWrites(setItem)).toHaveLength(0)
-  })
-
-  it('persists explicit user selections with user confidence', () => {
-    const setItem = vi.spyOn(Storage.prototype, 'setItem')
-
-    const selected = applyLUTContractSelection(
-      makeParsedLUTForProfileSelection('user-choice.cube'),
-      vLogToRec709,
-    )
-
-    expect(selected?.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'user',
-      contract: { inputProfile: 'panasonic-vgamut-vlog' },
-    })
-    expect(selectionWrites(setItem)).toHaveLength(1)
-    expect(getStoredLUTContractSelection('user-choice.cube')).toMatchObject({
-      inputProfile: 'panasonic-vgamut-vlog',
-      outputTransfer: 'bt709',
-    })
-  })
-
-  it('keeps a malformed cube declaration visible until the user supplies a correction', () => {
-    const lut = makeParsedLUTForProfileSelection('malformed')
-    const malformed = {
-      ...lut,
-      profileResolution: resolveLUTProfile({
-        title: lut.title,
-        comments: [
-          'LUMAFORGE_ROLE=display-look',
-          'LUMAFORGE_INPUT_PROFILE=display-srgb',
-          'LUMAFORGE_OUTPUT_RANGE=',
-        ],
-      }),
-    }
-    const display = {
-      role: 'display-look',
-      inputProfile: 'display-srgb',
-    } as const
-    storeLUTContractSelection(lut.fingerprint, display)
-    expect(restorePersistedLUTContract(malformed)).toBe(malformed)
-    expect(applyTrustedLUTContract(malformed, display)).toBe(malformed)
-    expect(malformed.profileResolution).toMatchObject({
-      kind: 'unknown',
-      issues: expect.arrayContaining([
-        expect.stringContaining('LUMAFORGE_OUTPUT_RANGE'),
-      ]),
-    })
-    expect(
-      applyLUTContractSelection(malformed, display)?.profileResolution,
-    ).toMatchObject({ kind: 'confirmed', confidence: 'user' })
-  })
-
-  it('keeps confirmed metadata ahead of a persisted user contract', () => {
-    applyLUTContractSelection(
-      makeParsedLUTForProfileSelection('metadata.cube'),
-      vLogToRec709,
-    )
-    const withMetadata = applyTrustedLUTContract(
-      makeParsedLUTForProfileSelection('metadata.cube'),
-      {
-        role: 'display-look',
-        inputGamut: 'srgb-rec709',
-        inputTransfer: 'srgb',
-        inputRange: 'full',
-      },
-    )!
-
-    expect(restorePersistedLUTContract(withMetadata)).toBe(withMetadata)
-  })
-
-  it('keeps the parsed resolution when storage is absent or throws', () => {
-    applyLUTContractSelection(
-      makeParsedLUTForProfileSelection('blocked.cube'),
-      vLogToRec709,
-    )
-    const lut = makeParsedLUTForProfileSelection('blocked.cube')
-
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('storage is blocked')
-    })
-    expect(restorePersistedLUTContract(lut)).toBe(lut)
-
-    vi.stubGlobal('localStorage', undefined)
-    expect(restorePersistedLUTContract(lut)).toBe(lut)
-  })
-})
-
-describe('lUT stored selection records', () => {
+describe('stored LUT contract choices', () => {
   beforeEach(() => {
     localStorage.clear()
   })
@@ -366,50 +110,6 @@ describe('lUT stored selection records', () => {
         PRODUCTION_RECORDS[fingerprint],
       )
     }
-  })
-
-  it('confirms a deployed record as the persisted user contract on reload', () => {
-    seedSelections(PRODUCTION_RECORDS)
-    const reloaded = makeParsedLUTForProfileSelection('fp-slog3-scene')
-
-    const restored = restorePersistedLUTContract(reloaded)
-
-    expect(restored.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'persisted-user',
-      contract: {
-        inputProfile: 'sony-sgamut3cine-slog3',
-        role: 'scene-creative',
-        inputGamut: 's-gamut3-cine',
-        inputTransfer: 's-log3',
-        inputRange: 'full',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'gamma24',
-        outputRange: 'legal',
-      },
-    })
-    expect(restored.data).toBe(reloaded.data)
-  })
-
-  it('writes the same literal records the deployed writer wrote', () => {
-    for (const fingerprint of PRODUCTION_FINGERPRINTS) {
-      storeLUTContractSelection(fingerprint, PRODUCTION_SELECTIONS[fingerprint])
-    }
-
-    expect(JSON.parse(localStorage.getItem(SELECTIONS_KEY)!)).toEqual(
-      PRODUCTION_RECORDS,
-    )
-  })
-
-  it('keeps deployed records when a new selection is stored', () => {
-    seedSelections(PRODUCTION_RECORDS)
-
-    storeLUTContractSelection('fp-new', PRODUCTION_SELECTIONS['fp-vlog-rec709'])
-
-    expect(JSON.parse(localStorage.getItem(SELECTIONS_KEY)!)).toEqual({
-      ...PRODUCTION_RECORDS,
-      'fp-new': PRODUCTION_RECORDS['fp-vlog-rec709'],
-    })
   })
 
   const UNWRITTEN_RECORDS: Record<string, unknown> = {
@@ -503,26 +203,11 @@ describe('lUT stored selection records', () => {
       })
 
       expect(getStoredLUTContractSelection(fingerprint)).toBeUndefined()
-      const lut = makeParsedLUTForProfileSelection(fingerprint)
-      expect(restorePersistedLUTContract(lut)).toBe(lut)
       expect(getStoredLUTContractSelection('fp-vlog-rec709')).toEqual(
         PRODUCTION_RECORDS['fp-vlog-rec709'],
       )
     },
   )
-
-  it('refuses an alias-only selection instead of writing it', () => {
-    expect(
-      storeLUTContractSelection('alias-selection', {
-        role: 'combined-look-output',
-        inputProfile: 'vlog',
-        outputGamut: 'srgb-rec709',
-        outputTransfer: 'bt709',
-        outputRange: 'full',
-      }),
-    ).toBeUndefined()
-    expect(localStorage.getItem(SELECTIONS_KEY)).toBeNull()
-  })
 
   it('ignores a registry that is not a record object', () => {
     localStorage.setItem(
@@ -533,6 +218,19 @@ describe('lUT stored selection records', () => {
 
     localStorage.setItem(SELECTIONS_KEY, '{not json')
     expect(getStoredLUTContractSelection('fp-display-srgb')).toBeUndefined()
+  })
+
+  it('reads nothing when storage is absent or throws', () => {
+    seedSelections(PRODUCTION_RECORDS)
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage is blocked')
+    })
+    expect(getStoredLUTContractSelection('fp-display-srgb')).toBeUndefined()
+    vi.restoreAllMocks()
+
+    vi.stubGlobal('localStorage', undefined)
+    expect(getStoredLUTContractSelection('fp-display-srgb')).toBeUndefined()
+    vi.unstubAllGlobals()
   })
 })
 
@@ -551,8 +249,8 @@ describe('deployed cube contract-choice keys', () => {
     [table.replace('0 0 0', '0.1 0 0'), 'lut-gn7mpy'],
   ])('matches the deployed writer ($1)', (source, expected) => {
     for (const name of ['base.cube', 'renamed.cube'])
-      expect(parseBrowserCube(source, { sourceName: name }).fingerprint).toBe(
-        expected,
-      )
+      expect(
+        contractChoiceKey(parseCubeLUT(source, { sourceName: name }), source),
+      ).toBe(expected)
   })
 })

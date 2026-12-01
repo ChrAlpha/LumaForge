@@ -12,7 +12,7 @@ import {
   DEFAULT_LUMAFORGE_PROFILE_SOURCE,
   ONLINE_LUT_SOURCE_STORAGE_KEY,
 } from '../services/look/online-lut-sources'
-import { getLut, getProcessingParams } from '../state/workflow.atoms'
+import { getActiveLook, getProcessingParams } from '../state/workflow.atoms'
 import { createTestCube } from '../test-support/builders'
 import { resetToDefaults } from '../test-support/workflow-store'
 
@@ -27,6 +27,10 @@ const originalNavigatorDescriptors = {
 
 // These route checks exercise the empty stage, export block, and Look card.
 // The adjustment sliders have their own surface tests.
+vi.mock(
+  '~/lib/looks/look-engine-client',
+  () => import('~/lib/looks/look-engine.fixture'),
+)
 vi.mock('../components/tools/AdjustTool', () => ({ AdjustTool: () => null }))
 
 vi.mock('../hooks/useCapabilityGate', () => ({
@@ -401,7 +405,7 @@ describe('rawProcessorView online LUT route sources', () => {
       cubeUrl,
       expect.objectContaining({ credentials: 'omit' }),
     )
-    await waitFor(() => expect(getLut()?.title).toBe('Lazy Direct LUT'))
+    await waitFor(() => expect(getActiveLook()?.title).toBe('Lazy Direct LUT'))
   })
 
   it('loads a catalog query source through entry manifest, verified CUBE bytes, and active custom LUT state', async () => {
@@ -483,11 +487,15 @@ describe('rawProcessorView online LUT route sources', () => {
     await waitFor(() =>
       expect(fetchUrls()).toEqual([catalogUrl, entryUrl, cubeUrl]),
     )
-    await waitFor(() => expect(getLut()?.title).toBe('Route Flow LUT'))
+    await waitFor(() => expect(getActiveLook()?.title).toBe('Route Flow LUT'))
     expect(getProcessingParams()).toMatchObject({})
-    expect(getLut()?.profileResolution).toMatchObject({
-      kind: 'confirmed',
-      confidence: 'metadata',
+    expect(getActiveLook()).toMatchObject({
+      origin: 'online',
+      libraryId: null,
+      source: { kind: 'catalog', entry_id: 'route-flow-lut' },
+    })
+    expect(getActiveLook()?.state).toMatchObject({
+      kind: 'look',
       contract: {
         role: 'combined-look-output',
         inputGamut: 'arri-wide-gamut-3',
@@ -586,7 +594,7 @@ describe('rawProcessorView online LUT route sources', () => {
         }),
       ),
     )
-    expect(getLut()).toBeNull()
+    expect(getActiveLook()).toBeNull()
     expect(getProcessingParams()).toMatchObject({})
   })
 })

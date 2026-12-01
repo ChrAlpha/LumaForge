@@ -95,7 +95,7 @@ export function humanizeLutFamily(
 /**
  * Strip order: Original, then the applied LUT when it is a file that no
  * catalog entry matches, then every online source's entries in source
- * order, then Import .cube. Consecutive entries of one source that share a
+ * order, then Import look. Consecutive entries of one source that share a
  * family label form a group with one divider before it; entries without a
  * family take the source label instead.
  */

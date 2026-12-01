@@ -5,7 +5,7 @@ import { createAtomHooks } from '~/lib/jotai'
 
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import { getHdrExport } from './export-options.atoms'
-import { activeLookResultAtom } from './workflow.atoms'
+import { activeLookAtom } from './workflow.atoms'
 
 /**
  * The HDR preview choice the user made while the gain map is on; null keeps
@@ -44,7 +44,10 @@ export const [, , usePreviewExtendedRangeValue, , , setPreviewExtendedRange] =
  * alone.
  */
 export const hdrRenditionAtom = atom((get) => {
-  const result = get(activeLookResultAtom)
-  if (result === undefined) return resolveLookRenditions(null).hdr !== 'none'
-  return !!result?.ok && resolveLookRenditions(result.look).hdr !== 'none'
+  const active = get(activeLookAtom)
+  if (!active) return resolveLookRenditions(null).hdr !== 'none'
+  return (
+    active.state.kind === 'look' &&
+    resolveLookRenditions(active.state.look).hdr !== 'none'
+  )
 })

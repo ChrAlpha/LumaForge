@@ -1,10 +1,15 @@
-import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
+import type {
+  LUTColorProfile,
+  StoredLUTContractSelection,
+} from '@lumaforge/luma-color-runtime'
 import {
+  buildStoredContractSelection,
   getLUTColorProfile,
   toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import type { LookContractState } from './active-look'
 import {
   deriveLUTContractView,
   describeLUTContractOutput,
@@ -97,60 +102,45 @@ describe('hasDeclaredExecutableOutput', () => {
   })
 })
 
+function stored(profile: LUTColorProfile): StoredLUTContractSelection {
+  const built = buildStoredContractSelection(toLUTContractSelection(profile))
+  if (!built.ok) throw new Error(built.issues[0].message)
+  return built.value
+}
+
+function lookContract(
+  overrides: Partial<LookContractState> = {},
+): LookContractState {
+  return {
+    sourceKey: 'a'.repeat(64),
+    contract: null,
+    declared: { kind: 'unknown' },
+    suggestions: [],
+    fixed: false,
+    ...overrides,
+  }
+}
+
 describe('getResolvedProfile', () => {
-  it('prefers a confirmed resolution over the stored selection', () => {
-    expect(
-      getResolvedProfile(
-        {
-          status: 'confirmed',
-          fingerprint: 'fp',
-          profileId: 'display-srgb',
-          confidence: 'user',
-        },
-        {
-          kind: 'confirmed',
-          confidence: 'user',
-          contract: toLUTContractSelection(vlogTo709),
-        },
-      ),
-    ).toEqual(vlogTo709)
+  it('shows a contract as the profile it names, with its own output', () => {
+    expect(getResolvedProfile(stored(vlogTo709))).toEqual(vlogTo709)
+    expect(getResolvedProfile(stored(displaySrgb)).id).toBe('display-srgb')
   })
 
-  it('falls back to a confirmed selection when the resolution is not confirmed', () => {
-    expect(
-      getResolvedProfile(
-        {
-          status: 'confirmed',
-          fingerprint: 'fp',
-          profileId: 'display-srgb',
-          confidence: 'user',
-        },
-        { kind: 'recommended', recommendations: [slog3] },
-      )?.id,
-    ).toBe('display-srgb')
-  })
-
-  it('resolves nothing without a confirmation', () => {
-    expect(getResolvedProfile(null, null)).toBeUndefined()
-    expect(
-      getResolvedProfile(null, {
-        kind: 'recommended',
-        recommendations: [slog3],
-      }),
-    ).toBeUndefined()
+  it('names no registry profile for a contract that names none', () => {
+    const { inputProfile: _inputProfile, ...unnamed } = stored(vlogTo709)
+    expect(getResolvedProfile(unnamed)).toMatchObject({
+      id: '',
+      inputGamut: 'v-gamut',
+      outputTransfer: 'gamma24',
+    })
   })
 })
 
 describe('deriveLUTContractView', () => {
-  it('returns confirmed with the implied display output for a resolved selection', () => {
+  it('returns confirmed with the implied display output for a display contract', () => {
     const view = deriveLUTContractView(
-      {
-        status: 'confirmed',
-        fingerprint: 'fp',
-        profileId: 'display-srgb',
-        confidence: 'metadata',
-      },
-      null,
+      lookContract({ contract: stored(displaySrgb) }),
     )
     expect(view).toEqual({
       status: 'confirmed',
@@ -164,12 +154,10 @@ describe('deriveLUTContractView', () => {
     })
   })
 
-  it('returns confirmed with the declared output for a confirmed resolution', () => {
-    const view = deriveLUTContractView(null, {
-      kind: 'confirmed',
-      confidence: 'user',
-      contract: toLUTContractSelection(vlogTo709),
-    })
+  it('returns confirmed with the declared output for a complete contract', () => {
+    const view = deriveLUTContractView(
+      lookContract({ contract: stored(vlogTo709) }),
+    )
     expect(view.status).toBe('confirmed')
     if (view.status === 'confirmed') {
       expect(view.output).toEqual({
@@ -181,23 +169,27 @@ describe('deriveLUTContractView', () => {
     }
   })
 
-  it('returns incomplete-output when the resolved profile has no output side', () => {
-    const view = deriveLUTContractView(null, {
-      kind: 'confirmed',
-      confidence: 'user',
-      contract: toLUTContractSelection(vlog),
+  it('returns incomplete-output when the contract has no output side', () => {
+    const {
+      outputGamut: _gamut,
+      outputTransfer: _transfer,
+      outputRange: _range,
+      ...inputOnly
+    } = stored(vlogTo709)
+    const view = deriveLUTContractView(lookContract({ contract: inputOnly }))
+    expect(view).toEqual({
+      status: 'incomplete-output',
+      profile: { ...vlog, role: 'combined-look-output' },
     })
-    expect(view).toEqual({ status: 'incomplete-output', profile: vlog })
   })
 
   it('derives the status from the contract, not from profile wording', () => {
-    const relabelled = { ...vlog, label: 'Output profile required' }
+    const { outputGamut: _gamut, ...withoutOutput } = stored({
+      ...vlogTo709,
+      label: 'Output profile required',
+    })
     expect(
-      deriveLUTContractView(null, {
-        kind: 'confirmed',
-        confidence: 'user',
-        contract: toLUTContractSelection(relabelled),
-      }).status,
+      deriveLUTContractView(lookContract({ contract: withoutOutput })).status,
     ).toBe('incomplete-output')
 
     const relabelledComplete = {
@@ -205,23 +197,27 @@ describe('deriveLUTContractView', () => {
       label: 'Output profile required',
     }
     expect(
-      deriveLUTContractView(null, {
-        kind: 'confirmed',
-        confidence: 'user',
-        contract: toLUTContractSelection(relabelledComplete),
-      }).status,
+      deriveLUTContractView(
+        lookContract({ contract: stored(relabelledComplete) }),
+      ).status,
     ).toBe('confirmed')
+  })
+
+  it('shows the contract in force over what the source declares', () => {
+    const view = deriveLUTContractView(
+      lookContract({
+        contract: stored(vlogTo709),
+        declared: { kind: 'unknown', issues: ['LUMAFORGE_OUTPUT_RANGE'] },
+      }),
+    )
+    expect(view.status).toBe('confirmed')
   })
 
   it('returns recommended with completesContract=false for an input-only recommendation', () => {
     const view = deriveLUTContractView(
-      {
-        status: 'recommended',
-        fingerprint: 'fp',
-        title: 't',
-        recommendations: [vlog],
-      },
-      { kind: 'recommended', recommendations: [vlog] },
+      lookContract({
+        declared: { kind: 'recommended', recommendations: [vlog] },
+      }),
     )
     expect(view.status).toBe('recommended')
     if (view.status === 'recommended') {
@@ -232,64 +228,25 @@ describe('deriveLUTContractView', () => {
 
   it('returns recommended with completesContract=true when the recommendation has a full output', () => {
     const view = deriveLUTContractView(
-      {
-        status: 'recommended',
-        fingerprint: 'fp',
-        title: 't',
-        recommendations: [vlogTo709],
-      },
-      { kind: 'recommended', recommendations: [vlogTo709] },
+      lookContract({
+        declared: { kind: 'recommended', recommendations: [vlogTo709, slog3] },
+      }),
     )
     expect(view.status).toBe('recommended')
     if (view.status === 'recommended') {
       expect(view.completesContract).toBe(true)
-    }
-  })
-
-  it('reads recommendations from the selection when there is no resolution', () => {
-    const view = deriveLUTContractView(
-      {
-        status: 'recommended',
-        fingerprint: 'fp',
-        title: 't',
-        recommendations: [slog3, vlog],
-      },
-      null,
-    )
-    expect(view.status).toBe('recommended')
-    if (view.status === 'recommended') {
-      expect(view.recommendation.id).toBe(slog3.id)
       expect(view.recommendations.map((profile) => profile.id)).toEqual([
+        vlogTo709.id,
         slog3.id,
-        vlog.id,
       ])
     }
   })
 
-  it('prefers resolution recommendations over selection recommendations', () => {
-    const view = deriveLUTContractView(
-      {
-        status: 'recommended',
-        fingerprint: 'fp',
-        title: 't',
-        recommendations: [slog3],
-      },
-      { kind: 'recommended', recommendations: [vlog] },
-    )
-    expect(view.status === 'recommended' && view.recommendation.id).toBe(
-      vlog.id,
-    )
-  })
-
   it('returns unsupported-output with recommendations', () => {
     const view = deriveLUTContractView(
-      {
-        status: 'unsupported-output',
-        fingerprint: 'fp',
-        title: 't',
-        recommendations: [vlog],
-      },
-      { kind: 'unsupported-output', recommendations: [vlog] },
+      lookContract({
+        declared: { kind: 'unsupported-output', recommendations: [vlog] },
+      }),
     )
     expect(view.status).toBe('unsupported-output')
     if (view.status === 'unsupported-output') {
@@ -299,19 +256,25 @@ describe('deriveLUTContractView', () => {
     }
   })
 
-  it('returns unknown when there is nothing to work with', () => {
-    expect(deriveLUTContractView(null, null).status).toBe('unknown')
+  it('names the malformed field of a declaration', () => {
     expect(
       deriveLUTContractView(
-        { status: 'unknown', fingerprint: 'fp', title: 't' },
-        { kind: 'unknown' },
-      ).status,
-    ).toBe('unknown')
+        lookContract({
+          declared: { kind: 'unknown', issues: ['LUMAFORGE_OUTPUT_RANGE'] },
+        }),
+      ),
+    ).toEqual({ status: 'unknown', issues: ['LUMAFORGE_OUTPUT_RANGE'] })
+  })
+
+  it('returns unknown when there is nothing to work with', () => {
+    expect(deriveLUTContractView(null).status).toBe('unknown')
+    expect(deriveLUTContractView(lookContract()).status).toBe('unknown')
     expect(
-      deriveLUTContractView(null, {
-        kind: 'recommended',
-        recommendations: [],
-      }).status,
+      deriveLUTContractView(
+        lookContract({
+          declared: { kind: 'recommended', recommendations: [] },
+        }),
+      ).status,
     ).toBe('unknown')
   })
 })

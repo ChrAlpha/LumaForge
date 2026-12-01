@@ -1,13 +1,9 @@
-import type { LUTContractResolution } from '@lumaforge/luma-color-runtime'
-
 import type { Translate } from '~/lib/i18n'
 import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 
-import type {
-  LUTContractSelectionState,
-  SupportLevel,
-} from '../../model/session'
+import type { SupportLevel } from '../../model/session'
+import type { LookContractState } from '../../services/look/active-look'
 import {
   describeLUTContractOutput,
   getResolvedProfile,
@@ -35,26 +31,19 @@ export function getCameraName(metadata: ImageMetadata | null) {
 }
 
 /**
- * Mirrors the Look panel: a loaded LUT is confirmed only when its contract
+ * Mirrors the Look panel: a loaded look is confirmed only when its contract
  * resolves to a profile with a usable output side.
  */
 export function getLutContractStatus(input: {
   currentLutName?: string | null
-  lutProfileSelection?: LUTContractSelectionState | null
-  lutProfileResolution?: LUTContractResolution | null
+  lookContract: LookContractState | null
 }): LutContractStatus {
   if (!input.currentLutName) return 'not-used'
+  const { contract } = input.lookContract ?? {}
   if (
-    input.lutProfileResolution != null &&
-    input.lutProfileResolution.kind !== 'confirmed'
+    !contract ||
+    describeLUTContractOutput(getResolvedProfile(contract)).kind === 'missing'
   ) {
-    return 'needs-contract'
-  }
-  const profile = getResolvedProfile(
-    input.lutProfileSelection,
-    input.lutProfileResolution,
-  )
-  if (!profile || describeLUTContractOutput(profile).kind === 'missing') {
     return 'needs-contract'
   }
   return 'confirmed'
@@ -68,8 +57,7 @@ export function buildMobileDetailsSheet(
     /** Adjust fields away from neutral, as `countAdjustments` counts them. */
     adjustments: number
     currentLutName?: string | null
-    lutProfileSelection?: LUTContractSelectionState | null
-    lutProfileResolution?: LUTContractResolution | null
+    lookContract: LookContractState | null
     /** Why the preview does not draw the selected look; null when it does. */
     previewLookReason?: PreviewLookReason | null
     transformActive: boolean
@@ -108,11 +96,8 @@ export function buildMobileDetailsSheet(
     ? `${input.currentLutName} · ${lutStepStatus}`
     : lutStepStatus
   const resolvedProfile =
-    lutStatus === 'confirmed'
-      ? getResolvedProfile(
-          input.lutProfileSelection,
-          input.lutProfileResolution,
-        )
+    lutStatus === 'confirmed' && input.lookContract?.contract
+      ? getResolvedProfile(input.lookContract.contract)
       : undefined
 
   // The Output step names what can be written now, not what the pipeline

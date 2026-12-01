@@ -45,7 +45,7 @@ export function useRawProcessorViewController({
     search: rawRouteLocation.search,
     pathname: rawRouteLocation.pathname,
     loadOnlineLUT,
-    appliedLutSha256: lookSourceSha256(workflow.activeStyle?.lutAsset.source),
+    appliedLutSha256: lookSourceSha256(workflow.activeLook?.source),
   })
   const { runtimeReadinessState, triggerRawRuntimePrewarm } =
     useRawRuntimeReadiness(rawRuntimeHost)

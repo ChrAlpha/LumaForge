@@ -1,7 +1,4 @@
-import type {
-  LUTColorProfile,
-  LUTContractResolution,
-} from '@lumaforge/luma-color-runtime'
+import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { SlidersHorizontal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCallback, useId, useRef, useState } from 'react'
@@ -10,7 +7,7 @@ import { Button } from '~/components/ui/button'
 import { useI18n } from '~/lib/i18n'
 
 import { useLutContractSummary } from '../../../hooks/useLutContractSummary'
-import type { LUTContractSelectionState } from '../../../model/session'
+import type { LookContractState } from '../../../services/look/active-look'
 import {
   formatLUTContractOutput,
   getProfileOutputLabel,
@@ -58,14 +55,12 @@ function ContractNote({
 }
 
 export function LUTProfileStatus({
-  selection,
-  resolution,
+  lookContract,
   previewLookReason,
   onSelect,
 }: {
-  selection?: LUTContractSelectionState | null
-  resolution?: LUTContractResolution | null
-  /** Why the preview does not draw this LUT; null when it does. */
+  lookContract: LookContractState | null
+  /** Why the preview does not draw this look; null when it does. */
   previewLookReason?: PreviewLookReason | null
   onSelect: (profile: LUTColorProfile) => void
 }) {
@@ -74,10 +69,7 @@ export function LUTProfileStatus({
     contractView: view,
     resolvedProfile: currentProfile,
     profileSuggestions,
-  } = useLutContractSummary({
-    lutProfileSelection: selection,
-    lutProfileResolution: resolution,
-  })
+  } = useLutContractSummary(lookContract)
 
   const [browserOpen, setBrowserOpen] = useState(false)
   const [browserInitialStep, setBrowserInitialStep] = useState<
@@ -108,7 +100,7 @@ export function LUTProfileStatus({
     [],
   )
 
-  if (!selection && !resolution) return null
+  if (!lookContract) return null
 
   return (
     <div className="space-y-2 pt-1">
@@ -203,39 +195,45 @@ export function LUTProfileStatus({
         </ContractNote>
       )}
 
-      <Button
-        ref={triggerRef}
-        type="button"
-        variant="light"
-        size="sm"
-        className="self-start [&_svg]:size-3.5"
-        data-raw-lut="contract-change-button"
-        aria-controls={browserId}
-        aria-expanded={browserOpen}
-        aria-haspopup="dialog"
-        onClick={() => {
-          if (browserOpen) {
-            handleClose({ restoreFocus: true })
-          } else {
-            openBrowser('input')
-          }
-        }}
-      >
-        <SlidersHorizontal aria-hidden="true" />
-        {t('raw.lutContract.change')}
-      </Button>
+      {/* A format that fixes its contract (a Camera Raw profile, a recipe)
+          offers no other. */}
+      {!lookContract.fixed && (
+        <>
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant="light"
+            size="sm"
+            className="self-start [&_svg]:size-3.5"
+            data-raw-lut="contract-change-button"
+            aria-controls={browserId}
+            aria-expanded={browserOpen}
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (browserOpen) {
+                handleClose({ restoreFocus: true })
+              } else {
+                openBrowser('input')
+              }
+            }}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            {t('raw.lutContract.change')}
+          </Button>
 
-      <LUTContractBrowser
-        open={browserOpen}
-        onClose={handleClose}
-        suggestions={profileSuggestions}
-        currentProfile={currentProfile}
-        onSelect={onSelect}
-        triggerRef={triggerRef}
-        browserId={browserId}
-        initialStep={browserInitialStep}
-        initialInputDraft={browserInitialDraft}
-      />
+          <LUTContractBrowser
+            open={browserOpen}
+            onClose={handleClose}
+            suggestions={profileSuggestions}
+            currentProfile={currentProfile}
+            onSelect={onSelect}
+            triggerRef={triggerRef}
+            browserId={browserId}
+            initialStep={browserInitialStep}
+            initialInputDraft={browserInitialDraft}
+          />
+        </>
+      )}
     </div>
   )
 }

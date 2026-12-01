@@ -98,7 +98,7 @@ export type ExportCopyCapability =
 export type ExportResultKind = 'full-resolution' | 'hq-preview'
 
 export type ExportManifestUnavailableReason =
-  'lut-unconfirmed' | 'lut-unhashed' | 'output-unhashed' | 'internal'
+  'lut-unconfirmed' | 'output-unhashed' | 'internal'
 
 /** Lifecycle of the sealed manifest for a full-resolution result. */
 export type ExportManifestState =

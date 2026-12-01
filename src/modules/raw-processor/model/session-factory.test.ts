@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { testLutAsset } from '~/modules/raw-processor/test-support/builders'
-
-import type { LUTContractSelectionState, StyleAsset } from './session'
 import { createImageSession } from './session-factory'
 
 describe('createImageSession', () => {
@@ -35,8 +32,6 @@ describe('createImageSession', () => {
         boundedHqPreview: { status: 'idle' },
         displaySource: 'none',
       },
-      activeStyle: null,
-      lutProfileSelection: undefined,
       viewState: {
         mode: 'compare',
         compareSplit: 0.5,
@@ -90,46 +85,13 @@ describe('createImageSession', () => {
     })
   })
 
-  it('retains staged style and LUT profile selection when provided', () => {
-    vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(
-      '00000000-0000-4000-8000-000000000003',
-    )
-    vi.spyOn(Date, 'now').mockReturnValue(12347)
-
-    const activeStyle: StyleAsset = {
-      name: 'Client LUT',
-      defaultIntensity: 0.7,
-      currentIntensity: 1,
-      lutAsset: testLutAsset({
-        format: 'cube',
-        dimension: 17,
-        fingerprint: 'lut-fingerprint',
-      }),
-    }
-    const lutProfileSelection: LUTContractSelectionState = {
-      status: 'unknown',
-      fingerprint: 'lut-fingerprint',
-      title: 'Client LUT',
-    }
-
-    const session = createImageSession(new File(['raw'], 'frame.RAF'), {
-      activeStyle,
-      lutProfileSelection,
-    })
-
-    expect(session.activeStyle).toBe(activeStyle)
-    expect(session.lutProfileSelection).toBe(lutProfileSelection)
-  })
-
   it('starts every replacing source with a neutral Transform of its own', () => {
     vi.spyOn(globalThis.crypto, 'randomUUID')
       .mockReturnValueOnce('00000000-0000-4000-8000-000000000004')
       .mockReturnValueOnce('00000000-0000-4000-8000-000000000005')
 
     const first = createImageSession(new File(['raw'], 'a.NEF'))
-    const replacing = createImageSession(new File(['raw'], 'b.NEF'), {
-      activeStyle: null,
-    })
+    const replacing = createImageSession(new File(['raw'], 'b.NEF'))
 
     expect(first.transform?.sourceId).toBe(first.id)
     expect(replacing.transform?.sourceId).toBe(replacing.id)

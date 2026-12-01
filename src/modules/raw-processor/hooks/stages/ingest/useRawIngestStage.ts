@@ -3,7 +3,6 @@ import { useCallback } from 'react'
 import type { ExportResourceCleanupReason } from '~/lib/export/execution-profile'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
-import type { ImageSession, StyleAsset } from '../../../model/session'
 import { createImageSession } from '../../../model/session-factory'
 import { releaseSourceForReset } from '../../../services/workflow/raw-workflow-resources'
 import { rawWorkflowStore } from '../../../state/workflow.atoms'
@@ -46,14 +45,8 @@ export function useRawIngestStage({
   } = runtime
   // Publishes the new source's session to the store before it returns.
   const replaceFile = useCallback(
-    (
-      file: File,
-      retained?: {
-        activeStyle?: StyleAsset | null
-        lutProfileSelection?: ImageSession['lutProfileSelection']
-      },
-    ) => {
-      const next = createImageSession(file, retained)
+    (file: File) => {
+      const next = createImageSession(file)
       rawWorkflowStore.setSession(next)
       ownedSessionIdRef.current = next.id
       return next

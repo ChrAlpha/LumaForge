@@ -2,7 +2,6 @@ import type {
   HSLBandId,
   HSLBandShift,
   LUTColorProfile,
-  LUTContractResolution,
   PreviewHistogramState,
 } from '@lumaforge/luma-color-runtime'
 import { createContext, useContext } from 'react'
@@ -17,8 +16,9 @@ import type {
   ExportResult,
   ExportShareCapability,
 } from '../model/export-result'
-import type { LUTContractSelectionState, SupportLevel } from '../model/session'
+import type { SupportLevel } from '../model/session'
 import type { DeliveredExportSize } from '../services/export/export-readiness'
+import type { LookContractState } from '../services/look/active-look'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type {
   ToolAvailability,
@@ -56,11 +56,11 @@ export const EXPORT_INTERRUPTION_NOTE_COPY = {
  */
 /** The LUT the session applies, as far as the surfaces need to know it. */
 export interface AppliedLut {
-  /** Style name; the strip falls back to it for a file's title. */
+  /** The look's title; the strip falls back to it for a file's title. */
   name: string
-  /** SHA-256 of the applied .cube bytes. */
+  /** SHA-256 of the applied source bytes. */
   sha256?: string | null
-  /** The file or URL name the LUT came from. */
+  /** The file or URL name the look came from. */
   sourceName?: string | null
 }
 
@@ -107,12 +107,12 @@ export interface RawWorkflowSurfaceState {
   fileName: string
   currentLutName: string | null
   /**
-   * The applied LUT's identity (name, .cube SHA-256, source name), so a
+   * The applied look's identity (name, source SHA-256, file name), so a
    * surface can tell which catalog entry, if any, is the applied look.
    */
   appliedLut: AppliedLut | null
-  lutProfileSelection?: LUTContractSelectionState | null
-  lutProfileResolution?: LUTContractResolution | null
+  /** The active look's contract and what its source declares. */
+  lookContract: LookContractState | null
   /**
    * Why the processed preview does not draw the selected look (for example, an
    * unconfirmed LUT contract). Null when the preview draws the selected look.

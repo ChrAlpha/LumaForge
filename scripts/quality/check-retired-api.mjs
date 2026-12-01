@@ -371,6 +371,15 @@ const SUPPORTED_DEVICE_DATA_READERS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    file: 'src/lib/lut/profile-resolution.ts',
+    data: 'the LUT contract choices earlier builds stored by cube fingerprint',
+    names: Object.freeze([
+      'LUT_PROFILE_SELECTIONS_STORAGE_KEY',
+      'contractChoiceKey',
+      'getStoredLUTContractSelection',
+    ]),
+  }),
+  Object.freeze({
     file: 'src/lib/looks/look-library.ts',
     data: 'the IndexedDB look library and the records a newer build wrote',
     names: Object.freeze([

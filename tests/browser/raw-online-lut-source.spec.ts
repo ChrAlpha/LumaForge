@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
-import { createCube, sha256 } from './support/files'
+import { createCube, LOOK_FILE_INPUT, sha256 } from './support/files'
 import { gateRawFixture, PUBLIC_DNG } from './support/fixtures'
 import {
   DESKTOP_VIEWPORT,
@@ -177,7 +177,7 @@ test.describe('online LUT catalogs load on first use', () => {
         createCube(field),
       ].join('\n')
       await page
-        .locator('input[type="file"][accept=".cube"]')
+        .locator(LOOK_FILE_INPUT)
         .first()
         .setInputFiles({
           name: `${field}.cube`,
@@ -234,7 +234,7 @@ test.describe('online LUT catalogs load on first use', () => {
       ],
     ]) {
       await page
-        .locator('input[type="file"][accept=".cube"]')
+        .locator(LOOK_FILE_INPUT)
         .first()
         .setInputFiles({
           name: 'invalid-table.cube',
@@ -277,10 +277,7 @@ test.describe('online LUT catalogs load on first use', () => {
     // A local LUT and its contract are not a catalog either.
     const cubePath = testInfo.outputPath('local-contract.cube')
     await writeFile(cubePath, createCube('Local Contract'), 'utf8')
-    await page
-      .locator('input[type="file"][accept=".cube"]')
-      .first()
-      .setInputFiles(cubePath)
+    await page.locator(LOOK_FILE_INPUT).first().setInputFiles(cubePath)
     const changeContract = page.getByRole('button', {
       name: 'Change LUT contract',
     })
