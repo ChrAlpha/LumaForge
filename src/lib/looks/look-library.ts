@@ -297,14 +297,17 @@ export async function openLookLibrary(
     if (ownsEngine) engine.dispose()
     db.close()
   }
-  db.onversionchange = () => {
+  // Closed under the page (a newer tab's upgrade, or the browser), the
+  // library tells its listeners once more: their next listing finds it gone
+  // rather than showing looks it can no longer reach.
+  const closedUnderPage = (reason: 'version-change' | 'closed') => {
+    const notify = [...listeners]
     shutDown()
-    options.onClosed?.('version-change')
+    options.onClosed?.(reason)
+    for (const listener of notify) listener()
   }
-  db.onclose = () => {
-    shutDown()
-    options.onClosed?.('closed')
-  }
+  db.onversionchange = () => closedUnderPage('version-change')
+  db.onclose = () => closedUnderPage('closed')
 
   /** One record and its source, read in one transaction. */
   async function readPair(lookSha256: string) {
@@ -440,6 +443,7 @@ export async function openLookLibrary(
 
   const library: LookLibrary = {
     async list() {
+      if (closed) throw new Error('The look library closed.')
       const transaction = db.transaction([LOOKS, SOURCES])
       const looks = transaction.objectStore(LOOKS)
       const [keys, values, sourceKeys] = await Promise.all([
