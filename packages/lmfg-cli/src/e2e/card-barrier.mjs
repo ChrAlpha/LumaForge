@@ -1,5 +1,5 @@
 // Preload only in the child CLI processes exercising card delivery.
-import { existsSync, promises as fs } from 'node:fs'
+import { existsSync, promises as fs, renameSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -37,7 +37,11 @@ if (occupantError) {
   }
 }
 async function park(directory, path) {
-  await fs.writeFile(join(directory, 'partial'), path)
+  // The test polls for `partial` and reads the pending path from it, so the
+  // file appears with its content: written aside, then renamed into place
+  // (through the sync calls, which no stage here replaces).
+  writeFileSync(join(directory, 'partial.tmp'), path)
+  renameSync(join(directory, 'partial.tmp'), join(directory, 'partial'))
   const deadline = Date.now() + 12000
   while (!existsSync(join(directory, 'resume'))) {
     if (Date.now() >= deadline)
