@@ -159,6 +159,19 @@ it('builds workspace dependencies before the app job loads its Playwright specs'
   expect(firstSmoke).toBeGreaterThan(dependencies)
 })
 
+it('caches the reference fixture apart from the shared smoke fixtures, on the runner that checks it', () => {
+  const runner = /^ +if: \$\{\{ matrix\.os == 'ubuntu-26\.04' && matrix\.test-node-version == '' \}\}$/m
+  const cache = workflowStep('Cache the reference frame fixture').settings
+  const { settings: fetch } = workflowStep('Fetch the reference frame fixture')
+  const { settings: check } = workflowStep('Check the reference frame against its fixture')
+  for (const step of [cache, fetch, check]) expect(step).toMatch(runner)
+  const [, key] = /^ +key: (.+)$/m.exec(cache)
+  const shared = Array.from(workflow.matchAll(/^ +key: (.+raw-fixtures.+)$/gm), ([, k]) => k)
+  expect(shared.length).toBeGreaterThan(0)
+  expect(shared).not.toContain(key)
+  expect(cache).toMatch(/path: packages\/luma-raw-runtime\/fixtures\/\.cache\/public\/raw-pixls-pixel-8-pro\.dng$/m)
+})
+
 /** The path-selected jobs a change to `file` runs. */
 const jobsFor = (file) =>
   jobs
@@ -192,6 +205,10 @@ it('selects the jobs that check each kind of change', () => {
     ['packages/luma-native-artifacts/package.json', ['app', 'cli']],
     ['packages/look-compiler/src/targets/adobe-xmp.ts', ['cli', 'runtime', 'webgpu']],
     ['packages/look-compiler/src/report.ts', ['cli', 'runtime']],
+    // The cli job checks the reference frame against the fixture it decodes.
+    ['src/modules/raw-processor/assets/reference-frame.bin', ['app', 'cli']],
+    ['scripts/reference-frame/derive-reference-frame.mjs', ['cli']],
+    ['packages/luma-raw-runtime/fixtures/public.lock.json', ['app', 'cli', 'runtime']],
     ['docs/README.md', []],
   ]) {
     expect(jobsFor(file), file).toEqual(expected)

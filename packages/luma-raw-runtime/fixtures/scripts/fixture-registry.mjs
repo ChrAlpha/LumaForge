@@ -8,7 +8,7 @@ export const rawFamilies = [
   'android-dng',
   'generic-dng',
 ]
-export const fixturePurposes = ['ci-smoke', 'local-compatibility']
+export const fixturePurposes = ['ci-smoke', 'local-compatibility', 'reference-frame']
 
 const requiredStringFields = [
   'name',

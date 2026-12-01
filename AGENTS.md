@@ -830,6 +830,15 @@ These are owner decisions. They override cleanup advice that says otherwise.
     `plugins/` (`tsconfig.tooling.json`), and `pnpm typecheck:browser` checks
     `tests/browser/tsconfig.json`. The color and JPEG runtime tests
     typecheck with `pnpm typecheck:runtime-tests`.
+  - The reference frame: `pnpm reference-frame:check` decodes the locked
+    `reference-frame` fixture
+    (`pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-reference`)
+    through the built packages and the prebuilt runtime, so run
+    `LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare` and
+    `pnpm cli:build:deps` first, and compares the
+    committed asset's header and samples with it; the CI
+    `cli` job runs it on one runner when the asset, its codec or derivation,
+    the fixture lock or the native artifacts change.
   - Structure and retired API: `pnpm check:structure` and
     `pnpm check:retired-api` (see Retired public API under Canonical Owners)
     read the whole repository; run them after removing or moving an export.

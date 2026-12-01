@@ -59,7 +59,7 @@ jobs:
           runtime_paths='^(packages/look-compiler/|packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
           webgpu_paths='^(src/lib/webgpu/|packages/look-compiler/src/(targets/adobe-|testing/adobe-xmp-vector\.ts)|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
-          cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/)'
+          cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/|scripts/reference-frame/|src/modules/raw-processor/assets/reference-frame\.bin)'
 
           app=false
           runtime=false
@@ -375,6 +375,27 @@ jobs:
         env:
           LUMAFORGE_FIXTURE_MIRROR: ${{ vars.LUMAFORGE_FIXTURE_MIRROR }}
         run: pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-public
+
+      # The /raw reference frame is a decode of this fixture through the
+      # prebuilt runtime; one runner checks the committed asset still is. The
+      # fixture caches under a key of its own: the jobs that share the smoke
+      # fixtures' key never fetch it, and the first to save a key keeps it.
+      - name: Cache the reference frame fixture
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.test-node-version == '' }}
+        uses: actions/cache@v4
+        with:
+          path: packages/luma-raw-runtime/fixtures/.cache/public/raw-pixls-pixel-8-pro.dng
+          key: ${{ runner.os }}-reference-fixture-${{ hashFiles('packages/luma-raw-runtime/fixtures/public.lock.json') }}
+
+      - name: Fetch the reference frame fixture
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.test-node-version == '' }}
+        env:
+          LUMAFORGE_FIXTURE_MIRROR: ${{ vars.LUMAFORGE_FIXTURE_MIRROR }}
+        run: pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-reference
+
+      - name: Check the reference frame against its fixture
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.test-node-version == '' }}
+        run: pnpm reference-frame:check
 
       - name: Use the minimum Node.js version for package tests
         if: ${{ matrix.test-node-version != '' }}
