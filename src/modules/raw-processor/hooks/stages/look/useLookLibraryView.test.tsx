@@ -72,4 +72,27 @@ describe('the library view', () => {
     const none = renderHook(() => useLookLibraryView(noneAccess))
     await waitFor(() => expect(none.result.current.status).toBe('unavailable'))
   })
+
+  it('becomes unavailable when the library closes under the page', async () => {
+    let closed = false
+    let notify = () => {}
+    const library = {
+      list: async () => {
+        if (closed) throw new Error('The look library closed.')
+        return [ok('kept', 1)]
+      },
+      subscribe: (listener: () => void) => {
+        notify = listener
+        return () => {}
+      },
+    } as unknown as LookLibrary
+    const looks = access({ kind: 'open', library })
+    const { result } = renderHook(() => useLookLibraryView(looks))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+
+    // A newer tab's upgrade closes it, and it tells the page once more.
+    closed = true
+    act(() => notify())
+    await waitFor(() => expect(result.current.status).toBe('unavailable'))
+  })
 })

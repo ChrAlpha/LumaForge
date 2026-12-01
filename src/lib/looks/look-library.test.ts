@@ -760,6 +760,9 @@ describe('the browser look library', () => {
       upgrade.onerror = () => reject(upgrade.error)
     })
     expect(reasons).toEqual(['version-change'])
+    // The page hears once more, and its listing finds the library gone.
+    expect(heard).toBe(2)
+    await expect(second.list()).rejects.toThrow('closed')
     upgraded.close()
     expect(
       await openLookLibrary({ engine: createLookEngine(), indexedDB: factory }),
