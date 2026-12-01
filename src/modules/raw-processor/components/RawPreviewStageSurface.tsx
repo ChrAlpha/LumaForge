@@ -86,6 +86,7 @@ export function RawPreviewStageSurface({
     <ComparePreviewStage
       viewportInteractionDisabled={viewportInteractionDisabled}
       hasImage={workflow.hasImage}
+      hasSource={workflow.loadedImage.file !== null}
       imageRef={workflow.decodedImageRef}
       decodedFrame={workflow.decodedFrame}
       color={color}

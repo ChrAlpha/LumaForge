@@ -280,9 +280,6 @@
     border-radius: 0;
   }
 
-  .raw-lab[data-raw-lab-state='empty'] .raw-lab-sample,
-  .raw-lab[data-raw-lab-state='empty'] .raw-lab-compare-label,
-  .raw-lab[data-raw-lab-state='empty'] .raw-lab-compare-handle,
   .raw-lab[data-raw-lab-state='empty'] [data-raw-upload-dock] {
     opacity: 0;
     pointer-events: none;

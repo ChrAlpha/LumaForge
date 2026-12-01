@@ -30,7 +30,7 @@ import {
 } from '../../../state/session.atoms'
 
 type UseRawCompareStageInput = {
-  /** The sample's view while no session exists. */
+  /** The reference render's view while no session exists. */
   detachedView: PreviewView
   setDetachedView: Dispatch<SetStateAction<PreviewView>>
   session: ImageSession | null
@@ -50,9 +50,9 @@ export function useRawCompareStage({
   const sessionPanY = session?.viewState.panY
   const sessionFitMode = session?.viewState.fitMode
 
-  // A session owns the view once it exists; before that the detached sample
-  // view does. Only one of them is read at a time, and the view never meets
-  // the color intent: each is published on its own.
+  // A session owns the view once it exists; before that the reference
+  // render's detached view does. Only one of them is read at a time, and the
+  // view never meets the color intent: each is published on its own.
   const view = useMemo<PreviewView>(() => {
     if (!sessionViewMode || sessionCompareSplit === undefined) {
       return detachedView
@@ -113,7 +113,7 @@ export function useRawCompareStage({
     [decodedImageRef],
   )
 
-  // Before a source the detached sample compare owns the view, so its
+  // Before a source the reference render's compare owns the view, so its
   // original, split and reset stay open whatever the backend.
   const setViewMode = useCallback(
     (mode: PreviewViewMode) => {

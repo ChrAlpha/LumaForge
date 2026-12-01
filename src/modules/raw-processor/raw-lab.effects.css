@@ -294,52 +294,32 @@
   filter: drop-shadow(0 1px 1px oklch(0.11 0.018 76 / 0.52));
 }
 
-/* Sample-image visuals (relocated from raw-lab.css). */
-.raw-lab-sample {
+/* The reference render before a RAW opens. The frame is letterboxed in the
+   stage, and its track is the photo box the split handle measures, so the
+   split line stops at the photograph as it does over a RAW. */
+.raw-reference-stage {
   position: absolute;
   inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+
+.raw-reference-track {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--raw-reference-aspect)));
+  aspect-ratio: var(--raw-reference-aspect);
   overflow: hidden;
 }
 
-.raw-lab-sample-photo,
-.raw-lab-sample-finish {
-  position: absolute;
-  inset: 0;
-}
-
-.raw-lab-sample-photo {
-  background:
-    radial-gradient(
-      circle at 54% 28%,
-      oklch(0.9 0.08 68) 0 5%,
-      transparent 5.4%
-    ),
-    linear-gradient(
-      140deg,
-      oklch(0.26 0.05 136),
-      oklch(0.58 0.08 72) 46%,
-      oklch(0.24 0.03 53) 47% 100%
-    );
-  filter: saturate(0.58) contrast(0.92) brightness(0.82);
-}
-
-.raw-lab-sample-finish {
+.raw-reference-processed {
+  -webkit-clip-path: inset(
+    0 0 0 var(--raw-compare-split, var(--raw-compare-split-committed, 50%))
+  );
   clip-path: inset(
     0 0 0 var(--raw-compare-split, var(--raw-compare-split-committed, 50%))
   );
-  background:
-    radial-gradient(
-      circle at 54% 28%,
-      oklch(0.92 0.09 68) 0 5%,
-      transparent 5.4%
-    ),
-    linear-gradient(
-      140deg,
-      oklch(0.3 0.085 145),
-      oklch(0.68 0.1 72) 46%,
-      oklch(0.32 0.045 54) 47% 100%
-    );
-  filter: saturate(1.16) contrast(1.06) brightness(1.04);
 }
 
 /* Compare-handle decorative pseudo (relocated from raw-lab.css). */

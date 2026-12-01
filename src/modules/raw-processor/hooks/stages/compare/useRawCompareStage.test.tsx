@@ -101,7 +101,7 @@ function createSession(): ImageSession {
 }
 
 describe('useRawCompareStage', () => {
-  it('reads the detached sample view while no session exists', () => {
+  it("reads the reference render's detached view while no session exists", () => {
     const detachedView: PreviewView = { mode: 'processed', compareSplit: 0.35 }
     const { result } = renderHarness({ detachedView })
 
@@ -111,7 +111,7 @@ describe('useRawCompareStage', () => {
     expect(result.current.stage).not.toHaveProperty('params')
   })
 
-  it('routes sample view writes to the detached view and leaves the intent alone', () => {
+  it('routes view writes before a source to the detached view and leaves the intent alone', () => {
     const { result } = renderHarness({})
     const intentBefore = result.current.colorIntent
 
@@ -544,7 +544,7 @@ describe('useRawCompareStage command guards', () => {
     expect(result.current.colorIntent).toBe(intentBefore)
   })
 
-  it('keeps the sample compare open before a source on any backend', () => {
+  it('keeps the reference compare open before a source on any backend', () => {
     previewBackend.state = CPU_BACKEND
     const { result } = renderHarness({})
 

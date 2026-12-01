@@ -166,8 +166,8 @@ const TRANSFORM_EXPORT_REASON: Record<TransformExportBlock, RawReasonCode> = {
  * The two surfaces differ while the pipeline decodes or processes. Desktop
  * keeps its controls and locks them only for an export; mobile hands the
  * stage over to the progress handoff and waits for any busy stage. Before a
- * source, desktop keeps the sample compare's split and stages a LUT, while
- * mobile has no dock or lens to act through. Transform's actions follow
+ * source, desktop keeps the reference render's split, stages a LUT and
+ * sets its strength, while mobile has no dock or lens to act through. Transform's actions follow
  * its own frame on both surfaces alike; on mobile the deck that holds the
  * Transform panel is still reached only where `edit` is available, so it
  * stays out of reach while the runtime warms or the look reprocesses.
@@ -194,13 +194,15 @@ export function deriveToolAvailability(
   const edit = fromReason(
     !hasImage ? 'no-source' : previewSuspended ? 'preview-released' : editLock,
   )
-  const strength = edit.available
-    ? fromReason(input.hasAppliedLut ? null : 'no-lut')
-    : edit
   const lutApplication =
     mobile && !hasImage
       ? refused('no-source')
       : fromReason(previewSuspended ? 'preview-released' : editLock)
+  // Strength goes with the look, not the photo: before a source the desktop
+  // stage draws the look on the reference frame at this strength.
+  const strength = lutApplication.available
+    ? fromReason(input.hasAppliedLut ? null : 'no-lut')
+    : lutApplication
 
   // A committed Transform shows the processed photo alone, so neither the
   // original nor the split has anything to compare it with.
@@ -216,7 +218,7 @@ export function deriveToolAvailability(
             : null,
   )
   // The CPU preview has no split surface. Before a source the desktop stage
-  // still draws the sample compare, whose split is its own, and a released
+  // still draws the reference render's compare, whose split is its own, and a released
   // preview without a photo has no handoff to replace it.
   const split = fromReason(
     mobile && !hasImage

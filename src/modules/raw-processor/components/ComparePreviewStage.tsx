@@ -1,6 +1,7 @@
 import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
 import { Check, Upload } from 'lucide-react'
 
+import { isRawMobileViewport, useViewport } from '~/hooks/common'
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
@@ -18,15 +19,23 @@ import type { PreviewPipelineHandle } from '../hooks/preview/usePreviewPipelineL
 import type { DisplaySource } from '../model/session'
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
+import { CompareLabels } from './CompareLabels'
 import { CompareSplitHandle } from './CompareSplitHandle'
 import { Dropzone, RAW_FILE_ACCEPT } from './Dropzone'
 import { PreviewCanvas } from './PreviewCanvas'
 import { ProgressOverlay } from './ProgressOverlay'
 import type { RawRuntimeReadinessState } from './raw-runtime-readiness'
 import { getRawRuntimeReadinessCopy } from './raw-runtime-readiness'
+import { ReferenceRenderStage } from './ReferenceRenderStage'
 
 export interface ComparePreviewStageProps {
   hasImage: boolean
+  /**
+   * Whether a source session exists, loaded or still loading. The reference
+   * render belongs to the stage before any source: a RAW being opened or
+   * replaced ends it, not the preview it waits for.
+   */
+  hasSource: boolean
   imageRef: React.RefObject<DecodedImage | null>
   /**
    * The workflow's accepted descriptor of the frame `imageRef` holds, passed
@@ -71,23 +80,6 @@ export interface ComparePreviewStageProps {
   onRestorePreview?: () => void | Promise<void>
   previewFrameRef?: (element: HTMLDivElement | null) => void
   className?: string
-}
-
-function EmptySampleCompare({ split }: { split: number }) {
-  return (
-    <div
-      className="raw-lab-sample"
-      style={
-        {
-          '--raw-compare-split-committed': `${split * 100}%`,
-        } as React.CSSProperties
-      }
-      aria-hidden="true"
-    >
-      <div className="raw-lab-sample-photo" />
-      <div className="raw-lab-sample-finish" />
-    </div>
-  )
 }
 
 function UploadDock({
@@ -219,6 +211,7 @@ function ExportProcessingHandoffBackdrop() {
 
 export function ComparePreviewStage({
   hasImage,
+  hasSource,
   imageRef,
   decodedFrame,
   color,
@@ -260,7 +253,9 @@ export function ComparePreviewStage({
   const isExportProcessingHandoff =
     isEvacuatedProcessingHandoff && phase === 'exporting'
   const isExportReadyHandoff = isPreviewEvacuated && !isProcessing
-  const showSplit = splitEnabled && !isPreviewEvacuated
+  // Before a source loads the reference render draws its own compare.
+  const showSplit = hasImage && splitEnabled && !isPreviewEvacuated
+  const isMobileViewport = useViewport(isRawMobileViewport)
   const showBlockingProgress =
     isProcessing &&
     (!hasImage || blockStageInteraction || isEvacuatedProcessingHandoff)
@@ -327,18 +322,22 @@ export function ComparePreviewStage({
                 }
                 frameRef={previewFrameRef}
               />
-            ) : (
-              <EmptySampleCompare split={split} />
+            ) : isMobileViewport || hasSource ? null : (
+              <ReferenceRenderStage
+                viewMode={viewMode}
+                split={split}
+                onSplitChange={onSplitChange}
+                onSplitReset={onSplitReset}
+                disabled={blockStageInteraction}
+              />
             )}
 
             {showSplit && (
               <>
-                <span className="raw-lab-compare-label pointer-events-none absolute bottom-[calc(var(--raw-compare-track-bottom,0px)+18px)] left-[18px] z-[7] max-w-[calc(50%-32px)] rounded-full border border-[var(--color-stage-hairline)] bg-[var(--color-stage-panel)] px-2.5 py-1.5 text-xs font-medium leading-tight text-[var(--color-on-stage)] transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] max-[640px]:max-w-[calc(50%-22px)]">
-                  {t('raw.stage.leftLabel')}
-                </span>
-                <span className="raw-lab-compare-label absolute bottom-[calc(var(--raw-compare-track-bottom,0px)+18px)] right-[18px] left-auto z-[7] max-w-[calc(50%-32px)] rounded-full border border-[var(--color-stage-hairline)] bg-[var(--color-stage-panel)] px-2.5 py-1.5 pointer-events-none text-xs font-medium leading-tight text-[var(--color-on-stage)] transition-opacity duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] max-[640px]:max-w-[calc(50%-22px)]">
-                  {t('raw.stage.rightLabel')}
-                </span>
+                <CompareLabels
+                  left={t('raw.stage.leftLabel')}
+                  right={t('raw.stage.rightLabel')}
+                />
 
                 <CompareSplitHandle
                   value={split}

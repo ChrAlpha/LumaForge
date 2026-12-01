@@ -25,8 +25,8 @@ import { getCurrentSession, setCurrentSession } from './session.atoms'
 /**
  * The color intent the photo renders and exports with: the user's color and
  * the strength of the active look, the default while there is none. It holds
- * no view state; the session, or the detached sample view before one exists,
- * owns view mode and compare split.
+ * no view state; the session, or the reference render's detached view before
+ * one exists, owns view mode and compare split.
  */
 export const DEFAULT_COLOR_INTENT: ColorGraphIntent = Object.freeze({
   ...NEUTRAL_USER_COLOR_INTENT,
