@@ -362,11 +362,12 @@ image-editor assumptions.
   Raw prefix, `.json` for a recipe, a cube extension), parses cubes, LUMIX
   cubes, recipe documents and Camera Raw profiles, and builds the look and
   its record under each format's contract rules; a look kept from a
-  catalog entry records the entry as its source. `rebuildLook` reopens a
-  stored look's source in its recorded format under its recorded contract
-  and requires the recorded `look_sha256`. Its outcomes are values with
-  neutral refusal codes; `lmfg` reads the files and maps them to its
-  protocol. `packages/look-compiler/src/contract-file.ts` reads and writes
+  catalog entry records the entry as its source and its title.
+  `rebuildLook` reopens a stored look's source in its recorded format under
+  its recorded contract and requires the recorded `look_sha256`. Its
+  outcomes are values with neutral refusal codes; `lmfg` reads the files
+  and maps them to its protocol.
+  `packages/look-compiler/src/contract-file.ts` reads and writes
   `lmfg.contract.v1` contract files. `readAdobeXmpLut` resolves a table-only profile into a
   full-range display look on LumaForge's base. It names unsupported Camera
   Raw settings and refuses gamut extension. The color runtime maps the Adobe RGBTable

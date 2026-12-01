@@ -441,13 +441,16 @@ describe('rebuildLook', () => {
     const rebuilt = await rebuildLook(kept.value.record, parsed)
     expect(rebuilt.ok).toBe(true)
     // A catalog contract is the catalog's, and a title names the asset.
-    const titled = await parse(cube([]), 'Warm Portra', 'cube')
+    const titled = await parse(cube(['TITLE "Asset"']), 'Warm Portra', 'cube')
     const supplied = resolveLookSource(titled, {
       source: { ...source, asset_sha256: titled.sha256 },
+      title: 'Portra 400',
       contract: { role: 'display-look', inputProfile: 'display-srgb' },
     })
     if (!supplied.ok) throw new Error(supplied.refusal.message)
     expect(supplied.value.record.provenance.contract_source).toBe('catalog')
+    // The entry names the look, whatever title its asset declares.
+    expect(supplied.value.record.title).toBe('Portra 400')
     // A contract the user chose over the catalog's is the user's.
     const chosen = resolveLookSource(titled, {
       source: { ...source, asset_sha256: titled.sha256 },

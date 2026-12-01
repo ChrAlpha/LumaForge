@@ -476,6 +476,8 @@ export function resolveLookSource(
     readonly contract?: UncheckedContractSelection
     /** The source to record instead of the file, for a look kept from a catalog entry. */
     readonly source?: LookSource
+    /** The name a catalog entry gives the look, recorded as its title. */
+    readonly title?: string
     /**
      * Who chose the contract of a catalog entry: its catalog (the default) or
      * the user, who tried another one.
@@ -497,6 +499,7 @@ export function resolveLookSource(
     ...resolved.value,
     record: {
       ...record,
+      ...(options.title !== undefined && { title: options.title }),
       provenance: {
         ...record.provenance,
         source: options.source,
