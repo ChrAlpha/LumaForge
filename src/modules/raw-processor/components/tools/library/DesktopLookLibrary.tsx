@@ -12,8 +12,8 @@ export function DesktopLookLibrary() {
     <LookLibrary
       library={props.lookLibrary}
       page={props.lookPage}
-      disabled={!props.toolAvailability.desktop.lutApplication.available}
-      onLookLoad={commands.onLutLoad}
+      disabled={!props.toolAvailability.desktop.lookChange.available}
+      onLookLoad={commands.onLookLoad}
       onOpen={commands.onLookOpen}
       onRemove={commands.onLookRemove}
       onlineLutSources={props.onlineLutSources}

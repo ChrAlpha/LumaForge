@@ -226,7 +226,7 @@ export function MobileExportPanel(props: {
    * Set when the applied LUT's colour contract is what blocks export: the
    * panel offers to go and choose it.
    */
-  onChooseLutContract?: () => void
+  onChooseLookContract?: () => void
   /** The full-resolution export also writes the HDR gain map. */
   hdrExport?: boolean
   hdrExportDisabled?: boolean
@@ -283,7 +283,7 @@ export function MobileExportPanel(props: {
   // contract colour, and offers the route into the contract. Every other
   // block stays neutral.
   const contractBlock =
-    showUnavailableReason && Boolean(props.onChooseLutContract)
+    showUnavailableReason && Boolean(props.onChooseLookContract)
   const previewUnavailableReason = panel.previewReason
   const previewExportDisabled =
     !props.canPreviewExport || props.isProcessing || !props.onPreviewExport
@@ -416,7 +416,7 @@ export function MobileExportPanel(props: {
           data-export-choose-lut-contract
           whileTap={{ y: 0.5 }}
           transition={TAP_SPRING}
-          onClick={props.onChooseLutContract}
+          onClick={props.onChooseLookContract}
           className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-lf-amber/10 px-3 text-[0.8rem] font-semibold text-lf-amber-soft transition-colors hover:bg-lf-amber/15 hover:text-lf-on-photo-ink focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-lf-green/80"
         >
           {t('raw.mobile.lut.chooseContract')}

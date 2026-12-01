@@ -923,11 +923,11 @@ describe('useRawWorkflow', () => {
 
       // Both commands come from the first source's render and run before
       // React renders the replacement.
-      const { loadFile, loadLUT } = result.current
+      const { loadFile, loadLook } = result.current
       let lutLoad!: Promise<LookLoadOutcome>
       await act(async () => {
         const loading = loadFile(new File(['raw'], 'second.ARW'))
-        lutLoad = loadLUT(pick.file)
+        lutLoad = loadLook(pick.file)
         await loading
       })
       await act(async () => {
@@ -945,7 +945,7 @@ describe('useRawWorkflow', () => {
       const { result } = renderWorkflow()
       const lookStrength = renderLookStrength()
       await act(async () => {
-        await result.current.loadLUT(
+        await result.current.loadLook(
           createTestCubeFile('Client Look', 'look.cube'),
         )
       })
@@ -989,11 +989,11 @@ describe('useRawWorkflow', () => {
       await load(result, 'first.ARW')
       const pick = createDeferredTestCubeFile('Reset Look', 'reset-look.cube')
 
-      const { reset, loadLUT } = result.current
+      const { reset, loadLook } = result.current
       let lutLoad!: Promise<LookLoadOutcome>
       act(() => {
         reset()
-        lutLoad = loadLUT(pick.file)
+        lutLoad = loadLook(pick.file)
       })
       await act(async () => {
         pick.finishRead()
@@ -1013,7 +1013,7 @@ describe('useRawWorkflow', () => {
       const { result } = renderWorkflow()
       const lookStrength = renderLookStrength()
       await act(async () => {
-        await result.current.loadLUT(
+        await result.current.loadLook(
           createTestCubeFile('Client Look', 'look.cube'),
         )
       })
@@ -1062,7 +1062,7 @@ describe('useRawWorkflow', () => {
       const { result } = renderWorkflow()
       await load(result, 'frame.ARW')
       await act(async () => {
-        await result.current.loadLUT(
+        await result.current.loadLook(
           createContractCubeFile('Look A', 'look-a.cube', [
             'LUMAFORGE_INPUT_PROFILE=display-srgb',
             'LUMAFORGE_ROLE=display-look',
@@ -1071,10 +1071,10 @@ describe('useRawWorkflow', () => {
       })
       await waitFor(() => expect(result.current.currentLutName).toBe('Look A'))
 
-      const { loadLUT, exportImage: exportFromOlderRender } = result.current
+      const { loadLook, exportImage: exportFromOlderRender } = result.current
       await act(async () => {
         await expect(
-          loadLUT(
+          loadLook(
             createContractCubeFile(
               'Look B',
               'look-b.cube',
