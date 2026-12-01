@@ -472,7 +472,7 @@ describe('useOnlineLutSources', () => {
       expect(result.current.state.issues).toEqual([])
     })
 
-    it('loads the resolved entry manifest but keeps the title the catalog listed', async () => {
+    it('loads the resolved entry manifest under the title the catalog listed', async () => {
       const loadOnlineLUT = createLoadOnlineLUT()
       const { result } = await renderListedCatalog(
         { loadOnlineLUT },
@@ -488,9 +488,10 @@ describe('useOnlineLutSources', () => {
         catalogUrl,
         entryUrl,
       ])
+      // The look is the one its tile names, in the strip and once kept.
       expect(loadOnlineLUT).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: '2383 Rec.709',
+          title: 'Kodak 2383 Rec.709',
           trustedContract: expect.objectContaining({ inputTransfer: 'logc3' }),
         }),
         expect.objectContaining({ signal: expect.any(AbortSignal) }),

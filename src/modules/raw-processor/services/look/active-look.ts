@@ -36,12 +36,7 @@ export function activeLookFromSource(
     origin,
     request,
     format: resolved.format,
-    // A catalog look is named by its entry, whose title its request carries
-    // as the file name; a file look by its record.
-    title:
-      record.provenance.source.kind === 'catalog'
-        ? request.filename
-        : record.title,
+    title: record.title,
     size: resolved.look.operator.size,
     source: record.provenance.source,
     declared: resolved.declared,

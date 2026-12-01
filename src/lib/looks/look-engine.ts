@@ -160,6 +160,11 @@ export function createLookEngine(): LookEngine {
       const resolved = resolveLookSource(parsed.value, {
         contract: request.contract,
         source: request.source,
+        // A catalog request names its bytes by the entry's title, which
+        // names the look on every surface.
+        ...(request.source?.kind === 'catalog' && {
+          title: request.filename,
+        }),
         contractFrom: request.contractFrom,
       })
       if (resolved.ok)

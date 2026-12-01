@@ -208,6 +208,24 @@ describe('online LUT source metadata service', () => {
     })
   })
 
+  it('keeps the name and family the catalog lists over those its entry document gives', async () => {
+    const fetchJson = createFetchJson({
+      [entryUrl]: {
+        ...entryManifest(),
+        title: 'FLog2C To ACROS 65grid V 1 00',
+      },
+    })
+    const listed = sourceEntry({ title: 'ACROS', family: 'fujifilm' })
+
+    const resolution = await resolveOnlineLUTSourceEntry(listed, { fetchJson })
+
+    expect(resolution.entry).toMatchObject({
+      title: 'ACROS',
+      family: listed.family,
+      trustedContract: { inputTransfer: 'logc3' },
+    })
+  })
+
   it('returns only the entry issues when its declaring document cannot be fetched', async () => {
     const row = sourceEntry()
 

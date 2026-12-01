@@ -194,11 +194,7 @@ function mergeEntryResolution(
       resolvedEntry &&
       entry.resourceId === requestedEntry.resourceId &&
       entry.id === requestedEntry.id
-        ? {
-            ...resolvedEntry,
-            title: entry.title || resolvedEntry.title,
-            family: resolvedEntry.family ?? entry.family,
-          }
+        ? resolvedEntry
         : entry,
     ),
     issues: [

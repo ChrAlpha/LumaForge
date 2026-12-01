@@ -534,9 +534,9 @@ describe('the browser look library', () => {
     expect(await looks.open('0'.repeat(64))).toEqual({ kind: 'missing' })
   })
 
-  it('reopens a catalog look stored under a title, and exports it under its format', async () => {
+  it('reopens a catalog look stored under its entry title, and exports it under its format', async () => {
     const looks = await library()
-    const bytes = cube([])
+    const bytes = cube(['TITLE "Asset"'])
     const added = await looks.add({
       bytes,
       filename: 'Warm Portra',
@@ -557,6 +557,9 @@ describe('the browser look library', () => {
       source: { kind: 'catalog', entry_id: 'portra' },
       contract_source: 'catalog',
     })
+    // The entry names the look, here and in the listing.
+    expect(added.record.title).toBe('Warm Portra')
+    expect(await looks.list()).toMatchObject([{ title: 'Warm Portra' }])
     expect(await looks.open(added.record.look_sha256)).toMatchObject({
       kind: 'look',
     })
