@@ -80,6 +80,8 @@ export function MobileRawToolSurface() {
         onLookKeep: commands.onLookKeep,
         onLookRemove: commands.onLookRemove,
         onLookExport: commands.onLookExport,
+        onLookCompile: commands.onLookCompile,
+        onCompiledTake: commands.onCompiledTake,
         lookContract: props.lookContract,
         previewLookReason: props.previewLookReason,
         onLookContractTry: commands.onLookContractTry,

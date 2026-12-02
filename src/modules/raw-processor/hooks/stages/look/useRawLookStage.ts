@@ -4,9 +4,21 @@ import { toast } from 'sonner'
 
 import type { Translate } from '~/lib/i18n'
 import type { LookAccess } from '~/lib/looks/look-access'
+import { compileLookInWorker } from '~/lib/looks/look-compile-client'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 
-import { downloadLookExport } from '../../../services/look/look-export-download'
+import type {
+  CompiledOutcome,
+  CompileOrder,
+} from '../../../services/look/compile-look'
+import {
+  compileKeptLook,
+  takeCompiledArtifact,
+} from '../../../services/look/compile-look'
+import {
+  downloadCompiledArtifact,
+  downloadLookExport,
+} from '../../../services/look/look-export-download'
 import type {
   LookLoadContext,
   LookNotification,
@@ -77,7 +89,10 @@ function lookToast(notification: LookNotification, t: Translate): () => void {
     }
     case 'kept': {
       const title = t('raw.look.toast.kept', { title: notification.title })
-      return () => toast.success(title)
+      const description = notification.compiledLookStays
+        ? t('raw.look.toast.compiledLookStays')
+        : undefined
+      return () => toast.success(title, { description })
     }
     case 'library-unavailable': {
       const title = t('raw.look.toast.libraryUnavailable')
@@ -182,6 +197,18 @@ export function useRawLookStage({
     },
     [lookCtx],
   )
+  // A compile runs on a worker of its own and changes no look: the page
+  // keeps drawing while it measures.
+  const compileLook = useCallback(
+    (order: CompileOrder, signal?: AbortSignal) =>
+      compileKeptLook(order, { looks, compile: compileLookInWorker }, signal),
+    [looks],
+  )
+  const takeCompiled = useCallback(
+    (outcome: CompiledOutcome) =>
+      takeCompiledArtifact(outcome, { looks }, downloadCompiledArtifact),
+    [looks],
+  )
 
   // Strength is part of the color intent, written through an updater the
   // store applies synchronously, so a scrub step sees the intent as it is
@@ -220,6 +247,8 @@ export function useRawLookStage({
     openLook,
     removeLook,
     exportLook,
+    compileLook,
+    takeCompiled,
     setIntensity,
     clearLook,
     ...adjustmentActions,

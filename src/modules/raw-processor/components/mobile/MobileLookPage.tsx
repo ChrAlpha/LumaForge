@@ -12,6 +12,7 @@ import type { LookPageFact } from '../../services/look/look-page-facts'
 import { lookPageFacts } from '../../services/look/look-page-facts'
 import { formatLUTContractOutput } from '../../services/look/lut-contract-labels'
 import { previewLookReasonMessageKey } from '../../services/surface/raw-reason'
+import { LookCompileSection } from '../shared/LookCompileSection'
 import type { MobileLookControls } from './MobileLookDeck'
 
 const actionClass =
@@ -199,6 +200,14 @@ export function MobileLookPage({
           {t('raw.look.clear')}
         </button>
       </div>
+      <LookCompileSection
+        page={page}
+        library={look.library.status}
+        disabled={disabled}
+        commands={look}
+        density="touch"
+        headingLevel={3}
+      />
     </div>
   )
 }

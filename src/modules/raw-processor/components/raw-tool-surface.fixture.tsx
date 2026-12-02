@@ -169,6 +169,9 @@ function createFixtureCommands(latest: {
     onLookOpen: (id) => latest.current.onLookOpen?.(id),
     onLookRemove: (id) => latest.current.onLookRemove?.(id),
     onLookExport: (id) => latest.current.onLookExport?.(id),
+    onLookCompile: (order, signal) =>
+      latest.current.onLookCompile?.(order, signal),
+    onCompiledTake: (outcome) => latest.current.onCompiledTake?.(outcome),
     onViewModeChange: (mode) => latest.current.onViewModeChange?.(mode),
     onCompareSplitChange: (split) =>
       latest.current.onCompareSplitChange?.(split),

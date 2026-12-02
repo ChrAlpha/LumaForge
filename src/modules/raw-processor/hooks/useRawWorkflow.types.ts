@@ -34,6 +34,11 @@ import type {
 import type { ProcessingStatus } from '../model/workflow'
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
 import type { DeliveredExportSize } from '../services/export/export-readiness'
+import type {
+  CompiledOutcome,
+  CompileOrder,
+  CompileOutcome,
+} from '../services/look/compile-look'
 import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
 import type { PipelineFacts } from '../services/preview/pipeline-stats'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
@@ -129,6 +134,13 @@ export interface UseRawWorkflowReturn {
   removeLook: (lookSha256: string) => Promise<boolean>
   /** Save a library look as its source and contract file. */
   exportLook: (lookSha256: string) => Promise<void>
+  /** Compile a kept look for a target on a worker of its own, keeping its report. */
+  compileLook: (
+    order: CompileOrder,
+    signal?: AbortSignal,
+  ) => Promise<CompileOutcome>
+  /** Save a compiled artifact and record it in the library. */
+  takeCompiled: (outcome: CompiledOutcome) => Promise<void>
   /** The looks the library keeps, as the page lists them. */
   lookLibrary: LookLibraryView
   /** Set how much of the look reaches the photo, 0..1. */

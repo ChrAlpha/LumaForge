@@ -65,8 +65,12 @@ export type LookNotification =
   | { kind: 'no-lut' }
   /** The chosen profile does not resolve to a complete contract. */
   | { kind: 'incomplete-contract'; profileId: string }
-  /** The active look was kept in the library under its contract. */
-  | { kind: 'kept'; title: string }
+  /**
+   * The active look was kept in the library under its contract. A contract
+   * kept over a library look that artifacts were compiled from leaves that
+   * look in the library beside it.
+   */
+  | { kind: 'kept'; title: string; compiledLookStays: boolean }
   /** The browser holds no library this page can write. */
   | { kind: 'library-unavailable' }
   /** The browser's storage refused the look. */
@@ -401,7 +405,7 @@ export async function chooseLookContract(
 /**
  * Keep the active look in the library as it stands: a candidate is added, a
  * library look under another contract replaces the one it was opened as, in
- * one transaction. Keep is the user's write: it stores even when a newer
+ * one transaction, unless artifacts were compiled from that one. Keep is the user's write: it stores even when a newer
  * request lands on the page first, and the page follows the library through
  * `reconcileActiveLook` when its listing changes. Only the newest request
  * marks the page's look kept.
@@ -443,7 +447,11 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
       ...current,
       libraryId: outcome.record.look_sha256,
     })
-    ctx.services.notify({ kind: 'kept', title: current.title })
+    ctx.services.notify({
+      kind: 'kept',
+      title: current.title,
+      compiledLookStays: outcome.replaced === 'compiled',
+    })
     return true
   } catch (err) {
     ctx.services.notify({

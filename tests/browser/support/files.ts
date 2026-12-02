@@ -65,6 +65,46 @@ export function recordedContract(contract: ContractFields) {
 }
 
 /**
+ * What the browser look library keeps of compiles: the digests of its
+ * reports, and the compilations the user took.
+ */
+export async function storedCompiles(page: Page): Promise<{
+  reports: string[]
+  compilations: Array<{
+    artifact_sha256: string
+    report_sha256: string
+    look_sha256: string
+    target_id: string
+    filename: string
+  }>
+}> {
+  return page.evaluate(async () => {
+    const empty = { reports: [], compilations: [] }
+    const databases = await indexedDB.databases()
+    if (!databases.some((database) => database.name === 'lumaforge-looks'))
+      return empty
+    return new Promise((resolve, reject) => {
+      const opening = indexedDB.open('lumaforge-looks')
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        const db = opening.result
+        const transaction = db.transaction(['reports', 'compilations'])
+        const reports = transaction.objectStore('reports').getAllKeys()
+        const compilations = transaction.objectStore('compilations').getAll()
+        transaction.onerror = () => reject(transaction.error)
+        transaction.oncomplete = () => {
+          db.close()
+          resolve({
+            reports: reports.result.map(String),
+            compilations: compilations.result,
+          })
+        }
+      }
+    })
+  })
+}
+
+/**
  * The contracts of the looks the browser library keeps, read without
  * creating the database when the page has not.
  */

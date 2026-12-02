@@ -196,7 +196,16 @@ test('keeps a look on the phone: kept on add, tried until Keep, reopened, its co
   // its contract view, with the photo in view.
   await openPage(page, 'Plain')
   await expect(standing(page)).toHaveText('Kept')
-  await expect(sheet(page).getByRole('heading')).toHaveText('Plain')
+  await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText(
+    'Plain',
+  )
+  // The page's Compile section puts this button in the toasts' lane; a
+  // toast that lands under the pointer as the sheet closes holds the stack
+  // open, so the toasts run out first.
+  await moveAwayFromToasts(page)
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
+    timeout: 15_000,
+  })
   await sheet(page).getByRole('button', { name: 'Change LUT contract' }).click()
   await expect(sheet(page)).toHaveCount(0)
   const editor = page.getByRole('region', { name: 'Plain: input' })
@@ -356,7 +365,9 @@ test('adds a catalog in the Looks sheet, lists it in full and loads a look from 
   ).toHaveAttribute('aria-pressed', 'true')
   // The look keeps the name its tile shows, not its entry document's.
   await openPage(page, 'Harbor Teal')
-  await expect(sheet(page).getByRole('heading')).toHaveText('Harbor Teal')
+  await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText(
+    'Harbor Teal',
+  )
   await expect(standing(page)).toHaveText('Not kept')
   expect(await storedLookContracts(page)).toEqual([])
 })

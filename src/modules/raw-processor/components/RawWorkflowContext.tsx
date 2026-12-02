@@ -23,6 +23,11 @@ import type {
   LookContractState,
   LookPageState,
 } from '../services/look/active-look'
+import type {
+  CompiledOutcome,
+  CompileOrder,
+  CompileOutcome,
+} from '../services/look/compile-look'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type {
   ToolAvailability,
@@ -156,6 +161,16 @@ export interface RawToolCommands {
   onLookRemove: (lookSha256: string) => void
   /** Save a library look as its source and contract file. */
   onLookExport: (lookSha256: string) => void
+  /**
+   * Compile a kept look for a target, keeping its report; nothing while
+   * looks cannot change. Aborting the signal ends the compile.
+   */
+  onLookCompile: (
+    order: CompileOrder,
+    signal?: AbortSignal,
+  ) => Promise<CompileOutcome> | undefined
+  /** Save a compiled artifact and record it in the library. */
+  onCompiledTake: (outcome: CompiledOutcome) => void
   onViewModeChange: (mode: 'processed' | 'original' | 'compare') => void
   onCompareSplitChange: (split: number) => void
   onCompareReset: () => void

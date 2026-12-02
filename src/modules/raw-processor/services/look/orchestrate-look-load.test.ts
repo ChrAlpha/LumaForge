@@ -401,7 +401,7 @@ describe('a contract choice', () => {
     expect(h.intent().intensity).toBe(0.37)
   })
 
-  it('is stored by Keep: a candidate is added, a changed library look replaced', async () => {
+  it('is stored by Keep: a candidate is added, a changed library look replaced unless files were compiled from it', async () => {
     const h = await harness()
     await loadLookFile(vlogFile(), h.ctx)
     await chooseLookContract(vlogProfile, h.ctx)
@@ -413,6 +413,7 @@ describe('a contract choice', () => {
     expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
       kind: 'kept',
       title: h.active()!.title,
+      compiledLookStays: false,
     })
 
     // Another contract is a trial on the library look it would replace.
@@ -430,6 +431,25 @@ describe('a contract choice', () => {
     expect(await h.stored()).toEqual([second])
     // A kept look has nothing more to keep.
     expect(await keepActiveLook(h.ctx)).toBe(false)
+
+    // A look artifacts were compiled from stays beside the next contract.
+    const library = (await h.ctx.looks.library())!
+    await library.recordCompilation({
+      artifact_sha256: 'b'.repeat(64),
+      report_sha256: 'a'.repeat(64),
+      look_sha256: second!,
+      target_id: 'panasonic-lumix-cube',
+      filename: 'VLOG.CUBE',
+    })
+    await chooseLookContract(vlogProfile, h.ctx)
+    await keepActiveLook(h.ctx)
+    const third = h.active()!.libraryId
+    expect((await h.stored()).toSorted()).toEqual([second, third].toSorted())
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'kept',
+      title: h.active()!.title,
+      compiledLookStays: true,
+    })
   })
 
   it('shows a contract the look rules refuse and leaves the library as it was', async () => {
