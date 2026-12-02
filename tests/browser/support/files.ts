@@ -65,10 +65,6 @@ export function recordedContract(contract: ContractFields) {
 }
 
 /**
- * The contracts of the looks the browser library keeps, read without
- * creating the database when the page has not.
- */
-/**
  * What the browser look library keeps of compiles: the digests of its
  * reports, and the compilations the user took.
  */
@@ -108,6 +104,10 @@ export async function storedCompiles(page: Page): Promise<{
   })
 }
 
+/**
+ * The contracts of the looks the browser library keeps, read without
+ * creating the database when the page has not.
+ */
 export async function storedLookContracts(page: Page): Promise<unknown[]> {
   return page.evaluate(async () => {
     const databases = await indexedDB.databases()

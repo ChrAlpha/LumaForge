@@ -197,8 +197,8 @@ image-editor assumptions.
 - `src/modules/raw-processor/components/tools/` is the desktop command rail:
   the look page (`src/modules/raw-processor/components/tools/look/LookPage.tsx`:
   the active look, where it stands against the library, its source,
-  identity, contract and renditions, Keep, Export, Remove and Clear, and
-  its Compile section,
+  identity, contract and renditions, Keep, Export, Remove and Clear; the
+  look card adds the strength row and the Compile section,
   `src/modules/raw-processor/components/shared/LookCompileSection.tsx`,
   which the phone's look page shows too), Adjust
   (Tone, Color, and HSL sections), Transform, Compare, Export, File Facts,

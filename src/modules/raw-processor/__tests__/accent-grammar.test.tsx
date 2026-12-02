@@ -143,6 +143,7 @@ describe('raw lab accent grammar', () => {
           page={page}
           disabled={false}
           density="pointer"
+          headingLevel={4}
           commands={{
             onLookCompile: async (order) => ({
               kind: 'compiled',
@@ -155,7 +156,6 @@ describe('raw lab accent grammar', () => {
               artifact: {
                 bytes: new Uint8Array(1),
                 sha256: 'b'.repeat(64),
-                mediaType: 'text/plain',
                 filename: 'WARM.CUBE',
               },
             }),

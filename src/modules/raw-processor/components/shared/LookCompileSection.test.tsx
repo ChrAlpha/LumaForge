@@ -43,7 +43,6 @@ function report(
 const artifact = {
   bytes: new Uint8Array(1),
   sha256: 'b'.repeat(64),
-  mediaType: 'text/plain',
   filename: 'WARMFADE.CUBE',
 }
 
@@ -90,6 +89,7 @@ function renderSection(
       disabled={props.disabled ?? false}
       commands={fake.value}
       density="pointer"
+      headingLevel={4}
     />,
   )
   return { ...fake, view }
@@ -118,7 +118,6 @@ describe('the compile section', () => {
     expect(value.onLookCompile).toHaveBeenCalledWith(
       {
         lookSha256: page_.libraryId,
-        title: 'Warm Fade',
         intensity: 0.6,
         targetId: 'adobe-rgbtable-xmp',
         options: { grid: 64 },
@@ -167,10 +166,10 @@ describe('the compile section', () => {
     )
     expect(value.onCompiledTake).not.toHaveBeenCalled()
     expect(
-      screen.getByText(
-        'This file only approximates the look (p95 4.20). Download it anyway?',
-      ),
-    ).toBeTruthy()
+      document.querySelector('[data-raw-look-compile-confirm]'),
+    ).toHaveTextContent(
+      'This file only approximates the look (p95 4.20). Download it anyway?',
+    )
     fireEvent.click(action('dismiss')!)
     expect(action('confirm')).toBeNull()
 
@@ -244,9 +243,10 @@ describe('the compile section', () => {
     await act(async () =>
       pending.at(-1)!.reject(new Error('The compile worker stopped.')),
     )
+    // Said on screen beside Compile, and in the live region.
     expect(
-      screen.getByText('The compile stopped: The compile worker stopped.'),
-    ).toBeTruthy()
+      screen.getAllByText('The compile stopped: The compile worker stopped.'),
+    ).toHaveLength(2)
 
     const held = renderSection({ disabled: true })
     expect(
@@ -254,5 +254,117 @@ describe('the compile section', () => {
         '[data-raw-look-compile-action="compile"]',
       ),
     ).toBeDisabled()
+  })
+
+  it('hands focus to the control that stands for each step, and says each step in one live region', async () => {
+    const { settle } = renderSection()
+    const status = document.querySelector('[data-raw-look-compile-status]')!
+    expect(status).toHaveAttribute('role', 'status')
+    expect(status).toHaveTextContent('')
+
+    action('compile')!.focus()
+    fireEvent.click(action('compile')!)
+    expect(action('cancel')).toHaveFocus()
+    expect(status).toHaveTextContent('Measuring against the reference render…')
+
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('approximate', 1.8, 4.2),
+      artifact,
+      order,
+    }))
+    expect(action('download')).toHaveFocus()
+    expect(status).toHaveTextContent('Approximate. ΔE00 p50 1.80 · p95 4.20')
+
+    fireEvent.click(action('download')!)
+    expect(action('confirm')).toHaveFocus()
+    expect(status).toHaveTextContent(
+      'This file only approximates the look (p95 4.20). Download it anyway?',
+    )
+    action('dismiss')!.focus()
+    fireEvent.click(action('dismiss')!)
+    expect(action('download')).toHaveFocus()
+
+    fireEvent.click(action('download')!)
+    fireEvent.click(action('confirm')!)
+    expect(action('download')).toHaveFocus()
+    // The region is the one the section mounted with.
+    expect(document.querySelector('[data-raw-look-compile-status]')).toBe(
+      status,
+    )
+  })
+
+  it('hands focus to the targets after a refusal, the next thing to try', async () => {
+    const { settle } = renderSection()
+    action('compile')!.focus()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'refused',
+      reason: 'fidelity',
+      message: 'Too far.',
+      report: report('refused', 3, 9),
+      order,
+    }))
+    expect(
+      screen.getByRole('button', { name: 'LUMIX Photo Style (.CUBE)' }),
+    ).toHaveFocus()
+  })
+
+  it.each([
+    {
+      outcome: 'unsupported-input',
+      build: (order: CompileOrder): CompileOutcome => ({
+        kind: 'refused',
+        reason: 'unsupported-input',
+        message: 'No HDR inputs.',
+        report: report('refused'),
+        order,
+      }),
+      copy: "This target cannot take this look's contract.",
+      retry: false,
+    },
+    {
+      outcome: 'rebuild',
+      build: (order: CompileOrder): CompileOutcome => ({
+        kind: 'refused',
+        reason: 'rebuild',
+        message: 'The look SHA-256 differs.',
+        report: null,
+        order,
+      }),
+      copy: 'The stored source no longer rebuilds this look.',
+      retry: false,
+    },
+    {
+      outcome: 'no library',
+      build: (order: CompileOrder): CompileOutcome => ({
+        kind: 'unavailable',
+        reason: 'library',
+        order,
+      }),
+      copy: 'The look library is not open in this browser.',
+      retry: true,
+    },
+    {
+      outcome: 'a look the library no longer holds',
+      build: (order: CompileOrder): CompileOutcome => ({
+        kind: 'unavailable',
+        reason: 'missing',
+        order,
+      }),
+      copy: 'The library no longer holds this look.',
+      retry: true,
+    },
+  ])('says why $outcome makes no file', async ({ build, copy, retry }) => {
+    const { settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle(build)
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'refused')
+    expect(document.querySelector('[data-compile-refusal]')).toHaveTextContent(
+      copy,
+    )
+    expect(action('download')).toBeNull()
+    // The library may answer a second time; a refusal of the look will not.
+    expect(action('compile') !== null).toBe(retry)
   })
 })

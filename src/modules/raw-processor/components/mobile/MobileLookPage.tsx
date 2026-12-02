@@ -205,6 +205,7 @@ export function MobileLookPage({
         disabled={disabled}
         commands={look}
         density="touch"
+        headingLevel={3}
       />
     </div>
   )

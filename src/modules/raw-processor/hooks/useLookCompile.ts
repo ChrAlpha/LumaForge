@@ -71,7 +71,6 @@ export function useLookCompile(
     page?.standing === 'kept' && page.libraryId
       ? {
           lookSha256: page.libraryId,
-          title: page.title,
           intensity,
           targetId: target,
           options: compileTargetOptions(target, grid),

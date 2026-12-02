@@ -13,12 +13,11 @@ import type {
 /**
  * What a compile is for: a kept look, the strength it bakes, a target and
  * its options. A result answers only the order it was made for, so a look,
- * strength or choice changed since never takes a stale file.
+ * strength or choice changed since never takes a stale file. The file
+ * carries the stored look's title.
  */
 export interface CompileOrder {
   readonly lookSha256: string
-  /** The title the artifact and its delivered name carry. */
-  readonly title: string
   readonly intensity: number
   readonly targetId: CompileTargetId
   readonly options: Readonly<Record<string, string | number>>
@@ -49,7 +48,6 @@ export function sameCompileOrder(a: CompileOrder, b: CompileOrder): boolean {
   const optionKeys = Object.keys(a.options)
   return (
     a.lookSha256 === b.lookSha256 &&
-    a.title === b.title &&
     a.intensity === b.intensity &&
     a.targetId === b.targetId &&
     optionKeys.length === Object.keys(b.options).length &&
@@ -79,7 +77,6 @@ export async function compileKeptLook(
       targetId: order.targetId,
       options: order.options,
       intensity: order.intensity,
-      title: order.title,
     },
     signal,
   )

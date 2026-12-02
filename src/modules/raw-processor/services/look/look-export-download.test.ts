@@ -75,20 +75,19 @@ describe('a look export', () => {
 })
 
 describe('a compiled artifact', () => {
-  it('saves its bytes under its delivered name and media type', async () => {
+  it('saves its bytes under its delivered name, as bytes', async () => {
     const { links, blobs, env } = environment()
     downloadCompiledArtifact(
       {
         bytes: new TextEncoder().encode('TITLE "Warm"'),
         sha256: 'b'.repeat(64),
-        mediaType: 'text/plain',
         filename: 'WARM.CUBE',
       },
       env,
     )
     expect(links.map((link) => link.download)).toEqual(['WARM.CUBE'])
     const blob = blobs.get(links[0].href)!
-    expect(blob.type).toBe('text/plain')
+    expect(blob.type).toBe('application/octet-stream')
     expect(await blob.text()).toBe('TITLE "Warm"')
   })
 })

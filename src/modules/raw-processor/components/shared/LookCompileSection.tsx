@@ -1,11 +1,18 @@
 import { AlertTriangle, Check, Download, LoaderCircle } from 'lucide-react'
-import { useId } from 'react'
+import type { Ref } from 'react'
+import { useId, useLayoutEffect, useRef } from 'react'
 
 import { clsxm } from '~/lib/cn'
+import type { Translate } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 
+import type { LookCompileView } from '../../hooks/useLookCompile'
 import { useLookCompile } from '../../hooks/useLookCompile'
 import type { LookPageState } from '../../services/look/active-look'
+import type {
+  CompileReportFacts,
+  PageCompileTarget,
+} from '../../services/look/compile-facts'
 import {
   CAMERA_RAW_GRIDS,
   COMPILE_TARGET_COPY,
@@ -15,6 +22,7 @@ import {
   PAGE_COMPILE_TARGETS,
 } from '../../services/look/compile-facts'
 import type { RawToolCommands } from '../RawWorkflowContext'
+import { handLostFocusTo } from './focus-handoff'
 import {
   SEGMENTED_FOCUS_RING,
   SEGMENTED_ITEM_TEXT,
@@ -46,6 +54,7 @@ const DENSITY = {
       'bg-[oklch(0.96_0.006_255/0.05)] text-lf-on-photo-ink/85 enabled:hover:bg-[oklch(0.96_0.006_255/0.08)] enabled:hover:text-lf-on-photo-ink',
   },
 } as const
+type Paint = (typeof DENSITY)[keyof typeof DENSITY]
 
 const actionBase =
   'inline-flex items-center gap-1.5 rounded-md font-semibold transition-[background-color,color,translate] duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 enabled:active:translate-y-[0.5px] disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5'
@@ -54,30 +63,125 @@ const actionBase =
 const greenAction =
   'bg-lf-green text-lf-surface enabled:hover:bg-lf-green-hover'
 
+/** Where a compile stands, as the section draws it and hands focus through it. */
+type Step =
+  | 'idle'
+  | 'running'
+  | 'compiled'
+  | 'confirming'
+  | 'refused'
+  | 'unavailable'
+  | 'failed'
+
+function stepOf(compile: LookCompileView): Step {
+  const { run } = compile
+  if (!run) return 'idle'
+  if (run.status !== 'done') return run.status
+  if (run.outcome.kind === 'compiled')
+    return compile.confirming ? 'confirming' : 'compiled'
+  return run.outcome.kind
+}
+
+function reportFactsOf(compile: LookCompileView): CompileReportFacts | null {
+  const { run } = compile
+  if (run?.status !== 'done' || run.outcome.kind === 'unavailable') return null
+  return run.outcome.report && compileReportFacts(run.outcome.report)
+}
+
+/** What the section's one live region says for a step: read once, when it lands. */
+function announcement(
+  t: Translate,
+  compile: LookCompileView,
+  step: Step,
+  facts: CompileReportFacts | null,
+): string {
+  const { run } = compile
+  const verdict = facts
+    ? [
+        t(COMPILE_VERDICT_COPY[facts.verdict]),
+        facts.p50 && facts.p95
+          ? t('raw.look.compile.stats', { p50: facts.p50, p95: facts.p95 })
+          : null,
+      ]
+        .filter(Boolean)
+        .join('. ')
+    : null
+  switch (step) {
+    case 'idle':
+      return ''
+    case 'running':
+      return t('raw.look.compile.running')
+    case 'compiled':
+      return verdict ?? ''
+    case 'confirming':
+      return t('raw.look.compile.confirmApproximate', { p95: facts?.p95 ?? '' })
+    case 'failed':
+      return run?.status === 'failed'
+        ? t('raw.look.compile.failed', { message: run.message })
+        : ''
+    case 'refused':
+    case 'unavailable': {
+      const refusal =
+        run?.status === 'done' && run.outcome.kind !== 'compiled'
+          ? t(compileRefusalCopy(run.outcome))
+          : ''
+      return [verdict, refusal].filter(Boolean).join('. ')
+    }
+  }
+}
+
 /**
  * A look page's Compile section: a kept look compiled for a camera or
  * Camera Raw at the page's strength. The verdict, the pipeline's p50 and
  * p95 and its model's validation show before any download; an approximate
- * file needs a confirmation, and a refused one is never made.
+ * file needs a confirmation, and a refused one is never made. Each step
+ * swaps the controls it offers, so focus the swap lost goes to the control
+ * that stands for the step, and one live region says what the step is.
  */
 export function LookCompileSection({
   page,
   disabled,
   commands,
   density,
+  headingLevel,
 }: {
   page: LookPageState
   /** Looks cannot change now (an export runs or holds the preview). */
   disabled: boolean
   commands: Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
   density: keyof typeof DENSITY
+  /** The section's place in the surface's outline: under the card or the sheet's title. */
+  headingLevel: 3 | 4
 }) {
   const { t } = useI18n()
   const titleId = useId()
   const paint = DENSITY[density]
   const compile = useLookCompile(page, commands)
-  const { run } = compile
-  const running = run?.status === 'running'
+  const step = stepOf(compile)
+  const facts = reportFactsOf(compile)
+  const running = step === 'running'
+  const Heading = headingLevel === 4 ? 'h4' : 'h3'
+
+  const compileRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const downloadRef = useRef<HTMLButtonElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const targetRefs = useRef(new Map<PageCompileTarget, HTMLButtonElement>())
+  const { target } = compile
+  useLayoutEffect(() => {
+    handLostFocusTo(
+      step === 'running'
+        ? cancelRef.current
+        : step === 'compiled'
+          ? downloadRef.current
+          : step === 'confirming'
+            ? confirmRef.current
+            : step === 'refused'
+              ? // Another target is the next thing to try.
+                targetRefs.current.get(target)
+              : compileRef.current,
+    )
+  }, [step, target])
 
   const segment = (active: boolean) =>
     clsxm(
@@ -92,12 +196,18 @@ export function LookCompileSection({
   return (
     <section
       aria-labelledby={titleId}
-      data-raw-look-compile={compileState(run)}
+      data-raw-look-compile={
+        step === 'confirming'
+          ? 'compiled'
+          : step === 'unavailable'
+            ? 'refused'
+            : step
+      }
       className="grid gap-2"
     >
-      <h3 id={titleId} className={clsxm('m-0', paint.title)}>
+      <Heading id={titleId} className={clsxm('m-0', paint.title)}>
         {t('raw.look.compile.title')}
-      </h3>
+      </Heading>
       {page.standing !== 'kept' ? (
         <p className={clsxm('m-0', paint.text)}>
           {t('raw.look.compile.keepFirst')}
@@ -118,22 +228,26 @@ export function LookCompileSection({
               aria-label={t('raw.look.compile.targetLabel')}
               className={clsxm('grid grid-cols-2 gap-0.5', SEGMENTED_TRACK)}
             >
-              {PAGE_COMPILE_TARGETS.map((target) => (
+              {PAGE_COMPILE_TARGETS.map((option) => (
                 <button
-                  key={target}
+                  key={option}
+                  ref={(element) => {
+                    if (element) targetRefs.current.set(option, element)
+                    else targetRefs.current.delete(option)
+                  }}
                   type="button"
-                  aria-pressed={compile.target === target}
-                  data-compile-target={target}
-                  onClick={() => compile.setTarget(target)}
-                  className={segment(compile.target === target)}
+                  aria-pressed={target === option}
+                  data-compile-target={option}
+                  onClick={() => compile.setTarget(option)}
+                  className={segment(target === option)}
                 >
                   <span className="truncate">
-                    {t(COMPILE_TARGET_COPY[target])}
+                    {t(COMPILE_TARGET_COPY[option])}
                   </span>
                 </button>
               ))}
             </div>
-            {compile.target === 'adobe-rgbtable-xmp' && (
+            {target === 'adobe-rgbtable-xmp' && (
               <div
                 role="group"
                 aria-label={t('raw.look.compile.gridLabel')}
@@ -157,38 +271,55 @@ export function LookCompileSection({
               </div>
             )}
           </fieldset>
-          <CompileResult compile={compile} disabled={disabled} paint={paint} />
+          {/* The one live region: mounted with the section, so each step's
+              words are announced as they change. */}
+          <p role="status" className="sr-only" data-raw-look-compile-status>
+            {announcement(t, compile, step, facts)}
+          </p>
+          <CompileResult
+            compile={compile}
+            step={step}
+            facts={facts}
+            disabled={disabled}
+            paint={paint}
+            refs={{
+              compile: compileRef,
+              cancel: cancelRef,
+              download: downloadRef,
+              confirm: confirmRef,
+            }}
+          />
         </>
       )}
     </section>
   )
 }
 
-function compileState(run: ReturnType<typeof useLookCompile>['run']) {
-  if (!run) return 'idle'
-  if (run.status !== 'done') return run.status
-  return run.outcome.kind === 'compiled' ? 'compiled' : 'refused'
-}
-
 function CompileResult({
   compile,
+  step,
+  facts,
   disabled,
   paint,
+  refs,
 }: {
-  compile: ReturnType<typeof useLookCompile>
+  compile: LookCompileView
+  step: Step
+  facts: CompileReportFacts | null
   disabled: boolean
-  paint: (typeof DENSITY)[keyof typeof DENSITY]
+  paint: Paint
+  refs: Record<
+    'compile' | 'cancel' | 'download' | 'confirm',
+    Ref<HTMLButtonElement>
+  >
 }) {
   const { t } = useI18n()
   const { run } = compile
 
-  if (run?.status === 'running')
+  if (step === 'running')
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <span
-          role="status"
-          className={clsxm('inline-flex items-center gap-1.5', paint.text)}
-        >
+        <span className={clsxm('inline-flex items-center gap-1.5', paint.text)}>
           <LoaderCircle
             aria-hidden="true"
             className="size-3.5 animate-spin motion-reduce:animate-none"
@@ -196,6 +327,7 @@ function CompileResult({
           {t('raw.look.compile.running')}
         </span>
         <button
+          ref={refs.cancel}
           type="button"
           data-raw-look-compile-action="cancel"
           onClick={compile.cancel}
@@ -206,8 +338,11 @@ function CompileResult({
       </div>
     )
 
+  // Compile again: before any run, after a failure, or after the library
+  // could not answer.
   const compileButton = (
     <button
+      ref={refs.compile}
       type="button"
       data-raw-look-compile-action="compile"
       disabled={disabled}
@@ -218,25 +353,24 @@ function CompileResult({
     </button>
   )
 
-  if (!run) return compileButton
-  if (run.status === 'failed')
+  if (run?.status !== 'done') {
     return (
       <>
-        <p className={clsxm('m-0', paint.text)} role="status">
-          {t('raw.look.compile.failed', { message: run.message })}
-        </p>
+        {run?.status === 'failed' && (
+          <p className={clsxm('m-0', paint.text)}>
+            {t('raw.look.compile.failed', { message: run.message })}
+          </p>
+        )}
         {compileButton}
       </>
     )
+  }
 
   const { outcome } = run
-  const report = outcome.kind === 'unavailable' ? null : outcome.report
-  const facts = report && compileReportFacts(report)
   return (
     <div className="grid gap-1.5">
       {facts && (
         <p
-          role="status"
           className={clsxm(
             'm-0 flex flex-wrap items-center gap-x-2 gap-y-0.5',
             paint.text,
@@ -264,68 +398,67 @@ function CompileResult({
           {facts.model && <span>{t(facts.model)}</span>}
         </p>
       )}
-      {outcome.kind === 'compiled' ? (
-        compile.confirming ? (
-          <div className="grid gap-1.5" data-raw-look-compile-confirm>
-            <p className={clsxm('m-0', paint.text)}>
-              {t('raw.look.compile.confirmApproximate', {
-                p95: facts?.p95 ?? '',
-              })}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                data-raw-look-compile-action="confirm"
-                disabled={disabled}
-                onClick={compile.confirm}
-                className={clsxm(actionBase, paint.action, paint.quiet)}
-              >
-                <Download aria-hidden="true" />
-                {t('raw.look.compile.confirm')}
-              </button>
-              <button
-                type="button"
-                data-raw-look-compile-action="dismiss"
-                onClick={compile.dismissConfirm}
-                className={clsxm(actionBase, paint.action, paint.quiet)}
-              >
-                {t('raw.look.compile.dismiss')}
-              </button>
-            </div>
+      {outcome.kind !== 'compiled' ? (
+        <>
+          <p className={clsxm('m-0', paint.text)} data-compile-refusal>
+            {t(compileRefusalCopy(outcome))}
+          </p>
+          {outcome.kind === 'unavailable' && compileButton}
+        </>
+      ) : step === 'confirming' ? (
+        <div className="grid gap-1.5" data-raw-look-compile-confirm>
+          <p className={clsxm('m-0', paint.text)}>
+            {t('raw.look.compile.confirmApproximate', {
+              p95: facts?.p95 ?? '',
+            })}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              ref={refs.confirm}
+              type="button"
+              data-raw-look-compile-action="confirm"
+              disabled={disabled}
+              onClick={compile.confirm}
+              className={clsxm(actionBase, paint.action, paint.quiet)}
+            >
+              <Download aria-hidden="true" />
+              {t('raw.look.compile.confirm')}
+            </button>
+            <button
+              type="button"
+              data-raw-look-compile-action="dismiss"
+              onClick={compile.dismissConfirm}
+              className={clsxm(actionBase, paint.action, paint.quiet)}
+            >
+              {t('raw.look.compile.dismiss')}
+            </button>
           </div>
-        ) : (
-          <button
-            type="button"
-            data-raw-look-compile-action="download"
-            disabled={disabled}
-            onClick={compile.take}
-            className={clsxm(
-              actionBase,
-              paint.action,
-              'w-fit',
-              outcome.report.verdict === 'approximate'
-                ? paint.quiet
-                : greenAction,
-            )}
-          >
-            <Download aria-hidden="true" />
-            {outcome.report.verdict === 'approximate'
-              ? t('raw.look.compile.downloadApproximate', {
-                  filename: outcome.artifact.filename,
-                })
-              : t('raw.look.compile.download', {
-                  filename: outcome.artifact.filename,
-                })}
-          </button>
-        )
+        </div>
       ) : (
-        <p
-          role="status"
-          className={clsxm('m-0', paint.text)}
-          data-compile-refusal
+        <button
+          ref={refs.download}
+          type="button"
+          data-raw-look-compile-action="download"
+          disabled={disabled}
+          onClick={compile.take}
+          className={clsxm(
+            actionBase,
+            paint.action,
+            'w-fit',
+            outcome.report.verdict === 'approximate'
+              ? paint.quiet
+              : greenAction,
+          )}
         >
-          {t(compileRefusalCopy(outcome))}
-        </p>
+          <Download aria-hidden="true" />
+          {outcome.report.verdict === 'approximate'
+            ? t('raw.look.compile.downloadApproximate', {
+                filename: outcome.artifact.filename,
+              })
+            : t('raw.look.compile.download', {
+                filename: outcome.artifact.filename,
+              })}
+        </button>
       )}
     </div>
   )

@@ -51,7 +51,11 @@ export function downloadLookExport(
     )
 }
 
-/** Save a compiled artifact under the name its target delivers it under. */
+/**
+ * Save a compiled artifact under the name its target delivers it under. It
+ * goes as bytes, as a look's source does: a browser may rename a typed text
+ * download after its type.
+ */
 export function downloadCompiledArtifact(
   artifact: CompiledArtifact,
   environment: DownloadEnvironment = {},
@@ -59,7 +63,7 @@ export function downloadCompiledArtifact(
   save(
     artifact.bytes as BlobPart,
     artifact.filename,
-    artifact.mediaType,
+    'application/octet-stream',
     environment,
   )
 }

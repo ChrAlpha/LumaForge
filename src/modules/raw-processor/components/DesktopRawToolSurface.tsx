@@ -131,6 +131,7 @@ export function DesktopRawToolSurface() {
                 disabled={lookChangeDisabled}
                 commands={commands}
                 density="pointer"
+                headingLevel={4}
               />
             </div>
           )}

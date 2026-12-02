@@ -13,7 +13,6 @@ import {
 
 const order: CompileOrder = {
   lookSha256: 'a'.repeat(64),
-  title: 'Warm Fade',
   intensity: 0.7,
   targetId: 'adobe-rgbtable-xmp',
   options: { grid: 32 },
@@ -28,7 +27,6 @@ const report = { report_sha256: 'r'.repeat(64) } as never
 const artifact = {
   bytes: new Uint8Array([1]),
   sha256: 'b'.repeat(64),
-  mediaType: 'application/rdf+xml',
   filename: 'Warm-Fade.xmp',
 }
 
@@ -73,7 +71,6 @@ describe('compiling a kept look', () => {
         targetId: 'adobe-rgbtable-xmp',
         options: { grid: 32 },
         intensity: 0.7,
-        title: 'Warm Fade',
       },
       signal,
     )
@@ -153,13 +150,12 @@ describe('compiling a kept look', () => {
     expect(again).toHaveBeenCalledOnce()
   })
 
-  it('tells one order from another by look, title, strength, target and options', () => {
+  it('tells one order from another by look, strength, target and options', () => {
     expect(sameCompileOrder(order, { ...order, options: { grid: 32 } })).toBe(
       true,
     )
     const changes: Array<Partial<CompileOrder>> = [
       { lookSha256: 'c'.repeat(64) },
-      { title: 'Other' },
       { intensity: 0.71 },
       { targetId: 'panasonic-lumix-cube' },
       { options: { grid: 64 } },

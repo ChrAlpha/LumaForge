@@ -8,7 +8,11 @@ import type { MessageKey } from '~/lib/i18n'
 
 import type { CompileOutcome } from './compile-look'
 
-/** The targets a page compiles for, in the order it offers them. */
+/**
+ * The targets a page compiles for, in the order it offers them. The page's
+ * main thread cannot read the compiler's registry, so this and the grids
+ * below copy it; `compile-facts.test.ts` holds them to it.
+ */
 export const PAGE_COMPILE_TARGETS = [
   'panasonic-lumix-cube',
   'adobe-rgbtable-xmp',
@@ -20,7 +24,7 @@ export const COMPILE_TARGET_COPY: Record<PageCompileTarget, MessageKey> = {
   'adobe-rgbtable-xmp': 'raw.look.compile.target.cameraRaw',
 }
 
-/** The Camera Raw table grids; 32 is the target's default. */
+/** The Camera Raw table grids the target declares, its default first. */
 export const CAMERA_RAW_GRIDS = [32, 64] as const
 export type CameraRawGrid = (typeof CAMERA_RAW_GRIDS)[number]
 

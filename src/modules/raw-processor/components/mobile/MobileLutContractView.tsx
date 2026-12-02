@@ -3,9 +3,9 @@ import { useEffect, useId, useRef } from 'react'
 
 import { useI18n } from '~/lib/i18n'
 
+import { handLostFocusTo } from '../shared/focus-handoff'
 import { LUTOutputOptionButton } from '../shared/lut/LUTOutputOptionButton'
 import { LUTProfileButton } from '../shared/lut/LUTProfileButton'
-import { handLostFocusTo } from './focus-handoff'
 import type { useMobileLutContractEditor } from './useMobileLutContractEditor'
 
 type ContractEditor = ReturnType<typeof useMobileLutContractEditor>

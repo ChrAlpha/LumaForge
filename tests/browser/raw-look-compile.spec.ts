@@ -81,16 +81,51 @@ async function builtCompiler(): Promise<LookCompiler> {
   )
 }
 
-/** The look the browser compiled, rebuilt in Node from the same bytes. */
-async function nodeLook(text: string, filename: string) {
-  const { parseLookSource, resolveLookSource } = await builtCompiler()
-  const bytes = new TextEncoder().encode(text)
+/**
+ * The look the page compiled, rebuilt in Node as `lmfg look ingest <source>
+ * --contract <file>` reads it: from the source and contract file the page's
+ * Export saves.
+ */
+async function exportedLook(page: Page, scope: Page | Locator) {
+  const downloads: Download[] = []
+  const collect = (download: Download) => void downloads.push(download)
+  page.on('download', collect)
+  await scope.locator('[data-raw-look-action="export"]').click()
+  await expect.poll(() => downloads.length).toBe(2)
+  page.off('download', collect)
+  const [source, contract] = await Promise.all(
+    downloads
+      .toSorted((a, b) =>
+        a.suggestedFilename().endsWith('.contract.json')
+          ? 1
+          : b.suggestedFilename().endsWith('.contract.json')
+            ? -1
+            : 0,
+      )
+      .map(downloaded),
+  )
+  const {
+    ContractFileSchema,
+    contractFileSelection,
+    parseLookSource,
+    resolveLookSource,
+  } = await builtCompiler()
   const parsed = await parseLookSource(
-    { filename, sha256: sha256(Buffer.from(bytes)), bytes },
+    {
+      filename: source.name,
+      sha256: sha256(Buffer.from(source.bytes)),
+      bytes: source.bytes,
+    },
     'cube',
   )
   if (!parsed.ok) throw new Error(parsed.refusal.message)
-  const resolved = resolveLookSource(parsed.value)
+  const resolved = resolveLookSource(parsed.value, {
+    contract: contractFileSelection(
+      ContractFileSchema.parse(
+        JSON.parse(new TextDecoder().decode(contract.bytes)),
+      ),
+    ),
+  })
   if (!resolved.ok) throw new Error(resolved.refusal.message)
   return resolved.value.look
 }
@@ -120,9 +155,12 @@ async function downloaded(download: Download) {
 }
 
 /** The verdict a fresh measurement in Node gives the file, at full strength. */
-async function nodeVerdict(text: string, filename: string, bytes: Uint8Array) {
+async function nodeVerdict(
+  look: Awaited<ReturnType<typeof exportedLook>>,
+  bytes: Uint8Array,
+) {
   const { verifyArtifact } = await builtCompiler()
-  const { report } = await verifyArtifact(await nodeLook(text, filename), bytes)
+  const { report } = await verifyArtifact(look, bytes)
   return report.verdict
 }
 
@@ -176,9 +214,13 @@ for (const surface of ['desktop', 'phone'] as const) {
       scope = page.locator('[data-mobile-looks-view="look"]')
     }
     await expect(compileSection(scope)).toContainText('this look at 100%')
+    const look = await exportedLook(page, scope)
 
-    // Camera Raw keeps an identity display table exactly: it downloads at once.
-    await compile(scope, 'adobe-rgbtable-xmp', { grid: 64 })
+    // Camera Raw keeps an identity display table exactly at either grid: it
+    // downloads at once.
+    await compile(scope, 'adobe-rgbtable-xmp', {
+      grid: surface === 'desktop' ? 64 : 32,
+    })
     await expect(scope.locator('[data-compile-verdict]')).toHaveAttribute(
       'data-compile-verdict',
       'exact',
@@ -190,9 +232,7 @@ for (const surface of ['desktop', 'phone'] as const) {
     await compileAction(scope, 'download').click()
     const profile = await downloaded(await downloading)
     expect(profile.name).toBe('Plain-Display.xmp')
-    expect(
-      await nodeVerdict(identity, 'plain-display.cube', profile.bytes),
-    ).toBe('exact')
+    expect(await nodeVerdict(look, profile.bytes)).toBe('exact')
 
     // A LUMIX bake of it is approximate: the file waits for a confirmation.
     await compile(scope, 'panasonic-lumix-cube')
@@ -206,9 +246,7 @@ for (const surface of ['desktop', 'phone'] as const) {
     await compileAction(scope, 'confirm').click()
     const card = await downloaded(await downloading)
     expect(card.name).toBe('PLAINDIS.CUBE')
-    expect(await nodeVerdict(identity, 'plain-display.cube', card.bytes)).toBe(
-      'approximate',
-    )
+    expect(await nodeVerdict(look, card.bytes)).toBe('approximate')
 
     // The library keeps both reports and the two files taken.
     const kept = await storedCompiles(page)
