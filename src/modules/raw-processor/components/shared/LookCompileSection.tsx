@@ -6,6 +6,7 @@ import { clsxm } from '~/lib/cn'
 import type { Translate } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 
+import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import type { LookCompileView } from '../../hooks/useLookCompile'
 import { useLookCompile } from '../../hooks/useLookCompile'
 import type { LookPageState } from '../../services/look/active-look'
@@ -113,7 +114,7 @@ function announcement(
     case 'running':
       return t('raw.look.compile.running')
     case 'compiled':
-      return sentences(verdict ?? [])
+      return sentences(t, verdict ?? [])
     case 'confirming':
       return t('raw.look.compile.confirmApproximate', { p95: facts?.p95 ?? '' })
     case 'failed':
@@ -126,16 +127,23 @@ function announcement(
         run?.status === 'done' && run.outcome.kind !== 'compiled'
           ? t(compileRefusalCopy(run.outcome))
           : ''
-      return sentences([...(verdict ?? []), refusal])
+      return sentences(t, [...(verdict ?? []), refusal])
     }
   }
 }
 
-/** Parts read one after another, each closed as a sentence. */
-function sentences(parts: ReadonlyArray<string | null | false>): string {
+/** Parts read one after another, each closed as a sentence of the page's language. */
+function sentences(
+  t: Translate,
+  parts: ReadonlyArray<string | null | false>,
+): string {
   return parts
     .filter((part): part is string => Boolean(part))
-    .map((part) => (/[.。?？!！…]$/u.test(part) ? part : `${part}.`))
+    .map((part) =>
+      /[.。?？!！…]$/u.test(part)
+        ? part
+        : t('raw.look.compile.sentence', { text: part }),
+    )
     .join(' ')
 }
 
@@ -149,15 +157,15 @@ function sentences(parts: ReadonlyArray<string | null | false>): string {
  */
 export function LookCompileSection({
   page,
-  libraryOpen,
+  library,
   disabled,
   commands,
   density,
   headingLevel,
 }: {
   page: LookPageState
-  /** The look library is open: only a look it keeps compiles. */
-  libraryOpen: boolean
+  /** Where the look library stands: only a look it keeps compiles. */
+  library: LookLibraryView['status']
   /** Looks cannot change now (an export runs or holds the preview). */
   disabled: boolean
   commands: Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
@@ -229,9 +237,9 @@ export function LookCompileSection({
       {page.standing !== 'kept' ? (
         <p className={clsxm('m-0', paint.text)}>
           {t(
-            libraryOpen
-              ? 'raw.look.compile.keepFirst'
-              : 'raw.look.compile.refused.library',
+            library === 'unavailable' || library === 'needs-newer'
+              ? 'raw.look.compile.needsLibrary'
+              : 'raw.look.compile.keepFirst',
           )}
         </p>
       ) : (

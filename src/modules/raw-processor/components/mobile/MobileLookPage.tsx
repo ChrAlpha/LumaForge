@@ -202,7 +202,7 @@ export function MobileLookPage({
       </div>
       <LookCompileSection
         page={page}
-        libraryOpen={look.library.status === 'ready'}
+        library={look.library.status}
         disabled={disabled}
         commands={look}
         density="touch"

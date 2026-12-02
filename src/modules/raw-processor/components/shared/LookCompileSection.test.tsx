@@ -2,6 +2,7 @@ import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import type { LookPageState } from '../../services/look/active-look'
 import { lookPageState } from '../../services/look/active-look'
 import type {
@@ -90,7 +91,7 @@ const action = (name: string) =>
 function renderSection(
   props: {
     page?: LookPageState
-    libraryOpen?: boolean
+    library?: LookLibraryView['status']
     disabled?: boolean
   } = {},
 ) {
@@ -99,7 +100,7 @@ function renderSection(
   const view = render(
     <LookCompileSection
       page={props.page ?? page()}
-      libraryOpen={props.libraryOpen ?? true}
+      library={props.library ?? 'ready'}
       disabled={props.disabled ?? false}
       commands={fake.value}
       density="pointer"
@@ -110,20 +111,26 @@ function renderSection(
 }
 
 describe('the compile section', () => {
-  it('asks for Keep before a candidate compiles, or says the library cannot keep it', () => {
-    const asked = renderSection({ page: page(false) })
-    expect(screen.getByText('Keep this look to compile it.')).toBeTruthy()
-    expect(action('compile')).toBeNull()
-    asked.view.unmount()
-
-    renderSection({ page: page(false), libraryOpen: false })
-    expect(
-      screen.getByText(
-        'Compiling needs the look library, which is not open in this browser.',
-      ),
-    ).toBeTruthy()
-    expect(action('compile')).toBeNull()
-  })
+  it.each([
+    { library: 'ready', copy: 'Keep this look to compile it.' },
+    // Opening is a moment, not a state to explain.
+    { library: 'opening', copy: 'Keep this look to compile it.' },
+    {
+      library: 'unavailable',
+      copy: 'Compiling needs the look library, which is not open in this browser.',
+    },
+    {
+      library: 'needs-newer',
+      copy: 'Compiling needs the look library, which is not open in this browser.',
+    },
+  ] as const)(
+    'compiles no candidate, and says what it needs while the library is $library',
+    ({ library, copy }) => {
+      renderSection({ page: page(false), library })
+      expect(screen.getByText(copy)).toBeTruthy()
+      expect(action('compile')).toBeNull()
+    },
+  )
 
   it('compiles the kept look at the page strength for the chosen target and options', () => {
     const { value } = renderSection()
@@ -190,7 +197,10 @@ describe('the compile section', () => {
       "Camera Raw's Amount slider blends differently from this page's strength.",
     ]
     expect(
-      Array.from(document.querySelectorAll('[data-compile-note]'), (note) => note.textContent),
+      Array.from(
+        document.querySelectorAll('[data-compile-note]'),
+        (note) => note.textContent,
+      ),
     ).toEqual(notes)
     expect(
       document.querySelector('[data-raw-look-compile-status]'),

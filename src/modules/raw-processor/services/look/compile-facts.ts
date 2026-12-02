@@ -116,7 +116,7 @@ export function compileRefusalCopy(
 ): MessageKey {
   if (outcome.kind === 'unavailable')
     return outcome.reason === 'library'
-      ? 'raw.look.compile.refused.library'
+      ? 'raw.look.compile.needsLibrary'
       : 'raw.look.compile.refused.missing'
   switch (outcome.reason) {
     case 'rebuild':

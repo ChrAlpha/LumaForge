@@ -141,7 +141,7 @@ describe('raw lab accent grammar', () => {
       const { container } = render(
         <LookCompileSection
           page={page}
-          libraryOpen
+          library="ready"
           disabled={false}
           density="pointer"
           headingLevel={4}

@@ -1,5 +1,9 @@
-import type { LookFidelityReport } from '@lumaforge/look-compiler'
+import type {
+  AdobeRgbTable,
+  LookFidelityReport,
+} from '@lumaforge/look-compiler'
 import { COMPILE_TARGETS, compileTargetById } from '@lumaforge/look-compiler'
+import type { Look } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -54,25 +58,35 @@ describe('what a report says about its file', () => {
       pipeline: null,
     }) as unknown as LookFidelityReport
 
-  it('names the grid a look kept over the one asked, and the labels the file carries', () => {
+  it('names the grid a look kept over the one asked, and no measurement label', () => {
     expect(
       compileReportFacts(
-        report('exact', 17, [
-          'ideal-capture',
-          'model-unverified',
-          'requires-camera-raw-18.7',
-          'amount-differs-from-strength',
-        ]),
+        report('exact', 33, ['ideal-capture', 'model-unverified']),
         order,
       ).notes,
-    ).toEqual([
-      { key: 'raw.look.compile.note.ownGrid', values: { size: 17 } },
-      { key: 'raw.look.compile.note.cameraRaw187' },
-      { key: 'raw.look.compile.note.amount' },
-    ])
+    ).toEqual([{ key: 'raw.look.compile.note.ownGrid', values: { size: 33 } }])
     expect(
       compileReportFacts(report('close', 64, ['ideal-capture']), order).notes,
     ).toEqual([])
+  })
+
+  it('says each label the Camera Raw target puts on a file, by the name the target gives it', () => {
+    // A 64³ ProPhoto table under a scene look carries both file labels.
+    const labels = compileTargetById('adobe-rgbtable-xmp')!.labels(
+      {
+        dimensions: 3,
+        divisions: 64,
+        primaries: 'prophoto',
+        gamma: 'gamma18',
+      } as AdobeRgbTable,
+      { contract: { role: 'scene-creative' } } as Look,
+    )
+    expect(
+      compileReportFacts(report('close', 64, labels), order).notes,
+    ).toEqual([
+      { key: 'raw.look.compile.note.cameraRaw187' },
+      { key: 'raw.look.compile.note.amount' },
+    ])
   })
 
   it('says nothing about a file a refused report never makes', () => {
