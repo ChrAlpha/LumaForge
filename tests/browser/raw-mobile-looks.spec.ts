@@ -199,6 +199,13 @@ test('keeps a look on the phone: kept on add, tried until Keep, reopened, its co
   await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText(
     'Plain',
   )
+  // The page's Compile section puts this button in the toasts' lane; a
+  // toast that lands under the pointer as the sheet closes holds the stack
+  // open, so the toasts run out first.
+  await moveAwayFromToasts(page)
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, {
+    timeout: 15_000,
+  })
   await sheet(page).getByRole('button', { name: 'Change LUT contract' }).click()
   await expect(sheet(page)).toHaveCount(0)
   const editor = page.getByRole('region', { name: 'Plain: input' })
