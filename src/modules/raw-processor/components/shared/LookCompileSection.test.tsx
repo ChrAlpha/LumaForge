@@ -294,6 +294,13 @@ describe('the compile section', () => {
     )
   })
 
+  it('takes no focus as it mounts, wherever the page left it', () => {
+    // A tap in Safari, or a dropped look file, leaves focus on the body.
+    expect(document.body).toHaveFocus()
+    renderSection()
+    expect(document.body).toHaveFocus()
+  })
+
   it('hands focus to the targets after a refusal, the next thing to try', async () => {
     const { settle } = renderSection()
     action('compile')!.focus()

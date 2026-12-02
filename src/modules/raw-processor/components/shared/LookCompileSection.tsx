@@ -168,7 +168,13 @@ export function LookCompileSection({
   const confirmRef = useRef<HTMLButtonElement>(null)
   const targetRefs = useRef(new Map<PageCompileTarget, HTMLButtonElement>())
   const { target } = compile
+  // Only a step's own swap loses focus: the section mounting finds focus
+  // wherever the page left it (a tap in Safari leaves it on the body) and
+  // takes none.
+  const handedStep = useRef(step)
   useLayoutEffect(() => {
+    if (handedStep.current === step) return
+    handedStep.current = step
     handLostFocusTo(
       step === 'running'
         ? cancelRef.current
