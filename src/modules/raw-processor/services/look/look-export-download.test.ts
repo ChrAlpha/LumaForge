@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { downloadLookExport } from './look-export-download'
+import {
+  downloadCompiledArtifact,
+  downloadLookExport,
+} from './look-export-download'
 
 function environment() {
   const links: Array<{ href: string; download: string }> = []
@@ -68,5 +71,24 @@ describe('a look export', () => {
       env,
     )
     expect(links.map((link) => link.download)).toEqual(['future.cube'])
+  })
+})
+
+describe('a compiled artifact', () => {
+  it('saves its bytes under its delivered name and media type', async () => {
+    const { links, blobs, env } = environment()
+    downloadCompiledArtifact(
+      {
+        bytes: new TextEncoder().encode('TITLE "Warm"'),
+        sha256: 'b'.repeat(64),
+        mediaType: 'text/plain',
+        filename: 'WARM.CUBE',
+      },
+      env,
+    )
+    expect(links.map((link) => link.download)).toEqual(['WARM.CUBE'])
+    const blob = blobs.get(links[0].href)!
+    expect(blob.type).toBe('text/plain')
+    expect(await blob.text()).toBe('TITLE "Warm"')
   })
 })

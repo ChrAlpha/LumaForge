@@ -29,6 +29,7 @@ import {
   previewLookReasonContractSide,
   strengthLookReason,
 } from '../../services/surface/raw-reason'
+import type { RawToolCommands } from '../RawWorkflowContext'
 import type { LookStage } from '../ReferenceRenderContext'
 import type { ScrubFieldId } from './AdjustListPanel'
 import { handLostFocusTo } from './focus-handoff'
@@ -62,6 +63,8 @@ export interface MobileLookControls {
   onLookKeep: () => void
   onLookRemove: (lookSha256: string) => void
   onLookExport: (lookSha256: string) => void
+  onLookCompile: RawToolCommands['onLookCompile']
+  onCompiledTake: RawToolCommands['onCompiledTake']
   /** The applied look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */

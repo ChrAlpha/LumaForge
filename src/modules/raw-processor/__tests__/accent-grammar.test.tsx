@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
+import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,10 +16,14 @@ import { MobileExportPanel } from '../components/mobile/MobileExportPanel'
 import { MobileLookDeck } from '../components/mobile/MobileLookDeck'
 import { MobileModeDock } from '../components/mobile/MobileModeDock'
 import { MobileTopbar } from '../components/mobile/MobileTopbar'
+import { seedRawToolStore } from '../components/raw-tool-surface.fixture'
+import { LookCompileSection } from '../components/shared/LookCompileSection'
+import { lookPageState } from '../services/look/active-look'
 import {
   confirmedLookContract,
   pendingLookContract,
 } from '../services/look/look-contract.fixture'
+import { testActiveLook } from '../test-support/builders'
 
 // The one guard on the RAW Lab colour grammar (DESIGN.md): Lab Green marks
 // ready / focus / committed, amber explains a colour contract, rose is for
@@ -122,6 +127,54 @@ describe('raw lab accent grammar', () => {
     // green is left only to the focus ring.
     expect(exportPill('idle')).not.toMatch(/bg-lf-green/)
     expect(exportPill('preview-done')).not.toMatch(/bg-lf-green/)
+  })
+
+  it('gives Lab Green to taking a compiled file the target reproduces, never an approximate one', async () => {
+    seedRawToolStore({ lookTitle: 'Warm', activeIntensity: 1 })
+    const active = testActiveLook({ title: 'Warm' })
+    if (active.state.kind !== 'look') throw new Error('expected a look')
+    const page = lookPageState({
+      ...active,
+      libraryId: active.state.record.look_sha256,
+    })
+    for (const verdict of ['exact', 'close', 'approximate'] as const) {
+      const { container } = render(
+        <LookCompileSection
+          page={page}
+          disabled={false}
+          density="pointer"
+          commands={{
+            onLookCompile: async (order) => ({
+              kind: 'compiled',
+              order,
+              report: {
+                report_sha256: 'r'.repeat(64),
+                verdict,
+                pipeline: null,
+              } as unknown as LookFidelityReport,
+              artifact: {
+                bytes: new Uint8Array(1),
+                sha256: 'b'.repeat(64),
+                mediaType: 'text/plain',
+                filename: 'WARM.CUBE',
+              },
+            }),
+            onCompiledTake: vi.fn(),
+          }}
+        />,
+      )
+      await act(async () => {
+        fireEvent.click(
+          container.querySelector('[data-raw-look-compile-action="compile"]')!,
+        )
+      })
+      const download = container.querySelector(
+        '[data-raw-look-compile-action="download"]',
+      )!.outerHTML
+      if (verdict === 'approximate') expect(download).not.toMatch(/bg-lf-green/)
+      else expect(download, verdict).toMatch(/bg-lf-green\b(?!-)/)
+      cleanup()
+    }
   })
 
   it('lights the engine readiness dot Lab Green only once the engine is ready', () => {

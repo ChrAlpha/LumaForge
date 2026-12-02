@@ -753,7 +753,9 @@ describe('mobileLooksSheet', () => {
       await userEvent.click(screen.getByRole('button', { name: /^Warm Fade/ }))
       const dialog = screen.getByRole('dialog')
       expect(dialog).toHaveAttribute('data-mobile-looks-view', 'look')
-      expect(within(dialog).getByRole('heading')).toHaveTextContent('Warm Fade')
+      expect(
+        within(dialog).getByRole('heading', { level: 2 }),
+      ).toHaveTextContent('Warm Fade')
 
       await userEvent.click(
         screen.getByRole('button', { name: 'Back to your looks' }),

@@ -1,3 +1,4 @@
+import type { CompiledArtifact } from '~/lib/looks/look-compile'
 import type { LookExport } from '~/lib/looks/look-library'
 
 interface DownloadEnvironment {
@@ -48,4 +49,17 @@ export function downloadLookExport(
       'application/json',
       environment,
     )
+}
+
+/** Save a compiled artifact under the name its target delivers it under. */
+export function downloadCompiledArtifact(
+  artifact: CompiledArtifact,
+  environment: DownloadEnvironment = {},
+): void {
+  save(
+    artifact.bytes as BlobPart,
+    artifact.filename,
+    artifact.mediaType,
+    environment,
+  )
 }

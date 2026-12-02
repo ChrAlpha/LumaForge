@@ -1,0 +1,258 @@
+import type { LookFidelityReport } from '@lumaforge/look-compiler'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+
+import type { LookPageState } from '../../services/look/active-look'
+import { lookPageState } from '../../services/look/active-look'
+import type {
+  CompileOrder,
+  CompileOutcome,
+} from '../../services/look/compile-look'
+import { setColorIntent } from '../../state/workflow.atoms'
+import { testActiveLook } from '../../test-support/builders'
+import { seedRawToolStore } from '../raw-tool-surface.fixture'
+import type { RawToolCommands } from '../RawWorkflowContext'
+import { LookCompileSection } from './LookCompileSection'
+
+/** The page of a look the library keeps, or of a candidate. */
+function page(kept = true): LookPageState {
+  const active = testActiveLook({ title: 'Warm Fade' })
+  if (active.state.kind !== 'look') throw new Error('expected a look')
+  return lookPageState({
+    ...active,
+    libraryId: kept ? active.state.record.look_sha256 : null,
+  })
+}
+
+function report(
+  verdict: LookFidelityReport['verdict'],
+  p50 = 0.12,
+  p95 = 0.48,
+): LookFidelityReport {
+  return {
+    report_sha256: 'r'.repeat(64),
+    verdict,
+    pipeline: {
+      overall: { n: 847, p50, p95, p99: p95, max: p95, mean: p50 },
+      classes: {},
+      model: { id: 'acr-rgbtable-display', version: 1, validation: 'spec' },
+    },
+  } as unknown as LookFidelityReport
+}
+
+const artifact = {
+  bytes: new Uint8Array(1),
+  sha256: 'b'.repeat(64),
+  mediaType: 'text/plain',
+  filename: 'WARMFADE.CUBE',
+}
+
+/** Commands whose compiles the test settles. */
+function commands() {
+  const pending: Array<{
+    order: CompileOrder
+    signal?: AbortSignal
+    resolve: (outcome: CompileOutcome) => void
+    reject: (error: Error) => void
+  }> = []
+  const value = {
+    onLookCompile: vi.fn(
+      (order: CompileOrder, signal?: AbortSignal) =>
+        new Promise<CompileOutcome>((resolve, reject) => {
+          pending.push({ order, signal, resolve, reject })
+        }),
+    ),
+    onCompiledTake: vi.fn(),
+  } satisfies Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
+  /** Settle the newest compile with the outcome built for its order. */
+  const settle = async (build: (order: CompileOrder) => CompileOutcome) => {
+    const last = pending.at(-1)!
+    await act(async () => last.resolve(build(last.order)))
+  }
+  return { value, pending, settle }
+}
+
+const section = () =>
+  document.querySelector<HTMLElement>('[data-raw-look-compile]')!
+const action = (name: string) =>
+  document.querySelector<HTMLButtonElement>(
+    `[data-raw-look-compile-action="${name}"]`,
+  )
+
+function renderSection(
+  props: { page?: LookPageState; disabled?: boolean } = {},
+) {
+  seedRawToolStore({ lookTitle: 'Warm Fade', activeIntensity: 0.6 })
+  const fake = commands()
+  const view = render(
+    <LookCompileSection
+      page={props.page ?? page()}
+      disabled={props.disabled ?? false}
+      commands={fake.value}
+      density="pointer"
+    />,
+  )
+  return { ...fake, view }
+}
+
+describe('the compile section', () => {
+  it('asks for Keep before a candidate compiles', () => {
+    renderSection({ page: page(false) })
+    expect(screen.getByText('Keep this look to compile it.')).toBeTruthy()
+    expect(action('compile')).toBeNull()
+  })
+
+  it('compiles the kept look at the page strength for the chosen target and options', () => {
+    const { value } = renderSection()
+    expect(
+      screen.getByText(
+        'Make a file a camera or Camera Raw applies: this look at 60%. Adjust edits are not in the file.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Camera Raw profile (.xmp)' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: '64³' }))
+    fireEvent.click(action('compile')!)
+    const page_ = page()
+    expect(value.onLookCompile).toHaveBeenCalledWith(
+      {
+        lookSha256: page_.libraryId,
+        title: 'Warm Fade',
+        intensity: 0.6,
+        targetId: 'adobe-rgbtable-xmp',
+        options: { grid: 64 },
+      },
+      expect.any(AbortSignal),
+    )
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'running')
+  })
+
+  it('shows the verdict, stats and model before the download, and takes an exact file at once', async () => {
+    const { value, settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('exact'),
+      artifact,
+      order,
+    }))
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'compiled')
+    expect(
+      document.querySelector('[data-compile-verdict="exact"]'),
+    ).toHaveTextContent('Exact')
+    expect(screen.getByText('ΔE00 p50 0.12 · p95 0.48')).toBeTruthy()
+    expect(screen.getByText('Target model: specified')).toBeTruthy()
+    const download = screen.getByRole('button', {
+      name: 'Download WARMFADE.CUBE',
+    })
+    fireEvent.click(download)
+    expect(value.onCompiledTake).toHaveBeenCalledOnce()
+    expect(value.onCompiledTake.mock.calls[0][0]).toMatchObject({ artifact })
+  })
+
+  it('downloads an approximate file only after its confirmation', async () => {
+    const { value, settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('approximate', 1.8, 4.2),
+      artifact,
+      order,
+    }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Download approximate WARMFADE.CUBE…',
+      }),
+    )
+    expect(value.onCompiledTake).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(
+        'This file only approximates the look (p95 4.20). Download it anyway?',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(action('dismiss')!)
+    expect(action('confirm')).toBeNull()
+
+    fireEvent.click(action('download')!)
+    fireEvent.click(action('confirm')!)
+    expect(value.onCompiledTake).toHaveBeenCalledOnce()
+  })
+
+  it('offers no file for a refused compile, and says why', async () => {
+    const { settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'refused',
+      reason: 'fidelity',
+      message: 'Too far.',
+      report: report('refused', 3, 9),
+      order,
+    }))
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'refused')
+    expect(
+      document.querySelector('[data-compile-verdict="refused"]'),
+    ).toBeTruthy()
+    expect(action('download')).toBeNull()
+    expect(
+      screen.getByText(
+        'The file would miss the look by more than the target allows, so none is made.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('drops a result, and cancels a running compile, once the strength or the choice changes', async () => {
+    const { pending, settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('close'),
+      artifact,
+      order,
+    }))
+    act(() => setColorIntent((intent) => ({ ...intent, intensity: 0.5 })))
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'idle')
+    expect(action('download')).toBeNull()
+
+    fireEvent.click(action('compile')!)
+    const running = pending.at(-1)!
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Camera Raw profile (.xmp)' }),
+    )
+    expect(running.signal?.aborted).toBe(true)
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'idle')
+    // A late answer for the old order changes nothing.
+    await act(async () =>
+      running.resolve({
+        kind: 'compiled',
+        report: report('exact'),
+        artifact,
+        order: running.order,
+      }),
+    )
+    expect(action('download')).toBeNull()
+  })
+
+  it('cancels on request, says when the compile itself failed, and holds while looks cannot change', async () => {
+    const { pending } = renderSection()
+    fireEvent.click(action('compile')!)
+    fireEvent.click(action('cancel')!)
+    expect(pending[0].signal?.aborted).toBe(true)
+    expect(section()).toHaveAttribute('data-raw-look-compile', 'idle')
+
+    fireEvent.click(action('compile')!)
+    await act(async () =>
+      pending.at(-1)!.reject(new Error('The compile worker stopped.')),
+    )
+    expect(
+      screen.getByText('The compile stopped: The compile worker stopped.'),
+    ).toBeTruthy()
+
+    const held = renderSection({ disabled: true })
+    expect(
+      held.view.container.querySelector(
+        '[data-raw-look-compile-action="compile"]',
+      ),
+    ).toBeDisabled()
+  })
+})

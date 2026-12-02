@@ -196,7 +196,9 @@ test('keeps a look on the phone: kept on add, tried until Keep, reopened, its co
   // its contract view, with the photo in view.
   await openPage(page, 'Plain')
   await expect(standing(page)).toHaveText('Kept')
-  await expect(sheet(page).getByRole('heading')).toHaveText('Plain')
+  await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText(
+    'Plain',
+  )
   await sheet(page).getByRole('button', { name: 'Change LUT contract' }).click()
   await expect(sheet(page)).toHaveCount(0)
   const editor = page.getByRole('region', { name: 'Plain: input' })
@@ -356,7 +358,9 @@ test('adds a catalog in the Looks sheet, lists it in full and loads a look from 
   ).toHaveAttribute('aria-pressed', 'true')
   // The look keeps the name its tile shows, not its entry document's.
   await openPage(page, 'Harbor Teal')
-  await expect(sheet(page).getByRole('heading')).toHaveText('Harbor Teal')
+  await expect(sheet(page).getByRole('heading', { level: 2 })).toHaveText(
+    'Harbor Teal',
+  )
   await expect(standing(page)).toHaveText('Not kept')
   expect(await storedLookContracts(page)).toEqual([])
 })

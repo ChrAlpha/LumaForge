@@ -197,7 +197,10 @@ image-editor assumptions.
 - `src/modules/raw-processor/components/tools/` is the desktop command rail:
   the look page (`src/modules/raw-processor/components/tools/look/LookPage.tsx`:
   the active look, where it stands against the library, its source,
-  identity, contract and renditions, Keep, Export, Remove and Clear), Adjust
+  identity, contract and renditions, Keep, Export, Remove and Clear, and
+  its Compile section,
+  `src/modules/raw-processor/components/shared/LookCompileSection.tsx`,
+  which the phone's look page shows too), Adjust
   (Tone, Color, and HSL sections), Transform, Compare, Export, File Facts,
   the contract status, contract browser and catalog source controls under
   `src/modules/raw-processor/components/tools/lut/`, and the rail's tool
@@ -303,7 +306,18 @@ image-editor assumptions.
   same bytes, with the newest such look. A contract change replaces a stored
   look in one transaction, and opening a look answers it with the source
   bytes it was rebuilt from. A database a newer build upgraded is reported
-  as needing a newer build. `src/lib/looks/look-access.ts` holds the engine
+  as needing a newer build. Version 2 also keeps, as `lmfg` does, every
+  report a compile made (`reports`, by `report_sha256`) and each artifact
+  the user took with its report (`compilations`, indexed by look and by
+  artifact); a contract kept over a look with compilations adds the new
+  look beside it instead of replacing it.
+  `src/lib/looks/look-compile.ts` compiles a stored look: it rebuilds the
+  look from its record and source, runs `compileLook` (an approximate
+  artifact is returned for the user to accept) and names the file as its
+  target delivers it. `src/lib/looks/look-compile.worker.ts` runs one
+  compile per worker for `src/lib/looks/look-compile-client.ts`, which ends
+  the worker with the answer or on cancel.
+  `src/lib/looks/look-access.ts` holds the engine
   and the library a page opens on mount and closes on unmount, and says why
   it holds none; while the library cannot open, looks resolve through the
   engine alone. The page's main
