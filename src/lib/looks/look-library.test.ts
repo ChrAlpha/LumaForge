@@ -104,7 +104,10 @@ async function writeRaw(
   db.close()
 }
 
-async function rawKeys(factory: IDBFactory, store: 'looks' | 'sources') {
+async function rawKeys(
+  factory: IDBFactory,
+  store: 'looks' | 'sources' | 'reports' | 'compilations',
+) {
   const db = await raw(factory)
   const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
     const request = db.transaction(store).objectStore(store).getAllKeys()
@@ -737,6 +740,96 @@ describe('the browser look library', () => {
     ).toMatchObject({ kind: 'look', status: 'quota-exceeded' })
     expect(await rawKeys(factory, 'looks')).toEqual([])
     expect(await rawKeys(factory, 'sources')).toEqual([])
+  })
+
+  it('upgrades a version 1 database in place, keeping its looks', async () => {
+    const factory = new IDBFactory()
+    const v1 = factory.open(LOOK_LIBRARY_DATABASE, 1)
+    v1.onupgradeneeded = () => {
+      v1.result.createObjectStore('looks')
+      v1.result.createObjectStore('sources')
+    }
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      v1.onsuccess = () => resolve(v1.result)
+      v1.onerror = () => reject(v1.error)
+    })
+    db.close()
+    const looks = await library(factory)
+    const record = await stored(looks, cube(metadata), 'display.cube')
+    expect(LOOK_LIBRARY_VERSION).toBe(2)
+    expect(await rawKeys(factory, 'looks')).toEqual([record.look_sha256])
+    expect(await rawKeys(factory, 'reports')).toEqual([])
+    expect(await rawKeys(factory, 'compilations')).toEqual([])
+  })
+
+  it('hands a compile the stored record and bytes, keeps each report once and records the artifacts taken', async () => {
+    const factory = new IDBFactory()
+    const looks = await library(factory)
+    const bytes = cube(metadata)
+    const record = await stored(looks, bytes, 'display.cube')
+    expect(await looks.readLook(record.look_sha256)).toEqual({
+      record,
+      source: { filename: 'display.cube', format: 'cube', bytes },
+    })
+    expect(await looks.readLook('0'.repeat(64))).toBeNull()
+
+    const report = { report_sha256: 'a'.repeat(64) } as never
+    await looks.storeReport(report)
+    await looks.storeReport(report)
+    expect(await rawKeys(factory, 'reports')).toEqual(['a'.repeat(64)])
+
+    const changes = vi.fn()
+    looks.subscribe(changes)
+    await looks.recordCompilation({
+      artifact_sha256: 'b'.repeat(64),
+      report_sha256: 'a'.repeat(64),
+      look_sha256: record.look_sha256,
+      target_id: 'adobe-rgbtable-xmp',
+      filename: 'Display.xmp',
+    })
+    expect(await rawKeys(factory, 'compilations')).toEqual([
+      `${'b'.repeat(64)}:${'a'.repeat(64)}`,
+    ])
+    expect(changes).toHaveBeenCalledOnce()
+  })
+
+  it('keeps a look artifacts were compiled from beside the look its new contract makes', async () => {
+    const factory = new IDBFactory()
+    const looks = await library(factory)
+    const bytes = cube(['TITLE "V-Log to Rec709"'])
+    const first = await looks.add({
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('bt709'),
+    })
+    if (first.kind !== 'look') throw new Error(first.kind)
+    expect(first.replaced).toBeNull()
+    await looks.recordCompilation({
+      artifact_sha256: 'b'.repeat(64),
+      report_sha256: 'a'.repeat(64),
+      look_sha256: first.record.look_sha256,
+      target_id: 'panasonic-lumix-cube',
+      filename: 'VLOGTO.CUBE',
+    })
+    const changed = await looks.replace(first.record.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('srgb'),
+    })
+    if (changed.kind !== 'look') throw new Error(changed.kind)
+    expect(changed.replaced).toBe('compiled')
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [first.record.look_sha256, changed.record.look_sha256].toSorted(),
+    )
+    // A look nothing was compiled from is replaced as before.
+    const again = await looks.replace(changed.record.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('bt709'),
+    })
+    if (again.kind !== 'look') throw new Error(again.kind)
+    expect(again.replaced).toBe('removed')
+    expect(await rawKeys(factory, 'looks')).toEqual([first.record.look_sha256])
   })
 
   it('tells other tabs about changes, closes when a newer tab upgrades, and refuses a newer database', async () => {

@@ -1,6 +1,7 @@
 import type {
   ContractFile,
   IngestRefusal,
+  LookFidelityReport,
   LookFileFormat,
 } from '@lumaforge/look-compiler'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
@@ -20,18 +21,24 @@ import type {
 import { createWorkerLookEngine } from './look-engine-client'
 
 /**
- * The browser look library: the `lumaforge.look.v1` records `lmfg` writes and
- * their original source bytes, in one IndexedDB database. This is deployed
- * user data; its reader stays while the data can exist. A change to what the
- * stores hold bumps the version.
+ * The browser look library: the `lumaforge.look.v1` records `lmfg` writes,
+ * their original source bytes, and, as `lmfg` keeps them, the fidelity
+ * reports compiles made and the artifacts the user took, in one IndexedDB
+ * database. This is deployed user data; its reader stays while the data can
+ * exist. A change to what the stores hold bumps the version, and an upgrade
+ * adds what an older version lacks.
  */
 export const LOOK_LIBRARY_DATABASE = 'lumaforge-looks'
-export const LOOK_LIBRARY_VERSION = 1
+export const LOOK_LIBRARY_VERSION = 2
 /** Every tab with the library open relists when another tab changes it. */
 export const LOOK_LIBRARY_CHANNEL = 'lumaforge-looks'
 
 const LOOKS = 'looks'
 const SOURCES = 'sources'
+const REPORTS = 'reports'
+const COMPILATIONS = 'compilations'
+/** The `compilations` indexes: by the look compiled, and by the artifact. */
+const BY_LOOK = 'look'
 
 /** A `looks` value, keyed by `look_sha256`. The record is read back through `parseLookRecord`. */
 interface StoredLook {
@@ -44,6 +51,27 @@ interface StoredSource {
   readonly filename: string
   readonly format: LookFileFormat
   readonly bytes: ArrayBuffer
+}
+
+/** A `reports` value, keyed by `report_sha256`: a `lumaforge.look-fidelity.v1` report. */
+interface StoredReport {
+  readonly report: unknown
+  readonly added_at: number
+}
+
+/**
+ * An artifact the user took from a compile, with the report it was taken
+ * under: the browser's record of `lmfg`'s accepted compilation. A
+ * `compilations` value, keyed by `<artifact_sha256>:<report_sha256>`.
+ */
+export interface Compilation {
+  readonly artifact_sha256: string
+  readonly report_sha256: string
+  readonly look_sha256: string
+  readonly target_id: string
+  /** The name the artifact was delivered under. */
+  readonly filename: string
+  readonly accepted_at: number
 }
 
 /** A stored record as this build reads it. */
@@ -105,7 +133,14 @@ export type StorageStatus =
  * and what the library holds for it now; or why the bytes are not a look.
  */
 export type AddOutcome =
-  | (SourceLook & { readonly status: StorageStatus })
+  | (SourceLook & {
+      readonly status: StorageStatus
+      /**
+       * For a replace: the look it replaces was removed, or stays because
+       * artifacts were compiled from it; null when nothing was replaced.
+       */
+      readonly replaced: 'removed' | 'compiled' | null
+    })
   | Exclude<IngestResult, { kind: 'look' }>
 
 export type OpenOutcome =
@@ -146,7 +181,8 @@ export interface LookLibrary {
   add: (request: IngestRequest) => Promise<AddOutcome>
   /**
    * Store the look a source resolves to and remove the look it replaces (a
-   * contract change), in one transaction.
+   * contract change), in one transaction. A look artifacts were compiled
+   * from stays beside its replacement: its compilations name it.
    */
   replace: (
     replacedSha256: string,
@@ -155,6 +191,19 @@ export interface LookLibrary {
   open: (lookSha256: string) => Promise<OpenOutcome>
   remove: (lookSha256: string) => Promise<RemoveOutcome>
   exportLook: (lookSha256: string) => Promise<LookExport | null>
+  /**
+   * A look's record and source bytes as stored, for a compile that rebuilds
+   * it itself; null unless this build reads the record and holds its source.
+   */
+  readLook: (
+    lookSha256: string,
+  ) => Promise<{ record: LookRecord; source: StoredSourceBytes } | null>
+  /** Keep a report a compile made, once per digest. */
+  storeReport: (report: LookFidelityReport) => Promise<void>
+  /** Record an artifact the user took, under the report it was taken with. */
+  recordCompilation: (
+    compilation: Omit<Compilation, 'accepted_at'>,
+  ) => Promise<void>
   /** Called after any change, in this tab or another. */
   subscribe: (listener: () => void) => () => void
   close: () => void
@@ -259,6 +308,13 @@ export async function openLookLibrary(
         upgrading.createObjectStore(LOOKS)
       if (!upgrading.objectStoreNames.contains(SOURCES))
         upgrading.createObjectStore(SOURCES)
+      if (!upgrading.objectStoreNames.contains(REPORTS))
+        upgrading.createObjectStore(REPORTS)
+      if (!upgrading.objectStoreNames.contains(COMPILATIONS)) {
+        const compilations = upgrading.createObjectStore(COMPILATIONS)
+        compilations.createIndex(BY_LOOK, 'look_sha256')
+        compilations.createIndex('artifact', 'artifact_sha256')
+      }
     }
     db = await requested(opening)
   } catch (error) {
@@ -328,8 +384,9 @@ export async function openLookLibrary(
 
   /**
    * Write a resolved look and its source in one transaction, and remove the
-   * record it replaces, unless this build cannot read that record. A source
-   * stays while any other record uses it, or might.
+   * record it replaces, unless this build cannot read that record or
+   * artifacts were compiled from it. A source stays while any other record
+   * uses it, or might.
    */
   async function store(
     resolved: SourceLook,
@@ -342,23 +399,35 @@ export async function openLookLibrary(
       replacedSha256 !== undefined && replacedSha256 !== record.look_sha256
         ? replacedSha256
         : undefined
-    const transaction = db.transaction([LOOKS, SOURCES], 'readwrite')
+    const transaction = db.transaction(
+      [LOOKS, SOURCES, COMPILATIONS],
+      'readwrite',
+    )
     const looks = transaction.objectStore(LOOKS)
     const sources = transaction.objectStore(SOURCES)
     const outcome = completed(transaction)
     outcome.catch(() => {})
     try {
-      const [existing, storedSource, replaced] = await Promise.all([
-        requested(looks.get(record.look_sha256)) as Promise<
-          StoredLook | undefined
-        >,
-        requested(sources.getKey(sourceSha256)),
-        replacing === undefined
-          ? undefined
-          : (requested(looks.get(replacing)) as Promise<
-              StoredLook | undefined
-            >),
-      ])
+      const [existing, storedSource, replaced, compiledFrom] =
+        await Promise.all([
+          requested(looks.get(record.look_sha256)) as Promise<
+            StoredLook | undefined
+          >,
+          requested(sources.getKey(sourceSha256)),
+          replacing === undefined
+            ? undefined
+            : (requested(looks.get(replacing)) as Promise<
+                StoredLook | undefined
+              >),
+          replacing === undefined
+            ? 0
+            : requested(
+                transaction
+                  .objectStore(COMPILATIONS)
+                  .index(BY_LOOK)
+                  .count(replacing),
+              ),
+        ])
       let status: Exclude<StorageStatus, 'quota-exceeded'>
       if (!existing) status = 'stored'
       else if (
@@ -388,7 +457,8 @@ export async function openLookLibrary(
       const removes =
         replacing !== undefined &&
         replaced !== undefined &&
-        classify(replaced.record).state !== 'needs-newer'
+        classify(replaced.record).state !== 'needs-newer' &&
+        compiledFrom === 0
       if (removes) {
         looks.delete(replacing)
         const replacedSource = storedSourceSha256(replaced.record)
@@ -406,11 +476,20 @@ export async function openLookLibrary(
         refused.delete(record.look_sha256)
       if (removes) refused.delete(replacing)
       if (status === 'stored' || status === 'repaired' || removes) changed()
-      return { ...resolved, status }
+      return {
+        ...resolved,
+        status,
+        replaced: removes
+          ? 'removed'
+          : replacing !== undefined && compiledFrom > 0
+            ? 'compiled'
+            : null,
+      }
     } catch (error) {
       abortQuietly(transaction)
       await outcome.catch(() => {})
-      if (isQuotaError(error)) return { ...resolved, status: 'quota-exceeded' }
+      if (isQuotaError(error))
+        return { ...resolved, status: 'quota-exceeded', replaced: null }
       throw error
     }
   }
@@ -506,7 +585,8 @@ export async function openLookLibrary(
       if (result.kind === 'look') return store(result, request)
       if (result.kind === 'unconfirmed' && !request.contract) {
         const held = await newestFromSource(result.inspection.sha256)
-        if (held?.kind === 'look') return { ...held, status: 'same-source' }
+        if (held?.kind === 'look')
+          return { ...held, status: 'same-source', replaced: null }
       }
       return result
     },
@@ -592,6 +672,47 @@ export async function openLookLibrary(
         contract:
           record && (await engine.contractFile(record.identity.contract)),
       }
+    },
+
+    async readLook(lookSha256) {
+      const pair = await readPair(lookSha256)
+      if (!pair?.source) return null
+      const classified = classify(pair.stored.record)
+      if (classified.state !== 'ok') return null
+      return {
+        record: classified.record,
+        source: {
+          filename: pair.source.filename,
+          format: pair.source.format,
+          bytes: new Uint8Array(pair.source.bytes),
+        },
+      }
+    },
+
+    async storeReport(report) {
+      const transaction = db.transaction(REPORTS, 'readwrite')
+      const outcome = completed(transaction)
+      const reports = transaction.objectStore(REPORTS)
+      // A digest names one report: the first copy stays.
+      if ((await requested(reports.getKey(report.report_sha256))) === undefined)
+        reports.put(
+          { report, added_at: Date.now() } satisfies StoredReport,
+          report.report_sha256,
+        )
+      await outcome
+    },
+
+    async recordCompilation(compilation) {
+      const transaction = db.transaction(COMPILATIONS, 'readwrite')
+      const outcome = completed(transaction)
+      transaction
+        .objectStore(COMPILATIONS)
+        .put(
+          { ...compilation, accepted_at: Date.now() } satisfies Compilation,
+          `${compilation.artifact_sha256}:${compilation.report_sha256}`,
+        )
+      await outcome
+      changed()
     },
 
     subscribe(listener) {
