@@ -743,6 +743,14 @@ describe('the browser look library', () => {
   })
 
   it('upgrades a version 1 database in place, keeping its looks', async () => {
+    // A look as a version 1 build stored it.
+    const bytes = cube(metadata)
+    const ingested = await createLookEngine().ingest({
+      bytes,
+      filename: 'display.cube',
+    })
+    if (ingested.kind !== 'look') throw new Error(ingested.kind)
+    const { record } = ingested
     const factory = new IDBFactory()
     const v1 = factory.open(LOOK_LIBRARY_DATABASE, 1)
     v1.onupgradeneeded = () => {
@@ -753,11 +761,33 @@ describe('the browser look library', () => {
       v1.onsuccess = () => resolve(v1.result)
       v1.onerror = () => reject(v1.error)
     })
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(['looks', 'sources'], 'readwrite')
+      transaction
+        .objectStore('looks')
+        .put({ record, added_at: 1 }, record.look_sha256)
+      transaction.objectStore('sources').put(
+        {
+          filename: 'display.cube',
+          format: 'cube',
+          bytes: bytes.slice().buffer,
+        },
+        sourceOf(record),
+      )
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
     db.close()
+
     const looks = await library(factory)
-    const record = await stored(looks, cube(metadata), 'display.cube')
     expect(LOOK_LIBRARY_VERSION).toBe(2)
-    expect(await rawKeys(factory, 'looks')).toEqual([record.look_sha256])
+    expect(await looks.list()).toMatchObject([
+      { state: 'ok', lookSha256: record.look_sha256, addedAt: 1 },
+    ])
+    expect(await looks.open(record.look_sha256)).toMatchObject({
+      kind: 'look',
+      record: { look_sha256: record.look_sha256 },
+    })
     expect(await rawKeys(factory, 'reports')).toEqual([])
     expect(await rawKeys(factory, 'compilations')).toEqual([])
   })
