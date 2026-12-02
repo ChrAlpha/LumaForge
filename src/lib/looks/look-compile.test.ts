@@ -44,7 +44,6 @@ function request(
     targetId: 'adobe-rgbtable-xmp',
     options: {},
     intensity: 1,
-    title: 'Warm Fade',
     ...patch,
   }
 }
@@ -55,7 +54,6 @@ describe('compiling a stored look', () => {
     const answer = await compileStoredLook(request(kept))
     if (answer.kind !== 'compiled') throw new Error(answer.message)
     expect(answer.artifact.filename).toBe('Warm-Fade.xmp')
-    expect(answer.artifact.mediaType).toBe('application/rdf+xml')
     // The report is the compiler's own, readable on any surface.
     expect(parseLookFidelityReport(answer.report)).toEqual({
       ok: true,
@@ -93,6 +91,68 @@ describe('compiling a stored look', () => {
     )
     if (answer.kind !== 'compiled') throw new Error(answer.message)
     expect(answer.report.target.options).toMatchObject({ grid: 64 })
+  })
+
+  it('refuses a bake that misses the look, with the report that says so', async () => {
+    const text = [
+      ...DISPLAY,
+      createTestCube('Steps').replaceAll(
+        /^([\d.]+) ([\d.]+) ([\d.]+)$/gm,
+        (_, r: string, g: string, b: string) =>
+          [r, g, b]
+            .map((v) => (Math.round(Number(v) * 3) / 3).toFixed(6))
+            .join(' '),
+      ),
+    ].join('\n')
+    const bytes = new TextEncoder().encode(text)
+    const ingested = await createLookEngine().ingest({
+      bytes,
+      filename: 'steps.cube',
+    })
+    if (ingested.kind !== 'look') throw new Error(ingested.kind)
+    const answer = await compileStoredLook({
+      record: ingested.record,
+      source: { bytes, filename: 'steps.cube', format: ingested.format },
+      targetId: 'panasonic-lumix-cube',
+      options: {},
+      intensity: 1,
+    })
+    expect(answer).toMatchObject({
+      kind: 'refused',
+      reason: 'fidelity',
+      report: { verdict: 'refused', artifact: { sha256: expect.any(String) } },
+    })
+  })
+
+  it('refuses a look the target cannot take, measuring the look alone', async () => {
+    const bytes = new TextEncoder().encode(createTestCube('PQ Grade'))
+    const ingested = await createLookEngine().ingest({
+      bytes,
+      filename: 'pq-grade.cube',
+      contract: {
+        role: 'combined-look-output',
+        inputProfile: 'rec2100-pq',
+        outputGamut: 'srgb-rec709',
+        outputTransfer: 'srgb',
+        outputRange: 'full',
+      },
+    })
+    if (ingested.kind !== 'look') throw new Error(ingested.kind)
+    const answer = await compileStoredLook({
+      record: ingested.record,
+      source: { bytes, filename: 'pq-grade.cube', format: ingested.format },
+      targetId: 'panasonic-lumix-cube',
+      options: {},
+      intensity: 1,
+    })
+    expect(answer).toMatchObject({
+      kind: 'refused',
+      reason: 'unsupported-input',
+      report: {
+        artifact: null,
+        labels: expect.arrayContaining(['unsupported-input']),
+      },
+    })
   })
 
   it('refuses a look whose stored source no longer rebuilds it', async () => {

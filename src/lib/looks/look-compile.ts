@@ -18,15 +18,12 @@ export interface LookCompileRequest {
   readonly options: Readonly<Record<string, string | number>>
   /** The look strength baked into the artifact. */
   readonly intensity: number
-  /** The title the artifact and its delivered name carry. */
-  readonly title: string
 }
 
 /** A compiled artifact, with the name its target delivers it under. */
 export interface CompiledArtifact {
   readonly bytes: Uint8Array
   readonly sha256: string
-  readonly mediaType: string
   readonly filename: string
 }
 
@@ -54,7 +51,8 @@ export type LookCompileAnswer =
  * Compile a stored look for a target, as `lmfg look compile` does: the look
  * is rebuilt from its source under its recorded contract, which must
  * reproduce its recorded `look_sha256`, then fitted, encoded, decoded and
- * measured against its reference render. An approximate artifact is
+ * measured against its reference render. The artifact and its delivered
+ * name carry the record's title, as `lmfg`'s do. An approximate artifact is
  * returned with its verdict; accepting it is the user's call.
  */
 export async function compileStoredLook(
@@ -81,7 +79,7 @@ export async function compileStoredLook(
     rebuilt.look,
     target,
     {
-      title: request.title,
+      title: request.record.title,
       intensity: request.intensity,
       acceptApproximate: true,
       targetOptions: request.options,
@@ -100,11 +98,15 @@ export async function compileStoredLook(
   const { delivery } = target
   const filename =
     delivery.kind === 'card-root'
-      ? delivery.cardFilename(request.title, compiled.artifact.sha256)
-      : delivery.filename(request.title, request.record.look_sha256)
+      ? delivery.cardFilename(request.record.title, compiled.artifact.sha256)
+      : delivery.filename(request.record.title, request.record.look_sha256)
   return {
     kind: 'compiled',
     report: compiled.report,
-    artifact: { ...compiled.artifact, filename },
+    artifact: {
+      bytes: compiled.artifact.bytes,
+      sha256: compiled.artifact.sha256,
+      filename,
+    },
   }
 }
