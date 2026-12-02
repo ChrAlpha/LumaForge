@@ -128,6 +128,7 @@ export function DesktopRawToolSurface() {
             <div className="mt-3 pt-3 shadow-[inset_0_1px_0_oklch(0.96_0.006_255/0.06)]">
               <LookCompileSection
                 page={props.lookPage}
+                libraryOpen={props.lookLibrary.status === 'ready'}
                 disabled={lookChangeDisabled}
                 commands={commands}
                 density="pointer"

@@ -28,10 +28,19 @@ function report(
   verdict: LookFidelityReport['verdict'],
   p50 = 0.12,
   p95 = 0.48,
+  file: Pick<LookFidelityReport, 'labels'> & {
+    options?: LookFidelityReport['target']['options']
+  } = { labels: [] },
 ): LookFidelityReport {
   return {
     report_sha256: 'r'.repeat(64),
     verdict,
+    target: {
+      id: 'adobe-rgbtable-xmp',
+      version: 1,
+      options: file.options ?? {},
+    },
+    labels: file.labels,
     pipeline: {
       overall: { n: 847, p50, p95, p99: p95, max: p95, mean: p50 },
       classes: {},
@@ -79,13 +88,18 @@ const action = (name: string) =>
   )
 
 function renderSection(
-  props: { page?: LookPageState; disabled?: boolean } = {},
+  props: {
+    page?: LookPageState
+    libraryOpen?: boolean
+    disabled?: boolean
+  } = {},
 ) {
   seedRawToolStore({ lookTitle: 'Warm Fade', activeIntensity: 0.6 })
   const fake = commands()
   const view = render(
     <LookCompileSection
       page={props.page ?? page()}
+      libraryOpen={props.libraryOpen ?? true}
       disabled={props.disabled ?? false}
       commands={fake.value}
       density="pointer"
@@ -96,9 +110,18 @@ function renderSection(
 }
 
 describe('the compile section', () => {
-  it('asks for Keep before a candidate compiles', () => {
-    renderSection({ page: page(false) })
+  it('asks for Keep before a candidate compiles, or says the library cannot keep it', () => {
+    const asked = renderSection({ page: page(false) })
     expect(screen.getByText('Keep this look to compile it.')).toBeTruthy()
+    expect(action('compile')).toBeNull()
+    asked.view.unmount()
+
+    renderSection({ page: page(false), libraryOpen: false })
+    expect(
+      screen.getByText(
+        'Compiling needs the look library, which is not open in this browser.',
+      ),
+    ).toBeTruthy()
     expect(action('compile')).toBeNull()
   })
 
@@ -109,9 +132,7 @@ describe('the compile section', () => {
         'Make a file a camera or Camera Raw applies: this look at 60%. Adjust edits are not in the file.',
       ),
     ).toBeTruthy()
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Camera Raw profile (.xmp)' }),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Camera Raw (.xmp)' }))
     fireEvent.click(screen.getByRole('button', { name: '64³' }))
     fireEvent.click(action('compile')!)
     const page_ = page()
@@ -148,6 +169,39 @@ describe('the compile section', () => {
     fireEvent.click(download)
     expect(value.onCompiledTake).toHaveBeenCalledOnce()
     expect(value.onCompiledTake.mock.calls[0][0]).toMatchObject({ artifact })
+  })
+
+  it('says what to know about the file before it is taken, on screen and in the live region', async () => {
+    const { settle } = renderSection()
+    fireEvent.click(screen.getByRole('button', { name: 'Camera Raw (.xmp)' }))
+    fireEvent.click(screen.getByRole('button', { name: '64³' }))
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('close', 0.12, 0.48, {
+        options: { grid: 17 },
+        labels: ['ideal-capture', 'amount-differs-from-strength'],
+      }),
+      artifact,
+      order,
+    }))
+    const notes = [
+      "The file keeps this look's own 17³ table.",
+      "Camera Raw's Amount slider blends differently from this page's strength.",
+    ]
+    expect(
+      Array.from(document.querySelectorAll('[data-compile-note]'), (note) => note.textContent),
+    ).toEqual(notes)
+    expect(
+      document.querySelector('[data-raw-look-compile-status]'),
+    ).toHaveTextContent(
+      [
+        'Close.',
+        'ΔE00 p50 0.12 · p95 0.48.',
+        'Target model: specified.',
+        ...notes,
+      ].join(' '),
+    )
   })
 
   it('downloads an approximate file only after its confirmation', async () => {
@@ -215,9 +269,7 @@ describe('the compile section', () => {
 
     fireEvent.click(action('compile')!)
     const running = pending.at(-1)!
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Camera Raw profile (.xmp)' }),
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Camera Raw (.xmp)' }))
     expect(running.signal?.aborted).toBe(true)
     expect(section()).toHaveAttribute('data-raw-look-compile', 'idle')
     // A late answer for the old order changes nothing.
@@ -274,7 +326,9 @@ describe('the compile section', () => {
       order,
     }))
     expect(action('download')).toHaveFocus()
-    expect(status).toHaveTextContent('Approximate. ΔE00 p50 1.80 · p95 4.20')
+    expect(status).toHaveTextContent(
+      'Approximate. ΔE00 p50 1.80 · p95 4.20. Target model: specified.',
+    )
 
     fireEvent.click(action('download')!)
     expect(action('confirm')).toHaveFocus()
@@ -312,9 +366,7 @@ describe('the compile section', () => {
       report: report('refused', 3, 9),
       order,
     }))
-    expect(
-      screen.getByRole('button', { name: 'LUMIX Photo Style (.CUBE)' }),
-    ).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'LUMIX (.CUBE)' })).toHaveFocus()
   })
 
   it.each([
@@ -349,7 +401,7 @@ describe('the compile section', () => {
         reason: 'library',
         order,
       }),
-      copy: 'The look library is not open in this browser.',
+      copy: 'Compiling needs the look library, which is not open in this browser.',
       retry: true,
     },
     {

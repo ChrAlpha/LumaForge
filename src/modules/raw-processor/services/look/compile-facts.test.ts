@@ -1,11 +1,14 @@
+import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import { COMPILE_TARGETS, compileTargetById } from '@lumaforge/look-compiler'
 import { describe, expect, it } from 'vitest'
 
 import {
   CAMERA_RAW_GRIDS,
+  compileReportFacts,
   compileTargetOptions,
   PAGE_COMPILE_TARGETS,
 } from './compile-facts'
+import type { CompileOrder } from './compile-look'
 
 // The page offers what the compiler declares; its main thread cannot read
 // the registry, so these hold the page's copy to it.
@@ -28,6 +31,56 @@ describe('the compile choices a page offers', () => {
     expect(compileTargetOptions('panasonic-lumix-cube', 64)).toEqual({})
     expect(
       Object.keys(compileTargetById('panasonic-lumix-cube')!.options),
+    ).toEqual([])
+  })
+})
+
+describe('what a report says about its file', () => {
+  const order: CompileOrder = {
+    lookSha256: 'a'.repeat(64),
+    intensity: 1,
+    targetId: 'adobe-rgbtable-xmp',
+    options: { grid: 64 },
+  }
+  const report = (
+    verdict: LookFidelityReport['verdict'],
+    grid: number,
+    labels: readonly string[],
+  ) =>
+    ({
+      verdict,
+      target: { id: 'adobe-rgbtable-xmp', version: 1, options: { grid } },
+      labels,
+      pipeline: null,
+    }) as unknown as LookFidelityReport
+
+  it('names the grid a look kept over the one asked, and the labels the file carries', () => {
+    expect(
+      compileReportFacts(
+        report('exact', 17, [
+          'ideal-capture',
+          'model-unverified',
+          'requires-camera-raw-18.7',
+          'amount-differs-from-strength',
+        ]),
+        order,
+      ).notes,
+    ).toEqual([
+      { key: 'raw.look.compile.note.ownGrid', values: { size: 17 } },
+      { key: 'raw.look.compile.note.cameraRaw187' },
+      { key: 'raw.look.compile.note.amount' },
+    ])
+    expect(
+      compileReportFacts(report('close', 64, ['ideal-capture']), order).notes,
+    ).toEqual([])
+  })
+
+  it('says nothing about a file a refused report never makes', () => {
+    expect(
+      compileReportFacts(
+        report('refused', 17, ['requires-camera-raw-18.7']),
+        order,
+      ).notes,
     ).toEqual([])
   })
 })

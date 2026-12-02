@@ -6,7 +6,7 @@ import type {
 
 import type { MessageKey } from '~/lib/i18n'
 
-import type { CompileOutcome } from './compile-look'
+import type { CompileOrder, CompileOutcome } from './compile-look'
 
 /**
  * The targets a page compiles for, in the order it offers them. The page's
@@ -52,19 +52,53 @@ const MODEL_COPY: Record<
   unverified: 'raw.look.compile.model.unverified',
 }
 
-/** What a report says before any download: its verdict, how far, and how its model is known. */
+// The labels a target puts on the file itself: what the app that applies
+// it needs, or does differently. The others describe the measurement.
+const ARTIFACT_NOTE_COPY = new Map<string, MessageKey>([
+  ['requires-camera-raw-18.7', 'raw.look.compile.note.cameraRaw187'],
+  ['amount-differs-from-strength', 'raw.look.compile.note.amount'],
+])
+
+/** Something to know about a file before taking it. */
+export interface CompileNote {
+  readonly key: MessageKey
+  readonly values?: Readonly<Record<string, number>>
+}
+
+/** What a report says before any download: its verdict, how far, how its model is known, and what to know about the file. */
 export interface CompileReportFacts {
   readonly verdict: FidelityVerdict
   /** The pipeline's overall CIEDE2000 median and 95th percentile, to two places. */
   readonly p50: string | null
   readonly p95: string | null
   readonly model: MessageKey | null
+  readonly notes: readonly CompileNote[]
 }
 
 export function compileReportFacts(
   report: LookFidelityReport,
+  order: CompileOrder,
 ): CompileReportFacts {
   const overall = report.pipeline?.overall
+  const notes: CompileNote[] = []
+  // A refused report makes no file to say anything about.
+  if (report.verdict !== 'refused') {
+    // A look whose own nodes fit the table keeps them, whichever grid was asked.
+    const grid = report.target.options.grid
+    if (
+      typeof grid === 'number' &&
+      order.options.grid !== undefined &&
+      grid !== order.options.grid
+    )
+      notes.push({
+        key: 'raw.look.compile.note.ownGrid',
+        values: { size: grid },
+      })
+    for (const label of report.labels) {
+      const key = ARTIFACT_NOTE_COPY.get(label)
+      if (key) notes.push({ key })
+    }
+  }
   return {
     verdict: report.verdict,
     p50: overall ? overall.p50.toFixed(2) : null,
@@ -72,6 +106,7 @@ export function compileReportFacts(
     model: report.pipeline
       ? MODEL_COPY[report.pipeline.model.validation]
       : null,
+    notes,
   }
 }
 

@@ -85,7 +85,10 @@ function stepOf(compile: LookCompileView): Step {
 function reportFactsOf(compile: LookCompileView): CompileReportFacts | null {
   const { run } = compile
   if (run?.status !== 'done' || run.outcome.kind === 'unavailable') return null
-  return run.outcome.report && compileReportFacts(run.outcome.report)
+  return (
+    run.outcome.report &&
+    compileReportFacts(run.outcome.report, run.outcome.order)
+  )
 }
 
 /** What the section's one live region says for a step: read once, when it lands. */
@@ -96,23 +99,21 @@ function announcement(
   facts: CompileReportFacts | null,
 ): string {
   const { run } = compile
-  const verdict = facts
-    ? [
-        t(COMPILE_VERDICT_COPY[facts.verdict]),
-        facts.p50 && facts.p95
-          ? t('raw.look.compile.stats', { p50: facts.p50, p95: facts.p95 })
-          : null,
-      ]
-        .filter(Boolean)
-        .join('. ')
-    : null
+  const verdict = facts && [
+    t(COMPILE_VERDICT_COPY[facts.verdict]),
+    facts.p50 &&
+      facts.p95 &&
+      t('raw.look.compile.stats', { p50: facts.p50, p95: facts.p95 }),
+    facts.model && t(facts.model),
+    ...facts.notes.map((note) => t(note.key, note.values)),
+  ]
   switch (step) {
     case 'idle':
       return ''
     case 'running':
       return t('raw.look.compile.running')
     case 'compiled':
-      return verdict ?? ''
+      return sentences(verdict ?? [])
     case 'confirming':
       return t('raw.look.compile.confirmApproximate', { p95: facts?.p95 ?? '' })
     case 'failed':
@@ -125,9 +126,17 @@ function announcement(
         run?.status === 'done' && run.outcome.kind !== 'compiled'
           ? t(compileRefusalCopy(run.outcome))
           : ''
-      return [verdict, refusal].filter(Boolean).join('. ')
+      return sentences([...(verdict ?? []), refusal])
     }
   }
+}
+
+/** Parts read one after another, each closed as a sentence. */
+function sentences(parts: ReadonlyArray<string | null | false>): string {
+  return parts
+    .filter((part): part is string => Boolean(part))
+    .map((part) => (/[.。?？!！…]$/u.test(part) ? part : `${part}.`))
+    .join(' ')
 }
 
 /**
@@ -140,12 +149,15 @@ function announcement(
  */
 export function LookCompileSection({
   page,
+  libraryOpen,
   disabled,
   commands,
   density,
   headingLevel,
 }: {
   page: LookPageState
+  /** The look library is open: only a look it keeps compiles. */
+  libraryOpen: boolean
   /** Looks cannot change now (an export runs or holds the preview). */
   disabled: boolean
   commands: Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
@@ -216,7 +228,11 @@ export function LookCompileSection({
       </Heading>
       {page.standing !== 'kept' ? (
         <p className={clsxm('m-0', paint.text)}>
-          {t('raw.look.compile.keepFirst')}
+          {t(
+            libraryOpen
+              ? 'raw.look.compile.keepFirst'
+              : 'raw.look.compile.refused.library',
+          )}
         </p>
       ) : (
         <>
@@ -404,6 +420,15 @@ function CompileResult({
           {facts.model && <span>{t(facts.model)}</span>}
         </p>
       )}
+      {facts?.notes.map((note) => (
+        <p
+          key={note.key}
+          className={clsxm('m-0', paint.text)}
+          data-compile-note={note.key}
+        >
+          {t(note.key, note.values)}
+        </p>
+      ))}
       {outcome.kind !== 'compiled' ? (
         <>
           <p className={clsxm('m-0', paint.text)} data-compile-refusal>

@@ -141,6 +141,7 @@ describe('raw lab accent grammar', () => {
       const { container } = render(
         <LookCompileSection
           page={page}
+          libraryOpen
           disabled={false}
           density="pointer"
           headingLevel={4}
@@ -151,6 +152,8 @@ describe('raw lab accent grammar', () => {
               report: {
                 report_sha256: 'r'.repeat(64),
                 verdict,
+                target: { id: 'panasonic-lumix-cube', version: 1, options: {} },
+                labels: [],
                 pipeline: null,
               } as unknown as LookFidelityReport,
               artifact: {
