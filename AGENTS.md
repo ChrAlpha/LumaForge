@@ -537,9 +537,11 @@ variant:
   signals, records an unknown input range as effective full with the
   `input-range-assumed-full` assumption, and calls `validateLook`.
   `createRecipeLook` builds a display-sRGB look from the parametric
-  `recipe-rbf` operator in `packages/luma-color-runtime/src/recipe-rbf.ts`.
-  Its control points and grid size are its identity, and its table is
-  their bake, which executors read as they read a table. The
+  `recipe-rbf` operator in `packages/luma-color-runtime/src/recipe-rbf.ts`:
+  each point moves the colors near its source toward its target within a
+  fixed radius, and leaves the rest. Its control points and grid size are
+  its identity, and its table is their bake, which executors read as they
+  read a table. The
   public preview and export graph entries run this same check on each look
   they receive. `packages/luma-color-runtime/src/recipe-document.ts` reads
   the `lumaforge.recipe.v1` documents `lmfg` ingests as `recipe` file

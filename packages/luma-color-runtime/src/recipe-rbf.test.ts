@@ -6,7 +6,9 @@ import {
   createRecipeLook,
   createRowBandProcessor,
   createTableLook,
+  displaySrgbToOklch,
   NEUTRAL_USER_COLOR_INTENT,
+  oklchToDisplaySrgb,
   RECIPE_RBF_MAX_POINTS,
   recipeRbfIssues,
   recipeRbfTransform,
@@ -42,16 +44,6 @@ describe('the recipe-rbf operator', () => {
         }
   })
 
-  it('moves each control point onto its target when the affine terms can', () => {
-    // Four sources in general position leave no residual for the radial
-    // weights, so only rounding separates the fit from the targets.
-    const transform = recipeRbfTransform(params)
-    for (const { source, target } of params.controlPoints)
-      transform(source).forEach((value, c) =>
-        expect(value).toBeCloseTo(target[c], 12),
-      )
-  })
-
   it('is the identity without control points', () => {
     const data = bakeRecipeRbf({ controlPoints: [] }, 3)
     for (let b = 0; b < 3; b++)
@@ -62,177 +54,117 @@ describe('the recipe-rbf operator', () => {
           ]).toEqual([r / 2, g / 2, b / 2].map(Math.fround))
   })
 
-  // Values from the archived generator's solve and evaluation. Math.hypot may
-  // differ by an ULP across engines, so the comparison keeps a tolerance far
-  // below any change to the basis, the diagonal or the pivot rule.
-  it.each<[string, RecipeControlPoint[], [RecipeRgb, RecipeRgb][]]>([
-    [
-      'six points, where the radial weights and the diagonal count',
-      [
-        { source: [0.8, 0.3, 0.2], target: [0.85, 0.35, 0.18] },
-        { source: [0.2, 0.4, 0.7], target: [0.15, 0.42, 0.75] },
-        { source: [0.5, 0.5, 0.5], target: [0.52, 0.5, 0.47] },
-        { source: [0.9, 0.85, 0.6], target: [0.95, 0.86, 0.55] },
-        { source: [0.3, 0.6, 0.25], target: [0.28, 0.66, 0.2] },
-        { source: [0.65, 0.2, 0.55], target: [0.7, 0.18, 0.6] },
-      ],
-      [
-        [
-          [0.25, 0.5, 0.75],
-          [0.20683722610775607, 0.5107055513932492, 0.7813488222408498],
-        ],
-        [
-          [0.6, 0.35, 0.45],
-          [0.6389825936496916, 0.3485860142385178, 0.44522390018908836],
-        ],
-        [
-          [0.95, 0.9, 0.05],
-          [0.9877394887668679, 1, 0],
-        ],
-      ],
-    ],
-    [
-      'near-duplicate sources pulling apart',
-      [
-        { source: [0.4, 0.4, 0.4], target: [0.45, 0.4, 0.4] },
-        { source: [0.4, 0.4, 0.401], target: [0.4, 0.45, 0.4] },
-        { source: [0.7, 0.2, 0.3], target: [0.72, 0.2, 0.28] },
-        { source: [0.1, 0.8, 0.6], target: [0.1, 0.82, 0.62] },
-        { source: [0.9, 0.9, 0.1], target: [0.88, 0.9, 0.12] },
-      ],
-      [
-        [
-          [0.25, 0.5, 0.75],
-          [0, 1, 0.6859726763819814],
-        ],
-        [
-          [0.6, 0.35, 0.45],
-          [0, 1, 0.40398048896461314],
-        ],
-        [
-          [0.95, 0.9, 0.05],
-          [1, 0.6512602766370361, 0.07594434270894822],
-        ],
-      ],
-    ],
-    [
-      'collinear sources, whose rounding residues the pivot rule skips',
-      [
-        { source: [0.1, 0.2, 0.3], target: [0.15, 0.2, 0.28] },
-        { source: [0.3, 0.4, 0.5], target: [0.3, 0.45, 0.5] },
-        { source: [0.7, 0.8, 0.9], target: [0.68, 0.8, 0.95] },
-      ],
-      [
-        [
-          [0.25, 0.5, 0.75],
-          [0.2588040106616441, 0.5444299800094172, 0.7445380013327055],
-        ],
-        [
-          [0.6, 0.35, 0.45],
-          [0.5633935403011683, 0.4030121119353098, 0.484799192537646],
-        ],
-        [
-          [0.95, 0.9, 0.05],
-          [0.8920861516092805, 0.9164009657325993, 0.12807326895115992],
-        ],
-      ],
-    ],
-    [
-      'nearly coplanar sources, whose small pivot the rule keeps',
-      [
-        { source: [0.2, 0.3, 0.5], target: [0.25, 0.3, 0.5] },
-        { source: [0.7, 0.2, 0.5001], target: [0.7, 0.25, 0.5] },
-        { source: [0.4, 0.8, 0.4999], target: [0.4, 0.8, 0.55] },
-        { source: [0.6, 0.6, 0.5], target: [0.62, 0.6, 0.48] },
-      ],
-      [
-        [
-          [0.3, 0.4, 0.5],
-          [0.35199999999991005, 0.38999999999992724, 0.4779999999999543],
-        ],
-        [
-          [0.5, 0.5, 0.5],
-          [0.5179999999999907, 0.5099999999999092, 0.5020000000000208],
-        ],
-        [
-          [0.55, 0.35, 0.5],
-          [0.49300000000022, 0.4349999999997674, 0.626999999999603],
-        ],
-      ],
-    ],
-    [
-      'sources 3e-6 off a plane, whose 3.4e-12 pivot the rule keeps',
-      [
-        { source: [0.2, 0.3, 0.5], target: [0.25, 0.3, 0.5] },
-        { source: [0.7, 0.2, 0.500003], target: [0.7, 0.25, 0.5] },
-        { source: [0.4, 0.8, 0.499997], target: [0.4, 0.8, 0.55] },
-        { source: [0.6, 0.6, 0.5], target: [0.62, 0.6, 0.48] },
-      ],
-      [
-        [
-          [0.3, 0.4, 0.5],
-          [0.3519999999970797, 0.3900000000046164, 0.4780000000061155],
-        ],
-        [
-          [0.5, 0.5, 0.5],
-          [0.5179999999990897, 0.509999999999182, 0.5019999999947978],
-        ],
-        [
-          [0.55, 0.35, 0.5],
-          [0.49300000000670846, 0.43499999998968025, 0.6269999999843325],
-        ],
-      ],
-    ],
-    [
-      'sources 1e-6 off a plane, whose 3.7e-13 pivot the rule skips',
-      [
-        { source: [0.2, 0.3, 0.5], target: [0.25, 0.3, 0.5] },
-        { source: [0.7, 0.2, 0.500001], target: [0.7, 0.25, 0.5] },
-        { source: [0.4, 0.8, 0.499999], target: [0.4, 0.8, 0.55] },
-        { source: [0.6, 0.6, 0.5], target: [0.62, 0.6, 0.48] },
-      ],
-      [
-        [
-          [0.3, 0.4, 0.5],
-          [0.3408151151390698, 0.39932073738410856, 0.4978399218657265],
-        ],
-        [
-          [0.5, 0.5, 0.5],
-          [0.5280000944875627, 0.5016665879270311, 0.4842616776345942],
-        ],
-        [
-          [0.55, 0.35, 0.5],
-          [0.5739877164229766, 0.3675102363141862, 0.48334273522759863],
-        ],
-      ],
-    ],
-  ])(
-    'keeps the version 1 transform for %s',
-    (_label, controlPoints, samples) => {
-      const transform = recipeRbfTransform({ controlPoints })
-      for (const [color, expected] of samples)
-        transform(color).forEach((value, c) =>
-          expect(value).toBeCloseTo(expected[c], 9),
-        )
-    },
-  )
-
-  it('writes the smoothed fit, not the target, at a node a control point sits on', () => {
-    // More points than affine terms bring the radial weights in, and a
-    // nearby point pulling the other way keeps the regularized fit off the
-    // target of the point on the center node.
-    const conflicted: RecipeRbfParams = {
-      controlPoints: [
-        ...params.controlPoints,
-        { source: [0.5, 0.5, 0.52], target: [0.4, 0.5, 0.5] },
-      ],
+  it('moves an isolated point onto its target and leaves colors beyond its reach as they are', () => {
+    const skin: RecipeControlPoint = {
+      source: [0.8, 0.6, 0.5],
+      target: [0.85, 0.6, 0.45],
     }
-    const fit = recipeRbfTransform(conflicted)([0.5, 0.5, 0.5])
-    expect(Math.fround(fit[0])).not.toBe(Math.fround(0.52))
-    const center = node(3, 1, 1, 1)
-    expect([
-      ...bakeRecipeRbf(conflicted, 3).subarray(center, center + 3),
-    ]).toEqual(fit.map(Math.fround))
+    const transform = recipeRbfTransform({ controlPoints: [skin] })
+    transform(skin.source).forEach((value, c) =>
+      expect(value).toBeCloseTo(skin.target[c], 12),
+    )
+    // A shade of the same skin follows part of the way.
+    const shade = transform([0.7, 0.5, 0.4])
+    expect(shade[0]).toBeGreaterThan(0.7)
+    expect(shade[2]).toBeLessThan(0.4)
+    for (const far of [
+      [0, 0, 0],
+      [1, 1, 1],
+      [0.5, 0.5, 0.5],
+      [0.3, 0.5, 0.8],
+      [0.25, 0.45, 0.15],
+    ] as RecipeRgb[])
+      expect(transform(far)).toEqual(far)
+  })
+
+  it('changes nothing for a point given twice', () => {
+    const point: RecipeControlPoint = {
+      source: [0.4, 0.5, 0.6],
+      target: [0.45, 0.48, 0.66],
+    }
+    const once = bakeRecipeRbf({ controlPoints: [point] }, 9)
+    const twice = bakeRecipeRbf({ controlPoints: [point, point] }, 9)
+    expect(twice).toEqual(once)
+  })
+
+  it('blends two near picks with different targets instead of throwing every color off', () => {
+    // Two near-black picks of one screen 0.02 apart: the first lifted
+    // +0.10 in OKLab lightness, the second left where it is.
+    const first: RecipeRgb = [0.031, 0.045, 0.064]
+    const lifted = displaySrgbToOklch(first)
+    const second: RecipeRgb = [0.043, 0.057, 0.076]
+    const controlPoints: RecipeControlPoint[] = [
+      {
+        source: first,
+        target: oklchToDisplaySrgb({ ...lifted, l: lifted.l + 0.1 }),
+      },
+      { source: second, target: second },
+    ]
+    const largest = Math.max(
+      ...controlPoints.flatMap(({ source, target }) =>
+        target.map((value, c) => Math.abs(value - source[c])),
+      ),
+    )
+    const size = 33
+    const data = bakeRecipeRbf({ controlPoints }, size)
+    for (let b = 0; b < size; b++)
+      for (let g = 0; g < size; g++)
+        for (let r = 0; r < size; r++) {
+          const at = node(size, r, g, b)
+          ;[r, g, b].forEach((index, c) => {
+            const before = index / (size - 1)
+            const after = data[at + c]
+            expect(Math.abs(after - before)).toBeLessThanOrEqual(largest + 1e-6)
+            // Nothing clips that was not on the edge already.
+            if (after <= 0 || after >= 1) expect(after).toBe(before)
+          })
+        }
+  })
+
+  it('keeps tones in order along gray under a large lightness lift', () => {
+    const gray: RecipeRgb = [0.3, 0.3, 0.3]
+    const lch = displaySrgbToOklch(gray)
+    const size = 33
+    const data = bakeRecipeRbf(
+      {
+        controlPoints: [
+          {
+            source: gray,
+            target: oklchToDisplaySrgb({ ...lch, l: lch.l + 0.25 }),
+          },
+        ],
+      },
+      size,
+    )
+    for (let index = 1; index < size; index++) {
+      const below = node(size, index - 1, index - 1, index - 1)
+      const here = node(size, index, index, index)
+      for (let c = 0; c < 3; c++)
+        expect(data[here + c]).toBeGreaterThanOrEqual(data[below + c])
+    }
+  })
+
+  it('bakes 256 points to the same table every time', () => {
+    let seed = 7
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    const controlPoints = Array.from(
+      { length: RECIPE_RBF_MAX_POINTS },
+      (): RecipeControlPoint => {
+        const source: RecipeRgb = [next(), next(), next()]
+        return {
+          source,
+          target: source.map((value) =>
+            Math.min(1, Math.max(0, value + (next() - 0.5) * 0.1)),
+          ) as unknown as RecipeRgb,
+        }
+      },
+    )
+    expect(bakeRecipeRbf({ controlPoints }, 33)).toEqual(
+      bakeRecipeRbf({ controlPoints }, 33),
+    )
   })
 
   it('refuses out-of-range values, too many points and unsupported sizes', () => {

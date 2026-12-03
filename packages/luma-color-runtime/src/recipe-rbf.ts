@@ -3,9 +3,10 @@ import { isSupportedLUTSize, lutTableSampleCount } from './cube-parser'
 import { isRecord } from './record'
 
 /**
- * The `recipe-rbf` look operator, version 1: control points that move sRGB
- * display colors, interpolated by a cubic radial basis with affine terms.
- * Its declared parameters are its identity; the table is a bake of them.
+ * The `recipe-rbf` look operator, version 1: control points that each move
+ * the sRGB display colors near their source toward their target, blended
+ * by a compactly supported radial falloff. Its declared parameters are its
+ * identity; the table is a bake of them.
  */
 export const RECIPE_RBF_VERSION = 1
 export const RECIPE_RBF_DEFAULT_SIZE = 33
@@ -23,11 +24,6 @@ export interface RecipeControlPoint {
 export interface RecipeRbfParams {
   readonly controlPoints: readonly RecipeControlPoint[]
 }
-
-// Diagonal smoothing of the radial system and the pivot below which Gauss–
-// Jordan elimination skips a column. Both are part of the version 1 transform.
-const REGULARIZATION = 1e-4
-const PIVOT_EPSILON = 1e-12
 
 /** Three finite channels within [0, 1]: a recipe color. */
 export function isRecipeRgb(value: unknown): value is RecipeRgb {
@@ -89,89 +85,82 @@ export function ownRecipeParams(params: RecipeRbfParams): RecipeRbfParams {
   })
 }
 
-const phi = (distance: number) => distance * distance * distance
-
-const distance = (a: RecipeRgb, b: RecipeRgb) =>
-  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-/**
- * The (n+4)-square system and its three right sides, one augmented row each:
- * the regularized radial block with the affine terms `1, r, g, b` of each
- * source, the affine side conditions, and the displacements `target − source`.
- */
-function augmentedSystem(
-  points: readonly RecipeControlPoint[],
-): Float64Array[] {
-  const n = points.length
-  const order = n + 4
-  return Array.from({ length: order }, (_, i) => {
-    const row = new Float64Array(order + 3)
-    if (i >= n) {
-      for (let j = 0; j < n; j++)
-        row[j] = i === n ? 1 : points[j].source[i - n - 1]
-      return row
-    }
-    const { source, target } = points[i]
-    for (let j = 0; j < n; j++) row[j] = phi(distance(source, points[j].source))
-    row[i] += REGULARIZATION
-    row.set([1, source[0], source[1], source[2]], n)
-    for (let c = 0; c < 3; c++) row[order + c] = target[c] - source[c]
-    return row
-  })
-}
+// The version 1 literals. A point reaches colors within R of its source
+// (squared here) in a metric that counts the gray component of a
+// difference at 0.35 of its length, so a color's shades follow it across a
+// wide lightness range; sources within EPSILON of each other share one
+// move. A lightness move stretches its reach along the gray axis on the side
+// it moves toward, by KAPPA, so the colors in its path are pushed ahead of
+// it and tones never reverse.
+const RADIUS_SQUARED = 0.0484
+const EPSILON_SQUARED = 0.0004
+const GRAY_WEIGHT_SQUARED = 0.1225
+const OFF_GRAY = (1 - GRAY_WEIGHT_SQUARED) / 3
+const GRAY_PER_MOVE = GRAY_WEIGHT_SQUARED / 3
+const KAPPA_SQUARED = 11.79648
 
 /**
- * Solve the augmented rows in place by Gauss–Jordan elimination with partial
- * pivoting and return the three solution columns of each row. A column whose
- * best pivot is below the epsilon is skipped, which defines the solution for
- * fewer than four points or coplanar sources.
+ * The version 1 transform of these parameters, for one sRGB display color.
+ * Each point's move fades with the color's distance from its source to
+ * nothing at the radius (a poly6 falloff), and the moves that reach a color
+ * are blended with weights that favor the nearest source, so the color
+ * moves by no more than the largest of them. Beyond every point's reach a
+ * color stays as it is; zero points is the identity. Two limits remain: a
+ * chroma move beyond about 0.04, or a hue move beyond about 24 degrees on a
+ * saturated color, folds the colors it passes, and distinct sources closer
+ * than about 0.05 pull each other off their targets.
  */
-function solve(rows: Float64Array[]): Float64Array[] {
-  const size = rows.length
-  const width = size + 3
-  for (let pivot = 0; pivot < size; pivot++) {
-    let best = pivot
-    for (let row = pivot + 1; row < size; row++)
-      if (Math.abs(rows[row][pivot]) > Math.abs(rows[best][pivot])) best = row
-    ;[rows[pivot], rows[best]] = [rows[best], rows[pivot]]
-    const value = rows[pivot][pivot]
-    if (Math.abs(value) < PIVOT_EPSILON) continue
-    for (let column = pivot; column < width; column++)
-      rows[pivot][column] /= value
-    for (let row = 0; row < size; row++) {
-      if (row === pivot) continue
-      const factor = rows[row][pivot]
-      if (factor === 0) continue
-      for (let column = pivot; column < width; column++)
-        rows[row][column] -= factor * rows[pivot][column]
-    }
-  }
-  return rows.map((row) => row.subarray(size))
-}
-
-/** The version 1 transform of these parameters, for one sRGB display color. */
 export function recipeRbfTransform(
   params: RecipeRbfParams,
 ): (rgb: RecipeRgb) => [number, number, number] {
-  const points = params.controlPoints
-  const n = points.length
-  if (n === 0) return ([r, g, b]) => [r, g, b]
-  const weights = solve(augmentedSystem(points))
+  const points = params.controlPoints.map(({ source, target }) => {
+    const move = [
+      target[0] - source[0],
+      target[1] - source[1],
+      target[2] - source[2],
+    ] as const
+    const lift = move[0] + move[1] + move[2]
+    const stretched = Math.max(
+      RADIUS_SQUARED,
+      KAPPA_SQUARED * GRAY_PER_MOVE * lift * lift,
+    )
+    return {
+      source,
+      move,
+      lift,
+      shrink: (1 - RADIUS_SQUARED / stretched) * GRAY_PER_MOVE,
+    }
+  })
   const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
   return (rgb) => {
-    const out: [number, number, number] = [0, 0, 0]
-    for (let c = 0; c < 3; c++)
-      out[c] =
-        rgb[c] +
-        weights[n][c] +
-        weights[n + 1][c] * rgb[0] +
-        weights[n + 2][c] * rgb[1] +
-        weights[n + 3][c] * rgb[2]
-    for (let i = 0; i < n; i++) {
-      const basis = phi(distance(rgb, points[i].source))
-      for (let c = 0; c < 3; c++) out[c] += weights[i][c] * basis
+    let weight = 0
+    let r = 0
+    let g = 0
+    let b = 0
+    for (const { source, move, lift, shrink } of points) {
+      const dr = rgb[0] - source[0]
+      const dg = rgb[1] - source[1]
+      const db = rgb[2] - source[2]
+      const gray = dr + dg + db
+      let squared = dr * dr + dg * dg + db * db - OFF_GRAY * gray * gray
+      // Toward where its move goes, a point reaches further along gray.
+      if (gray * lift > 0) squared -= shrink * gray * gray
+      if (squared >= RADIUS_SQUARED) continue
+      // Products only, not `**`, whose result each engine approximates.
+      const left = 1 - squared / RADIUS_SQUARED
+      const fade = left * left * left
+      const near = fade / (EPSILON_SQUARED + squared)
+      weight += near
+      r += fade * near * move[0]
+      g += fade * near * move[1]
+      b += fade * near * move[2]
     }
-    return [clamp01(out[0]), clamp01(out[1]), clamp01(out[2])]
+    if (weight === 0) return [rgb[0], rgb[1], rgb[2]]
+    return [
+      clamp01(rgb[0] + r / weight),
+      clamp01(rgb[1] + g / weight),
+      clamp01(rgb[2] + b / weight),
+    ]
   }
 }
 
