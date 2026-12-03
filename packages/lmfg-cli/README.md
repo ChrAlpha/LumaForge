@@ -243,8 +243,9 @@ nothing within a fixed radius of its source, the moves that reach a color
 blend toward the nearest source, and a point given twice counts once, so
 an isolated point reaches its target and nearby points share the colors
 between them. A point's chroma change acts on each nearby color's own
-chroma, so grays stay gray beside a saturated pick; a gray pick tints the
-grays near it, and a near-gray pick tints them in part. Its look identity records the size and the
+chroma, so grays beside a saturated pick receive a share of its shift too
+small to see; a gray pick tints the grays near it, and a near-gray pick
+tints them in part. Its look identity records the size and the
 control points rather than the baked table. The contract is the format's own,
 display sRGB to display sRGB at full range, recorded as `format-rule`; a
 supplied contract may restate it but not change it. Stored recipes render,

@@ -102,7 +102,7 @@ const KAPPA_SQUARED = 11.79648
 // as it does the source's, and also shifts them by a share that is whole
 // for a gray source and falls as the source's chroma grows past this scale
 // (squared): a gray pick tints the grays near it, a muted pick tints them a
-// little, a saturated one not at all. Chroma is measured in an orthonormal
+// little, and a saturated one by a share too small to see. Chroma is measured in an orthonormal
 // basis of the plane across gray, (1, -1, 0) / √2 and (1, 1, -2) / √6.
 const GRAY_CHROMA_SQUARED = 0.0001
 const ROOT_TWO = 1.4142135623730951
