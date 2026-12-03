@@ -43,6 +43,7 @@ import { newRecipeDraft } from '../../../services/look/recipe-draft'
 import { createRecipeEditQueue } from '../../../services/look/recipe-edit-queue'
 import type { VerifyOrder } from '../../../services/look/verify-look-file'
 import { verifyFileAgainstKeptLook } from '../../../services/look/verify-look-file'
+import { setLookSettling } from '../../../state/look-settling.atoms'
 import {
   rawWorkflowStore,
   useActiveLookValue,
@@ -208,11 +209,17 @@ export function useRawLookStage({
       ),
     [lookCtx, t],
   )
+  // Recipe edits and Keep run one at a time: Keep waits while an edit
+  // resolves, and an edit made while Keep stores edits what it left.
   const recipeEdits = useMemo(
     () =>
       createRecipeEditQueue(
-        (draft) => tryRecipe(draft, false, lookCtx),
+        {
+          edit: (draft) => tryRecipe(draft, false, lookCtx),
+          keep: () => keepActiveLook(lookCtx),
+        },
         sequenceRef,
+        setLookSettling,
       ),
     [lookCtx],
   )
@@ -220,12 +227,7 @@ export function useRawLookStage({
     (draft: RecipeDraft) => recipeEdits.edit(draft),
     [recipeEdits],
   )
-
-  // Keep stores the look as the page shows it: a recipe edit still
-  // resolving lands first.
-  const keepLook = useCallback(() => {
-    void recipeEdits.idle().then(() => keepActiveLook(lookCtx))
-  }, [lookCtx, recipeEdits])
+  const keepLook = useCallback(() => void recipeEdits.keep(), [recipeEdits])
   const openLook = useCallback(
     (lookSha256: string) => openLibraryLook(lookSha256, lookCtx),
     [lookCtx],

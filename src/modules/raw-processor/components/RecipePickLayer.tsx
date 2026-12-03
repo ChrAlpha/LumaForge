@@ -1,9 +1,9 @@
-import type { KeyboardEvent, RefObject } from 'react'
+import type { KeyboardEvent } from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 import { useI18n } from '~/lib/i18n'
-import type { DecodedImage } from '~/lib/raw/decoder'
+import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 
 import { aspectFitBox } from '../services/preview/aspect-fit'
 import { pickPointOnPhoto } from '../services/preview/pick-point'
@@ -14,6 +14,8 @@ import { useRecipePickValue } from '../state/recipe-pick.atoms'
 const STEP = 0.01
 const STEP_FAR = 0.1
 
+const PICK_SURFACE = '[data-raw-pick-surface]'
+
 interface PhotoBox {
   readonly left: number
   readonly top: number
@@ -22,27 +24,46 @@ interface PhotoBox {
 }
 
 /**
+ * Where the photo is inside the stage: the frame fitted and centered in the
+ * surface that draws it. Null until the stage draws a frame.
+ */
+function photoBox(
+  stage: HTMLElement,
+  frame: DecodedPreviewFrame | null,
+): PhotoBox | null {
+  const surface = stage.querySelector(PICK_SURFACE)
+  if (!surface || !frame) return null
+  const box = surface.getBoundingClientRect()
+  if (!(box.width > 0 && box.height > 0)) return null
+  const at = stage.getBoundingClientRect()
+  const fit = aspectFitBox(box, frame)
+  return {
+    left: box.left - at.left + (box.width - fit.width) / 2,
+    top: box.top - at.top + (box.height - fit.height) / 2,
+    width: fit.width,
+    height: fit.height,
+  }
+}
+
+/**
  * The desktop stage while a recipe waits for a pick: a crosshair over the
  * photo whose click answers the pick with the point under it. It lies over
  * the stage's own gestures, so a pick never pans, zooms or moves the split.
  * It also takes focus as a point on the photo that the arrow keys move and
- * Enter picks.
+ * Enter picks, once the photo shows.
  */
 export function RecipePickLayer({
   target,
-  decodedImageRef,
+  frame,
 }: {
   target: HTMLDivElement | null
-  decodedImageRef: RefObject<DecodedImage | null>
+  /** The decoded frame the stage draws; null until one is accepted. */
+  frame: DecodedPreviewFrame | null
 }) {
   const pick = useRecipePickValue()
   if (!pick || !target) return null
   return createPortal(
-    <PickSurface
-      pick={pick}
-      target={target}
-      decodedImageRef={decodedImageRef}
-    />,
+    <PickSurface pick={pick} target={target} frame={frame} />,
     target,
   )
 }
@@ -50,34 +71,29 @@ export function RecipePickLayer({
 function PickSurface({
   pick,
   target,
-  decodedImageRef,
+  frame,
 }: {
   pick: RecipePick
   target: HTMLDivElement
-  decodedImageRef: RefObject<DecodedImage | null>
+  frame: DecodedPreviewFrame | null
 }) {
   const { t } = useI18n()
   const layerRef = useRef<HTMLDivElement>(null)
   const [point, setPoint] = useState({ u: 0.5, v: 0.5 })
   const [photo, setPhoto] = useState<PhotoBox | null>(null)
 
-  // Where the photo is inside the stage while the pick waits: the stage
+  useLayoutEffect(() => layerRef.current?.focus({ preventScroll: true }), [])
+  // The photo moves with a new frame and with the stage's size; the stage
   // cannot pan or zoom under this layer.
   useLayoutEffect(() => {
-    const surface = target.querySelector('[data-raw-pick-surface]')
-    const image = decodedImageRef.current
-    if (!surface || !image) return
-    const frame = target.getBoundingClientRect()
-    const box = surface.getBoundingClientRect()
-    const fit = aspectFitBox(box, image)
-    setPhoto({
-      left: box.left - frame.left + (box.width - fit.width) / 2,
-      top: box.top - frame.top + (box.height - fit.height) / 2,
-      width: fit.width,
-      height: fit.height,
-    })
-    layerRef.current?.focus({ preventScroll: true })
-  }, [decodedImageRef, target])
+    const measure = () => setPhoto(photoBox(target, frame))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(target)
+    const surface = target.querySelector(PICK_SURFACE)
+    if (surface) observer.observe(surface)
+    return () => observer.disconnect()
+  }, [frame, target])
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? STEP_FAR : STEP
@@ -95,7 +111,7 @@ function PickSurface({
       }))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      pick.onPick(point.u, point.v)
+      if (photo) pick.onPick(point.u, point.v)
     }
   }
 
@@ -112,14 +128,13 @@ function PickSurface({
       className="absolute inset-0 z-20 cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80"
       onKeyDown={move}
       onClick={(event) => {
-        const image = decodedImageRef.current
-        const surface = target.querySelector('[data-raw-pick-surface]')
-        if (!image || !surface) return
+        const surface = target.querySelector(PICK_SURFACE)
+        if (!frame || !surface) return
         const clicked = pickPointOnPhoto(
           event.clientX,
           event.clientY,
           surface.getBoundingClientRect(),
-          image.width / image.height,
+          frame.width / frame.height,
         )
         if (clicked) pick.onPick(clicked.u, clicked.v)
       }}

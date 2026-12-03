@@ -146,7 +146,9 @@ image-editor assumptions.
   a contract, an online entry (a direct `.cube` URL under the contract an
   earlier build stored for its bytes) and every contract choice are trials
   that write nothing. Keep stores the active look: a candidate is added, a
-  library look under another contract replaces the one it was opened as. A
+  library look under another contract replaces the one it was opened as,
+  and a look the library already keeps from other bytes under another
+  record is written over by nothing (the page stays as it was). A
   look is kept when its `libraryId` is its record's `look_sha256` and the
   library holds it from the page's own source (`keptSource`): a renamed
   recipe keeps its look and stands changed until Keep puts its bytes in
@@ -163,10 +165,11 @@ image-editor assumptions.
   the strength and the library look Keep replaces; the desktop look card
   edits it (`src/modules/raw-processor/components/tools/look/RecipeSection.tsx`
   over `src/modules/raw-processor/hooks/useRecipeEditor.ts`), the look
-  stage resolves the edits one at a time and drops a waiting one once
+  stage runs the edits and Keep one at a time and drops a waiting edit once
   another look request comes
-  (`src/modules/raw-processor/services/look/recipe-edit-queue.ts`), Keep
-  waits for the newest, and a pick
+  (`src/modules/raw-processor/services/look/recipe-edit-queue.ts`): Keep
+  waits while an edit resolves (`src/modules/raw-processor/state/look-settling.atoms.ts`),
+  and an edit made while Keep stores waits for it. A pick
   (`src/modules/raw-processor/state/recipe-pick.atoms.ts`, answered by
   `src/modules/raw-processor/components/RecipePickLayer.tsx` on the stage)
   reads what the look receives at a point of the main thread's decoded
@@ -322,8 +325,9 @@ image-editor assumptions.
   `lmfg.contract.v1` file. An unconfirmed source is answered with its
   inspection and never stored, or, when the library holds a look from the
   same bytes, with the newest such look. A look the library holds from other
-  bytes keeps its first record on an add, and Keep of that very look puts
-  the new record and source in its place. A contract change replaces a stored
+  bytes keeps its first record on an add or a replace, which then store and
+  remove nothing, and Keep of that very look puts the new record and source
+  in its place. A contract change replaces a stored
   look in one transaction, and opening a look answers it with the source
   bytes it was rebuilt from. A database a newer build upgraded is reported
   as needing a newer build. Version 2 also keeps, as `lmfg` does, every

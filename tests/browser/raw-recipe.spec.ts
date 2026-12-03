@@ -163,21 +163,16 @@ test('authors a recipe on a photo: a picked color moved, kept, and read back by 
   const lightness = recipe.getByRole('slider', { name: 'Lightness' })
   await lightness.focus()
   for (let step = 0; step < 16; step++) await lightness.press('ArrowRight')
+  // Keep straight from the name field: it waits for the edits to land, the
+  // name the last, and stores the recipe the page shows.
   await name.fill('Brighter point')
-  await name.press('Enter')
-  // The edits land in order: the name is the last.
-  await expect(card.locator('[data-raw-look-page] strong')).toHaveText(
-    'Brighter point',
-  )
-  await expect(card.locator('[data-raw-look-standing]')).toHaveAttribute(
-    'data-raw-look-standing',
-    'candidate',
-  )
-
   await card.locator('[data-raw-look-action="keep"]').click()
   await expect(card.locator('[data-raw-look-standing]')).toHaveAttribute(
     'data-raw-look-standing',
     'kept',
+  )
+  await expect(card.locator('[data-raw-look-page] strong')).toHaveText(
+    'Brighter point',
   )
   const [kept] = await storedLooks(page)
   const exported = await exportedLookSha(page, card)
@@ -204,7 +199,6 @@ test('authors a recipe on a photo: a picked color moved, kept, and read back by 
   // A rename keeps the look and changes its source: it stands changed,
   // and Keep stores the new name in its place.
   await name.fill('Renamed point')
-  await name.press('Enter')
   await expect(card.locator('[data-raw-look-page] strong')).toHaveText(
     'Renamed point',
   )

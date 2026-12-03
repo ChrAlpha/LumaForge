@@ -1,39 +1,51 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { stubResizeObserver } from '~/test/resize-observer'
+
 import { setRecipePick } from '../state/recipe-pick.atoms'
-import { createTestDecodedImage } from '../test-support/builders'
+import { createTestDecodedFrame } from '../test-support/builders'
 import { RecipePickLayer } from './RecipePickLayer'
 
-/** A stage frame whose photo fills a 400x300 surface. */
-function stageFrame() {
+/** A stage frame and the surface that draws its photo, both at `size`. */
+function stageFrame(size = { width: 400, height: 300 }) {
   const frame = document.createElement('div')
   const surface = document.createElement('div')
   surface.setAttribute('data-raw-pick-surface', '')
   frame.append(surface)
   document.body.append(frame)
-  const box = { x: 0, y: 0, left: 0, top: 0, width: 400, height: 300 }
-  frame.getBoundingClientRect = () => ({
-    ...box,
-    right: 400,
-    bottom: 300,
-    toJSON: () => box,
-  })
-  surface.getBoundingClientRect = frame.getBoundingClientRect
+  const resize = (next: { width: number; height: number }) => {
+    const box = { x: 0, y: 0, left: 0, top: 0, ...next }
+    const rect = () => ({
+      ...box,
+      right: next.width,
+      bottom: next.height,
+      toJSON: () => box,
+    })
+    frame.getBoundingClientRect = rect
+    surface.getBoundingClientRect = rect
+  }
+  resize(size)
   onTestFinished(() => frame.remove())
-  return frame
+  return { frame, resize }
 }
+
+function armPick() {
+  const onPick = vi.fn()
+  act(() => setRecipePick({ onPick }))
+  onTestFinished(() => setRecipePick(null))
+  return onPick
+}
+
+const marker = () =>
+  document.querySelector<HTMLElement>('[data-raw-recipe-pick-point]')
 
 describe('the pick on the desktop stage', () => {
   it('takes focus as a point on the photo that the arrow keys move and Enter picks', () => {
-    const onPick = vi.fn()
-    const frame = stageFrame()
-    const image = {
-      current: createTestDecodedImage({ width: 400, height: 300 }),
-    }
-    act(() => setRecipePick({ onPick }))
-    onTestFinished(() => setRecipePick(null))
-    render(<RecipePickLayer target={frame} decodedImageRef={image} />)
+    stubResizeObserver()
+    const onPick = armPick()
+    const { frame } = stageFrame()
+    render(<RecipePickLayer target={frame} frame={createTestDecodedFrame()} />)
     const point = screen.getByRole('button', {
       name: /Point on the photo, 50% across and 50% down/,
     })
@@ -48,16 +60,58 @@ describe('the pick on the desktop stage', () => {
     )
   })
 
+  it('keeps the point it marks where the photo is after the stage resizes', () => {
+    const resized: ResizeObserverCallback[] = []
+    stubResizeObserver((callback) => resized.push(callback))
+    const onPick = armPick()
+    const stage = stageFrame()
+    render(
+      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+    )
+    const point = screen.getByRole('button', { name: /Point on the photo/ })
+    expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
+    // Wider: the 4:3 photo stays 400 wide, centered in an 800 stage.
+    stage.resize({ width: 800, height: 300 })
+    act(() => {
+      for (const callback of resized) callback([], {} as ResizeObserver)
+    })
+    fireEvent.keyDown(point, { key: 'ArrowRight' })
+    expect(marker()).toHaveStyle({ left: '404px', top: '150px' })
+    fireEvent.keyDown(point, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith(expect.closeTo(0.51, 6), 0.5)
+  })
+
+  it('waits for the photo: no point and no pick before a frame shows', () => {
+    stubResizeObserver()
+    const onPick = armPick()
+    const { frame } = stageFrame()
+    const view = render(<RecipePickLayer target={frame} frame={null} />)
+    const point = screen.getByRole('button', { name: /Point on the photo/ })
+    expect(point).toHaveFocus()
+    expect(marker()).toBeNull()
+    fireEvent.keyDown(point, { key: 'Enter' })
+    fireEvent.click(point, { clientX: 200, clientY: 150 })
+    expect(onPick).not.toHaveBeenCalled()
+
+    view.rerender(
+      <RecipePickLayer target={frame} frame={createTestDecodedFrame()} />,
+    )
+    expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
+    fireEvent.keyDown(point, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith(0.5, 0.5)
+  })
+
   it('answers a click with the point under it, and nothing in the bars beside the photo', () => {
-    const onPick = vi.fn()
-    const frame = stageFrame()
+    stubResizeObserver()
+    const onPick = armPick()
+    const { frame } = stageFrame()
     // A 3:2 frame in the 4:3 surface: bars above and below.
-    const image = {
-      current: createTestDecodedImage({ width: 600, height: 400 }),
-    }
-    act(() => setRecipePick({ onPick }))
-    onTestFinished(() => setRecipePick(null))
-    render(<RecipePickLayer target={frame} decodedImageRef={image} />)
+    render(
+      <RecipePickLayer
+        target={frame}
+        frame={createTestDecodedFrame({ width: 600, height: 400 })}
+      />,
+    )
     const layer = document.querySelector('[data-raw-recipe-pick]')!
     fireEvent.click(layer, { clientX: 200, clientY: 10 })
     expect(onPick).not.toHaveBeenCalled()

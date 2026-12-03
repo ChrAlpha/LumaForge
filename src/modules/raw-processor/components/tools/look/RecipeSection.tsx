@@ -92,12 +92,6 @@ export function RecipeSection({
   }, [picking, cancelPick])
 
   if (!draft) return null
-  // A blank or unchanged name puts the recipe's name back in the field.
-  const commitName = () => {
-    const named = name.trim()
-    if (!named || named === draft.title) setName(draft.title)
-    else editor.rename(named)
-  }
   const selected =
     editor.selected !== null ? draft.points[editor.selected] : undefined
   const target = selected ? recipeTargetOklch(selected) : null
@@ -119,11 +113,14 @@ export function RecipeSection({
           value={name}
           disabled={disabled}
           data-raw-look-recipe-name
-          onChange={(event) => setName(event.target.value)}
-          onBlur={commitName}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') commitName()
+          // The recipe takes the name as it is typed, so it has landed by
+          // the time Keep is in reach. A blank name is never its name:
+          // leaving the field puts the name back.
+          onChange={(event) => {
+            setName(event.target.value)
+            editor.rename(event.target.value)
           }}
+          onBlur={() => setName(draft.title)}
           inputClassName="h-8 text-[0.78rem]"
         />
       </label>
@@ -179,12 +176,13 @@ export function RecipeSection({
                 <button
                   type="button"
                   aria-pressed={editor.selected === index}
+                  disabled={disabled}
                   onClick={() => editor.select(index)}
                   className={clsxm(
-                    'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[0.72rem] text-lf-on-surface/80 transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80',
+                    'flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-[0.72rem] text-lf-on-surface/80 transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 disabled:opacity-45',
                     editor.selected === index
                       ? 'bg-[oklch(0.96_0.006_255/0.08)] text-lf-on-surface'
-                      : 'hover:bg-[oklch(0.96_0.006_255/0.05)]',
+                      : 'enabled:hover:bg-[oklch(0.96_0.006_255/0.05)]',
                   )}
                 >
                   <span

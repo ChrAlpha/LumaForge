@@ -25,6 +25,7 @@ import {
   lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
+import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
 import type { ActiveLook } from '../model/active-look'
@@ -123,6 +124,25 @@ export function createTestDecodedImage(
     source: 'quick',
     metadata: { width, height },
     renderExposure: { ev: 0, multiplier: 1, source: 'identity' },
+    ...overrides,
+  }
+}
+
+/** The descriptor of an accepted quick frame, 400x300 unless given. */
+export function createTestDecodedFrame(
+  overrides: Partial<DecodedPreviewFrame> = {},
+): DecodedPreviewFrame {
+  return {
+    sessionId: 'session-1',
+    frameId: 'decoded-frame-1',
+    stage: 'quick',
+    width: 400,
+    height: 300,
+    exposure: {
+      kind: 'unpinned',
+      value: { ev: 0, multiplier: 1, source: 'identity' },
+    },
+    quickPredecessorFrameId: null,
     ...overrides,
   }
 }

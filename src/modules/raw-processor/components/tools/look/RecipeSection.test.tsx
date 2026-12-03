@@ -174,11 +174,30 @@ describe('the Recipe section', () => {
     const { onRecipeEdit } = renderRecipe()
     const name = screen.getByDisplayValue('New recipe')
     fireEvent.change(name, { target: { value: '  ' } })
+    expect(name).toHaveValue('  ')
     fireEvent.blur(name)
     expect(name).toHaveValue('New recipe')
-    fireEvent.keyDown(name, { key: 'Enter' })
+    fireEvent.change(name, { target: { value: 'New recipe ' } })
     fireEvent.blur(name)
     expect(onRecipeEdit).not.toHaveBeenCalled()
+  })
+
+  it('holds its controls, point choice included, while an export holds the preview', () => {
+    renderRecipe({
+      activeLook: testRecipeActiveLook({
+        points: [{ source: picked, target: picked }],
+      }),
+      previewSuspended: true,
+    })
+    const choose = document.querySelector<HTMLButtonElement>(
+      '[data-raw-look-recipe-point="0"] button[aria-pressed]',
+    )
+    expect(choose).toBeDisabled()
+    expect(screen.getByDisplayValue('New recipe')).toBeDisabled()
+    expect(action('pick')).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Remove point 1' }),
+    ).toBeDisabled()
   })
 
   it('follows the page when another recipe takes it', async () => {
@@ -192,7 +211,7 @@ describe('the Recipe section', () => {
     expect(screen.getByDisplayValue('Other')).toBeTruthy()
   })
 
-  it('renames the recipe on Enter and removes a point', async () => {
+  it('renames the recipe as the name is typed, and removes a point', async () => {
     const { onRecipeEdit } = renderRecipe({
       activeLook: testRecipeActiveLook({
         points: [{ source: picked, target: picked }],
@@ -200,7 +219,6 @@ describe('the Recipe section', () => {
     })
     const name = screen.getByDisplayValue('New recipe')
     fireEvent.change(name, { target: { value: 'Warm' } })
-    fireEvent.keyDown(name, { key: 'Enter' })
     expect(onRecipeEdit).toHaveBeenLastCalledWith(
       expect.objectContaining({ title: 'Warm' }),
     )

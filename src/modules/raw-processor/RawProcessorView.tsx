@@ -232,7 +232,7 @@ function RawProcessorViewInner({
       {!isMobileSurface && (
         <RecipePickLayer
           target={view.previewFrameEl}
-          decodedImageRef={workflow.decodedImageRef}
+          frame={workflow.decodedFrame}
         />
       )}
 
