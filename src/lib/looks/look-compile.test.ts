@@ -1,12 +1,15 @@
+import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import {
   parseLookFidelityReport,
   verifyArtifact,
 } from '@lumaforge/look-compiler'
+import { canonicalizeJson, sha256Hex } from '@lumaforge/render-engine/manifest'
 import { describe, expect, it } from 'vitest'
 
-import type { LookCompileRequest } from './look-compile'
-import { compileStoredLook } from './look-compile'
+import type { CompiledArtifact, LookCompileRequest } from './look-compile'
+import { compileStoredLook, verifyAgainstStoredLook } from './look-compile'
 import { createLookEngine } from './look-engine'
+import type { TakenArtifact } from './look-library'
 
 /** An identity `.cube` of 17 points per axis, titled `title`. */
 function createTestCube(title: string) {
@@ -177,5 +180,206 @@ describe('compiling a stored look', () => {
     await expect(
       compileStoredLook(request(kept), controller.signal),
     ).rejects.toThrow()
+  })
+})
+
+/** A compiled artifact as the library records it once taken. */
+function taken(
+  kept: Awaited<ReturnType<typeof keptLook>>,
+  artifact: CompiledArtifact,
+  report: LookFidelityReport,
+): TakenArtifact {
+  return {
+    artifact_sha256: artifact.sha256,
+    report_sha256: report.report_sha256,
+    look_sha256: kept.record.look_sha256,
+    target_id: report.target.id,
+    filename: artifact.filename,
+    accepted_at: 0,
+    report,
+  }
+}
+
+/** A report with other statistics, sealed under its own digest, as one from another engine reads. */
+function resealed(
+  report: LookFidelityReport,
+  patch: (body: Record<string, unknown>) => void,
+): LookFidelityReport {
+  const { report_sha256: _, ...body } = structuredClone(report) as Record<
+    string,
+    unknown
+  > & { report_sha256: string }
+  patch(body)
+  return {
+    ...body,
+    report_sha256: sha256Hex(new TextEncoder().encode(canonicalizeJson(body))),
+  } as LookFidelityReport
+}
+
+describe('verifying a file against a stored look', () => {
+  it('measures a file taken from the look against the report it was taken with', async () => {
+    const kept = await keptLook()
+    const compiled = await compileStoredLook(request(kept))
+    if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const record = taken(kept, compiled.artifact, compiled.report)
+    const answer = await verifyAgainstStoredLook({
+      ...kept,
+      bytes: compiled.artifact.bytes,
+      // Another file taken from the look is no baseline for this one.
+      taken: [{ ...record, artifact_sha256: 'f'.repeat(64) }, record],
+    })
+    expect(answer).toMatchObject({
+      kind: 'verified',
+      targetId: 'adobe-rgbtable-xmp',
+      verifications: [
+        {
+          recorded: { filename: 'Warm-Fade.xmp', report: compiled.report },
+          report: { verdict: compiled.report.verdict },
+          comparison: { status: 'match' },
+        },
+      ],
+    })
+  })
+
+  it('says which fields a recorded report no longer reproduces', async () => {
+    const kept = await keptLook()
+    const compiled = await compileStoredLook(
+      request(kept, { targetId: 'panasonic-lumix-cube' }),
+    )
+    if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const drifted = resealed(compiled.report, (body) => {
+      const pipeline = body.pipeline as { overall: { mean: number } }
+      pipeline.overall.mean += 0.5
+    })
+    const answer = await verifyAgainstStoredLook({
+      ...kept,
+      bytes: compiled.artifact.bytes,
+      taken: [taken(kept, compiled.artifact, drifted)],
+    })
+    if (answer.kind !== 'verified') throw new Error(answer.message)
+    expect(answer.verifications[0].comparison).toEqual({
+      status: 'mismatch',
+      mismatches: ['pipeline.overall.mean'],
+      borderline: [],
+    })
+  })
+
+  it('measures afresh at full strength a file never taken from the look', async () => {
+    const kept = await keptLook()
+    const other = await keptLook('Other Look')
+    const compiled = await compileStoredLook(
+      request(other, { targetId: 'panasonic-lumix-cube', intensity: 0.5 }),
+    )
+    if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const record = taken(kept, compiled.artifact, compiled.report)
+    const answer = await verifyAgainstStoredLook({
+      ...kept,
+      bytes: compiled.artifact.bytes,
+      // What this look's compilations hold is no baseline for these bytes:
+      // another artifact, and these bytes under another target.
+      taken: [
+        { ...record, artifact_sha256: 'f'.repeat(64) },
+        { ...record, target_id: 'adobe-rgbtable-xmp' },
+      ],
+    })
+    expect(answer).toMatchObject({
+      kind: 'verified',
+      targetId: 'panasonic-lumix-cube',
+      verifications: [
+        {
+          recorded: null,
+          comparison: null,
+          report: {
+            look_sha256: kept.record.look_sha256,
+            reference: { intensity: 1 },
+          },
+        },
+      ],
+    })
+  })
+
+  it('refuses bytes no target recognizes, a cube that is not a LUMIX card file, and a file its target cannot read', async () => {
+    const kept = await keptLook()
+    await expect(
+      verifyAgainstStoredLook({
+        ...kept,
+        bytes: new TextEncoder().encode('not a look file'),
+        taken: [],
+      }),
+    ).resolves.toMatchObject({
+      kind: 'refused',
+      reason: 'unrecognized',
+      targetId: null,
+    })
+    // A look's own cube is a cube, not a card file.
+    await expect(
+      verifyAgainstStoredLook({
+        ...kept,
+        bytes: new TextEncoder().encode(createTestCube('Plain')),
+        taken: [],
+      }),
+    ).resolves.toMatchObject({
+      kind: 'refused',
+      reason: 'not-card',
+      targetId: 'panasonic-lumix-cube',
+    })
+    await expect(
+      verifyAgainstStoredLook({
+        ...kept,
+        bytes: new TextEncoder().encode('LUT_3D_SIZE 2\n0 0 0\n'),
+        taken: [],
+      }),
+    ).resolves.toMatchObject({
+      kind: 'refused',
+      reason: 'unreadable',
+      targetId: 'panasonic-lumix-cube',
+      message: expect.any(String),
+    })
+  })
+
+  it("refuses a look the file's target does not take, and a look that no longer rebuilds", async () => {
+    const kept = await keptLook()
+    const compiled = await compileStoredLook(
+      request(kept, { targetId: 'panasonic-lumix-cube' }),
+    )
+    if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const bytes = new TextEncoder().encode(createTestCube('PQ Grade'))
+    const pq = await createLookEngine().ingest({
+      bytes,
+      filename: 'pq-grade.cube',
+      contract: {
+        role: 'combined-look-output',
+        inputProfile: 'rec2100-pq',
+        outputGamut: 'srgb-rec709',
+        outputTransfer: 'srgb',
+        outputRange: 'full',
+      },
+    })
+    if (pq.kind !== 'look') throw new Error(pq.kind)
+    await expect(
+      verifyAgainstStoredLook({
+        record: pq.record,
+        source: { bytes, filename: 'pq-grade.cube', format: pq.format },
+        bytes: compiled.artifact.bytes,
+        taken: [],
+      }),
+    ).resolves.toMatchObject({
+      kind: 'refused',
+      reason: 'unsupported-input',
+      targetId: 'panasonic-lumix-cube',
+    })
+    await expect(
+      verifyAgainstStoredLook({
+        ...kept,
+        source: {
+          ...kept.source,
+          bytes: new TextEncoder().encode(
+            [...DISPLAY, createTestCube('Other')].join('\n'),
+          ),
+        },
+        bytes: compiled.artifact.bytes,
+        taken: [],
+      }),
+    ).resolves.toMatchObject({ kind: 'refused', reason: 'rebuild' })
   })
 })

@@ -74,6 +74,14 @@ export interface Compilation {
   readonly accepted_at: number
 }
 
+/**
+ * An artifact taken from a look, with the report it was taken under as the
+ * library stores it: a verifier reads the report back before comparing.
+ */
+export interface TakenArtifact extends Compilation {
+  readonly report: unknown
+}
+
 /** A stored record as this build reads it. */
 type Classified =
   | { readonly state: 'ok'; readonly record: LookRecord }
@@ -204,6 +212,13 @@ export interface LookLibrary {
   recordCompilation: (
     compilation: Omit<Compilation, 'accepted_at'>,
   ) => Promise<void>
+  /**
+   * The artifacts taken from a look, each with the report it was taken
+   * under, as `lmfg` reads a look's accepted compilations. A compilation
+   * whose report the store does not hold is left out: nothing recorded
+   * stands to compare against.
+   */
+  takenFrom: (lookSha256: string) => Promise<TakenArtifact[]>
   /** Called after any change, in this tab or another. */
   subscribe: (listener: () => void) => () => void
   close: () => void
@@ -713,6 +728,23 @@ export async function openLookLibrary(
         )
       await outcome
       changed()
+    },
+
+    async takenFrom(lookSha256) {
+      const transaction = db.transaction([COMPILATIONS, REPORTS])
+      const compilations = (await requested(
+        transaction.objectStore(COMPILATIONS).index(BY_LOOK).getAll(lookSha256),
+      )) as Compilation[]
+      const reports = transaction.objectStore(REPORTS)
+      const taken = await Promise.all(
+        compilations.map(async (compilation) => {
+          const stored = (await requested(
+            reports.get(compilation.report_sha256),
+          )) as StoredReport | undefined
+          return stored && { ...compilation, report: stored.report }
+        }),
+      )
+      return taken.filter((entry) => entry !== undefined)
     },
 
     subscribe(listener) {

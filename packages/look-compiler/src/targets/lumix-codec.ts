@@ -69,6 +69,20 @@ export function encodeLumixCube(
   return encoder.encode(`${lines.join('\n')}\n`)
 }
 
+/**
+ * A cube that reads, but is not a card file the LUMIX model describes: an
+ * unadjusted VLOG photo style over the unit table domain.
+ */
+export class LumixCardBaseError extends Error {
+  readonly code = 'lumix-card-base'
+  constructor() {
+    super(
+      'The LUMIX model requires an unadjusted VLOG base and the full unit table domain.',
+    )
+    this.name = 'LumixCardBaseError'
+  }
+}
+
 export function decodeLumixCube(
   bytes: Uint8Array,
   format?: CubeFormat,
@@ -83,8 +97,6 @@ export function decodeLumixCube(
       /^(?:GRAINEFFECT|COLORNOISE|SHARPNESS|NOISEREDUCTION)\b/.test(comment),
     )
   )
-    throw new Error(
-      'The LUMIX model requires an unadjusted VLOG base and the full unit table domain.',
-    )
+    throw new LumixCardBaseError()
   return { size: table.size, data: table.data }
 }
