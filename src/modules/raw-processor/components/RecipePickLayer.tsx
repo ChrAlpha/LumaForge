@@ -125,7 +125,11 @@ function PickSurface({
       }))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      if (photo) pick.onPick(point.u, point.v)
+      // Enter picks the point the marker shows: while the photo has moved
+      // since the marker was drawn, it brings the marker there instead.
+      const now = photoBox(target, frame)
+      if (!samePhotoBox(now, photo)) setPhoto(now)
+      else if (now) pick.onPick(point.u, point.v)
     }
   }
 

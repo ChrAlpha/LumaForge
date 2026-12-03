@@ -173,8 +173,8 @@ image-editor assumptions.
   (`src/modules/raw-processor/services/look/recipe-edit-queue.ts`): Keep
   waits while an edit resolves (`src/modules/raw-processor/state/look-settling.atoms.ts`),
   and an edit made while Keep stores waits for it. The editor follows the
-  page's recipe document, so Keep marking it kept leaves the draft as it
-  is. A pick
+  page's trial request, so Keep marking it kept leaves the draft as it is
+  and New recipe is another recipe even with an equal document. A pick
   (`src/modules/raw-processor/state/recipe-pick.atoms.ts`, answered by
   `src/modules/raw-processor/components/RecipePickLayer.tsx` on the stage)
   reads what the look receives at a point of the main thread's decoded

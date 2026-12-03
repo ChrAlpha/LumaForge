@@ -155,11 +155,26 @@ describe('the Recipe section', () => {
     expect(resting).not.toBe(newest)
   })
 
-  it('ends a pick when the page shows another recipe, or picking turns off', () => {
+  it('ends a pick when the page shows another recipe, the same document included, or picking turns off', () => {
     const recipe = testRecipeActiveLook()
     const { view } = renderRecipe({ activeLook: recipe })
     fireEvent.click(action('pick')!)
+    // Marked kept, the page shows the same recipe: the pick waits on.
+    act(() =>
+      setActiveLook({
+        ...recipe,
+        libraryId: 'f'.repeat(64),
+        keptSource: 'e'.repeat(64),
+      }),
+    )
+    expect(getRecipePick()).not.toBeNull()
     act(() => setActiveLook(testRecipeActiveLook({ title: 'Other' })))
+    expect(getRecipePick()).toBeNull()
+
+    // New recipe over an empty one: the same document, another recipe.
+    act(() => setActiveLook(recipe))
+    fireEvent.click(action('pick')!)
+    act(() => setActiveLook(testRecipeActiveLook()))
     expect(getRecipePick()).toBeNull()
 
     act(() => setActiveLook(recipe))

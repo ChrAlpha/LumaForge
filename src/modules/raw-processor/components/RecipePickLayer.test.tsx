@@ -92,6 +92,24 @@ describe('the pick on the desktop stage', () => {
     expect(onPick).toHaveBeenCalledWith(expect.closeTo(0.51, 6), 0.5)
   })
 
+  it('brings the marker to the photo before Enter picks, once the photo moved since it was drawn', () => {
+    stubFrames()
+    const onPick = armPick()
+    const stage = stageFrame()
+    render(
+      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+    )
+    const point = screen.getByRole('button', { name: /Point on the photo/ })
+    // The stage resizes before the next frame draws the marker again.
+    stage.resize({ width: 800, height: 300 })
+    expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
+    fireEvent.keyDown(point, { key: 'Enter' })
+    expect(onPick).not.toHaveBeenCalled()
+    expect(marker()).toHaveStyle({ left: '400px', top: '150px' })
+    fireEvent.keyDown(point, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith(0.5, 0.5)
+  })
+
   it('waits for the photo: no point and no pick before a frame shows', () => {
     stubFrames()
     const onPick = armPick()
