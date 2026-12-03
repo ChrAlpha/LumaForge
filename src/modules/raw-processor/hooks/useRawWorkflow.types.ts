@@ -36,6 +36,7 @@ import type { ProcessingStatus } from '../model/workflow'
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
 import type { DeliveredExportSize } from '../services/export/export-readiness'
 import type {
+  CardWriteOutcome,
   CompiledOutcome,
   CompileOrder,
   CompileOutcome,
@@ -147,6 +148,11 @@ export interface UseRawWorkflowReturn {
   ) => Promise<CompileOutcome>
   /** Save a compiled artifact and record it in the library. */
   takeCompiled: (outcome: CompiledOutcome) => Promise<void>
+  /**
+   * Write a compiled LUMIX file to the root of a card the user picks, under
+   * a name the library claims for it, and record it as taken.
+   */
+  writeCompiledToCard: (outcome: CompiledOutcome) => Promise<CardWriteOutcome>
   /** Start an empty recipe as the active look, at full strength; resolves whether it landed. */
   startRecipe: () => Promise<boolean>
   /** Try an edit of the active recipe; resolves whether it landed. */

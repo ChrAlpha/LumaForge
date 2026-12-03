@@ -1,8 +1,8 @@
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { CompileResult, TargetDelivery } from '@lumaforge/look-compiler'
-import { canonicalLumixCardFilename } from '@lumaforge/look-compiler'
+import type { CompileResult } from '@lumaforge/look-compiler'
+import { assignCardFilename, cardEntriesNamed } from '@lumaforge/look-compiler'
 
 import type { PublishCardFile } from './card-lock'
 import { withCardLock } from './card-lock'
@@ -25,9 +25,7 @@ async function resolveCardFile(
 ) {
   const path = join(directory, name)
   const candidate = await cardEntryStat(path)
-  const matches = entries.filter(
-    (entry) => canonicalLumixCardFilename(entry) === name,
-  )
+  const matches = cardEntriesNamed(entries, name)
   if (!matches.length) return candidate ? null : { path, exists: false }
   if (matches.length > 1) return null
   const entryPath = join(directory, matches[0])
@@ -53,7 +51,6 @@ async function resolveCardFile(
 
 export async function deliverCompiledCube(
   root: string,
-  cardFilename: Extract<TargetDelivery, { kind: 'card-root' }>['cardFilename'],
   title: string,
   artifact: NonNullable<CompileResult['artifact']>,
   directory: string | null,
@@ -64,20 +61,17 @@ export async function deliverCompiledCube(
     publish: PublishCardFile
   }) {
     const entries = card ? await readdir(card.directory) : []
-    const unavailable = new Map<string, null>()
-    for (;;) {
-      const name = cardFilename(title, artifact.sha256, unavailable)
-      unavailable.set(name, null)
+    return assignCardFilename(title, artifact.sha256, async (name) => {
       const file = card
         ? await resolveCardFile(card.directory, entries, name, artifact.bytes)
         : null
-      if (card && !file) continue
+      if (card && !file) return null
       const claim = await claimCardName(root, name, artifact.sha256)
-      if (!claim) continue
+      if (!claim) return null
       if (card && file && !file.exists)
         await card.publish(file.path, artifact.bytes)
       return { claim, path: file?.path ?? null }
-    }
+    })
   }
   if (!directory) return assign()
   return withCardLock(directory, signal, (publish) =>

@@ -9,6 +9,9 @@
       "~/*": ["./src/*"],
       "@pkg": ["./package.json"],
       "@lumaforge/look-compiler": ["./packages/look-compiler/src/index.ts"],
+      "@lumaforge/look-compiler/card-names": [
+        "./packages/look-compiler/src/card-names.ts"
+      ],
       "@lumaforge/luma-color-runtime": [
         "./packages/luma-color-runtime/src/index.ts"
       ],

@@ -2,13 +2,21 @@ import type {
   CompileTargetId,
   LookFidelityReport,
 } from '@lumaforge/look-compiler'
+import { assignCardFilename } from '@lumaforge/look-compiler/card-names'
 
+import type { CardWrite } from '~/lib/looks/card-delivery'
+import {
+  CardReadBackError,
+  pickCardRoot,
+  writeCardFile,
+} from '~/lib/looks/card-delivery'
 import type { LookAccess } from '~/lib/looks/look-access'
 import type {
   CompiledArtifact,
   LookCompileAnswer,
   LookCompileRequest,
 } from '~/lib/looks/look-compile'
+import type { LookLibrary } from '~/lib/looks/look-library'
 
 /**
  * What a compile is for: a kept look, the strength it bakes, a target and
@@ -81,7 +89,46 @@ export async function compileKeptLook(
     signal,
   )
   if (answer.report) await keepReport(library, answer.report)
-  return { ...answer, order }
+  if (answer.kind !== 'compiled' || answer.artifact.delivery !== 'card-root')
+    return { ...answer, order }
+  return {
+    ...answer,
+    artifact: {
+      ...answer.artifact,
+      filename: await claimCardName(library, answer.artifact, signal),
+    },
+    order,
+  }
+}
+
+/**
+ * Claim the card name a LUMIX file is offered under, as `lmfg` claims one
+ * when it compiles: the title's stem, or the stem with a digest suffix when
+ * another artifact holds it. Claimed before it is offered, the file saves
+ * under the name its button shows, at once on the click. A compile
+ * cancelled before its offer claims no further name; a library that cannot
+ * write the claim leaves the rule's own name.
+ */
+async function claimCardName(
+  library: Pick<LookLibrary, 'claimCardName'>,
+  artifact: CompiledArtifact,
+  signal: AbortSignal | undefined,
+) {
+  try {
+    return await assignCardFilename(
+      artifact.title,
+      artifact.sha256,
+      async (filename) => {
+        signal?.throwIfAborted()
+        return (await library.claimCardName(filename, artifact.sha256))
+          ? filename
+          : null
+      },
+    )
+  } catch {
+    signal?.throwIfAborted()
+    return artifact.filename
+  }
 }
 
 async function keepReport(
@@ -109,16 +156,86 @@ export async function takeCompiledArtifact(
 ): Promise<void> {
   deliver(outcome.artifact)
   const library = await ctx.looks.library()
-  if (!library) return
+  if (library) await recordTaken(library, outcome, outcome.artifact.filename)
+}
+
+async function recordTaken(
+  library: Pick<LookLibrary, 'recordCompilation'>,
+  outcome: CompiledOutcome,
+  filename: string,
+) {
   try {
     await library.recordCompilation({
       artifact_sha256: outcome.artifact.sha256,
       report_sha256: outcome.report.report_sha256,
       look_sha256: outcome.order.lookSha256,
       target_id: outcome.order.targetId,
-      filename: outcome.artifact.filename,
+      filename,
     })
   } catch {
-    // The download stands; without room the library forgets this one.
+    // The file stands; without room the library forgets this one.
   }
+}
+
+export type CardWriteOutcome =
+  | ({ readonly kind: 'written' } & CardWrite)
+  /** Nothing was asked of the card: the picker was dismissed. */
+  | { readonly kind: 'cancelled' }
+  | {
+      readonly kind: 'refused'
+      /** The library is not open to claim the name, or the browser did not let the page write to the folder. */
+      readonly reason: 'library' | 'folder'
+    }
+  /** The card gave back other bytes than it was given for `filename`. */
+  | {
+      readonly kind: 'refused'
+      readonly reason: 'read-back'
+      readonly filename: string
+    }
+  | { readonly kind: 'failed'; readonly message: string }
+
+function domErrorName(error: unknown) {
+  return error instanceof DOMException ? error.name : null
+}
+
+/**
+ * Write a compiled LUMIX file to the root of a card the user picks, under
+ * a card name the library claims for it, and record it as taken under that
+ * name. The picker opens first, inside the click that asked for it.
+ */
+export async function writeCompiledToCard(
+  outcome: CompiledOutcome,
+  ctx: Pick<CompileContext, 'looks'>,
+  pick: () => Promise<FileSystemDirectoryHandle> = pickCardRoot,
+): Promise<CardWriteOutcome> {
+  let root: FileSystemDirectoryHandle
+  try {
+    root = await pick()
+  } catch (error) {
+    const name = domErrorName(error)
+    if (name === 'AbortError') return { kind: 'cancelled' }
+    if (name === 'NotAllowedError' || name === 'SecurityError')
+      return { kind: 'refused', reason: 'folder' }
+    return { kind: 'failed', message: String(error) }
+  }
+  const library = await ctx.looks.library()
+  if (!library) return { kind: 'refused', reason: 'library' }
+  const { artifact } = outcome
+  let written: CardWrite
+  try {
+    written = await writeCardFile(root, artifact.title, artifact, (filename) =>
+      library.claimCardName(filename, artifact.sha256),
+    )
+  } catch (error) {
+    if (error instanceof CardReadBackError)
+      return { kind: 'refused', reason: 'read-back', filename: error.filename }
+    if (domErrorName(error) === 'NotAllowedError')
+      return { kind: 'refused', reason: 'folder' }
+    return {
+      kind: 'failed',
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+  await recordTaken(library, outcome, written.filename)
+  return { kind: 'written', ...written }
 }

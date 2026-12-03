@@ -6,11 +6,20 @@ export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   build: {
     lib: {
-      entry: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+      entry: {
+        index: fileURLToPath(new URL('./src/index.ts', import.meta.url)),
+        // The LUMIX card-name rule alone, for a page that names files
+        // without loading the compiler.
+        'card-names': fileURLToPath(
+          new URL('./src/card-names.ts', import.meta.url),
+        ),
+      },
       formats: ['es'],
-      fileName: () => 'index.js',
     },
-    rollupOptions: { external: [/^@lumaforge\//, 'zod'] },
+    rollupOptions: {
+      external: [/^@lumaforge\//, 'zod'],
+      output: { entryFileNames: '[name].js', chunkFileNames: '[name].js' },
+    },
     sourcemap: true,
     target: 'es2022',
   },

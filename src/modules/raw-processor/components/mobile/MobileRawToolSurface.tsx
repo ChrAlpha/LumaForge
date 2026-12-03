@@ -82,6 +82,7 @@ export function MobileRawToolSurface() {
         onLookExport: commands.onLookExport,
         onLookCompile: commands.onLookCompile,
         onCompiledTake: commands.onCompiledTake,
+        onCompiledCardWrite: commands.onCompiledCardWrite,
         onLookVerify: commands.onLookVerify,
         onRecipeStart: commands.onRecipeStart,
         onRecipeEdit: commands.onRecipeEdit,

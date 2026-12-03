@@ -17,6 +17,7 @@ import type {
 import {
   compileKeptLook,
   takeCompiledArtifact,
+  writeCompiledToCard,
 } from '../../../services/look/compile-look'
 import {
   downloadCompiledArtifact,
@@ -252,6 +253,10 @@ export function useRawLookStage({
       takeCompiledArtifact(outcome, { looks }, downloadCompiledArtifact),
     [looks],
   )
+  const writeCompiled = useCallback(
+    (outcome: CompiledOutcome) => writeCompiledToCard(outcome, { looks }),
+    [looks],
+  )
   const verifyFile = useCallback(
     (order: VerifyOrder, signal?: AbortSignal) =>
       verifyFileAgainstKeptLook(
@@ -305,6 +310,7 @@ export function useRawLookStage({
     exportLook,
     compileLook,
     takeCompiled,
+    writeCompiledToCard: writeCompiled,
     verifyFile,
     startRecipe,
     editRecipe,

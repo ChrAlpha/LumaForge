@@ -36,6 +36,7 @@ export function mobileLookControlsFixture({
     onRecipeEdit: vi.fn(),
     onRecipeSample: vi.fn(() => null),
     onCompiledTake: vi.fn(),
+    onCompiledCardWrite: vi.fn(),
     lookContract: null,
     previewLookReason: null,
     onLookContractTry: vi.fn(),

@@ -19,14 +19,10 @@ import {
   validateLook,
 } from '@lumaforge/luma-color-runtime'
 
+import { canonicalLumixCardFilename, cardFilename } from '../card-names'
 import type { CompileTarget, TargetOptions } from '../compile'
 import type { LumixTable } from './lumix-codec'
-import {
-  canonicalLumixCardFilename,
-  cardFilename,
-  decodeLumixCube,
-  encodeLumixCube,
-} from './lumix-codec'
+import { decodeLumixCube, encodeLumixCube } from './lumix-codec'
 
 type Interpolation = 'trilinear' | 'tetrahedral'
 

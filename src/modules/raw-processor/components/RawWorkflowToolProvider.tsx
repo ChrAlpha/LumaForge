@@ -245,6 +245,7 @@ function createToolCommands(
     onLookExport: edit((to) => to.workflow.exportLook),
     onLookCompile: edit((to) => to.workflow.compileLook),
     onCompiledTake: edit((to) => to.workflow.takeCompiled),
+    onCompiledCardWrite: edit((to) => to.workflow.writeCompiledToCard),
     onLookVerify: edit((to) => to.workflow.verifyFile),
     onRecipeStart: edit((to) => to.workflow.startRecipe),
     onRecipeEdit: edit((to) => to.workflow.editRecipe),

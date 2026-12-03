@@ -25,6 +25,7 @@ import {
   lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
+import type { CompiledArtifact } from '~/lib/looks/look-compile'
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
@@ -416,4 +417,18 @@ export function testFidelityReport({
       model: { id: 'acr-rgbtable-display', version: 1, validation: 'spec' },
     },
   } as unknown as LookFidelityReport
+}
+
+/** A compiled file as the compile worker answers it: a LUMIX card file by default. */
+export function testCompiledArtifact(
+  patch: Partial<CompiledArtifact> = {},
+): CompiledArtifact {
+  return {
+    bytes: new Uint8Array(1),
+    sha256: 'b'.repeat(64),
+    filename: 'WARMFADE.CUBE',
+    delivery: 'card-root',
+    title: 'Warm Fade',
+    ...patch,
+  }
 }

@@ -23,13 +23,13 @@ import { createWorkerLookEngine } from './look-engine-client'
 /**
  * The browser look library: the `lumaforge.look.v1` records `lmfg` writes,
  * their original source bytes, and, as `lmfg` keeps them, the fidelity
- * reports compiles made and the artifacts the user took, in one IndexedDB
- * database. This is deployed user data; its reader stays while the data can
+ * reports compiles made, the artifacts the user took and the LUMIX card
+ * names claimed for them, in one IndexedDB database. This is deployed user data; its reader stays while the data can
  * exist. A change to what the stores hold bumps the version, and an upgrade
  * adds what an older version lacks.
  */
 export const LOOK_LIBRARY_DATABASE = 'lumaforge-looks'
-export const LOOK_LIBRARY_VERSION = 2
+export const LOOK_LIBRARY_VERSION = 3
 /** Every tab with the library open relists when another tab changes it. */
 export const LOOK_LIBRARY_CHANNEL = 'lumaforge-looks'
 
@@ -37,6 +37,8 @@ const LOOKS = 'looks'
 const SOURCES = 'sources'
 const REPORTS = 'reports'
 const COMPILATIONS = 'compilations'
+/** Canonical LUMIX card name -> the artifact SHA-256 that claimed it. */
+const CARD_NAMES = 'card_names'
 /** The `compilations` indexes: by the look compiled, and by the artifact. */
 const BY_LOOK = 'look'
 
@@ -224,6 +226,12 @@ export interface LookLibrary {
    * stands to compare against.
    */
   takenFrom: (lookSha256: string) => Promise<TakenArtifact[]>
+  /**
+   * Claim a LUMIX card name for an artifact, as `lmfg` claims one in its
+   * workspace: true when the name is now this artifact's, false when
+   * another artifact holds it. A claim is never released.
+   */
+  claimCardName: (filename: string, artifactSha256: string) => Promise<boolean>
   /** Called after any change, in this tab or another. */
   subscribe: (listener: () => void) => () => void
   close: () => void
@@ -335,6 +343,8 @@ export async function openLookLibrary(
         compilations.createIndex(BY_LOOK, 'look_sha256')
         compilations.createIndex('artifact', 'artifact_sha256')
       }
+      if (!upgrading.objectStoreNames.contains(CARD_NAMES))
+        upgrading.createObjectStore(CARD_NAMES)
     }
     db = await requested(opening)
   } catch (error) {
@@ -775,6 +785,16 @@ export async function openLookLibrary(
         }),
       )
       return taken.filter((entry) => entry !== undefined)
+    },
+
+    async claimCardName(filename, artifactSha256) {
+      const transaction = db.transaction(CARD_NAMES, 'readwrite')
+      const outcome = completed(transaction)
+      const names = transaction.objectStore(CARD_NAMES)
+      const held = (await requested(names.get(filename))) as string | undefined
+      if (held === undefined) names.put(artifactSha256, filename)
+      await outcome
+      return held === undefined || held === artifactSha256
     },
 
     subscribe(listener) {
