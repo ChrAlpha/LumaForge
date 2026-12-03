@@ -34,6 +34,8 @@ import {
   isKept,
 } from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
+import type { RecipeDraft } from './recipe-draft'
+import { recipeDraftOf, recipeRequest } from './recipe-draft'
 
 const MAX_ONLINE_CUBE_BYTES = 64 * 1024 * 1024
 const onlineProfileCache = createBrowserOnlineProfileCache()
@@ -399,6 +401,60 @@ export async function chooseLookContract(
   ctx.store.setActiveLook(
     activeLookFor(outcome, request, current.origin, current.libraryId),
   )
+  return true
+}
+
+/**
+ * Resolve a recipe the page authors as the active look: a trial that writes
+ * nothing, as a contract choice is, and Keep stores it. A fresh recipe
+ * replaces the active look at full strength, so its targets read as set; an
+ * edit of the active recipe keeps its strength and the library look it
+ * stands for, and lands only while that recipe is still the active look.
+ * Only the newest request lands, and none while an export runs or holds the
+ * preview. Resolves whether it landed.
+ */
+export async function tryRecipe(
+  draft: RecipeDraft,
+  fresh: boolean,
+  ctx: LookLoadContext,
+): Promise<boolean> {
+  const edited = fresh ? null : ctx.store.getActiveLook()
+  if (!fresh && !recipeDraftOf(edited)) return false
+  const sequence = ++ctx.sequence.current
+  const request = recipeRequest(draft)
+  const lands = () =>
+    sequence === ctx.sequence.current &&
+    ctx.services.canChangeLook() &&
+    (fresh ||
+      ctx.store.getActiveLook()?.request.bytes === edited?.request.bytes)
+  let outcome: IngestResult
+  try {
+    outcome = await ctx.looks.engine.ingest(request)
+  } catch (err) {
+    if (lands())
+      ctx.services.notify({
+        kind: 'load-failed',
+        message: err instanceof Error ? err.message : null,
+      })
+    return false
+  }
+  if (!lands()) return false
+  if (outcome.kind !== 'look') {
+    ctx.services.notify(
+      outcome.kind === 'refused'
+        ? refusalNotification(outcome.refusal)
+        : { kind: 'load-failed', message: null },
+    )
+    return false
+  }
+  ctx.services.invalidateExportGraph()
+  ctx.store.setActiveLook(
+    activeLookFromSource(outcome, request, 'file', edited?.libraryId ?? null),
+  )
+  if (fresh)
+    ctx.store.setColorIntent((prev) =>
+      prev.intensity === 1 ? prev : { ...prev, intensity: 1 },
+    )
   return true
 }
 

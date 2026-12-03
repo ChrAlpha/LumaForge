@@ -37,7 +37,10 @@ import {
   openLibraryLook,
   reconcileActiveLook,
   removeLibraryLook,
+  tryRecipe,
 } from './orchestrate-look-load'
+import type { RecipeDraft } from './recipe-draft'
+import { recipeDraftOf } from './recipe-draft'
 
 vi.mock('~/lib/profiles/fetch', () => ({
   createBrowserOnlineProfileCache: vi.fn(() => ({})),
@@ -571,6 +574,76 @@ describe('a contract choice', () => {
     await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
     await late
     expect(h.active()?.title).toBe('Display')
+  })
+})
+
+describe('an authored recipe', () => {
+  const warm = {
+    title: 'Warm skin',
+    points: [
+      { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+    ] as RecipeDraft['points'],
+  }
+
+  it('starts a fresh recipe as a candidate at full strength, writing nothing, and Keep adds it', async () => {
+    const h = await harness()
+    await loadLookFile(vlogFile(), h.ctx)
+    expect(
+      await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx),
+    ).toBe(true)
+    const active = h.active()!
+    expect(active).toMatchObject({
+      format: 'recipe',
+      title: 'New recipe',
+      libraryId: null,
+    })
+    expect(recipeDraftOf(active)).toEqual({ title: 'New recipe', points: [] })
+    expect(h.intent().intensity).toBe(1)
+    // The cube waits for a contract; nothing is stored.
+    expect(await h.stored()).toEqual([])
+    expect(h.ctx.services.notify).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'loaded', title: 'New recipe' }),
+    )
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toEqual([h.active()!.libraryId])
+  })
+
+  it('tries an edit of the active recipe keeping its strength and the library look Keep replaces', async () => {
+    const h = await harness()
+    await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const kept = h.active()!.libraryId
+    h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.5 }))
+
+    expect(await tryRecipe(warm, false, h.ctx)).toBe(true)
+    const edited = h.active()!
+    expect(recipeDraftOf(edited)).toEqual(warm)
+    expect(edited.libraryId).toBe(kept)
+    expect(isKept(edited)).toBe(false)
+    expect(h.intent().intensity).toBe(0.5)
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(await h.stored()).toEqual([h.active()!.libraryId])
+  })
+
+  it('lands an edit only while its recipe is still the active look and the request the newest', async () => {
+    const h = await harness()
+    await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx)
+    const first = tryRecipe(warm, false, h.ctx)
+    const second = tryRecipe({ ...warm, title: 'Warmer' }, false, h.ctx)
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(h.active()!.title).toBe('Warmer')
+
+    // Another look took the page: an edit of the recipe no longer lands.
+    const late = tryRecipe(warm, false, h.ctx)
+    await loadLookFile(vlogFile(), h.ctx)
+    expect(await late).toBe(false)
+    expect(h.active()!.format).toBe('cube')
+    // And there is no recipe to edit.
+    expect(await tryRecipe(warm, false, h.ctx)).toBe(false)
   })
 })
 
