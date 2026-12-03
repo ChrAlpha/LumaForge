@@ -153,9 +153,16 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 - The parametric `recipe-rbf` look operator, version 1. A recipe of up to
   256 control points, each an sRGB source color in [0, 1] and its target,
-  defines a cubic RBF displacement with affine terms that
-  `recipeRbfTransform` evaluates and `bakeRecipeRbf` samples at every node
-  of a 2–65 grid. `recipeRbfIssues` names out-of-range values, too many
+  defines a local displacement that `recipeRbfTransform` evaluates and
+  `bakeRecipeRbf` samples at every node of a 2–65 grid: each point moves the
+  colors near its source toward its target, fading to nothing within a
+  fixed radius, near-identical sources share one move, a point given twice
+  counts once, and a color moves by no more than the largest move that
+  reaches it. A move's chroma part turns and scales each nearby color's own
+  chroma as it does the source's, so the grays beside a desaturated muted
+  color stay gray; a gray source shifts the colors near it, and that share
+  falls as the source's chroma grows past about 0.01, so a near-gray pick
+  still tints the grays near it a little. `recipeRbfIssues` names out-of-range values, too many
   points and unsupported sizes. `createRecipeLook` builds a confirmed look
   with the display sRGB to sRGB contract `isRecipeLookContract` accepts. Its
   `RecipeLookOperator` carries a frozen copy of the parameters

@@ -34,9 +34,9 @@ node packages/lmfg-cli/bin/lmfg.mjs version
 ## Agent loop
 
 ```bash
-lmfg session init --source DSC0042.ARW  # → sess_…
-lmfg inspect --session sess_…           # metadata, embedded preview, export capability
-lmfg look inspect look.cube             # inspect contract candidates or the confirmed look ID
+lmfg session init --source DSC0042.ARW # → sess_…
+lmfg inspect --session sess_…          # metadata, embedded preview, export capability
+lmfg look inspect look.cube            # inspect contract candidates or the confirmed look ID
 lmfg look ingest look.cube --contract contract.json
 lmfg render sweep --session sess_… --plan sweep.json --contact-sheet --emit ndjson
 lmfg compare sheet --session sess_… --iteration iter_0001 --layout 4x3
@@ -70,25 +70,25 @@ stderr; `--quiet` silences them.
 
 ## Commands
 
-| Command                                                                                    | Purpose                                                                                                                          |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `version`, `capabilities`, `schema list`, `schema show <id>`                               | Introspection; schemas are JSON Schema draft 2020-12                                                                             |
-| `session init --source <raw>`, `session status`, `session list`                            | `.lmfg/` workspace sessions (full-file SHA-256 identity)                                                                         |
-| `inspect [file]`                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
-| `look inspect <file>`, `look ingest <file> [--contract <file>]` | Inspect a CUBE, Camera Raw Look XMP or recipe document, or store its confirmed look and original bytes |
-| `look show <look_sha256 or path>`, `look list` | Read look records, contracts, assumptions and SDR/HDR renditions |
-| `look compile <look> --target <panasonic-lumix-cube or adobe-rgbtable-xmp> [--target-option <name=value>]` | Compile an SDR camera or Camera Raw artifact and measure the decoded file |
-| `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]` | Recognize the artifact's target from its bytes, re-measure it and compare its fidelity with the recorded report |
-| `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]` | Fetch verified source bytes and ingest their look |
-| `render preview --params`                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
-| `render candidate --plan`, `render sweep --plan`                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
-| `compare sheet --iteration --layout <cols>x<rows>`                                         | Recompose contact sheets from stored tiles                                                                                       |
-| `metrics compute --iteration --candidate`                                                  | Luma/chroma statistics for a candidate                                                                                           |
-| `metrics compare --iteration [--baseline <candidate>]`                                     | Every candidate as signed deltas against a baseline candidate                                                                    |
-| `metrics rank --iteration --objective <file\|json>`                                        | Score candidates against an objective (`lmfg.objective.v1`) and rank them best-first                                             |
-| `render export (--iteration --candidate \| --params)`                                      | Full-resolution JPEG streamed to disk; refuses when reproducibility cannot be proven                                             |
-| `render replay --manifest <file> [--source <raw>] [--lut <cube>]`                          | Re-render a preview, candidate, or export manifest and report whether the output SHA-256 was reproduced                          |
-| `manifest verify <file>`, `manifest show <file>`                                           | Canonical-hash verification and display                                                                                          |
+| Command                                                                                                    | Purpose                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `version`, `capabilities`, `schema list`, `schema show <id>`                                               | Introspection; schemas are JSON Schema draft 2020-12                                                                             |
+| `session init --source <raw>`, `session status`, `session list`                                            | `.lmfg/` workspace sessions (full-file SHA-256 identity)                                                                         |
+| `inspect [file]`                                                                                           | Probe a RAW (or the `--session` source)                                                                                          |
+| `look inspect <file>`, `look ingest <file> [--contract <file>]`                                            | Inspect a CUBE, Camera Raw Look XMP or recipe document, or store its confirmed look and original bytes                           |
+| `look show <look_sha256 or path>`, `look list`                                                             | Read look records, contracts, assumptions and SDR/HDR renditions                                                                 |
+| `look compile <look> --target <panasonic-lumix-cube or adobe-rgbtable-xmp> [--target-option <name=value>]` | Compile an SDR camera or Camera Raw artifact and measure the decoded file                                                        |
+| `look verify --artifact <file> [--look <id>] [--report <file>] [--format lumix-cube]`                      | Recognize the artifact's target from its bytes, re-measure it and compare its fidelity with the recorded report                  |
+| `look fetch --url <url> --sha256 <hex> [--contract <file>] [--allow-network]`                              | Fetch verified source bytes and ingest their look                                                                                |
+| `render preview --params`                                                                                  | One CPU preview (quick ≤ 2.5 MP or bounded HQ up to 12 MP)                                                                       |
+| `render candidate --plan`, `render sweep --plan`                                                           | Multi-candidate iterations with per-candidate manifests, metrics, and tiles; `--concurrency <n\|auto>` renders on worker threads |
+| `compare sheet --iteration --layout <cols>x<rows>`                                                         | Recompose contact sheets from stored tiles                                                                                       |
+| `metrics compute --iteration --candidate`                                                                  | Luma/chroma statistics for a candidate                                                                                           |
+| `metrics compare --iteration [--baseline <candidate>]`                                                     | Every candidate as signed deltas against a baseline candidate                                                                    |
+| `metrics rank --iteration --objective <file\|json>`                                                        | Score candidates against an objective (`lmfg.objective.v1`) and rank them best-first                                             |
+| `render export (--iteration --candidate \| --params)`                                                      | Full-resolution JPEG streamed to disk; refuses when reproducibility cannot be proven                                             |
+| `render replay --manifest <file> [--source <raw>] [--lut <cube>]`                                          | Re-render a preview, candidate, or export manifest and report whether the output SHA-256 was reproduced                          |
+| `manifest verify <file>`, `manifest show <file>`                                                           | Canonical-hash verification and display                                                                                          |
 
 Global flags: `--workspace <dir>` (default `.lmfg`), `--session <id>`,
 `--tier cpu|browser`, `--emit json|ndjson` (default `json`), `--quiet`,
@@ -151,7 +151,12 @@ candidates):
 
 ```json
 {
-  "base": { "look": { "path": "look.cube", "contract": { "role": "display-look", "input_profile": "display-srgb" } } },
+  "base": {
+    "look": {
+      "path": "look.cube",
+      "contract": { "role": "display-look", "input_profile": "display-srgb" }
+    }
+  },
   "axes": { "exposure_ev": [-0.5, 0, 0.5], "contrast": [0, 20] }
 }
 ```
@@ -212,8 +217,9 @@ the source cache path and the ingested look's ID and contract.
 
 ### Recipe documents
 
-A recipe states a display look as color control points: each moves an
-sRGB-encoded `source` color to its `target`. `look inspect` and
+A recipe states a display look as color control points: each moves the
+sRGB-encoded colors near its `source` toward its `target` and leaves the
+rest. `look inspect` and
 `look ingest` read a `.json` file, or any file with `--format recipe`, as a
 `lumaforge.recipe.v1` document:
 
@@ -222,9 +228,7 @@ sRGB-encoded `source` color to its `target`. `look inspect` and
   "schema": "lumaforge.recipe.v1",
   "title": "Warm skin",
   "size": 33,
-  "control_points": [
-    { "source": [0.8, 0.6, 0.5], "target": [0.84, 0.6, 0.46] }
-  ]
+  "control_points": [{ "source": [0.8, 0.6, 0.5], "target": [0.84, 0.6, 0.46] }]
 }
 ```
 
@@ -234,8 +238,14 @@ channel within [0, 1]. Unknown members and out-of-range values exit 2 with
 `look.parse_failed`, and `details.issues` names each member path. A
 `.json` look record given to them exits 3 with `look.format_unsupported`
 and points to `look show` and `look compile`. The schema
-declares the `recipe-rbf` operator, version 1: a cubic radial basis with
-affine terms through the points. Its look identity records the size and the
+declares the `recipe-rbf` operator, version 1: each point's move fades to
+nothing within a fixed radius of its source, the moves that reach a color
+blend toward the nearest source, and a point given twice counts once, so
+an isolated point reaches its target and nearby points share the colors
+between them. A point's chroma change acts on each nearby color's own
+chroma, so grays beside a saturated pick receive a share of its shift too
+small to see; a gray pick tints the grays near it, and a near-gray pick
+tints them in part. Its look identity records the size and the
 control points rather than the baked table. The contract is the format's own,
 display sRGB to display sRGB at full range, recorded as `format-rule`; a
 supplied contract may restate it but not change it. Stored recipes render,
@@ -314,7 +324,7 @@ contract.
   - its range is full;
   - every node lies in [0, 1];
   - its grid fits the limit.
-  Only 16-bit quantization changes the nodes, so it can measure `exact`.
+    Only 16-bit quantization changes the nodes, so it can measure `exact`.
 - **Other display looks** are computed at the grid limit and carry
   `resampled-<n>-to-<grid>`. LumaForge compresses a display look's input in
   the look's own encoding, so the table uses the space the look's input
@@ -603,19 +613,19 @@ that records a geometry is refused (exit 2).
 
 ## Exit codes
 
-| Code | Meaning                                                                              |
-| ---- | ------------------------------------------------------------------------------------ |
-| 0    | success                                                                              |
-| 1    | generic failure (including `manifest.invalid`)                                       |
-| 2    | invalid arguments / schema validation / missing files                                |
-| 3    | unsupported RAW, compile target, capability, or tier                                                 |
-| 4    | incomplete or invalid LUT contract                                                   |
-| 5    | permission denied / network not allowed                                              |
-| 6    | fetch or hash verification failed                                                    |
-| 7    | render failed                                                                        |
+| Code | Meaning                                                                                        |
+| ---- | ---------------------------------------------------------------------------------------------- |
+| 0    | success                                                                                        |
+| 1    | generic failure (including `manifest.invalid`)                                                 |
+| 2    | invalid arguments / schema validation / missing files                                          |
+| 3    | unsupported RAW, compile target, capability, or tier                                           |
+| 4    | incomplete or invalid LUT contract                                                             |
+| 5    | permission denied / network not allowed                                                        |
+| 6    | fetch or hash verification failed                                                              |
+| 7    | render failed                                                                                  |
 | 8    | export or compile refused, approximate compile without opt-in, replay or verification mismatch |
-| 9    | cancelled / timed out                                                                |
-| 10   | internal bug                                                                         |
+| 9    | cancelled / timed out                                                                          |
+| 10   | internal bug                                                                                   |
 
 ## Releasing
 
