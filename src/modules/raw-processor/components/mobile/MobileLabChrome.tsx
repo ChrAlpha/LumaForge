@@ -10,6 +10,7 @@ import type { ExportResultKind } from '../../model/export-result'
 import { DOCK_SPRING } from '../../motion'
 import type { ToolAvailability } from '../../services/surface/derive-tool-availability'
 import { resetActiveHdrPreview } from '../../state/hdr-preview.atoms'
+import { useRecipePickValue } from '../../state/recipe-pick.atoms'
 import type { CpuPreviewNotice } from '../CpuPreviewBanner'
 import { CpuPreviewBanner } from '../CpuPreviewBanner'
 import type { RawRuntimeReadinessState } from '../raw-runtime-readiness'
@@ -154,8 +155,10 @@ export function MobileLabChrome(props: {
       ? `${lookSourceSha256(props.look.page.source)}|${props.look.page.title}`
       : null,
   })
+  // A pick waiting for a tap owns the photo, the lens on it included.
+  const picking = useRecipePickValue() !== null
   const lensVisible =
-    props.stageShown && !immersive && !focusActive && !handoffActive
+    props.stageShown && !immersive && !focusActive && !handoffActive && !picking
   // Every lens gesture shows the original, so the lens is off where the
   // original view is refused: over a photo by a committed Transform, over
   // the reference scene until a look draws on it.
@@ -410,8 +413,9 @@ export function MobileLabChrome(props: {
             {/* Sits on the photo, 8px inside its top edge and clear of the
                 lens, instead of taking a row of the page grid. Stacks under
                 the lens (16), the histogram card (15) and the sheets the
-                user opens. A peek wants the photo clean, so the notice steps
-                aside while it lasts. It speaks of the photo's preview, so
+                user opens. A peek wants the photo clean, and a pick its
+                own line and taps, so the notice steps aside while either
+                lasts. It speaks of the photo's preview, so
                 the reference scene, whose compare works on the CPU too,
                 shows its caption without it. */}
             {props.hasImage && props.cpuPreviewNotice && (
@@ -422,7 +426,7 @@ export function MobileLabChrome(props: {
                 style={getCpuNoticeStyle(cpuNoticePlacement)}
                 className={clsxm(
                   'pointer-events-auto absolute z-[13] transition-[top,right,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                  peeking && 'pointer-events-none opacity-0',
+                  (peeking || picking) && 'pointer-events-none opacity-0',
                 )}
               />
             )}

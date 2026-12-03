@@ -176,6 +176,12 @@ export function MobileLooksSheet(props: MobileLooksSheetProps) {
               aria-describedby={undefined}
               onPointerDownOutside={(event) => event.preventDefault()}
               onInteractOutside={(event) => event.preventDefault()}
+              // A deck view the sheet closed for (Edit recipe, Change
+              // contract) took focus as it opened: the sheet leaves it there.
+              onCloseAutoFocus={(event) => {
+                const active = document.activeElement
+                if (active && active !== document.body) event.preventDefault()
+              }}
             >
               <m.aside
                 key="looks-sheet"

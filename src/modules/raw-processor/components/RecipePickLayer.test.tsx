@@ -182,8 +182,11 @@ describe('the pick on the desktop stage', () => {
     )
     const layer = document.querySelector('[data-raw-recipe-pick]')!
     expect(layer).toHaveTextContent('Tap the photo to add its color.')
+    expect(layer).toHaveClass('touch-none')
+    frame.addEventListener('wheel', gesture)
     fireEvent.pointerDown(layer)
     fireEvent.contextMenu(layer)
+    fireEvent.wheel(layer, { deltaY: -40 })
     expect(gesture).not.toHaveBeenCalled()
   })
 

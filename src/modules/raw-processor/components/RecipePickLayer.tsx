@@ -58,8 +58,9 @@ function samePhotoBox(a: PhotoBox | null, b: PhotoBox | null): boolean {
 }
 
 /**
- * The desktop stage while a recipe waits for a pick: a crosshair over the
- * photo whose click answers the pick with the point under it. It lies over
+ * The stage, on either surface, while a recipe waits for a pick: a
+ * crosshair over the photo whose click or tap answers the pick with the
+ * point under it. It lies over
  * the stage's own gestures, so a pick never pans, zooms or moves the split.
  * It also takes focus as a point on the photo that the arrow keys move and
  * Enter picks, once the photo shows.
@@ -91,6 +92,7 @@ const STAGE_GESTURE_EVENTS = [
   'pointerup',
   'pointercancel',
   'contextmenu',
+  'wheel',
 ] as const
 
 function PickSurface({
@@ -110,8 +112,8 @@ function PickSurface({
   const [photo, setPhoto] = useState<PhotoBox | null>(null)
 
   useLayoutEffect(() => layerRef.current?.focus({ preventScroll: true }), [])
-  // The phone's stage listens for its gestures natively, above this layer:
-  // they stop here, so a pick never peeks, pans or zooms.
+  // The stage listens for its gestures natively, above this layer: they
+  // stop here, so a pick never peeks, pans or zooms.
   useLayoutEffect(() => {
     const layer = layerRef.current
     if (!layer) return
@@ -170,7 +172,9 @@ function PickSurface({
         x: Math.round(point.u * 100),
         y: Math.round(point.v * 100),
       })}
-      className="absolute inset-0 z-20 cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80"
+      // The page's own touch gestures (a pinch that zooms the page) stay
+      // off the photo while a pick waits.
+      className="absolute inset-0 z-20 cursor-crosshair touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80"
       onKeyDown={move}
       onClick={(event) => {
         const surface = target.querySelector(PICK_SURFACE)

@@ -281,8 +281,12 @@ export function useRawLookStage({
     [invalidateExportGraph],
   )
 
+  // Clear also drops a look still on its way; it says so only when it
+  // took one off the page.
   const clearLook = useCallback(() => {
+    const cleared = rawWorkflowStore.getActiveLook() !== null
     clearActiveLook(lookCtx)
+    if (!cleared) return
     const message = t('raw.look.toast.cleared')
     scheduleToast(() => toast.info(message))
   }, [lookCtx, scheduleToast, t])

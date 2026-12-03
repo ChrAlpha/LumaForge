@@ -213,6 +213,21 @@ describe('useRawLookStage', () => {
       expect(harness.invalidations).toEqual([
         { intensity: DEFAULT_LOOK_INTENSITY, look: null },
       ])
+      harness.runScheduled()
+      expect(toastMock.toast.info).toHaveBeenCalledWith('Look cleared')
+    })
+
+    it('drops a look still on its way when nothing is on the page, and says nothing', async () => {
+      const harness = renderLookStage()
+      let landed: Promise<boolean>
+      act(() => {
+        landed = harness.actions.startRecipe()
+      })
+      act(() => harness.actions.clearLook())
+      await act(async () => expect(await landed).toBe(false))
+      expect(getActiveLook()).toBeNull()
+      harness.runScheduled()
+      expect(toastMock.toast.info).not.toHaveBeenCalled()
     })
   })
 

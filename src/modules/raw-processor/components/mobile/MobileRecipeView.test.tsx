@@ -161,6 +161,70 @@ describe("the phone's recipe view", () => {
   })
 })
 
+describe("the phone's recipe view and footer while an edit resolves", () => {
+  it('waits, opened while an edit made before it resolves, and edits once it lands', () => {
+    const { controls } = recipeControls()
+    act(() => setLookSettling('recipe-edit'))
+    renderInToolProviders(<Deck controls={controls} initialView="recipe" />, {
+      hasImage: true,
+      activeLook: testRecipeActiveLook(),
+    })
+    const name = screen.getByDisplayValue('New recipe')
+    expect(name).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Pick from photo' }),
+    ).toBeDisabled()
+    act(() => setLookSettling(null))
+    expect(name).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Pick from photo' }),
+    ).toBeEnabled()
+  })
+
+  it("holds the footer's Keep while an edit resolves", () => {
+    const changed = testRecipeActiveLook({ title: 'Changed' })
+    renderInToolProviders(
+      <Deck
+        controls={mobileLookControlsFixture({
+          page: { ...lookPageState(changed), standing: 'changed' },
+          lookContract: lookContractState(changed),
+        })}
+      />,
+      { hasImage: true, activeLook: changed },
+    )
+    const keep = document.querySelector<HTMLButtonElement>(
+      '[data-mobile-look-keep]',
+    )!
+    act(() => setLookSettling('recipe-edit'))
+    expect(keep).toBeDisabled()
+    act(() => setLookSettling(null))
+    expect(keep).toBeEnabled()
+  })
+
+  it('drops a New recipe still on its way when Original is chosen after it', async () => {
+    let land: (landed: boolean) => void = () => {}
+    const onRecipeStart = vi.fn(
+      () => new Promise<boolean>((resolve) => (land = resolve)),
+    )
+    const onLookClear = vi.fn()
+    const onViewChange = vi.fn()
+    renderInToolProviders(
+      <Deck
+        controls={mobileLookControlsFixture({ onRecipeStart, onLookClear })}
+        onViewChange={onViewChange}
+      />,
+      { hasImage: true },
+    )
+    const strip = within(screen.getByRole('group', { name: 'Looks' }))
+    fireEvent.click(strip.getByRole('button', { name: 'New recipe' }))
+    fireEvent.click(strip.getByRole('button', { name: 'Original' }))
+    expect(onLookClear).toHaveBeenCalledOnce()
+    // Clear superseded it: it lands nothing, and the view stays.
+    await act(async () => land(false))
+    expect(onViewChange).not.toHaveBeenCalledWith('recipe')
+  })
+})
+
 describe("the phone's look page for a recipe", () => {
   it('edits the recipe in the deck, and waits to keep while an edit resolves', () => {
     const changed = testRecipeActiveLook({ title: 'Changed' })

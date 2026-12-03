@@ -14,8 +14,8 @@ import {
 } from '../../hooks/useRecipePick'
 import { recipeTargetOklch } from '../../services/look/recipe-draft'
 import { RECIPE_TARGET_ROWS } from '../../services/look/recipe-target-rows'
+import { useLookSettlingValue } from '../../state/look-settling.atoms'
 import type { RawToolCommands } from '../RawWorkflowContext'
-import { handLostFocusTo } from '../shared/focus-handoff'
 import { RECIPE_SWATCH_CHIP, recipeSwatch } from '../shared/recipe-swatch'
 import { AdjustSliderRow } from './AdjustSliderRow'
 
@@ -46,16 +46,30 @@ export function MobileRecipeView({
   const backRef = useRef<HTMLButtonElement>(null)
   const editor = useRecipeEditor(commands)
   const { draft } = editor
+  // Opened while an edit made before it still resolves (the view closed
+  // and reopened, or came back after Export), the view waits for that edit
+  // to land, so an edit made here starts from it.
+  const settling = useLookSettlingValue()
+  const [inherited, setInherited] = useState(settling === 'recipe-edit')
+  useEffect(() => {
+    if (settling === null) setInherited(false)
+  }, [settling])
+  const locked = disabled || inherited
   const [name, setName] = useState(draft?.title ?? '')
   useEffect(() => setName(draft?.title ?? ''), [draft?.title])
-  const reason = useRecipePickReason(draft?.points.length ?? 0, disabled)
+  const reason = useRecipePickReason(draft?.points.length ?? 0, locked)
   const pick = useRecipePickControl(editor, reason)
   const [scrubbing, setScrubbing] = useState<keyof Oklch | null>(null)
 
-  // Entering the view swaps out the control that had focus; the back
-  // button takes it, so a keyboard user keeps a place.
+  // Entering the view moves the user's place: the back button takes focus,
+  // whether the strip's control went away or the Looks sheet still holds
+  // focus as it closes. A pick waiting when the view goes ends with it.
+  const { cancelPick } = editor
+  const endPick = useRef(cancelPick)
+  endPick.current = cancelPick
   useEffect(() => {
-    handLostFocusTo(backRef.current)
+    backRef.current?.focus({ preventScroll: true })
+    return () => endPick.current()
   }, [])
 
   if (!draft) return null
@@ -93,7 +107,7 @@ export function MobileRecipeView({
           {t('raw.look.recipe.name')}
           <Input
             value={name}
-            disabled={disabled}
+            disabled={locked}
             data-raw-look-recipe-name
             // The recipe takes the name as it is typed; a blank name is never
             // its name, and leaving the field puts the name back.
@@ -165,7 +179,7 @@ export function MobileRecipeView({
                 <button
                   type="button"
                   aria-pressed={editor.selected === index}
-                  disabled={disabled}
+                  disabled={locked}
                   onClick={() => editor.select(index)}
                   className={clsxm(
                     'flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2.5 text-left text-[0.8rem] text-lf-on-photo-ink/80 transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 disabled:opacity-45',
@@ -195,7 +209,7 @@ export function MobileRecipeView({
                 <button
                   type="button"
                   aria-label={t('raw.look.recipe.remove', { index: index + 1 })}
-                  disabled={disabled}
+                  disabled={locked}
                   onClick={() => editor.remove(index)}
                   className="grid size-11 shrink-0 place-items-center rounded-md text-lf-on-photo-ink/55 enabled:hover:text-lf-on-photo-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 disabled:opacity-45 [&_svg]:size-4"
                 >
@@ -224,7 +238,7 @@ export function MobileRecipeView({
                 min={row.min}
                 max={row.max}
                 step={row.step}
-                disabled={disabled}
+                disabled={locked}
                 formatValue={row.format}
                 resetAriaLabel={t('raw.adjust.fieldResetAria', {
                   label: t(row.labelKey),

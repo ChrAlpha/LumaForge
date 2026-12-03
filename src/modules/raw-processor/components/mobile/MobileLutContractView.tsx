@@ -39,9 +39,13 @@ export function MobileLutContractView({
     if (listRef.current) listRef.current.scrollTop = 0
   }, [step])
 
-  // Entering the view (from the strip's footer, the export panel, or an
-  // import) and moving between its steps both swap out the control that
-  // had focus; the back button takes it so a keyboard user keeps a place.
+  // Entering the view moves the user's place: the back button takes focus,
+  // whether the strip's control went away or the Looks sheet still holds
+  // focus as it closes. Moving between its steps swaps out the control that
+  // had focus, which the back button takes too.
+  useEffect(() => {
+    backRef.current?.focus({ preventScroll: true })
+  }, [])
   useEffect(() => {
     handLostFocusTo(backRef.current)
   }, [step])

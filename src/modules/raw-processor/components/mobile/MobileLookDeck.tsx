@@ -375,9 +375,10 @@ export function MobileLookDeck(props: {
           onSelectOriginal={() => {
             disarmImport()
             setDismissedFailureId(failedEntryId)
-            // A look still on its way must not land after the Original.
+            // A look still on its way must not land after the Original:
+            // Clear drops it, a new recipe included.
             cancelOnlineLutEntry()
-            if (lookApplied) look.onLookClear()
+            look.onLookClear()
           }}
           onSelectEntry={loadEntry}
           onCancelEntry={cancelOnlineLutEntry}
@@ -385,6 +386,7 @@ export function MobileLookDeck(props: {
           onOpenPage={() => props.onOpenLooks('look')}
           onNewRecipe={() => {
             disarmImport()
+            setDismissedFailureId(failedEntryId)
             cancelOnlineLutEntry()
             // The recipe opens once it is the page's look.
             void look.onRecipeStart()?.then((landed) => {
