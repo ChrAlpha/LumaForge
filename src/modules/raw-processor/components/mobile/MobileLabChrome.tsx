@@ -10,6 +10,7 @@ import type { ExportResultKind } from '../../model/export-result'
 import { DOCK_SPRING } from '../../motion'
 import type { ToolAvailability } from '../../services/surface/derive-tool-availability'
 import { resetActiveHdrPreview } from '../../state/hdr-preview.atoms'
+import { useRecipePickValue } from '../../state/recipe-pick.atoms'
 import type { CpuPreviewNotice } from '../CpuPreviewBanner'
 import { CpuPreviewBanner } from '../CpuPreviewBanner'
 import type { RawRuntimeReadinessState } from '../raw-runtime-readiness'
@@ -136,6 +137,7 @@ export function MobileLabChrome(props: {
     closeLooks,
     setLookView,
     openLookContract,
+    openLookRecipe,
     handleModeChange,
     openExport,
     closeExport,
@@ -153,6 +155,8 @@ export function MobileLabChrome(props: {
       ? `${lookSourceSha256(props.look.page.source)}|${props.look.page.title}`
       : null,
   })
+  // A pick waiting for a tap owns the photo, the lens on it included.
+  const picking = useRecipePickValue() !== null
   const lensVisible =
     props.stageShown && !immersive && !focusActive && !handoffActive
   // Every lens gesture shows the original, so the lens is off where the
@@ -222,6 +226,10 @@ export function MobileLabChrome(props: {
   // scrub never resizes the photo. The stage reads the insets from the shell
   // (raw-lab.css); overlays read the photo rect.
   const chromeRef = useRef<HTMLDivElement>(null)
+  // The look's page asked for the deck (Edit recipe, Change contract): once
+  // the sheet has closed, focus goes to the deck view's back control rather
+  // than back to what opened the sheet.
+  const deckFocusOnClose = useRef(false)
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 })
   const [topbarHeight, setTopbarHeight] = useState(0)
   const [tabBarHeight, setTabBarHeight] = useState(0)
@@ -326,27 +334,31 @@ export function MobileLabChrome(props: {
           so it shares the DOM target with pinch / pan. The compare lens is
           the explicit RAW-vs-finished control: it is orthogonal to the dock
           tools, so the split survives tool switches. */}
-      <AnimatePresence>
-        {lensVisible && (
-          <MobileCompareLens
-            key="compare-lens"
-            mode={compareMode}
-            splitOn={
-              compareMode === 'original' ? originalShown : compareSplitOpen
-            }
-            subject={props.hasImage ? 'photo' : 'scene'}
-            refusal={lensRefusal}
-            onToggle={
-              compareMode === 'original'
-                ? toggleOriginal
-                : () => setCompareSplitMode(!compareSplitOpen)
-            }
-            onPeekStart={startLensPeek}
-            onPeekEnd={endLensPeek}
-            hintPlacement={getLensHintPlacement(photoWidth)}
-          />
-        )}
-      </AnimatePresence>
+      {/* A pick owns the photo at once: the lens leaves without an exit,
+          so it never takes a tap meant for the photo. */}
+      {!picking && (
+        <AnimatePresence>
+          {lensVisible && (
+            <MobileCompareLens
+              key="compare-lens"
+              mode={compareMode}
+              splitOn={
+                compareMode === 'original' ? originalShown : compareSplitOpen
+              }
+              subject={props.hasImage ? 'photo' : 'scene'}
+              refusal={lensRefusal}
+              onToggle={
+                compareMode === 'original'
+                  ? toggleOriginal
+                  : () => setCompareSplitMode(!compareSplitOpen)
+              }
+              onPeekStart={startLensPeek}
+              onPeekEnd={endLensPeek}
+              hintPlacement={getLensHintPlacement(photoWidth)}
+            />
+          )}
+        </AnimatePresence>
+      )}
 
       <MobileFloatingOverlays
         immersive={immersive}
@@ -409,8 +421,9 @@ export function MobileLabChrome(props: {
             {/* Sits on the photo, 8px inside its top edge and clear of the
                 lens, instead of taking a row of the page grid. Stacks under
                 the lens (16), the histogram card (15) and the sheets the
-                user opens. A peek wants the photo clean, so the notice steps
-                aside while it lasts. It speaks of the photo's preview, so
+                user opens. A peek wants the photo clean, and a pick its
+                own line and taps, so the notice steps aside while either
+                lasts. It speaks of the photo's preview, so
                 the reference scene, whose compare works on the CPU too,
                 shows its caption without it. */}
             {props.hasImage && props.cpuPreviewNotice && (
@@ -421,7 +434,7 @@ export function MobileLabChrome(props: {
                 style={getCpuNoticeStyle(cpuNoticePlacement)}
                 className={clsxm(
                   'pointer-events-auto absolute z-[13] transition-[top,right,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                  peeking && 'pointer-events-none opacity-0',
+                  (peeking || picking) && 'pointer-events-none opacity-0',
                 )}
               />
             )}
@@ -462,7 +475,24 @@ export function MobileLabChrome(props: {
         openOn={handoffActive ? null : looksSheet}
         onClose={closeLooks}
         look={props.look}
-        onChangeContract={openLookContract}
+        onChangeContract={() => {
+          deckFocusOnClose.current = true
+          openLookContract()
+        }}
+        onEditRecipe={() => {
+          deckFocusOnClose.current = true
+          openLookRecipe()
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!deckFocusOnClose.current) return
+          deckFocusOnClose.current = false
+          event.preventDefault()
+          chromeRef.current
+            ?.querySelector<HTMLElement>(
+              '[data-mobile-look-deck] header button',
+            )
+            ?.focus({ preventScroll: true })
+        }}
       />
 
       {props.moreSheet({

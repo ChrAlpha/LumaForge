@@ -404,6 +404,17 @@ export function useMobileLabChromeController({
     setDockExpanded(true)
   }
 
+  // The look's page asks to edit its recipe: hand the deck to Look and open
+  // the recipe there, with the photo in view.
+  const openLookRecipe = () => {
+    if (editsLockedRef.current) return
+    closeSheets()
+    setExportOpen(false)
+    setMode('look')
+    setLookView('recipe')
+    setDockExpanded(true)
+  }
+
   const openExport = () => {
     closeSheets()
     setExportOpen(true)
@@ -415,7 +426,7 @@ export function useMobileLabChromeController({
   }
 
   const changeLookView = (view: MobileLookView) => {
-    if (view === 'contract' && editsLockedRef.current) return
+    if (view !== 'strip' && editsLockedRef.current) return
     setLookView(view)
   }
 
@@ -450,6 +461,7 @@ export function useMobileLabChromeController({
     closeLooks,
     setLookView: changeLookView,
     openLookContract,
+    openLookRecipe,
     handleModeChange,
     openExport,
     closeExport,

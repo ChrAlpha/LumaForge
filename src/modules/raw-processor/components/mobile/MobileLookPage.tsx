@@ -12,6 +12,7 @@ import type { LookPageFact } from '../../services/look/look-page-facts'
 import { lookPageFacts } from '../../services/look/look-page-facts'
 import { formatLUTContractOutput } from '../../services/look/lut-contract-labels'
 import { previewLookReasonMessageKey } from '../../services/surface/raw-reason'
+import { useLookSettlingValue } from '../../state/look-settling.atoms'
 import { LookCompileSection } from '../shared/LookCompileSection'
 import { LookVerifySection } from '../shared/LookVerifySection'
 import type { MobileLookControls } from './MobileLookDeck'
@@ -64,12 +65,17 @@ function FactRow({ fact }: { fact: LookPageFact }) {
 export function MobileLookPage({
   look,
   onChangeContract,
+  onEditRecipe,
 }: {
   look: MobileLookControls
   /** Close the sheet and open the deck's contract view. */
   onChangeContract: () => void
+  /** Close the sheet and open the deck's recipe view. */
+  onEditRecipe: () => void
 }) {
   const { t } = useI18n()
+  // Keep stores what the page shows: it waits while a recipe edit resolves.
+  const settling = useLookSettlingValue()
   const { contractView } = useLutContractSummary(look.lookContract)
   const { page, disabled } = look
   if (!page) return null
@@ -126,6 +132,17 @@ export function MobileLookPage({
                 : t('raw.mobile.look.chooseContract')}
           </span>
         </p>
+        {page.format === 'recipe' && (
+          <button
+            type="button"
+            data-raw-look-action="edit-recipe"
+            disabled={disabled}
+            onClick={onEditRecipe}
+            className={clsxm(quietActionClass, 'justify-self-start')}
+          >
+            {t('raw.mobile.look.editRecipe')}
+          </button>
+        )}
         {!fixed && (
           <button
             type="button"
@@ -154,7 +171,7 @@ export function MobileLookPage({
           <button
             type="button"
             data-raw-look-action="keep"
-            disabled={disabled}
+            disabled={disabled || settling !== null}
             onClick={look.onLookKeep}
             className={clsxm(
               actionClass,

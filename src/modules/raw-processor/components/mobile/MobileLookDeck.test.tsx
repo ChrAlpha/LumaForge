@@ -514,6 +514,21 @@ describe('mobileLookDeck', () => {
     },
   )
 
+  it('lets a new recipe dismiss a failed load, as choosing a look does', async () => {
+    const sources = sourcesFixture({ failedEntryId: 'portra' })
+    renderDeck(
+      look({
+        onlineLutSources: sources,
+        onRecipeStart: vi.fn(async () => false),
+      }),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(
+      "Couldn't load Portra 400.",
+    )
+    await userEvent.click(tile('New recipe'))
+    expect(screen.queryByText("Couldn't load Portra 400.")).toBeNull()
+  })
+
   it('names a failed load in the footer and retries from it or the tile', async () => {
     const sources = sourcesFixture({ failedEntryId: 'portra' })
     renderDeck(look({ onlineLutSources: sources }))

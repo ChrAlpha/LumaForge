@@ -1,5 +1,11 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
-import { AlertTriangle, Check, ChevronRight, CircleAlert } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  CircleAlert,
+  Pipette,
+} from 'lucide-react'
 import { useId } from 'react'
 
 import { clsxm } from '~/lib/cn'
@@ -13,6 +19,7 @@ import {
   previewLookReasonContractSide,
   previewLookReasonMessageKey,
 } from '../../services/surface/raw-reason'
+import { useLookSettlingValue } from '../../state/look-settling.atoms'
 import type { LookStage } from '../ReferenceRenderContext'
 
 export type LookContractStep = 'input' | 'output'
@@ -59,6 +66,8 @@ export function MobileLookFooter(props: {
    * resolved look, already kept, or a library that is not open).
    */
   keep: { changed: boolean; onKeep: () => void } | null
+  /** Open the recipe view, for a recipe look; its contract is fixed. */
+  onEditRecipe?: () => void
   disabled: boolean
   onOpenContract: (
     step: LookContractStep,
@@ -68,6 +77,8 @@ export function MobileLookFooter(props: {
   onOpenLooks: () => void
 }) {
   const { t } = useI18n()
+  // Keep stores what the page shows: it waits while a recipe edit resolves.
+  const settling = useLookSettlingValue()
   const view = props.contractView
   const reason = props.lookApplied ? (props.previewLookReason ?? null) : null
   const issue = view.status === 'unknown' ? view.issues?.join(' ') : undefined
@@ -174,7 +185,21 @@ export function MobileLookFooter(props: {
 
     if (view.status === 'confirmed') {
       const label = `${view.profile.label} → ${formatLUTContractOutput(view.output)}`
-      const contract = props.contractFixed ? (
+      const contract = props.onEditRecipe ? (
+        <button
+          type="button"
+          data-mobile-look-edit-recipe
+          disabled={props.disabled}
+          onClick={props.onEditRecipe}
+          className={clsxm(footerTextButton, 'hover:text-lf-on-photo-ink/88')}
+        >
+          <Pipette aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 truncate">
+            {t('raw.mobile.look.editRecipe')}
+          </span>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+        </button>
+      ) : props.contractFixed ? (
         <span className="flex min-w-0 items-center gap-1.5">
           <Check aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{label}</span>
@@ -202,7 +227,7 @@ export function MobileLookFooter(props: {
             <button
               type="button"
               data-mobile-look-keep
-              disabled={props.disabled}
+              disabled={props.disabled || settling !== null}
               aria-label={t(
                 props.keep.changed ? 'raw.look.keepChanged' : 'raw.look.keep',
               )}

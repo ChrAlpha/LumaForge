@@ -202,11 +202,7 @@ export function useRawLookStage({
   // Keep stores it. A fresh one is named in the page's language.
   const startRecipe = useCallback(
     () =>
-      void tryRecipe(
-        newRecipeDraft(t('raw.look.recipe.newTitle')),
-        true,
-        lookCtx,
-      ),
+      tryRecipe(newRecipeDraft(t('raw.look.recipe.newTitle')), true, lookCtx),
     [lookCtx, t],
   )
   // Recipe edits and Keep take their place in the request order as the
@@ -285,8 +281,12 @@ export function useRawLookStage({
     [invalidateExportGraph],
   )
 
+  // Clear also drops a look still on its way; it says so only when it
+  // took one off the page.
   const clearLook = useCallback(() => {
+    const cleared = rawWorkflowStore.getActiveLook() !== null
     clearActiveLook(lookCtx)
+    if (!cleared) return
     const message = t('raw.look.toast.cleared')
     scheduleToast(() => toast.info(message))
   }, [lookCtx, scheduleToast, t])

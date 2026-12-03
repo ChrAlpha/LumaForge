@@ -213,6 +213,21 @@ describe('useRawLookStage', () => {
       expect(harness.invalidations).toEqual([
         { intensity: DEFAULT_LOOK_INTENSITY, look: null },
       ])
+      harness.runScheduled()
+      expect(toastMock.toast.info).toHaveBeenCalledWith('Look cleared')
+    })
+
+    it('drops a look still on its way when nothing is on the page, and says nothing', async () => {
+      const harness = renderLookStage()
+      let landed: Promise<boolean>
+      act(() => {
+        landed = harness.actions.startRecipe()
+      })
+      act(() => harness.actions.clearLook())
+      await act(async () => expect(await landed).toBe(false))
+      expect(getActiveLook()).toBeNull()
+      harness.runScheduled()
+      expect(toastMock.toast.info).not.toHaveBeenCalled()
     })
   })
 
@@ -540,7 +555,9 @@ async function renderAuthoring() {
 describe('recipe authoring with Keep', () => {
   it('keeps an edit made while Keep stores, and the name typed after it', async () => {
     const { hook, resolve, keep } = await renderAuthoring()
-    act(() => hook.result.current.stage.startRecipe())
+    act(() => {
+      void hook.result.current.stage.startRecipe()
+    })
     await resolve()
     act(() => hook.result.current.stage.keepLook())
     act(() => hook.result.current.editor.startPick(() => true))
@@ -563,7 +580,9 @@ describe('recipe authoring with Keep', () => {
 
   it('lands an edit of a recipe opened while another one is being kept', async () => {
     const { hook, library, resolve, keep } = await renderAuthoring()
-    act(() => hook.result.current.stage.startRecipe())
+    act(() => {
+      void hook.result.current.stage.startRecipe()
+    })
     await resolve()
     // Another recipe the library keeps.
     const other = await library.add(

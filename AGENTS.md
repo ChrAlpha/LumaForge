@@ -165,8 +165,12 @@ image-editor assumptions.
   page authors (`src/modules/raw-processor/services/look/recipe-draft.ts`)
   is a trial too: a fresh one starts at full strength, and an edit keeps
   the strength and the library look Keep replaces; the desktop look card
-  edits it (`src/modules/raw-processor/components/tools/look/RecipeSection.tsx`
-  over `src/modules/raw-processor/hooks/useRecipeEditor.ts`), the look
+  edits it (`src/modules/raw-processor/components/tools/look/RecipeSection.tsx`)
+  and the phone's Look deck in a view of its own
+  (`src/modules/raw-processor/components/mobile/MobileRecipeView.tsx`), both
+  over `src/modules/raw-processor/hooks/useRecipeEditor.ts`, the pick control
+  and reason in `src/modules/raw-processor/hooks/useRecipePick.ts` and the
+  target rows in `src/modules/raw-processor/services/look/recipe-target-rows.ts`; the look
   stage runs the edits and Keep one at a time, each in the request order
   from when the user made it, so an edit drops once another look request
   comes after it and not before
@@ -176,7 +180,8 @@ image-editor assumptions.
   page's trial request, so Keep marking it kept leaves the draft as it is
   and New recipe is another recipe even with an equal document. A pick
   (`src/modules/raw-processor/state/recipe-pick.atoms.ts`, answered by
-  `src/modules/raw-processor/components/RecipePickLayer.tsx` on the stage)
+  `src/modules/raw-processor/components/RecipePickLayer.tsx` on the stage of
+  either surface, where it takes the photo's gestures while it waits)
   reads what the look receives at a point of the main thread's decoded
   frame (`src/modules/raw-processor/services/look/sample-look-input.ts`).
   Nothing lands

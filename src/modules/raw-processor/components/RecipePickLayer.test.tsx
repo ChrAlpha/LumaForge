@@ -59,7 +59,13 @@ describe('the pick on the desktop stage', () => {
     stubFrames()
     const onPick = armPick()
     const { frame } = stageFrame()
-    render(<RecipePickLayer target={frame} frame={createTestDecodedFrame()} />)
+    render(
+      <RecipePickLayer
+        target={frame}
+        frame={createTestDecodedFrame()}
+        touch={false}
+      />,
+    )
     const point = screen.getByRole('button', {
       name: /Point on the photo, 50% across and 50% down/,
     })
@@ -79,7 +85,11 @@ describe('the pick on the desktop stage', () => {
     const onPick = armPick()
     const stage = stageFrame()
     render(
-      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+      <RecipePickLayer
+        target={stage.frame}
+        frame={createTestDecodedFrame()}
+        touch={false}
+      />,
     )
     const point = screen.getByRole('button', { name: /Point on the photo/ })
     expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
@@ -97,7 +107,11 @@ describe('the pick on the desktop stage', () => {
     const onPick = armPick()
     const stage = stageFrame()
     render(
-      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+      <RecipePickLayer
+        target={stage.frame}
+        frame={createTestDecodedFrame()}
+        touch={false}
+      />,
     )
     const point = screen.getByRole('button', { name: /Point on the photo/ })
     // The stage resizes before the next frame draws the marker again.
@@ -114,7 +128,9 @@ describe('the pick on the desktop stage', () => {
     stubFrames()
     const onPick = armPick()
     const { frame } = stageFrame()
-    const view = render(<RecipePickLayer target={frame} frame={null} />)
+    const view = render(
+      <RecipePickLayer target={frame} frame={null} touch={false} />,
+    )
     const point = screen.getByRole('button', { name: /Point on the photo/ })
     expect(point).toHaveFocus()
     expect(marker()).toBeNull()
@@ -123,7 +139,11 @@ describe('the pick on the desktop stage', () => {
     expect(onPick).not.toHaveBeenCalled()
 
     view.rerender(
-      <RecipePickLayer target={frame} frame={createTestDecodedFrame()} />,
+      <RecipePickLayer
+        target={frame}
+        frame={createTestDecodedFrame()}
+        touch={false}
+      />,
     )
     expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
     fireEvent.keyDown(point, { key: 'Enter' })
@@ -135,7 +155,11 @@ describe('the pick on the desktop stage', () => {
     const onPick = armPick()
     const stage = stageFrame(undefined, false)
     render(
-      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+      <RecipePickLayer
+        target={stage.frame}
+        frame={createTestDecodedFrame()}
+        touch={false}
+      />,
     )
     const point = screen.getByRole('button', { name: /Point on the photo/ })
     expect(marker()).toBeNull()
@@ -144,6 +168,34 @@ describe('the pick on the desktop stage', () => {
     expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
     fireEvent.keyDown(point, { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith(0.5, 0.5)
+  })
+
+  it("keeps the stage's own gestures from a pick on the photo", () => {
+    stubFrames()
+    armPick()
+    const { frame } = stageFrame()
+    const gesture = vi.fn()
+    frame.addEventListener('pointerdown', gesture)
+    frame.addEventListener('contextmenu', gesture)
+    render(
+      <RecipePickLayer target={frame} frame={createTestDecodedFrame()} touch />,
+    )
+    const layer = document.querySelector('[data-raw-recipe-pick]')!
+    expect(layer).toHaveTextContent('Tap the photo to add its color.')
+    expect(layer).toHaveClass('touch-none')
+    frame.addEventListener('wheel', gesture)
+    fireEvent.pointerDown(layer)
+    fireEvent.contextMenu(layer)
+    const wheel = new WheelEvent('wheel', {
+      deltaY: -40,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    layer.dispatchEvent(wheel)
+    expect(gesture).not.toHaveBeenCalled()
+    // Nor does the browser zoom the page.
+    expect(wheel.defaultPrevented).toBe(true)
   })
 
   it('answers a click with the point under it, and nothing in the bars beside the photo', () => {
@@ -155,6 +207,7 @@ describe('the pick on the desktop stage', () => {
       <RecipePickLayer
         target={frame}
         frame={createTestDecodedFrame({ width: 600, height: 400 })}
+        touch={false}
       />,
     )
     const layer = document.querySelector('[data-raw-recipe-pick]')!

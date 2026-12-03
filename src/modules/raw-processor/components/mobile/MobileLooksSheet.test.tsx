@@ -18,6 +18,7 @@ const baseProps = {
   openOn: 'overview' as const,
   onClose: vi.fn(),
   onChangeContract: vi.fn(),
+  onEditRecipe: vi.fn(),
   look: mobileLookControlsFixture(),
 }
 
@@ -827,6 +828,7 @@ describe('mobileLooksSheet', () => {
           openOn="look"
           look={look}
           onChangeContract={onChangeContract}
+          onEditRecipe={vi.fn()}
         />,
       )
       const dialog = screen.getByRole('dialog')

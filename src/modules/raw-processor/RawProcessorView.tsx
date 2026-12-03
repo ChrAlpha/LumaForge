@@ -229,12 +229,11 @@ function RawProcessorViewInner({
       </div>
 
       <RawTransformOverlay feature={transform} target={view.previewFrameEl} />
-      {!isMobileSurface && (
-        <RecipePickLayer
-          target={view.previewFrameEl}
-          frame={workflow.decodedFrame}
-        />
-      )}
+      <RecipePickLayer
+        target={view.previewFrameEl}
+        frame={workflow.decodedFrame}
+        touch={isMobileSurface}
+      />
 
       <ErrorOverlay
         visible={status === 'error' && !!error}

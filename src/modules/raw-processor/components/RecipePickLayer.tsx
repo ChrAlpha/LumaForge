@@ -58,8 +58,9 @@ function samePhotoBox(a: PhotoBox | null, b: PhotoBox | null): boolean {
 }
 
 /**
- * The desktop stage while a recipe waits for a pick: a crosshair over the
- * photo whose click answers the pick with the point under it. It lies over
+ * The stage, on either surface, while a recipe waits for a pick: a
+ * crosshair over the photo whose click or tap answers the pick with the
+ * point under it. It lies over
  * the stage's own gestures, so a pick never pans, zooms or moves the split.
  * It also takes focus as a point on the photo that the arrow keys move and
  * Enter picks, once the photo shows.
@@ -67,27 +68,42 @@ function samePhotoBox(a: PhotoBox | null, b: PhotoBox | null): boolean {
 export function RecipePickLayer({
   target,
   frame,
+  touch,
 }: {
   target: HTMLDivElement | null
   /** The decoded frame the stage draws; null until one is accepted. */
   frame: DecodedPreviewFrame | null
+  /** The phone's stage: its line says to tap the photo. */
+  touch: boolean
 }) {
   const pick = useRecipePickValue()
   if (!pick || !target) return null
   return createPortal(
-    <PickSurface pick={pick} target={target} frame={frame} />,
+    <PickSurface pick={pick} target={target} frame={frame} touch={touch} />,
     target,
   )
 }
+
+// The stage's own gestures (peek, pan, zoom, the split) that a pick takes
+// over while it waits.
+const STAGE_GESTURE_EVENTS = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'contextmenu',
+] as const
 
 function PickSurface({
   pick,
   target,
   frame,
+  touch,
 }: {
   pick: RecipePick
   target: HTMLDivElement
   frame: DecodedPreviewFrame | null
+  touch: boolean
 }) {
   const { t } = useI18n()
   const layerRef = useRef<HTMLDivElement>(null)
@@ -95,6 +111,26 @@ function PickSurface({
   const [photo, setPhoto] = useState<PhotoBox | null>(null)
 
   useLayoutEffect(() => layerRef.current?.focus({ preventScroll: true }), [])
+  // The stage listens for its gestures natively, above this layer: they
+  // stop here, so a pick never peeks, pans or zooms.
+  useLayoutEffect(() => {
+    const layer = layerRef.current
+    if (!layer) return
+    const stop = (event: Event) => event.stopPropagation()
+    // A wheel the stage would have taken (a zoom) does nothing here, the
+    // browser's own page zoom included.
+    const still = (event: Event) => {
+      event.stopPropagation()
+      event.preventDefault()
+    }
+    for (const type of STAGE_GESTURE_EVENTS) layer.addEventListener(type, stop)
+    layer.addEventListener('wheel', still, { passive: false })
+    return () => {
+      for (const type of STAGE_GESTURE_EVENTS)
+        layer.removeEventListener(type, stop)
+      layer.removeEventListener('wheel', still)
+    }
+  }, [])
   // The marker follows the photo frame by frame while the pick waits: the
   // stage can resize, settle its zoom or swap in the surface that draws the
   // photo (the CPU canvas once the worker draws) without telling this layer.
@@ -143,7 +179,9 @@ function PickSurface({
         x: Math.round(point.u * 100),
         y: Math.round(point.v * 100),
       })}
-      className="absolute inset-0 z-20 cursor-crosshair focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80"
+      // The page's own touch gestures (a pinch that zooms the page) stay
+      // off the photo while a pick waits.
+      className="absolute inset-0 z-20 cursor-crosshair touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80"
       onKeyDown={move}
       onClick={(event) => {
         const surface = target.querySelector(PICK_SURFACE)
@@ -158,7 +196,7 @@ function PickSurface({
       }}
     >
       <span className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-lf-surface/90 px-3 py-1.5 text-xs text-lf-on-surface shadow-[0_8px_24px_oklch(0.04_0.006_255/0.5)]">
-        {t('raw.look.recipe.picking')}
+        {t(touch ? 'raw.look.recipe.pickingTouch' : 'raw.look.recipe.picking')}
       </span>
       {photo && (
         <span

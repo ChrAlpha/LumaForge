@@ -23,6 +23,10 @@ export interface MobileLooksSheetProps {
   look: MobileLookControls
   /** Close the sheet and choose the applied look's contract in the deck. */
   onChangeContract: () => void
+  /** Close the sheet and edit the applied recipe in the deck. */
+  onEditRecipe: () => void
+  /** Where focus goes once the sheet has closed; Radix's own return unless prevented. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const headerButton =
@@ -124,7 +128,11 @@ export function MobileLooksSheet(props: MobileLooksSheetProps) {
       {...viewMotion}
       transition={sheetSpring}
     >
-      <MobileLookPage look={look} onChangeContract={props.onChangeContract} />
+      <MobileLookPage
+        look={look}
+        onChangeContract={props.onChangeContract}
+        onEditRecipe={props.onEditRecipe}
+      />
     </m.div>
   )
 
@@ -170,6 +178,7 @@ export function MobileLooksSheet(props: MobileLooksSheetProps) {
               aria-describedby={undefined}
               onPointerDownOutside={(event) => event.preventDefault()}
               onInteractOutside={(event) => event.preventDefault()}
+              onCloseAutoFocus={props.onCloseAutoFocus}
             >
               <m.aside
                 key="looks-sheet"

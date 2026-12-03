@@ -16,10 +16,18 @@ import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { UseOnlineLutSourcesResult } from '../../hooks/useOnlineLutSources'
 import {
+  lookContractState,
+  lookPageState,
+} from '../../services/look/active-look'
+import {
   confirmedLookContract,
   pendingLookContract,
 } from '../../services/look/look-contract.fixture'
 import { mobileHistogramShownAtom } from '../../state/histogram.atoms'
+import { setRecipePick } from '../../state/recipe-pick.atoms'
+import { setActiveLook } from '../../state/workflow.atoms'
+import { testRecipeActiveLook } from '../../test-support/builders'
+import { renderInToolProviders } from '../raw-tool-surface.fixture'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { RawToolCommandsContext } from '../RawWorkflowContext'
 import { transformFeatureFixture } from '../shared/transform-feature.fixture'
@@ -287,6 +295,80 @@ describe('mobileLabChrome', () => {
     expect(
       screen.getByRole('region', { name: 'Client Look: input' }),
     ).toBeInTheDocument()
+  })
+
+  it("hands a recipe edit from the look's page to the deck, its back control focused once the sheet is gone", async () => {
+    const recipe = testRecipeActiveLook({ title: 'Warm skin' })
+    renderInToolProviders(
+      <MobileLabChrome
+        {...base}
+        look={mobileLookControlsFixture({
+          page: lookPageState(recipe),
+          lookContract: lookContractState(recipe),
+        })}
+      />,
+      { hasImage: true, activeLook: recipe },
+    )
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Open the page of Warm skin' }),
+    )
+    const sheet = sourcesSheet()!
+    const edit = within(sheet).getByRole('button', { name: 'Edit recipe' })
+    edit.focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(sourcesSheet()).toBeNull())
+    expect(screen.getByRole('button', { name: 'Back to looks' })).toHaveFocus()
+  })
+
+  it('leaves focus in an open Looks sheet when a new recipe lands behind it', async () => {
+    let land: () => void = () => {}
+    const recipe = testRecipeActiveLook()
+    const withRecipe = mobileLookControlsFixture({
+      page: lookPageState(recipe),
+      lookContract: lookContractState(recipe),
+    })
+    const onRecipeStart = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          land = () => resolve(true)
+        }),
+    )
+    const view = renderInToolProviders(
+      <MobileLabChrome
+        {...base}
+        look={mobileLookControlsFixture({ onRecipeStart })}
+      />,
+      { hasImage: true },
+    )
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Looks' })).getByRole('button', {
+        name: 'New recipe',
+      }),
+    )
+    await userEvent.click(lookSources()!)
+    const sheet = sourcesSheet()!
+    const control = within(sheet).getAllByRole('button')[0]
+    control.focus()
+    // The recipe lands while the sheet is open: its view opens behind it.
+    act(() => setActiveLook(recipe))
+    view.rerender(<MobileLabChrome {...base} look={withRecipe} />)
+    await act(async () => land())
+    expect(document.querySelector('[data-mobile-look-recipe]')).not.toBeNull()
+    expect(control).toHaveFocus()
+  })
+
+  it('takes the lens and the CPU notice off the photo while a recipe pick waits for a tap', () => {
+    const notice = { reason: 'webgpu-unavailable' as const, onDismiss: vi.fn() }
+    render(<MobileLabChrome {...base} cpuPreviewNotice={notice} />)
+    const banner = () =>
+      document.querySelector<HTMLElement>('[data-cpu-preview-banner]')!
+    expect(lens()).not.toBeNull()
+    act(() => setRecipePick({ onPick: vi.fn() }))
+    expect(lens()).toBeNull()
+    expect(banner()).toHaveClass('pointer-events-none', 'opacity-0')
+    act(() => setRecipePick(null))
+    expect(lens()).not.toBeNull()
+    expect(banner()).not.toHaveClass('pointer-events-none')
   })
 
   it('starts the contract where it stands when the page asks for it, whatever step an earlier edit ended on', async () => {
