@@ -84,6 +84,10 @@ function announcement(t: Translate, verify: LookVerifyView) {
         verification.comparison ? null : t(COMPILE_VERDICT_COPY[facts.verdict]),
         statsText(t, facts),
         facts.model && t(facts.model),
+        verification.comparison?.status === 'mismatch' &&
+          t('raw.look.verify.differs', {
+            fields: verification.comparison.mismatches.join(', '),
+          }),
       ]
     }),
   ])

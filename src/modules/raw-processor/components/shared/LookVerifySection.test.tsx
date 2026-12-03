@@ -164,6 +164,9 @@ describe('the verify section', () => {
     expect(document.querySelector('[data-verify-differs]')).toHaveTextContent(
       'Differs: pipeline.overall.p50, pipeline.overall.mean',
     )
+    expect(status()).toHaveTextContent(
+      'Differs: pipeline.overall.p50, pipeline.overall.mean.',
+    )
   })
 
   it('measures a file never taken from the look afresh, with its verdict', async () => {
