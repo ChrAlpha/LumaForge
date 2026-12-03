@@ -539,9 +539,7 @@ export async function keepActiveLook(
     // changes neither.
     if (
       outcome.status === 'different-source' ||
-      (outcome.status !== 'stored' &&
-        active.libraryId !== null &&
-        active.libraryId !== kept)
+      (outcome.status !== 'stored' && active.libraryId !== kept)
     ) {
       const held = (await library.list()).find(
         (entry) => entry.lookSha256 === kept,

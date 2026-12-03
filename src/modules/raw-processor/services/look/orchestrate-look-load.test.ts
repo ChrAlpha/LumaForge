@@ -706,6 +706,25 @@ describe('an authored recipe', () => {
     expect((await h.stored()).sort()).toEqual([first, other].sort())
   })
 
+  it('leaves a fresh recipe the library already keeps, byte for byte, a candidate', async () => {
+    const h = await harness()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'New recipe',
+    })
+    expect(h.active()!.libraryId).toBeNull()
+    // Its edits keep it a recipe of its own: Keep adds them beside the first.
+    await tryRecipe(warm, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(await h.stored()).toContain(first)
+    expect(await h.stored()).toHaveLength(2)
+  })
+
   it('stays a candidate when a file brings a look the library keeps from other bytes, and Keep says so', async () => {
     const h = await harness()
     await tryRecipe(warm, true, h.ctx)
