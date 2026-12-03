@@ -116,8 +116,8 @@ describe('the look page', () => {
     const commands = renderPage(
       page({ standing: 'changed', lookSha256: 'd'.repeat(64) }),
     )
-    expect(screen.getByText('Contract changed')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this contract' }))
+    expect(screen.getByText('Changed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep changes' }))
     expect(commands.onKeep).toHaveBeenCalledOnce()
   })
 

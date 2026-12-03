@@ -25,7 +25,12 @@ import {
   createDeferredTestCubeFile,
   createTestCube,
 } from '../../test-support/builders'
-import { confirmedLookOf, isKept, lookContractState } from './active-look'
+import {
+  confirmedLookOf,
+  isKept,
+  lookContractState,
+  lookPageState,
+} from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 import type { LookLoadContext } from './orchestrate-look-load'
 import {
@@ -626,6 +631,45 @@ describe('an authored recipe', () => {
 
     expect(await keepActiveLook(h.ctx)).toBe(true)
     expect(await h.stored()).toEqual([h.active()!.libraryId])
+  })
+
+  it('stands changed after a rename, which keeps the look, until Keep stores the new name and bytes in its place', async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const kept = h.active()!.state
+    if (kept.kind !== 'look') throw new Error(kept.kind)
+
+    expect(await tryRecipe({ ...warm, title: 'Warmer' }, false, h.ctx)).toBe(
+      true,
+    )
+    const renamed = h.active()!
+    // The same look, from other bytes: not what the library holds.
+    expect(renamed.state).toMatchObject({
+      record: { look_sha256: kept.record.look_sha256 },
+    })
+    expect(lookPageState(renamed).standing).toBe('changed')
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toEqual([kept.record.look_sha256])
+    const exported = await h.library!.exportLook(kept.record.look_sha256)
+    expect(exported?.source.filename).toBe('Warmer.json')
+  })
+
+  it("keeps a fresh recipe with the points of a kept one in that look's place, under its own name", async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    await tryRecipe({ ...warm, title: 'Twin' }, true, h.ctx)
+    expect(isKept(h.active()!)).toBe(false)
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toHaveLength(1)
+    const [only] = await h.stored()
+    expect((await h.library!.exportLook(only))?.source.filename).toBe(
+      'Twin.json',
+    )
   })
 
   it('lands an edit only while its recipe is still the active look and the request the newest', async () => {

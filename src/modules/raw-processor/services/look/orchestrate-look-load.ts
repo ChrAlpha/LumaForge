@@ -8,7 +8,10 @@ import {
   toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import type { LookSource } from '@lumaforge/render-engine/manifest'
-import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
+import {
+  lookSourceSha256,
+  sourceContentIdFromBytes,
+} from '@lumaforge/render-engine/manifest'
 
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { IngestRequest, IngestResult } from '~/lib/looks/look-engine'
@@ -28,10 +31,12 @@ import {
 
 import type { ActiveLook } from '../../model/active-look'
 import { isAbortError } from '../ingest/workflow-status'
+import type { LibraryHold } from './active-look'
 import {
   activeLookFromInspection,
   activeLookFromSource,
   isKept,
+  libraryHoldOf,
 } from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 import type { RecipeDraft } from './recipe-draft'
@@ -116,16 +121,19 @@ function refusalNotification(refusal: IngestRefusal): LookNotification {
     : { kind: 'load-failed', message: refusal.message }
 }
 
-/** The library look an outcome leaves this source standing for. */
-function libraryIdAfter(
+/** What the library holds that an outcome leaves this source standing for. */
+function libraryHoldAfter(
   outcome: AddOutcome | IngestResult,
-  previous: string | null,
-): string | null {
+  previous: LibraryHold | null,
+): LibraryHold | null {
   if (outcome.kind !== 'look' || !('status' in outcome)) return previous
   // Nothing was written: the look it replaced is still the library's.
   return outcome.status === 'quota-exceeded'
     ? previous
-    : outcome.record.look_sha256
+    : {
+        lookSha256: outcome.record.look_sha256,
+        sourceSha256: outcome.heldSourceSha256,
+      }
 }
 
 /**
@@ -152,11 +160,15 @@ function activeLookFor(
   outcome: Exclude<AddOutcome | IngestResult, { kind: 'refused' }>,
   request: IngestRequest,
   origin: ActiveLook['origin'],
-  libraryId: string | null,
+  library: LibraryHold | null,
 ): ActiveLook {
   return outcome.kind === 'look'
-    ? activeLookFromSource(outcome, request, origin, libraryId)
-    : { ...activeLookFromInspection(outcome, request, origin), libraryId }
+    ? activeLookFromSource(outcome, request, origin, library)
+    : {
+        ...activeLookFromInspection(outcome, request, origin),
+        libraryId: library?.lookSha256 ?? null,
+        keptSource: library?.sourceSha256 ?? null,
+      }
 }
 
 /** Browsers expose `arrayBuffer()`; older DOM shims (jsdom) only expose `text()`. */
@@ -200,7 +212,7 @@ export async function loadLookFile(
       return 'failed'
     }
     applyNewLook(
-      activeLookFor(outcome, applied, 'file', libraryIdAfter(outcome, null)),
+      activeLookFor(outcome, applied, 'file', libraryHoldAfter(outcome, null)),
       ctx,
     )
     return 'loaded'
@@ -399,7 +411,7 @@ export async function chooseLookContract(
   }
   ctx.services.invalidateExportGraph()
   ctx.store.setActiveLook(
-    activeLookFor(outcome, request, current.origin, current.libraryId),
+    activeLookFor(outcome, request, current.origin, libraryHoldOf(current)),
   )
   return true
 }
@@ -449,7 +461,12 @@ export async function tryRecipe(
   }
   ctx.services.invalidateExportGraph()
   ctx.store.setActiveLook(
-    activeLookFromSource(outcome, request, 'file', edited?.libraryId ?? null),
+    activeLookFromSource(
+      outcome,
+      request,
+      'file',
+      edited ? libraryHoldOf(edited) : null,
+    ),
   )
   if (fresh)
     ctx.store.setColorIntent((prev) =>
@@ -477,9 +494,12 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
       ctx.services.notify({ kind: 'library-unavailable' })
       return false
     }
-    const outcome = active.libraryId
-      ? await library.replace(active.libraryId, active.request)
-      : await library.add(active.request)
+    // Keep replaces the look the page stands for, or this very look when
+    // the library holds it from other bytes (a renamed recipe).
+    const outcome = await library.replace(
+      active.libraryId ?? kept,
+      active.request,
+    )
     if (outcome.kind !== 'look') {
       ctx.services.notify(
         outcome.kind === 'refused'
@@ -502,6 +522,7 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
     ctx.store.setActiveLook({
       ...current,
       libraryId: outcome.record.look_sha256,
+      keptSource: outcome.heldSourceSha256,
     })
     ctx.services.notify({
       kind: 'kept',
@@ -569,7 +590,7 @@ export async function openLibraryLook(
         opened,
         request,
         source.kind === 'catalog' ? 'online' : 'file',
-        lookSha256,
+        { lookSha256, sourceSha256: lookSourceSha256(source) },
       ),
       ctx,
     )
@@ -602,7 +623,7 @@ export async function removeLibraryLook(
     if (outcome.kind !== 'removed') return false
     const current = ctx.store.getActiveLook()
     if (current?.libraryId === lookSha256)
-      ctx.store.setActiveLook({ ...current, libraryId: null })
+      ctx.store.setActiveLook({ ...current, libraryId: null, keptSource: null })
     return true
   } catch (err) {
     ctx.services.notify({
@@ -623,13 +644,18 @@ export function reconcileActiveLook(
   store: LookLoadContext['store'],
 ): void {
   const current = store.getActiveLook()
-  if (
-    current?.libraryId &&
-    !entries.some(
-      (entry) => entry.state === 'ok' && entry.lookSha256 === current.libraryId,
-    )
+  if (!current?.libraryId) return
+  const held = entries.find(
+    (entry) => entry.state === 'ok' && entry.lookSha256 === current.libraryId,
   )
-    store.setActiveLook({ ...current, libraryId: null })
+  if (!held || held.state !== 'ok') {
+    store.setActiveLook({ ...current, libraryId: null, keptSource: null })
+    return
+  }
+  // Another tab may have kept the look from other bytes.
+  const source = lookSourceSha256(held.record.provenance.source)
+  if (source !== current.keptSource)
+    store.setActiveLook({ ...current, keptSource: source })
 }
 
 /** A look the library keeps, as its source and contract file, or null after saying why not. */

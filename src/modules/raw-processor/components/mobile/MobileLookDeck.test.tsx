@@ -434,7 +434,7 @@ describe('mobileLookDeck', () => {
         lookSha256: '1'.repeat(64),
       },
       library: 'ready',
-      keep: 'Keep this contract',
+      keep: 'Keep changes',
     },
     {
       standing: 'a kept look',

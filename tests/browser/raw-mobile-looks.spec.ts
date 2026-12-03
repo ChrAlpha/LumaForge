@@ -229,7 +229,7 @@ test('keeps a look on the phone: kept on add, tried until Keep, reopened, its co
     .click()
   await expect(lookStrip(page)).toBeVisible()
   await openPage(page, 'Plain')
-  await expect(standing(page)).toHaveText('Contract changed')
+  await expect(standing(page)).toHaveText('Changed')
   expect(await storedLookContracts(page)).toHaveLength(2)
   await action(page, 'keep').click()
   await expect(standing(page)).toHaveText('Kept')

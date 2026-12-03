@@ -893,7 +893,7 @@ describe('mobileLooksSheet', () => {
         ),
       ).toBeInTheDocument()
       for (const name of [
-        'Keep this contract',
+        'Keep changes',
         'Remove from your looks',
         'Clear',
         'Choose LUT contract',

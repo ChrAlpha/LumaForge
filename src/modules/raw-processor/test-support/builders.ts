@@ -21,6 +21,7 @@ import {
   fingerprintLook,
   IdentifiedLook,
   lookIdentity,
+  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
 import type { DecodedImage } from '~/lib/raw/decoder'
@@ -260,6 +261,8 @@ export function testActiveLook({
     source: lookSource,
     declared: declared ?? table.profileResolution,
     libraryId,
+    // The library holds it from these bytes.
+    keptSource: libraryId ? lookSourceSha256(lookSource) : null,
   }
   if (contract === null) return { ...base, state: { kind: 'unconfirmed' } }
   const stored = buildStoredContractSelection(contract)
@@ -323,6 +326,7 @@ export function testRecipeActiveLook({
     source: lookSource,
     declared: { kind: 'unknown' },
     libraryId,
+    keptSource: libraryId ? lookSourceSha256(lookSource) : null,
     state: {
       kind: 'look',
       look: new IdentifiedLook(built.look),
@@ -349,10 +353,11 @@ export function testLookPage({
 }: { kept?: boolean; title?: string } = {}): LookPageState {
   const active = testActiveLook({ title })
   if (active.state.kind !== 'look') throw new Error('expected a look')
-  return lookPageState({
-    ...active,
-    libraryId: kept ? active.state.record.look_sha256 : null,
-  })
+  return lookPageState(
+    kept
+      ? testActiveLook({ title, libraryId: active.state.record.look_sha256 })
+      : active,
+  )
 }
 
 /**

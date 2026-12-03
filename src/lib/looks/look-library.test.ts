@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { lookSourceSha256, sha256Hex } from '@lumaforge/render-engine/manifest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -843,6 +843,49 @@ describe('the browser look library', () => {
       },
     ])
     expect(await looks.takenFrom('0'.repeat(64))).toEqual([])
+  })
+
+  it('holds one record a look: an add from other bytes keeps the first and says so, and Keep of that look puts its bytes in its place', async () => {
+    const factory = new IDBFactory()
+    const looks = await library(factory)
+    const recipe = (title: string) =>
+      new TextEncoder().encode(
+        JSON.stringify({
+          schema: 'lumaforge.recipe.v1',
+          title,
+          control_points: [
+            { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
+          ],
+        }),
+      )
+    const first = await looks.add({
+      bytes: recipe('One'),
+      filename: 'one.json',
+    })
+    if (first.kind !== 'look') throw new Error(first.kind)
+    const twin = await looks.add({ bytes: recipe('Two'), filename: 'two.json' })
+    if (twin.kind !== 'look') throw new Error(twin.kind)
+    expect(twin.record.look_sha256).toBe(first.record.look_sha256)
+    expect(twin).toMatchObject({
+      status: 'different-source',
+      heldSourceSha256: first.heldSourceSha256,
+    })
+
+    const kept = await looks.replace(first.record.look_sha256, {
+      bytes: recipe('Two'),
+      filename: 'two.json',
+    })
+    if (kept.kind !== 'look') throw new Error(kept.kind)
+    const twinSource = lookSourceSha256(twin.record.provenance.source)
+    expect(kept).toMatchObject({
+      status: 'stored',
+      heldSourceSha256: twinSource,
+    })
+    // The first bytes go: no record uses them now.
+    expect(await rawKeys(factory, 'sources')).toEqual([twinSource])
+    expect(
+      (await looks.exportLook(first.record.look_sha256))?.source.filename,
+    ).toBe('two.json')
   })
 
   it('keeps a look artifacts were compiled from beside the look its new contract makes', async () => {
