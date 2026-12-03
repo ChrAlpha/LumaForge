@@ -77,14 +77,33 @@ describe('the recipe-rbf operator', () => {
       expect(transform(far)).toEqual(far)
   })
 
-  it('changes nothing for a point given twice', () => {
-    const point: RecipeControlPoint = {
-      source: [0.4, 0.5, 0.6],
-      target: [0.45, 0.48, 0.66],
-    }
-    const once = bakeRecipeRbf({ controlPoints: [point] }, 9)
-    const twice = bakeRecipeRbf({ controlPoints: [point, point] }, 9)
-    expect(twice).toEqual(once)
+  // A gray patch lifted from 0.4 to 0.55 beside a gray pinned at 0.6: both
+  // reach the gray between them.
+  const lift: RecipeControlPoint = {
+    source: [0.4, 0.4, 0.4],
+    target: [0.55, 0.55, 0.55],
+  }
+  const pin: RecipeControlPoint = {
+    source: [0.6, 0.6, 0.6],
+    target: [0.6, 0.6, 0.6],
+  }
+
+  it('changes nothing for a point given twice, beside another or alone', () => {
+    expect(bakeRecipeRbf({ controlPoints: [lift, pin, pin] }, 33)).toEqual(
+      bakeRecipeRbf({ controlPoints: [lift, pin] }, 33),
+    )
+    expect(bakeRecipeRbf({ controlPoints: [lift, lift] }, 9)).toEqual(
+      bakeRecipeRbf({ controlPoints: [lift] }, 9),
+    )
+  })
+
+  it('blends the points that reach a color by the version 1 weights', () => {
+    // The version's own number where both points reach, from the
+    // operator's derivation: a change to any literal moves it.
+    const [r, g, b] = recipeRbfTransform({ controlPoints: [lift, pin] })([
+      0.42, 0.42, 0.42,
+    ])
+    for (const channel of [r, g, b]) expect(channel).toBe(0.5668922665619142)
   })
 
   it('blends two near picks with different targets instead of throwing every color off', () => {
@@ -121,8 +140,8 @@ describe('the recipe-rbf operator', () => {
         }
   })
 
-  it('keeps tones in order along gray under a large lightness lift', () => {
-    const gray: RecipeRgb = [0.3, 0.3, 0.3]
+  it('keeps tones rising along gray under a large shadow lift', () => {
+    const gray: RecipeRgb = [0.05, 0.05, 0.05]
     const lch = displaySrgbToOklch(gray)
     const size = 33
     const data = bakeRecipeRbf(
@@ -140,7 +159,7 @@ describe('the recipe-rbf operator', () => {
       const below = node(size, index - 1, index - 1, index - 1)
       const here = node(size, index, index, index)
       for (let c = 0; c < 3; c++)
-        expect(data[here + c]).toBeGreaterThanOrEqual(data[below + c])
+        expect(data[here + c]).toBeGreaterThan(data[below + c])
     }
   })
 

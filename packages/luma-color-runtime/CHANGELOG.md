@@ -156,8 +156,9 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   defines a local displacement that `recipeRbfTransform` evaluates and
   `bakeRecipeRbf` samples at every node of a 2–65 grid: each point moves the
   colors near its source toward its target, fading to nothing within a
-  fixed radius, near-identical sources share one move, and a color moves by
-  no more than the largest move that reaches it. `recipeRbfIssues` names out-of-range values, too many
+  fixed radius, near-identical sources share one move, a point given twice
+  counts once, and a color moves by no more than the largest move that
+  reaches it. `recipeRbfIssues` names out-of-range values, too many
   points and unsupported sizes. `createRecipeLook` builds a confirmed look
   with the display sRGB to sRGB contract `isRecipeLookContract` accepts. Its
   `RecipeLookOperator` carries a frozen copy of the parameters

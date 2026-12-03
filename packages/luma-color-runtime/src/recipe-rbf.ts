@@ -90,8 +90,8 @@ export function ownRecipeParams(params: RecipeRbfParams): RecipeRbfParams {
 // difference at 0.35 of its length, so a color's shades follow it across a
 // wide lightness range; sources within EPSILON of each other share one
 // move. A lightness move stretches its reach along the gray axis on the side
-// it moves toward, by KAPPA, so the colors in its path are pushed ahead of
-// it and tones never reverse.
+// it moves toward, by KAPPA, so the colors in the path of a lightness move
+// are pushed ahead of it rather than overtaken.
 const RADIUS_SQUARED = 0.0484
 const EPSILON_SQUARED = 0.0004
 const GRAY_WEIGHT_SQUARED = 0.1225
@@ -113,7 +113,16 @@ const KAPPA_SQUARED = 11.79648
 export function recipeRbfTransform(
   params: RecipeRbfParams,
 ): (rgb: RecipeRgb) => [number, number, number] {
-  const points = params.controlPoints.map(({ source, target }) => {
+  // A point given again is the same point: it counts once, so repeating a
+  // pick never shifts the blend toward it.
+  const seen = new Set<string>()
+  const distinct = params.controlPoints.filter(({ source, target }) => {
+    const key = `${source.join()};${target.join()}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  const points = distinct.map(({ source, target }) => {
     const move = [
       target[0] - source[0],
       target[1] - source[1],
