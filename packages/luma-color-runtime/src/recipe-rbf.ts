@@ -98,11 +98,12 @@ const GRAY_WEIGHT_SQUARED = 0.1225
 const OFF_GRAY = (1 - GRAY_WEIGHT_SQUARED) / 3
 const GRAY_PER_MOVE = GRAY_WEIGHT_SQUARED / 3
 const KAPPA_SQUARED = 11.79648
-// A point's chroma move turns and scales the chroma of each color near it,
-// so a gray stays gray, unless its source sits within this chroma (squared)
-// of gray: then the move shifts the colors near it, which is how grays are
-// tinted. Chroma is measured in an orthonormal basis of the plane across
-// gray, (1, -1, 0) / √2 and (1, 1, -2) / √6.
+// A point's chroma move turns and scales the chroma of each color near it
+// as it does the source's, and also shifts them by a share that is whole
+// for a gray source and falls as the source's chroma grows past this scale
+// (squared): a gray pick tints the grays near it, a muted pick tints them a
+// little, a saturated one not at all. Chroma is measured in an orthonormal
+// basis of the plane across gray, (1, -1, 0) / √2 and (1, 1, -2) / √6.
 const GRAY_CHROMA_SQUARED = 0.0001
 const ROOT_TWO = 1.4142135623730951
 const ROOT_SIX = 2.449489742783178
@@ -124,10 +125,12 @@ function chromaOf(rgb: ArrayLike<number>): readonly [number, number] {
  * turned and scaled as the source's is (never more than the source's move),
  * so desaturating a muted color leaves the grays beside it gray. Beyond
  * every point's reach a color stays as it is; zero points is the identity.
- * Two limits remain: a
+ * Limits remain: a
  * chroma move beyond about 0.04, or a hue move beyond about 24 degrees on a
- * saturated color, folds the colors it passes, and distinct sources closer
- * than about 0.05 pull each other off their targets.
+ * saturated color, folds the colors it passes; taking a color to gray
+ * collapses the chroma around it, and more chroma near the gamut's edge
+ * clips the colors it pushes past it; distinct sources closer than about
+ * 0.05 pull each other off their targets.
  */
 export function recipeRbfTransform(
   params: RecipeRbfParams,
