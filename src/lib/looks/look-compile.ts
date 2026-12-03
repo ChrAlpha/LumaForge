@@ -10,10 +10,10 @@ import {
   artifactTarget,
   compileLook,
   compileTargetById,
+  LumixCardBaseError,
   parseLookFidelityReport,
   prepareArtifactVerification,
 } from '@lumaforge/look-compiler'
-import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 
 import type { StoredSourceBytes } from './look-engine'
@@ -164,6 +164,7 @@ export type LookVerifyAnswer =
         | 'unreadable'
         | 'unsupported-input'
       readonly targetId: RegisteredCompileTarget['id'] | null
+      /** The compiler's own words, for diagnosis; the page says why in its own copy. */
       readonly message: string
     }
 
@@ -192,7 +193,7 @@ export async function verifyAgainstStoredLook(
       kind: 'refused',
       reason: !recognized
         ? 'unrecognized'
-        : recognized === 'panasonic-lumix-cube' && readsAsCube(request.bytes)
+        : error instanceof LumixCardBaseError
           ? 'not-card'
           : 'unreadable',
       targetId: recognized,
@@ -236,14 +237,4 @@ export async function verifyAgainstStoredLook(
   if (!verifications.length)
     verifications.push({ recorded: null, ...artifact.verify(rebuilt.look) })
   return { kind: 'verified', targetId: target.id, verifications }
-}
-
-/** Whether the bytes are a cube any look source could be: what LUMIX recognizes but cannot read as a card file. */
-function readsAsCube(bytes: Uint8Array): boolean {
-  try {
-    parseCubeLUT(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-    return true
-  } catch {
-    return false
-  }
 }

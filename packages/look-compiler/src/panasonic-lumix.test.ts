@@ -19,9 +19,11 @@ import {
   canonicalLumixCardFilename,
   compileLook,
   copyLookTestSet,
+  LumixCardBaseError,
   measureLookFidelity,
   panasonicLumixCube as target,
   parseLookFidelityReport,
+  prepareArtifactVerification,
   renderLookReference,
   verifyArtifact,
 } from './index'
@@ -393,4 +395,22 @@ it('encodes a readable LUMIX header for arbitrary look titles', () => {
       ],
     },
   )
+})
+
+it('tells a cube with no unadjusted V-Log card base apart from a file that does not read', async () => {
+  const cube = (lines: string[]) =>
+    new TextEncoder().encode(
+      [
+        ...lines,
+        'LUT_3D_SIZE 17',
+        ...Array.from({ length: 17 ** 3 }).fill('0 0 0'),
+      ].join('\n'),
+    )
+  // A look's own cube is recognized by its size line, and is no card file.
+  await expect(prepareArtifactVerification(cube([]))).rejects.toBeInstanceOf(
+    LumixCardBaseError,
+  )
+  await expect(
+    prepareArtifactVerification(new TextEncoder().encode('LUT_3D_SIZE 2\n0 0')),
+  ).rejects.not.toBeInstanceOf(LumixCardBaseError)
 })
