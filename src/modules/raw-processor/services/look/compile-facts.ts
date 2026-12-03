@@ -1,6 +1,5 @@
 import type {
   CompileTargetId,
-  FidelityReproduction,
   FidelityVerdict,
   LookFidelityReport,
 } from '@lumaforge/look-compiler'
@@ -8,7 +7,6 @@ import type {
 import type { MessageKey } from '~/lib/i18n'
 
 import type { CompileOrder, CompileOutcome } from './compile-look'
-import type { VerifyOutcome } from './verify-look-file'
 
 /**
  * The targets a page compiles for, in the order it offers them. The page's
@@ -135,43 +133,5 @@ export function compileRefusalCopy(
       return 'raw.look.compile.refused.unsupported'
     case 'fidelity':
       return 'raw.look.compile.refused.fidelity'
-  }
-}
-
-export const VERIFY_STATUS_COPY: Record<
-  FidelityReproduction['status'],
-  { readonly label: MessageKey; readonly line: MessageKey }
-> = {
-  match: {
-    label: 'raw.look.verify.status.match',
-    line: 'raw.look.verify.line.match',
-  },
-  borderline: {
-    label: 'raw.look.verify.status.borderline',
-    line: 'raw.look.verify.line.borderline',
-  },
-  mismatch: {
-    label: 'raw.look.verify.status.mismatch',
-    line: 'raw.look.verify.line.mismatch',
-  },
-}
-
-/** Why a verification measured nothing. */
-export function verifyRefusalCopy(
-  outcome: Exclude<VerifyOutcome, { kind: 'verified' }>,
-): MessageKey {
-  if (outcome.kind === 'unavailable')
-    return outcome.reason === 'library'
-      ? 'raw.look.compile.needsLibrary'
-      : 'raw.look.compile.refused.missing'
-  switch (outcome.reason) {
-    case 'rebuild':
-      return 'raw.look.compile.refused.rebuild'
-    case 'unrecognized':
-      return 'raw.look.verify.refused.unrecognized'
-    case 'unreadable':
-      return 'raw.look.verify.refused.unreadable'
-    case 'unsupported-input':
-      return 'raw.look.verify.refused.unsupported'
   }
 }

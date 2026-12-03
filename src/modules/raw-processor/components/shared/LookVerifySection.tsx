@@ -14,9 +14,11 @@ import {
   COMPILE_TARGET_COPY,
   COMPILE_VERDICT_COPY,
   reportFacts,
+} from '../../services/look/compile-facts'
+import {
   VERIFY_STATUS_COPY,
   verifyRefusalCopy,
-} from '../../services/look/compile-facts'
+} from '../../services/look/verify-facts'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { handLostFocusTo } from './focus-handoff'
 import { sentences } from './live-sentences'

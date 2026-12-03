@@ -287,11 +287,13 @@ describe('the compile section', () => {
 
     fireEvent.click(action('compile')!)
     await act(async () =>
-      pending.at(-1)!.reject(new Error('The compile worker stopped.')),
+      pending.at(-1)!.reject(new Error("The look compiler's worker stopped.")),
     )
     // Said on screen beside Compile, and in the live region.
     expect(
-      screen.getAllByText('The compile stopped: The compile worker stopped.'),
+      screen.getAllByText(
+        "The compile stopped: The look compiler's worker stopped.",
+      ),
     ).toHaveLength(2)
 
     const held = renderSection({ disabled: true })

@@ -490,6 +490,7 @@
   "raw.look.verify.title": "Verify",
   "raw.look.verify.hint": "Check a LUMIX or Camera Raw file against this look: a file taken from it against the report it was taken with, any other afresh at 100%.",
   "raw.look.verify.pick": "Verify a file…",
+  "raw.look.verify.needsLibrary": "Verifying needs the look library, which is not open in this browser.",
   "raw.look.verify.running": "Measuring {{filename}} against the reference render…",
   "raw.look.verify.file": "{{filename}} · {{target}}",
   "raw.look.verify.status.match": "Match",

@@ -490,6 +490,7 @@
   "raw.look.verify.title": "验证",
   "raw.look.verify.hint": "用此风格检查 LUMIX 或 Camera Raw 文件：从它取得的文件对照取得时的报告，其他文件按 100% 重新测量。",
   "raw.look.verify.pick": "验证文件…",
+  "raw.look.verify.needsLibrary": "验证需要风格库，但此浏览器中的风格库未打开。",
   "raw.look.verify.running": "正在将 {{filename}} 与参考渲染比对…",
   "raw.look.verify.file": "{{filename}} · {{target}}",
   "raw.look.verify.status.match": "一致",

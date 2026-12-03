@@ -88,7 +88,6 @@ function verified(
   return {
     kind: 'verified',
     targetId: 'panasonic-lumix-cube',
-    sha256: 'b'.repeat(64),
     verifications,
     order,
   }
@@ -169,6 +168,31 @@ describe('the verify section', () => {
     )
   })
 
+  it('says a borderline file reproduces its report at the edge of a verdict, with no green mark', async () => {
+    const { settle } = renderSection()
+    pick()
+    await settle((order) =>
+      verified(order, {
+        recorded: { report: recorded, filename: 'WARMFADE.CUBE' },
+        report: testFidelityReport({ verdict: 'close', p95: 0.5 }),
+        comparison: {
+          status: 'borderline',
+          mismatches: [],
+          borderline: ['pipeline.overall.p95'],
+        },
+      }),
+    )
+    const row = document.querySelector('[data-verify-status="borderline"]')!
+    expect(row).toHaveTextContent(
+      'BorderlineIt reproduces the report it was taken with within the tolerance, at the edge of a verdict.',
+    )
+    expect(row.querySelector('.text-lf-green')).toBeNull()
+    expect(document.querySelector('[data-verify-differs]')).toBeNull()
+    expect(status()).toHaveTextContent(
+      'Borderline. It reproduces the report it was taken with within the tolerance, at the edge of a verdict.',
+    )
+  })
+
   it('measures a file never taken from the look afresh, with its verdict', async () => {
     const { settle } = renderSection()
     pick()
@@ -231,7 +255,7 @@ describe('the verify section', () => {
     },
     {
       outcome: { kind: 'unavailable', reason: 'library' },
-      copy: 'Compiling needs the look library, which is not open in this browser.',
+      copy: 'Verifying needs the look library, which is not open in this browser.',
     },
     {
       outcome: { kind: 'unavailable', reason: 'missing' },
@@ -261,11 +285,11 @@ describe('the verify section', () => {
 
     pick()
     await act(async () =>
-      pending.at(-1)!.reject(new Error('The compile worker stopped.')),
+      pending.at(-1)!.reject(new Error("The look compiler's worker stopped.")),
     )
     expect(
       screen.getAllByText(
-        'The verification stopped: The compile worker stopped.',
+        "The verification stopped: The look compiler's worker stopped.",
       ),
     ).toHaveLength(2)
   })
