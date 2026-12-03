@@ -1,13 +1,22 @@
 import type {
   AnyCompileTarget,
   CompileTargetId,
+  FidelityReproduction,
   LookFidelityReport,
 } from '@lumaforge/look-compiler'
-import { compileLook, compileTargetById } from '@lumaforge/look-compiler'
+import {
+  ArtifactRecognitionError,
+  artifactTarget,
+  compileLook,
+  compileTargetById,
+  parseLookFidelityReport,
+  prepareArtifactVerification,
+} from '@lumaforge/look-compiler'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 
 import type { StoredSourceBytes } from './look-engine'
 import { createLookEngine } from './look-engine'
+import type { TakenArtifact } from './look-library'
 
 /** A kept look to compile, as the library stores it, and what to compile it for. */
 export interface LookCompileRequest {
@@ -109,4 +118,110 @@ export async function compileStoredLook(
       filename,
     },
   }
+}
+
+/** A file to verify against a kept look, with the artifacts taken from that look. */
+export interface LookVerifyRequest {
+  readonly record: LookRecord
+  readonly source: StoredSourceBytes
+  readonly bytes: Uint8Array
+  readonly taken: readonly TakenArtifact[]
+}
+
+/** The file measured against the look, and the report it was taken under when there is one. */
+export interface LookVerification {
+  /** The report the file was taken with and the name it was taken under; null for a file never taken from this look. */
+  readonly recorded: {
+    readonly report: LookFidelityReport
+    readonly filename: string
+  } | null
+  readonly report: LookFidelityReport
+  /** The recorded report against this measurement, by the reproduction rule. */
+  readonly comparison: FidelityReproduction | null
+}
+
+export type LookVerifyAnswer =
+  | {
+      readonly kind: 'verified'
+      readonly targetId: CompileTargetId
+      readonly sha256: string
+      readonly verifications: readonly LookVerification[]
+    }
+  /**
+   * Nothing was measured: the look does not rebuild from its stored
+   * source, no target recognizes the bytes, the target cannot read them,
+   * or the target does not take the look.
+   */
+  | {
+      readonly kind: 'refused'
+      readonly reason:
+        'rebuild' | 'unrecognized' | 'unreadable' | 'unsupported-input'
+      readonly targetId: CompileTargetId | null
+      readonly message: string
+    }
+
+/**
+ * Verify a file against a stored look, as `lmfg look verify <file> --look`
+ * does: the target is the one the bytes are, the look is rebuilt from its
+ * source under its recorded contract, and the file is measured against
+ * each report it was taken under from this look, compared by the
+ * reproduction rule. A file never taken from this look is measured afresh
+ * at full strength.
+ */
+export async function verifyAgainstStoredLook(
+  request: LookVerifyRequest,
+): Promise<LookVerifyAnswer> {
+  const rebuilt = await createLookEngine().rebuild(
+    request.record,
+    request.source,
+  )
+  if (rebuilt.kind === 'refused')
+    return {
+      kind: 'refused',
+      reason: 'rebuild',
+      targetId: null,
+      message: rebuilt.refusal.message,
+    }
+  let artifact: Awaited<ReturnType<typeof prepareArtifactVerification>>
+  try {
+    artifact = await prepareArtifactVerification(request.bytes)
+  } catch (error) {
+    // Bytes a target recognizes but cannot decode are a damaged file of it.
+    const recognized =
+      error instanceof ArtifactRecognitionError
+        ? null
+        : (artifactTarget(request.bytes)?.id ?? null)
+    return {
+      kind: 'refused',
+      reason: recognized ? 'unreadable' : 'unrecognized',
+      targetId: recognized,
+      message: error instanceof Error ? error.message : String(error),
+    }
+  }
+  const { target, sha256 } = artifact
+  const acceptance = target.accepts(rebuilt.look)
+  if (!acceptance.accepted)
+    return {
+      kind: 'refused',
+      reason: 'unsupported-input',
+      targetId: target.id,
+      message: acceptance.message,
+    }
+  const taken = request.taken.filter(
+    (entry) =>
+      entry.artifact_sha256 === sha256 && entry.target_id === target.id,
+  )
+  const verifications: LookVerification[] = []
+  for (const entry of taken) {
+    const parsed = parseLookFidelityReport(entry.report)
+    if (!parsed.ok) throw new Error(parsed.message)
+    const measured = artifact.verify(rebuilt.look, parsed.report)
+    verifications.push({
+      recorded: { report: parsed.report, filename: entry.filename },
+      ...measured,
+    })
+  }
+  if (!verifications.length)
+    verifications.push({ recorded: null, ...artifact.verify(rebuilt.look) })
+  return { kind: 'verified', targetId: target.id, sha256, verifications }
 }

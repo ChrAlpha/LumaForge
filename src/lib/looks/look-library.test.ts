@@ -821,6 +821,28 @@ describe('the browser look library', () => {
       `${'b'.repeat(64)}:${'a'.repeat(64)}`,
     ])
     expect(changes).toHaveBeenCalledOnce()
+
+    // A verification reads the look's taken artifacts with their reports; one
+    // whose report never fit the store has nothing to compare against.
+    await looks.recordCompilation({
+      artifact_sha256: 'c'.repeat(64),
+      report_sha256: 'd'.repeat(64),
+      look_sha256: record.look_sha256,
+      target_id: 'panasonic-lumix-cube',
+      filename: 'DISPLAY.CUBE',
+    })
+    expect(await looks.takenFrom(record.look_sha256)).toEqual([
+      {
+        artifact_sha256: 'b'.repeat(64),
+        report_sha256: 'a'.repeat(64),
+        look_sha256: record.look_sha256,
+        target_id: 'adobe-rgbtable-xmp',
+        filename: 'Display.xmp',
+        accepted_at: expect.any(Number),
+        report,
+      },
+    ])
+    expect(await looks.takenFrom('0'.repeat(64))).toEqual([])
   })
 
   it('keeps a look artifacts were compiled from beside the look its new contract makes', async () => {

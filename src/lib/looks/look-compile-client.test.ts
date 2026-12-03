@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { LookCompileRequest } from './look-compile'
+import type { LookCompileRequest, LookVerifyRequest } from './look-compile'
 import type { LookCompileResponse } from './look-compile.worker'
 import type { LookCompileWorkerLike } from './look-compile-client'
-import { compileLookInWorker } from './look-compile-client'
+import { compileLookInWorker, verifyFileInWorker } from './look-compile-client'
 
 function fakeWorker() {
   const listeners = new Map<string, (event: never) => void>()
@@ -33,9 +33,31 @@ describe('compiling on a worker', () => {
   it('posts the request to a worker of its own and ends it with the answer', async () => {
     const { worker, answer } = fakeWorker()
     const compiling = compileLookInWorker(request, undefined, () => worker)
-    expect(worker.postMessage).toHaveBeenCalledWith(request)
+    expect(worker.postMessage).toHaveBeenCalledWith({
+      kind: 'compile',
+      request,
+    })
     answer({ ok: true, answer: refused })
     await expect(compiling).resolves.toEqual(refused)
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
+  it('asks a worker of its own for a verification the same way', async () => {
+    const { worker, answer } = fakeWorker()
+    const verify = { bytes: new Uint8Array(1) } as unknown as LookVerifyRequest
+    const verifying = verifyFileInWorker(verify, undefined, () => worker)
+    expect(worker.postMessage).toHaveBeenCalledWith({
+      kind: 'verify',
+      request: verify,
+    })
+    const unrecognized = {
+      kind: 'refused',
+      reason: 'unrecognized',
+      targetId: null,
+      message: 'No compile target recognizes this file.',
+    } as const
+    answer({ ok: true, answer: unrecognized })
+    await expect(verifying).resolves.toEqual(unrecognized)
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
