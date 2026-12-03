@@ -424,6 +424,8 @@
   "raw.look.toast.libraryUnavailable": "此浏览器当前无法保存风格。",
   "raw.look.toast.kept": "已存入风格库：{{title}}",
   "raw.look.toast.compiledLookStays": "打开时的那个风格保留在风格库中：已有文件由它编译而来。",
+  "raw.look.toast.alreadyKept": "风格库中已有这个风格",
+  "raw.look.toast.alreadyKeptAs": "它以「{{title}}」保存，未作任何更改。",
   "raw.library.title": "风格库",
   "raw.library.aria": "你的风格",
   "raw.library.empty": "添加的风格会保存在本浏览器中。",

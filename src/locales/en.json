@@ -424,6 +424,8 @@
   "raw.look.toast.libraryUnavailable": "This browser cannot keep looks right now.",
   "raw.look.toast.kept": "Kept in your looks: {{title}}",
   "raw.look.toast.compiledLookStays": "The look it was opened as stays: files were compiled from it.",
+  "raw.look.toast.alreadyKept": "This look is already in your looks",
+  "raw.look.toast.alreadyKeptAs": "It is kept as {{title}}; nothing was changed.",
   "raw.library.title": "Looks",
   "raw.library.aria": "Your looks",
   "raw.library.empty": "Looks you add are kept here, in this browser.",

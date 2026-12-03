@@ -656,18 +656,44 @@ describe('an authored recipe', () => {
     expect(exported?.source.filename).toBe('Warmer.json')
   })
 
-  it("keeps a fresh recipe with the points of a kept one in that look's place, under its own name", async () => {
+  it('writes nothing over a look the library keeps from other bytes, and says so', async () => {
     const h = await harness()
     await tryRecipe(warm, true, h.ctx)
     await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+
+    // A fresh recipe with the same points is the same look.
     await tryRecipe({ ...warm, title: 'Twin' }, true, h.ctx)
-    expect(isKept(h.active()!)).toBe(false)
-    expect(await keepActiveLook(h.ctx)).toBe(true)
-    expect(isKept(h.active()!)).toBe(true)
-    expect(await h.stored()).toHaveLength(1)
-    const [only] = await h.stored()
-    expect((await h.library!.exportLook(only))?.source.filename).toBe(
-      'Twin.json',
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(h.active()).toMatchObject({ title: 'Twin', libraryId: null })
+
+    // A kept recipe edited into it: neither record changes.
+    await tryRecipe(
+      {
+        ...warm,
+        title: 'Other',
+        points: [{ source: [0.8, 0.6, 0.5], target: [0.7, 0.6, 0.5] }],
+      },
+      true,
+      h.ctx,
+    )
+    await keepActiveLook(h.ctx)
+    const other = h.active()!.libraryId
+    await tryRecipe({ ...warm, title: 'Other' }, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(lookPageState(h.active()!).standing).toBe('changed')
+    expect(h.active()!.libraryId).toBe(other)
+    expect((await h.stored()).sort()).toEqual([first, other].sort())
+    expect((await h.library!.exportLook(first))?.source.filename).toBe(
+      'Warm skin.json',
     )
   })
 

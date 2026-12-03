@@ -845,17 +845,15 @@ describe('the browser look library', () => {
     expect(await looks.takenFrom('0'.repeat(64))).toEqual([])
   })
 
-  it('holds one record a look: an add from other bytes keeps the first and says so, and Keep of that look puts its bytes in its place', async () => {
+  it('holds one record a look: an add from other bytes keeps the first and says so, a replace onto it changes nothing, and Keep of that look puts its bytes in its place', async () => {
     const factory = new IDBFactory()
     const looks = await library(factory)
-    const recipe = (title: string) =>
+    const recipe = (title: string, target = [0.84, 0.6, 0.46]) =>
       new TextEncoder().encode(
         JSON.stringify({
           schema: 'lumaforge.recipe.v1',
           title,
-          control_points: [
-            { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
-          ],
+          control_points: [{ source: [0.8, 0.6, 0.5], target }],
         }),
       )
     const first = await looks.add({
@@ -870,6 +868,29 @@ describe('the browser look library', () => {
       status: 'different-source',
       heldSourceSha256: first.heldSourceSha256,
     })
+
+    // Another look edited into this one: the replace stores nothing, so it
+    // removes nothing either.
+    const other = await looks.add({
+      bytes: recipe('Other', [0.7, 0.6, 0.5]),
+      filename: 'other.json',
+    })
+    if (other.kind !== 'look') throw new Error(other.kind)
+    expect(
+      await looks.replace(other.record.look_sha256, {
+        bytes: recipe('Other'),
+        filename: 'other.json',
+      }),
+    ).toMatchObject({
+      status: 'different-source',
+      heldSourceSha256: first.heldSourceSha256,
+      replaced: null,
+    })
+    expect((await looks.list()).map((entry) => entry.title).sort()).toEqual([
+      'One',
+      'Other',
+    ])
+    await looks.remove(other.record.look_sha256)
 
     const kept = await looks.replace(first.record.look_sha256, {
       bytes: recipe('Two'),

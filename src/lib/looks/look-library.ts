@@ -408,7 +408,8 @@ export async function openLookLibrary(
    * artifacts were compiled from it. A look the library holds from other
    * bytes keeps its first record, unless the write replaces that very look
    * (Keep of a renamed recipe): then this record and source take its place.
-   * A source stays while any other record uses it, or might.
+   * A write that stores nothing replaces nothing. A source stays while any
+   * other record uses it, or might.
    */
   async function store(
     resolved: SourceLook,
@@ -491,7 +492,9 @@ export async function openLookLibrary(
         })
         if (!shared) sources.delete(digest)
       }
+      const stores = status !== 'different-source'
       const removes =
+        stores &&
         replacing !== undefined &&
         replaced !== undefined &&
         classify(replaced.record).state !== 'needs-newer' &&
@@ -513,7 +516,7 @@ export async function openLookLibrary(
           status === 'different-source' ? existingSource : sourceSha256,
         replaced: removes
           ? 'removed'
-          : replacing !== undefined && compiledFrom > 0
+          : stores && replacing !== undefined && compiledFrom > 0
             ? 'compiled'
             : null,
       }

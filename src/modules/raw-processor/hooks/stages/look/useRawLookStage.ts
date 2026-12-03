@@ -103,6 +103,13 @@ function lookToast(notification: LookNotification, t: Translate): () => void {
         : undefined
       return () => toast.success(title, { description })
     }
+    case 'already-kept': {
+      const title = t('raw.look.toast.alreadyKept')
+      const description = notification.title
+        ? t('raw.look.toast.alreadyKeptAs', { title: notification.title })
+        : undefined
+      return () => toast.info(title, { description })
+    }
     case 'library-unavailable': {
       const title = t('raw.look.toast.libraryUnavailable')
       return () => toast.error(title)

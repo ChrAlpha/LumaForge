@@ -78,6 +78,11 @@ export type LookNotification =
    * look in the library beside it.
    */
   | { kind: 'kept'; title: string; compiledLookStays: boolean }
+  /**
+   * Keep wrote nothing: the library already keeps this look from other
+   * bytes, under the title given (null when its record names none).
+   */
+  | { kind: 'already-kept'; title: string | null }
   /** The browser holds no library this page can write. */
   | { kind: 'library-unavailable' }
   /** The browser's storage refused the look. */
@@ -477,11 +482,14 @@ export async function tryRecipe(
 
 /**
  * Keep the active look in the library as it stands: a candidate is added, a
- * library look under another contract replaces the one it was opened as, in
- * one transaction, unless artifacts were compiled from that one. Keep is the user's write: it stores even when a newer
- * request lands on the page first, and the page follows the library through
- * `reconcileActiveLook` when its listing changes. Only the newest request
- * marks the page's look kept.
+ * library look whose source or contract changed replaces the one it was
+ * opened as, in one transaction, unless artifacts were compiled from that
+ * one. Keep never writes over another record: when the library already
+ * keeps the look from other bytes, nothing is written or removed and the
+ * page stays as it was. Keep is the user's write: it stores even when a
+ * newer request lands on the page first, and the page follows the library
+ * through `reconcileActiveLook` when its listing changes. Only the newest
+ * request marks the page's look kept.
  */
 export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
   const active = ctx.store.getActiveLook()
@@ -494,12 +502,9 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
       ctx.services.notify({ kind: 'library-unavailable' })
       return false
     }
-    // Keep replaces the look the page stands for, or this very look when
-    // the library holds it from other bytes (a renamed recipe).
-    const outcome = await library.replace(
-      active.libraryId ?? kept,
-      active.request,
-    )
+    const outcome = active.libraryId
+      ? await library.replace(active.libraryId, active.request)
+      : await library.add(active.request)
     if (outcome.kind !== 'look') {
       ctx.services.notify(
         outcome.kind === 'refused'
@@ -510,6 +515,13 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
     }
     if (outcome.status === 'quota-exceeded') {
       ctx.services.notify({ kind: 'quota-exceeded' })
+      return false
+    }
+    if (outcome.status === 'different-source') {
+      const held = (await library.list()).find(
+        (entry) => entry.lookSha256 === kept,
+      )
+      ctx.services.notify({ kind: 'already-kept', title: held?.title ?? null })
       return false
     }
     const current = ctx.store.getActiveLook()
