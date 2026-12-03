@@ -92,7 +92,6 @@ const STAGE_GESTURE_EVENTS = [
   'pointerup',
   'pointercancel',
   'contextmenu',
-  'wheel',
 ] as const
 
 function PickSurface({
@@ -118,10 +117,18 @@ function PickSurface({
     const layer = layerRef.current
     if (!layer) return
     const stop = (event: Event) => event.stopPropagation()
+    // A wheel the stage would have taken (a zoom) does nothing here, the
+    // browser's own page zoom included.
+    const still = (event: Event) => {
+      event.stopPropagation()
+      event.preventDefault()
+    }
     for (const type of STAGE_GESTURE_EVENTS) layer.addEventListener(type, stop)
+    layer.addEventListener('wheel', still, { passive: false })
     return () => {
       for (const type of STAGE_GESTURE_EVENTS)
         layer.removeEventListener(type, stop)
+      layer.removeEventListener('wheel', still)
     }
   }, [])
   // The marker follows the photo frame by frame while the pick waits: the

@@ -162,24 +162,24 @@ describe("the phone's recipe view", () => {
 })
 
 describe("the phone's recipe view and footer while an edit resolves", () => {
-  it('waits, opened while an edit made before it resolves, and edits once it lands', () => {
-    const { controls } = recipeControls()
-    act(() => setLookSettling('recipe-edit'))
-    renderInToolProviders(<Deck controls={controls} initialView="recipe" />, {
-      hasImage: true,
-      activeLook: testRecipeActiveLook(),
-    })
-    const name = screen.getByDisplayValue('New recipe')
-    expect(name).toBeDisabled()
-    expect(
-      screen.getByRole('button', { name: 'Pick from photo' }),
-    ).toBeDisabled()
-    act(() => setLookSettling(null))
-    expect(name).toBeEnabled()
-    expect(
-      screen.getByRole('button', { name: 'Pick from photo' }),
-    ).toBeEnabled()
-  })
+  it.each(['recipe-edit', 'keep'] as const)(
+    'waits, opened while a %s made before it settles, and edits once it does',
+    (settling) => {
+      const { controls } = recipeControls()
+      act(() => setLookSettling(settling))
+      renderInToolProviders(<Deck controls={controls} initialView="recipe" />, {
+        hasImage: true,
+        activeLook: testRecipeActiveLook(),
+      })
+      const name = screen.getByDisplayValue('New recipe')
+      const pick = () => screen.getByRole('button', { name: 'Pick from photo' })
+      expect(name).toBeDisabled()
+      expect(pick()).toBeDisabled()
+      act(() => setLookSettling(null))
+      expect(name).toBeEnabled()
+      expect(pick()).toBeEnabled()
+    },
+  )
 
   it("holds the footer's Keep while an edit resolves", () => {
     const changed = testRecipeActiveLook({ title: 'Changed' })

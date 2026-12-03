@@ -158,7 +158,7 @@ export function MobileLabChrome(props: {
   // A pick waiting for a tap owns the photo, the lens on it included.
   const picking = useRecipePickValue() !== null
   const lensVisible =
-    props.stageShown && !immersive && !focusActive && !handoffActive && !picking
+    props.stageShown && !immersive && !focusActive && !handoffActive
   // Every lens gesture shows the original, so the lens is off where the
   // original view is refused: over a photo by a committed Transform, over
   // the reference scene until a look draws on it.
@@ -226,6 +226,10 @@ export function MobileLabChrome(props: {
   // scrub never resizes the photo. The stage reads the insets from the shell
   // (raw-lab.css); overlays read the photo rect.
   const chromeRef = useRef<HTMLDivElement>(null)
+  // The look's page asked for the deck (Edit recipe, Change contract): once
+  // the sheet has closed, focus goes to the deck view's back control rather
+  // than back to what opened the sheet.
+  const deckFocusOnClose = useRef(false)
   const [shellSize, setShellSize] = useState({ width: 0, height: 0 })
   const [topbarHeight, setTopbarHeight] = useState(0)
   const [tabBarHeight, setTabBarHeight] = useState(0)
@@ -330,27 +334,31 @@ export function MobileLabChrome(props: {
           so it shares the DOM target with pinch / pan. The compare lens is
           the explicit RAW-vs-finished control: it is orthogonal to the dock
           tools, so the split survives tool switches. */}
-      <AnimatePresence>
-        {lensVisible && (
-          <MobileCompareLens
-            key="compare-lens"
-            mode={compareMode}
-            splitOn={
-              compareMode === 'original' ? originalShown : compareSplitOpen
-            }
-            subject={props.hasImage ? 'photo' : 'scene'}
-            refusal={lensRefusal}
-            onToggle={
-              compareMode === 'original'
-                ? toggleOriginal
-                : () => setCompareSplitMode(!compareSplitOpen)
-            }
-            onPeekStart={startLensPeek}
-            onPeekEnd={endLensPeek}
-            hintPlacement={getLensHintPlacement(photoWidth)}
-          />
-        )}
-      </AnimatePresence>
+      {/* A pick owns the photo at once: the lens leaves without an exit,
+          so it never takes a tap meant for the photo. */}
+      {!picking && (
+        <AnimatePresence>
+          {lensVisible && (
+            <MobileCompareLens
+              key="compare-lens"
+              mode={compareMode}
+              splitOn={
+                compareMode === 'original' ? originalShown : compareSplitOpen
+              }
+              subject={props.hasImage ? 'photo' : 'scene'}
+              refusal={lensRefusal}
+              onToggle={
+                compareMode === 'original'
+                  ? toggleOriginal
+                  : () => setCompareSplitMode(!compareSplitOpen)
+              }
+              onPeekStart={startLensPeek}
+              onPeekEnd={endLensPeek}
+              hintPlacement={getLensHintPlacement(photoWidth)}
+            />
+          )}
+        </AnimatePresence>
+      )}
 
       <MobileFloatingOverlays
         immersive={immersive}
@@ -467,8 +475,24 @@ export function MobileLabChrome(props: {
         openOn={handoffActive ? null : looksSheet}
         onClose={closeLooks}
         look={props.look}
-        onChangeContract={openLookContract}
-        onEditRecipe={openLookRecipe}
+        onChangeContract={() => {
+          deckFocusOnClose.current = true
+          openLookContract()
+        }}
+        onEditRecipe={() => {
+          deckFocusOnClose.current = true
+          openLookRecipe()
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!deckFocusOnClose.current) return
+          deckFocusOnClose.current = false
+          event.preventDefault()
+          chromeRef.current
+            ?.querySelector<HTMLElement>(
+              '[data-mobile-look-deck] header button',
+            )
+            ?.focus({ preventScroll: true })
+        }}
       />
 
       {props.moreSheet({

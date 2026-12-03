@@ -25,6 +25,7 @@ import {
 } from '../../services/look/look-contract.fixture'
 import { mobileHistogramShownAtom } from '../../state/histogram.atoms'
 import { setRecipePick } from '../../state/recipe-pick.atoms'
+import { setActiveLook } from '../../state/workflow.atoms'
 import { testRecipeActiveLook } from '../../test-support/builders'
 import { renderInToolProviders } from '../raw-tool-surface.fixture'
 import type { RawToolCommands } from '../RawWorkflowContext'
@@ -317,6 +318,43 @@ describe('mobileLabChrome', () => {
     await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(sourcesSheet()).toBeNull())
     expect(screen.getByRole('button', { name: 'Back to looks' })).toHaveFocus()
+  })
+
+  it('leaves focus in an open Looks sheet when a new recipe lands behind it', async () => {
+    let land: () => void = () => {}
+    const recipe = testRecipeActiveLook()
+    const withRecipe = mobileLookControlsFixture({
+      page: lookPageState(recipe),
+      lookContract: lookContractState(recipe),
+    })
+    const onRecipeStart = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          land = () => resolve(true)
+        }),
+    )
+    const view = renderInToolProviders(
+      <MobileLabChrome
+        {...base}
+        look={mobileLookControlsFixture({ onRecipeStart })}
+      />,
+      { hasImage: true },
+    )
+    await userEvent.click(
+      within(screen.getByRole('group', { name: 'Looks' })).getByRole('button', {
+        name: 'New recipe',
+      }),
+    )
+    await userEvent.click(lookSources()!)
+    const sheet = sourcesSheet()!
+    const control = within(sheet).getAllByRole('button')[0]
+    control.focus()
+    // The recipe lands while the sheet is open: its view opens behind it.
+    act(() => setActiveLook(recipe))
+    view.rerender(<MobileLabChrome {...base} look={withRecipe} />)
+    await act(async () => land())
+    expect(document.querySelector('[data-mobile-look-recipe]')).not.toBeNull()
+    expect(control).toHaveFocus()
   })
 
   it('takes the lens and the CPU notice off the photo while a recipe pick waits for a tap', () => {

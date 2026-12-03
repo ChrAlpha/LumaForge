@@ -186,8 +186,16 @@ describe('the pick on the desktop stage', () => {
     frame.addEventListener('wheel', gesture)
     fireEvent.pointerDown(layer)
     fireEvent.contextMenu(layer)
-    fireEvent.wheel(layer, { deltaY: -40 })
+    const wheel = new WheelEvent('wheel', {
+      deltaY: -40,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })
+    layer.dispatchEvent(wheel)
     expect(gesture).not.toHaveBeenCalled()
+    // Nor does the browser zoom the page.
+    expect(wheel.defaultPrevented).toBe(true)
   })
 
   it('answers a click with the point under it, and nothing in the bars beside the photo', () => {

@@ -16,6 +16,7 @@ import { recipeTargetOklch } from '../../services/look/recipe-draft'
 import { RECIPE_TARGET_ROWS } from '../../services/look/recipe-target-rows'
 import { useLookSettlingValue } from '../../state/look-settling.atoms'
 import type { RawToolCommands } from '../RawWorkflowContext'
+import { handLostFocusTo } from '../shared/focus-handoff'
 import { RECIPE_SWATCH_CHIP, recipeSwatch } from '../shared/recipe-swatch'
 import { AdjustSliderRow } from './AdjustSliderRow'
 
@@ -46,11 +47,11 @@ export function MobileRecipeView({
   const backRef = useRef<HTMLButtonElement>(null)
   const editor = useRecipeEditor(commands)
   const { draft } = editor
-  // Opened while an edit made before it still resolves (the view closed
-  // and reopened, or came back after Export), the view waits for that edit
-  // to land, so an edit made here starts from it.
+  // Opened while a recipe edit or Keep made before it still settles (the
+  // view closed and reopened, or came back after Export), the view waits
+  // for it, so an edit made here starts from what it left.
   const settling = useLookSettlingValue()
-  const [inherited, setInherited] = useState(settling === 'recipe-edit')
+  const [inherited, setInherited] = useState(settling !== null)
   useEffect(() => {
     if (settling === null) setInherited(false)
   }, [settling])
@@ -61,14 +62,14 @@ export function MobileRecipeView({
   const pick = useRecipePickControl(editor, reason)
   const [scrubbing, setScrubbing] = useState<keyof Oklch | null>(null)
 
-  // Entering the view moves the user's place: the back button takes focus,
-  // whether the strip's control went away or the Looks sheet still holds
-  // focus as it closes. A pick waiting when the view goes ends with it.
+  // Entering the view swaps out the strip's control that had focus; the
+  // back button takes it, so a keyboard user keeps a place. A pick waiting
+  // when the view goes ends with it.
   const { cancelPick } = editor
   const endPick = useRef(cancelPick)
   endPick.current = cancelPick
   useEffect(() => {
-    backRef.current?.focus({ preventScroll: true })
+    handLostFocusTo(backRef.current)
     return () => endPick.current()
   }, [])
 

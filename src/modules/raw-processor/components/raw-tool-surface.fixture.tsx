@@ -318,11 +318,14 @@ export function renderInToolProviders(
 ): RenderResult {
   onTestFinished(resetToolStore)
   act(() => seedToolStore(props))
-  return render(
+  const wrapped = (next: ReactNode) => (
     <Provider store={jotaiStore}>
-      <FixtureToolProviders props={props}>{ui}</FixtureToolProviders>
-    </Provider>,
+      <FixtureToolProviders props={props}>{next}</FixtureToolProviders>
+    </Provider>
   )
+  const result = render(wrapped(ui))
+  // A rerender keeps the providers, so the part keeps its state.
+  return { ...result, rerender: (next) => result.rerender(wrapped(next)) }
 }
 
 /**

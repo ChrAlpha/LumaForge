@@ -25,6 +25,8 @@ export interface MobileLooksSheetProps {
   onChangeContract: () => void
   /** Close the sheet and edit the applied recipe in the deck. */
   onEditRecipe: () => void
+  /** Where focus goes once the sheet has closed; Radix's own return unless prevented. */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const headerButton =
@@ -176,12 +178,7 @@ export function MobileLooksSheet(props: MobileLooksSheetProps) {
               aria-describedby={undefined}
               onPointerDownOutside={(event) => event.preventDefault()}
               onInteractOutside={(event) => event.preventDefault()}
-              // A deck view the sheet closed for (Edit recipe, Change
-              // contract) took focus as it opened: the sheet leaves it there.
-              onCloseAutoFocus={(event) => {
-                const active = document.activeElement
-                if (active && active !== document.body) event.preventDefault()
-              }}
+              onCloseAutoFocus={props.onCloseAutoFocus}
             >
               <m.aside
                 key="looks-sheet"
