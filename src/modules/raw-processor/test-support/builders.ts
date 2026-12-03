@@ -1,4 +1,7 @@
-import type { IngestRefusal } from '@lumaforge/look-compiler'
+import type {
+  IngestRefusal,
+  LookFidelityReport,
+} from '@lumaforge/look-compiler'
 import type {
   LUTContractResolution,
   LUTContractSelection,
@@ -26,6 +29,8 @@ import {
   createImageSession,
   createTransformState,
 } from '../model/session-factory'
+import type { LookPageState } from '../services/look/active-look'
+import { lookPageState } from '../services/look/active-look'
 import type {
   TransformEvent,
   TransformStatus,
@@ -283,4 +288,52 @@ export function testActiveLook({
       },
     },
   }
+}
+
+/** The page of a test look the library keeps, or of a candidate. */
+export function testLookPage({
+  kept = true,
+  title = 'Warm Fade',
+}: { kept?: boolean; title?: string } = {}): LookPageState {
+  const active = testActiveLook({ title })
+  if (active.state.kind !== 'look') throw new Error('expected a look')
+  return lookPageState({
+    ...active,
+    libraryId: kept ? active.state.record.look_sha256 : null,
+  })
+}
+
+/**
+ * The fields of a fidelity report a look page reads: its verdict, the
+ * pipeline's overall statistics and model, the target and its options, and
+ * the labels.
+ */
+export function testFidelityReport({
+  verdict = 'close',
+  p50 = 0.12,
+  p95 = 0.48,
+  targetId = 'adobe-rgbtable-xmp',
+  options = {},
+  labels = [],
+  sha256 = 'r'.repeat(64),
+}: {
+  verdict?: LookFidelityReport['verdict']
+  p50?: number
+  p95?: number
+  targetId?: LookFidelityReport['target']['id']
+  options?: LookFidelityReport['target']['options']
+  labels?: readonly string[]
+  sha256?: string
+} = {}): LookFidelityReport {
+  return {
+    report_sha256: sha256,
+    verdict,
+    target: { id: targetId, version: 1, options },
+    labels,
+    pipeline: {
+      overall: { n: 847, p50, p95, p99: p95, max: p95, mean: p50 },
+      classes: {},
+      model: { id: 'acr-rgbtable-display', version: 1, validation: 'spec' },
+    },
+  } as unknown as LookFidelityReport
 }

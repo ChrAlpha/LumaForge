@@ -65,6 +65,7 @@ export interface MobileLookControls {
   onLookExport: (lookSha256: string) => void
   onLookCompile: RawToolCommands['onLookCompile']
   onCompiledTake: RawToolCommands['onCompiledTake']
+  onLookVerify: RawToolCommands['onLookVerify']
   /** The applied look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */

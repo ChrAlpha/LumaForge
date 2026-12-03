@@ -40,6 +40,10 @@ import type {
   CompileOutcome,
 } from '../services/look/compile-look'
 import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
+import type {
+  VerifyOrder,
+  VerifyOutcome,
+} from '../services/look/verify-look-file'
 import type { PipelineFacts } from '../services/preview/pipeline-stats'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
 import type { TransformEvent } from '../services/transform/transform-state'
@@ -141,6 +145,11 @@ export interface UseRawWorkflowReturn {
   ) => Promise<CompileOutcome>
   /** Save a compiled artifact and record it in the library. */
   takeCompiled: (outcome: CompiledOutcome) => Promise<void>
+  /** Verify a file against a kept look on a worker of its own; nothing is stored. */
+  verifyFile: (
+    order: VerifyOrder,
+    signal?: AbortSignal,
+  ) => Promise<VerifyOutcome>
   /** The looks the library keeps, as the page lists them. */
   lookLibrary: LookLibraryView
   /** Set how much of the look reaches the photo, 0..1. */

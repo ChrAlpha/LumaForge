@@ -172,6 +172,8 @@ function createFixtureCommands(latest: {
     onLookCompile: (order, signal) =>
       latest.current.onLookCompile?.(order, signal),
     onCompiledTake: (outcome) => latest.current.onCompiledTake?.(outcome),
+    onLookVerify: (order, signal) =>
+      latest.current.onLookVerify?.(order, signal),
     onViewModeChange: (mode) => latest.current.onViewModeChange?.(mode),
     onCompareSplitChange: (split) =>
       latest.current.onCompareSplitChange?.(split),

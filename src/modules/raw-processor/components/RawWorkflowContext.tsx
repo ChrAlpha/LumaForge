@@ -28,6 +28,10 @@ import type {
   CompileOrder,
   CompileOutcome,
 } from '../services/look/compile-look'
+import type {
+  VerifyOrder,
+  VerifyOutcome,
+} from '../services/look/verify-look-file'
 import type { HdrPreviewChoice } from '../services/preview/hdr-preview-output'
 import type {
   ToolAvailability,
@@ -171,6 +175,14 @@ export interface RawToolCommands {
   ) => Promise<CompileOutcome> | undefined
   /** Save a compiled artifact and record it in the library. */
   onCompiledTake: (outcome: CompiledOutcome) => void
+  /**
+   * Verify a file against a kept look; nothing while looks cannot change.
+   * Aborting the signal ends the verification.
+   */
+  onLookVerify: (
+    order: VerifyOrder,
+    signal?: AbortSignal,
+  ) => Promise<VerifyOutcome> | undefined
   onViewModeChange: (mode: 'processed' | 'original' | 'compare') => void
   onCompareSplitChange: (split: number) => void
   onCompareReset: () => void

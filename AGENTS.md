@@ -198,8 +198,9 @@ image-editor assumptions.
   the look page (`src/modules/raw-processor/components/tools/look/LookPage.tsx`:
   the active look, where it stands against the library, its source,
   identity, contract and renditions, Keep, Export, Remove and Clear; the
-  look card adds the strength row and the Compile section,
-  `src/modules/raw-processor/components/shared/LookCompileSection.tsx`,
+  look card adds the strength row and the Compile and Verify sections,
+  `src/modules/raw-processor/components/shared/LookCompileSection.tsx` and
+  `src/modules/raw-processor/components/shared/LookVerifySection.tsx`,
   which the phone's look page shows too), Adjust
   (Tone, Color, and HSL sections), Transform, Compare, Export, File Facts,
   the contract status, contract browser and catalog source controls under
@@ -314,9 +315,13 @@ image-editor assumptions.
   `src/lib/looks/look-compile.ts` compiles a stored look: it rebuilds the
   look from its record and source, runs `compileLook` (an approximate
   artifact is returned for the user to accept) and names the file as its
-  target delivers it. `src/lib/looks/look-compile.worker.ts` runs one
-  compile per worker for `src/lib/looks/look-compile-client.ts`, which ends
-  the worker with the answer or on cancel.
+  target delivers it. It also verifies a file against a stored look, as
+  `lmfg look verify --look` does: the target the bytes are, measured
+  against each report the file was taken under from that look (by the
+  reproduction rule), or afresh at full strength; nothing is stored.
+  `src/lib/looks/look-compile.worker.ts` runs one compile or verification
+  per worker for `src/lib/looks/look-compile-client.ts`, which ends the
+  worker with the answer or on cancel.
   `src/lib/looks/look-access.ts` holds the engine
   and the library a page opens on mount and closes on unmount, and says why
   it holds none; while the library cannot open, looks resolve through the

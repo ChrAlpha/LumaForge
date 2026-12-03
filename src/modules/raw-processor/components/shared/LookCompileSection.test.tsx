@@ -4,50 +4,28 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import type { LookPageState } from '../../services/look/active-look'
-import { lookPageState } from '../../services/look/active-look'
 import type {
   CompileOrder,
   CompileOutcome,
 } from '../../services/look/compile-look'
 import { setColorIntent } from '../../state/workflow.atoms'
-import { testActiveLook } from '../../test-support/builders'
+import { testFidelityReport, testLookPage } from '../../test-support/builders'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { LookCompileSection } from './LookCompileSection'
 
-/** The page of a look the library keeps, or of a candidate. */
-function page(kept = true): LookPageState {
-  const active = testActiveLook({ title: 'Warm Fade' })
-  if (active.state.kind !== 'look') throw new Error('expected a look')
-  return lookPageState({
-    ...active,
-    libraryId: kept ? active.state.record.look_sha256 : null,
-  })
-}
+const page = (kept = true) => testLookPage({ kept })
 
 function report(
   verdict: LookFidelityReport['verdict'],
   p50 = 0.12,
   p95 = 0.48,
-  file: Pick<LookFidelityReport, 'labels'> & {
+  file: {
+    labels?: readonly string[]
     options?: LookFidelityReport['target']['options']
-  } = { labels: [] },
+  } = {},
 ): LookFidelityReport {
-  return {
-    report_sha256: 'r'.repeat(64),
-    verdict,
-    target: {
-      id: 'adobe-rgbtable-xmp',
-      version: 1,
-      options: file.options ?? {},
-    },
-    labels: file.labels,
-    pipeline: {
-      overall: { n: 847, p50, p95, p99: p95, max: p95, mean: p50 },
-      classes: {},
-      model: { id: 'acr-rgbtable-display', version: 1, validation: 'spec' },
-    },
-  } as unknown as LookFidelityReport
+  return testFidelityReport({ verdict, p50, p95, ...file })
 }
 
 const artifact = {
@@ -112,9 +90,15 @@ function renderSection(
 
 describe('the compile section', () => {
   it.each([
-    { library: 'ready', copy: 'Keep this look to compile it.' },
+    {
+      library: 'ready',
+      copy: 'Keep this look to compile it or verify a file against it.',
+    },
     // Opening is a moment, not a state to explain.
-    { library: 'opening', copy: 'Keep this look to compile it.' },
+    {
+      library: 'opening',
+      copy: 'Keep this look to compile it or verify a file against it.',
+    },
     {
       library: 'unavailable',
       copy: 'Compiling needs the look library, which is not open in this browser.',
@@ -303,11 +287,13 @@ describe('the compile section', () => {
 
     fireEvent.click(action('compile')!)
     await act(async () =>
-      pending.at(-1)!.reject(new Error('The compile worker stopped.')),
+      pending.at(-1)!.reject(new Error("The look compiler's worker stopped.")),
     )
     // Said on screen beside Compile, and in the live region.
     expect(
-      screen.getAllByText('The compile stopped: The compile worker stopped.'),
+      screen.getAllByText(
+        "The compile stopped: The look compiler's worker stopped.",
+      ),
     ).toHaveLength(2)
 
     const held = renderSection({ disabled: true })

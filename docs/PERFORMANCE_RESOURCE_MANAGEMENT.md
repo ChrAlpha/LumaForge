@@ -702,19 +702,24 @@ The surfaces read only the scene's state (loading, shown with its aspect, or
 absent) through a context of their own, so a strength step or a new frame
 renders the stage alone.
 
-### Look Compile
+### Look Compile and Verify
 
-A compile runs on a worker of its own
+A compile or a verification runs on a worker of its own
 (`src/lib/looks/look-compile.worker.ts`, started by
 `src/lib/looks/look-compile-client.ts`), so the look library's worker keeps
 answering ingest and rebuild while it measures. The page reads the look's
-record and source bytes from the library and sends a copy; the worker rebuilds
-the look, fits, encodes, decodes and measures it, and transfers the artifact
-bytes back with its answer. The worker ends with that answer, and Cancel, a
-change of the look, strength, target or grid, or leaving the look page ends
-it at once. A result is held only by the page that shows it, never by the
-library; the library keeps the report and, when the user takes the file, the
-compilation.
+record and source bytes from the library and sends a copy; for a
+verification it also sends the picked file's bytes and the look's taken
+artifacts with their reports. A compile's worker rebuilds the look, fits,
+encodes, decodes and measures it, and transfers the artifact bytes back with
+its answer; a verification's worker decodes the file and measures it once
+per report it was taken under, or once afresh. The worker ends with that
+answer, and Cancel, a change of the look (and for a compile of the strength,
+target or grid, for a verification another file), or leaving or collapsing
+the look page ends it at once. A result is held
+only by the page that shows it, never by the library; the library keeps a
+compile's report and, when the user takes the file, the compilation, and a
+verification writes nothing.
 
 ### Preview Histogram
 

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
-import type { LookFidelityReport } from '@lumaforge/look-compiler'
 import { getLUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
@@ -18,12 +17,11 @@ import { MobileModeDock } from '../components/mobile/MobileModeDock'
 import { MobileTopbar } from '../components/mobile/MobileTopbar'
 import { seedRawToolStore } from '../components/raw-tool-surface.fixture'
 import { LookCompileSection } from '../components/shared/LookCompileSection'
-import { lookPageState } from '../services/look/active-look'
 import {
   confirmedLookContract,
   pendingLookContract,
 } from '../services/look/look-contract.fixture'
-import { testActiveLook } from '../test-support/builders'
+import { testFidelityReport, testLookPage } from '../test-support/builders'
 
 // The one guard on the RAW Lab colour grammar (DESIGN.md): Lab Green marks
 // ready / focus / committed, amber explains a colour contract, rose is for
@@ -131,12 +129,7 @@ describe('raw lab accent grammar', () => {
 
   it('gives Lab Green to taking a compiled file the target reproduces, never an approximate one', async () => {
     seedRawToolStore({ lookTitle: 'Warm', activeIntensity: 1 })
-    const active = testActiveLook({ title: 'Warm' })
-    if (active.state.kind !== 'look') throw new Error('expected a look')
-    const page = lookPageState({
-      ...active,
-      libraryId: active.state.record.look_sha256,
-    })
+    const page = testLookPage({ title: 'Warm' })
     for (const verdict of ['exact', 'close', 'approximate'] as const) {
       const { container } = render(
         <LookCompileSection
@@ -149,13 +142,10 @@ describe('raw lab accent grammar', () => {
             onLookCompile: async (order) => ({
               kind: 'compiled',
               order,
-              report: {
-                report_sha256: 'r'.repeat(64),
+              report: testFidelityReport({
                 verdict,
-                target: { id: 'panasonic-lumix-cube', version: 1, options: {} },
-                labels: [],
-                pipeline: null,
-              } as unknown as LookFidelityReport,
+                targetId: 'panasonic-lumix-cube',
+              }),
               artifact: {
                 bytes: new Uint8Array(1),
                 sha256: 'b'.repeat(64),

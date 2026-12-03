@@ -13,6 +13,7 @@ import { lookPageFacts } from '../../services/look/look-page-facts'
 import { formatLUTContractOutput } from '../../services/look/lut-contract-labels'
 import { previewLookReasonMessageKey } from '../../services/surface/raw-reason'
 import { LookCompileSection } from '../shared/LookCompileSection'
+import { LookVerifySection } from '../shared/LookVerifySection'
 import type { MobileLookControls } from './MobileLookDeck'
 
 const actionClass =
@@ -203,6 +204,13 @@ export function MobileLookPage({
       <LookCompileSection
         page={page}
         library={look.library.status}
+        disabled={disabled}
+        commands={look}
+        density="touch"
+        headingLevel={3}
+      />
+      <LookVerifySection
+        page={page}
         disabled={disabled}
         commands={look}
         density="touch"

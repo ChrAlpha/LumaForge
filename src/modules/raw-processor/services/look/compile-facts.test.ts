@@ -6,6 +6,7 @@ import { COMPILE_TARGETS, compileTargetById } from '@lumaforge/look-compiler'
 import type { Look } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
+import { testFidelityReport } from '../../test-support/builders'
 import {
   CAMERA_RAW_GRIDS,
   compileReportFacts,
@@ -50,13 +51,7 @@ describe('what a report says about its file', () => {
     verdict: LookFidelityReport['verdict'],
     grid: number,
     labels: readonly string[],
-  ) =>
-    ({
-      verdict,
-      target: { id: 'adobe-rgbtable-xmp', version: 1, options: { grid } },
-      labels,
-      pipeline: null,
-    }) as unknown as LookFidelityReport
+  ) => testFidelityReport({ verdict, options: { grid }, labels })
 
   it('names the grid a look kept over the one asked, and no measurement label', () => {
     expect(
