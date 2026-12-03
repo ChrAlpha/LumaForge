@@ -18,6 +18,11 @@ export type {
   DcpInterpolationResult,
 } from './dcp-interpolate'
 export { solveDcpInterpolation } from './dcp-interpolate'
+export {
+  displaySrgbToOklch,
+  type Oklch,
+  oklchToDisplaySrgb,
+} from './display-oklch'
 export type { HdrGainMapSupport } from './hdr-gain-map'
 export {
   HDR_GAIN_MAP_ALTERNATE_HEADROOM,

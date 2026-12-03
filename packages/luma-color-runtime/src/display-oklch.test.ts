@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+
+import { displaySrgbToOklch, oklchToDisplaySrgb } from './display-oklch'
+
+describe('display sRGB as OKLCH', () => {
+  it('reads white, black and an sRGB red where OKLCH puts them, and returns them', () => {
+    expect(displaySrgbToOklch([1, 1, 1])).toMatchObject({
+      l: expect.closeTo(1, 4),
+      c: expect.closeTo(0, 3),
+    })
+    expect(displaySrgbToOklch([0, 0, 0])).toMatchObject({
+      l: expect.closeTo(0, 6),
+    })
+    const red = displaySrgbToOklch([1, 0, 0])
+    expect(red.l).toBeCloseTo(0.628, 2)
+    expect(red.c).toBeCloseTo(0.258, 2)
+    expect(red.h).toBeCloseTo(29.2, 0)
+    for (const rgb of [
+      [0.2, 0.4, 0.6],
+      [0.9, 0.7, 0.3],
+      [0.5, 0.5, 0.5],
+    ]) {
+      const back = oklchToDisplaySrgb(displaySrgbToOklch(rgb))
+      for (const [index, value] of back.entries())
+        expect(value).toBeCloseTo(rgb[index], 4)
+    }
+  })
+
+  it('keeps lightness and hue and takes the largest chroma sRGB holds for a color outside it', () => {
+    const asked = { l: 0.7, c: 0.4, h: 150 }
+    const rgb = oklchToDisplaySrgb(asked)
+    for (const value of rgb) {
+      expect(value).toBeGreaterThanOrEqual(0)
+      expect(value).toBeLessThanOrEqual(1)
+    }
+    const got = displaySrgbToOklch(rgb)
+    expect(got.l).toBeCloseTo(0.7, 3)
+    expect(got.h).toBeCloseTo(150, 0)
+    expect(got.c).toBeLessThan(0.4)
+    // A little more chroma at that lightness and hue leaves sRGB.
+    const more = oklchToDisplaySrgb({ ...asked, c: got.c + 0.01 })
+    expect(displaySrgbToOklch(more).c).toBeCloseTo(got.c, 3)
+  })
+})

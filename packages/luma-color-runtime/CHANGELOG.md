@@ -128,6 +128,20 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 ### Added
 
+- `readLookInput` returns what a graph's look reads at given scene samples:
+  the edited scene carried to the look's input and normalized as the table
+  sampler reads it. For a display-sRGB look this is the color a recipe's
+  control-point source names. The row-band executor computes its LUT input
+  through the same code.
+
+- `writeRecipeDocument` writes a `lumaforge.recipe.v1` document: members in
+  schema order, values to six decimals (`recipeDocumentValue`), so the same
+  recipe writes the same bytes in every engine and reads back as written.
+
+- `displaySrgbToOklch` and `oklchToDisplaySrgb` convert encoded display sRGB
+  to OKLCH (`Oklch`, hue in degrees) and back; a color outside sRGB keeps
+  its lightness and hue and takes the largest chroma sRGB holds there.
+
 - `UncheckedContractSelection` names the unchecked contract fields that
   `buildStoredContractSelection` and `buildCubeContractSelection` validate.
 
