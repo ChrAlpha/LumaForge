@@ -2,7 +2,14 @@ import type { FidelityReproduction } from '@lumaforge/look-compiler'
 
 import type { MessageKey } from '~/lib/i18n'
 
+import type { PageCompileTarget } from './compile-facts'
 import type { VerifyOutcome } from './verify-look-file'
+
+/** A target's name inside a sentence, without the file type its label carries. */
+export const VERIFY_TARGET_NAME: Record<PageCompileTarget, MessageKey> = {
+  'panasonic-lumix-cube': 'raw.look.verify.target.lumix',
+  'adobe-rgbtable-xmp': 'raw.look.verify.target.cameraRaw',
+}
 
 /** What a verification says of a file taken from the look: the status, and the sentence that explains it. */
 export const VERIFY_STATUS_COPY: Record<
@@ -36,6 +43,8 @@ export function verifyRefusalCopy(
       return 'raw.look.compile.refused.rebuild'
     case 'unrecognized':
       return 'raw.look.verify.refused.unrecognized'
+    case 'not-card':
+      return 'raw.look.verify.refused.notCard'
     case 'unreadable':
       return 'raw.look.verify.refused.unreadable'
     case 'unsupported-input':

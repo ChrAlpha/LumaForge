@@ -715,7 +715,8 @@ encodes, decodes and measures it, and transfers the artifact bytes back with
 its answer; a verification's worker decodes the file and measures it once
 per report it was taken under, or once afresh. The worker ends with that
 answer, and Cancel, a change of the look (and for a compile of the strength,
-target or grid), or leaving the look page ends it at once. A result is held
+target or grid, for a verification another file), or leaving or collapsing
+the look page ends it at once. A result is held
 only by the page that shows it, never by the library; the library keeps a
 compile's report and, when the user takes the file, the compilation, and a
 verification writes nothing.

@@ -366,7 +366,7 @@ for (const surface of ['desktop', 'phone'] as const) {
       MEASURED,
     )
     await expect(scope.locator('[data-verify-refusal]')).toHaveText(
-      'No compile target recognizes this file.',
+      'This is not a LUMIX card file or a Camera Raw profile.',
     )
   })
 }

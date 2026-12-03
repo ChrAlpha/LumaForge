@@ -1,4 +1,5 @@
 import { AlertTriangle, Check, FileSearch, LoaderCircle } from 'lucide-react'
+import type { Ref } from 'react'
 import { useId, useLayoutEffect, useRef } from 'react'
 
 import { clsxm } from '~/lib/cn'
@@ -17,6 +18,7 @@ import {
 } from '../../services/look/compile-facts'
 import {
   VERIFY_STATUS_COPY,
+  VERIFY_TARGET_NAME,
   verifyRefusalCopy,
 } from '../../services/look/verify-facts'
 import type { RawToolCommands } from '../RawWorkflowContext'
@@ -103,7 +105,7 @@ function refusalText(
     outcome.kind === 'refused'
       ? {
           target: outcome.targetId
-            ? t(COMPILE_TARGET_COPY[outcome.targetId])
+            ? t(VERIFY_TARGET_NAME[outcome.targetId])
             : '',
           message: outcome.message,
         }
@@ -146,10 +148,14 @@ export function LookVerifySection({
   const cancelRef = useRef<HTMLButtonElement>(null)
   // Only a step's own swap loses focus: mounting takes none.
   const handedStep = useRef(step)
+  const resultRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (handedStep.current === step) return
     handedStep.current = step
     handLostFocusTo(step === 'running' ? cancelRef.current : pickRef.current)
+    // An answer lands under the picker; on a phone that can be below the
+    // fold, so it comes into view where focus stays.
+    resultRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [step])
 
   if (page.standing !== 'kept') return null
@@ -222,7 +228,7 @@ export function LookVerifySection({
           {t('raw.look.verify.pick')}
         </button>
       )}
-      <VerifyResult verify={verify} paint={paint} />
+      <VerifyResult verify={verify} paint={paint} resultRef={resultRef} />
     </section>
   )
 }
@@ -230,29 +236,31 @@ export function LookVerifySection({
 function VerifyResult({
   verify,
   paint,
+  resultRef,
 }: {
   verify: LookVerifyView
   paint: LookSectionPaint
+  resultRef: Ref<HTMLDivElement>
 }) {
   const { t } = useI18n()
   const { run } = verify
   if (!run || run.status === 'running') return null
   if (run.status === 'failed')
     return (
-      <p className={clsxm('m-0', paint.text)}>
+      <div ref={resultRef} className={paint.text}>
         {t('raw.look.verify.failed', { message: run.message })}
-      </p>
+      </div>
     )
   const { outcome } = run
   if (outcome.kind !== 'verified')
     return (
-      <p className={clsxm('m-0', paint.text)} data-verify-refusal>
+      <div ref={resultRef} className={paint.text} data-verify-refusal>
         {refusalText(t, outcome)}
-      </p>
+      </div>
     )
   return (
-    <div className="grid gap-2.5">
-      <p className={clsxm('m-0 break-all', paint.text)} data-verify-file>
+    <div ref={resultRef} className="grid gap-2.5">
+      <p className={clsxm('m-0 break-words', paint.text)} data-verify-file>
         {t('raw.look.verify.file', {
           filename: run.order.file.name,
           target: t(COMPILE_TARGET_COPY[outcome.targetId]),
@@ -298,16 +306,16 @@ function VerificationRow({
           <p className={clsxm('m-0', paint.text)}>
             <strong
               className={clsxm(
-                'mr-1.5 inline-flex items-center gap-1 font-semibold',
+                'inline-flex items-center gap-1 font-semibold',
                 paint.strong,
               )}
             >
               {mark}
               {t(VERIFY_STATUS_COPY[comparison.status].label)}
-            </strong>
+            </strong>{' '}
             {t(VERIFY_STATUS_COPY[comparison.status].line)}
           </p>
-          <p className={clsxm('m-0 break-all', paint.text)}>
+          <p className={clsxm('m-0 break-words', paint.text)}>
             {t('raw.look.verify.taken', {
               filename: recorded.filename,
               recorded: t(COMPILE_VERDICT_COPY[recorded.report.verdict]),
@@ -340,7 +348,7 @@ function VerificationRow({
         {facts.model && <span>{t(facts.model)}</span>}
       </p>
       {comparison?.status === 'mismatch' && (
-        <p className={clsxm('m-0 break-all', paint.text)} data-verify-differs>
+        <p className={clsxm('m-0 break-words', paint.text)} data-verify-differs>
           {t('raw.look.verify.differs', {
             fields: comparison.mismatches.join(', '),
           })}

@@ -152,6 +152,7 @@ export function LookCompileSection({
   // wherever the page left it (a tap in Safari leaves it on the body) and
   // takes none.
   const handedStep = useRef(step)
+  const resultRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (handedStep.current === step) return
     handedStep.current = step
@@ -167,6 +168,9 @@ export function LookCompileSection({
                 targetRefs.current.get(target)
               : compileRef.current,
     )
+    // A result lands under the controls; on a phone that can be below the
+    // fold, so it comes into view where focus goes.
+    resultRef.current?.scrollIntoView?.({ block: 'nearest' })
   }, [step, target])
 
   const segment = (active: boolean) =>
@@ -277,6 +281,7 @@ export function LookCompileSection({
               cancel: cancelRef,
               download: downloadRef,
               confirm: confirmRef,
+              result: resultRef,
             }}
           />
         </>
@@ -301,7 +306,7 @@ function CompileResult({
   refs: Record<
     'compile' | 'cancel' | 'download' | 'confirm',
     Ref<HTMLButtonElement>
-  >
+  > & { result: Ref<HTMLDivElement> }
 }) {
   const { t } = useI18n()
   const { run } = compile
@@ -358,7 +363,7 @@ function CompileResult({
 
   const { outcome } = run
   return (
-    <div className="grid gap-1.5">
+    <div ref={refs.result} className="grid gap-1.5">
       {facts && (
         <p
           className={clsxm(

@@ -99,7 +99,9 @@ describe('the verify section', () => {
     expect(section()).toBeNull()
   })
 
-  it('verifies a picked file against the kept look, handing focus to Cancel and back', async () => {
+  it('verifies a picked file against the kept look, handing focus to Cancel and back and bringing the answer into view', async () => {
+    const scrolled = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scrolled
     const { onLookVerify, settle } = renderSection()
     expect(document.body).toHaveFocus()
     pick()
@@ -123,13 +125,19 @@ describe('the verify section', () => {
     )
     expect(section()).toHaveAttribute('data-raw-look-verify', 'verified')
     expect(action('pick')).toHaveFocus()
+    // On a phone the answer can land below the fold, under the picker.
+    expect(scrolled).toHaveBeenLastCalledWith({ block: 'nearest' })
+    expect(scrolled.mock.contexts.at(-1)).toContainElement(
+      document.querySelector('[data-verify-file]'),
+    )
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     expect(document.querySelector('[data-verify-file]')).toHaveTextContent(
       'WARMFADE.CUBE · LUMIX (.CUBE)',
     )
     expect(
       document.querySelector('[data-verify-status="match"]'),
     ).toHaveTextContent(
-      'MatchIt reproduces the report it was taken with.Taken as WARMFADE.CUBE: recorded Close, measured Close.ΔE00 p50 0.13 · p95 0.48Target model: specified',
+      'Match It reproduces the report it was taken with.Taken as WARMFADE.CUBE: recorded Close, measured Close.ΔE00 p50 0.13 · p95 0.48Target model: specified',
     )
     expect(status()).toHaveTextContent(
       [
@@ -184,7 +192,7 @@ describe('the verify section', () => {
     )
     const row = document.querySelector('[data-verify-status="borderline"]')!
     expect(row).toHaveTextContent(
-      'BorderlineIt reproduces the report it was taken with within the tolerance, at the edge of a verdict.',
+      'Borderline It reproduces the report it was taken with within the tolerance, at the edge of a verdict.',
     )
     expect(row.querySelector('.text-lf-green')).toBeNull()
     expect(document.querySelector('[data-verify-differs]')).toBeNull()
@@ -224,7 +232,7 @@ describe('the verify section', () => {
         targetId: null,
         message: 'No compile target recognizes this file.',
       },
-      copy: 'No compile target recognizes this file.',
+      copy: 'This is not a LUMIX card file or a Camera Raw profile.',
     },
     {
       outcome: {
@@ -233,7 +241,16 @@ describe('the verify section', () => {
         targetId: 'adobe-rgbtable-xmp',
         message: 'The table MD5 differs.',
       },
-      copy: 'This Camera Raw (.xmp) file cannot be read: The table MD5 differs.',
+      copy: 'This Camera Raw file is damaged or cut short, so it cannot be read.',
+    },
+    {
+      outcome: {
+        kind: 'refused',
+        reason: 'not-card',
+        targetId: 'panasonic-lumix-cube',
+        message: 'The LUMIX model requires an unadjusted VLOG base.',
+      },
+      copy: 'This .cube is not a LUMIX card file, which starts from an unadjusted V-Log photo style.',
     },
     {
       outcome: {
@@ -242,7 +259,7 @@ describe('the verify section', () => {
         targetId: 'panasonic-lumix-cube',
         message: 'No HDR inputs.',
       },
-      copy: "LUMIX (.CUBE) cannot take this look's contract, so the file cannot be measured against it.",
+      copy: "LUMIX cannot take this look's contract, so the file cannot be measured against it.",
     },
     {
       outcome: {
