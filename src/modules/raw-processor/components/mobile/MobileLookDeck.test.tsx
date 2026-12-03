@@ -860,8 +860,8 @@ describe('mobileLookDeck', () => {
     })
 
     it('still opens the contract when the deck went away while the imported LUT landed', async () => {
-      // On a photo, a landing look makes the pipeline busy, and the deck
-      // unmounts until it settles.
+      // An import made while a RAW still decodes lands across the busy
+      // pipeline, which hides and unmounts the deck.
       const onLookLoad = pendingImport()
       const onViewChange = vi.fn()
       const { container, rerenderDeck } = renderDeck(look({ onLookLoad }), {

@@ -109,8 +109,9 @@ export function MobileLookDeck(props: {
   onViewChange: (view: MobileLookView) => void
   /**
    * The import the deck waits on. The chrome keeps it: the deck hides, and
-   * unmounts, while a photo's pipeline is busy, and the look an import lands
-   * makes it busy, so the import outlives the deck that started it.
+   * unmounts, while a photo's pipeline is busy (a RAW still decoding, a
+   * restore, an export), and an import can land across that, so the import
+   * outlives the deck that started it.
    */
   importArm: RefObject<LookImportArm | null>
   /**
