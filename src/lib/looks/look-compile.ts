@@ -3,6 +3,7 @@ import type {
   CompileTargetId,
   FidelityReproduction,
   LookFidelityReport,
+  RegisteredCompileTarget,
 } from '@lumaforge/look-compiler'
 import {
   ArtifactRecognitionError,
@@ -143,7 +144,7 @@ export interface LookVerification {
 export type LookVerifyAnswer =
   | {
       readonly kind: 'verified'
-      readonly targetId: CompileTargetId
+      readonly targetId: RegisteredCompileTarget['id']
       readonly sha256: string
       readonly verifications: readonly LookVerification[]
     }
@@ -156,7 +157,7 @@ export type LookVerifyAnswer =
       readonly kind: 'refused'
       readonly reason:
         'rebuild' | 'unrecognized' | 'unreadable' | 'unsupported-input'
-      readonly targetId: CompileTargetId | null
+      readonly targetId: RegisteredCompileTarget['id'] | null
       readonly message: string
     }
 
