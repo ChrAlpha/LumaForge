@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { Pipette, Trash2 } from 'lucide-react'
 import { memo } from 'react'
 
 import { clsxm } from '~/lib/cn'
@@ -30,6 +30,7 @@ export const LookLibrary = memo(
     page,
     disabled,
     onLookLoad,
+    onNewRecipe,
     onOpen,
     onRemove,
     onlineLutSources,
@@ -40,6 +41,8 @@ export const LookLibrary = memo(
     /** Looks cannot change now (an export runs or holds the preview). */
     disabled: boolean
     onLookLoad: (files: File[]) => void
+    /** Start an empty recipe as the active look. */
+    onNewRecipe: () => void
     onOpen: (lookSha256: string) => void
     onRemove: (lookSha256: string) => void
     onlineLutSources?: UseOnlineLutSourcesResult
@@ -55,6 +58,16 @@ export const LookLibrary = memo(
         data-raw-look-library={library.status}
       >
         <LookDropzone onFileDrop={onLookLoad} disabled={disabled} />
+        <button
+          type="button"
+          disabled={disabled}
+          data-raw-look-new-recipe
+          onClick={onNewRecipe}
+          className="inline-flex h-8 w-fit items-center gap-1.5 rounded-md px-2.5 text-[0.72rem] font-semibold text-lf-on-surface/85 transition-colors duration-150 enabled:hover:bg-[oklch(0.96_0.006_255/0.06)] enabled:hover:text-lf-on-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5"
+        >
+          <Pipette aria-hidden="true" />
+          {t('raw.look.recipe.new')}
+        </button>
 
         {candidate && (
           <div

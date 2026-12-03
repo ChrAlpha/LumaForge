@@ -70,7 +70,7 @@ contract, a catalog entry, and any contract you try on a look are only tried:
 they draw on the photo, or on the reference scene before you open one, and
 nothing is stored until you choose Keep. Keeping a changed contract replaces
 the look you opened. The Look card shows where the active look stands (Kept,
-Not kept, Contract changed), its source and identity, and exports a kept look
+Not kept, Changed), its source and identity, and exports a kept look
 as its untouched source plus a contract file, which `lmfg look ingest <source>
 --contract <file>` reads back to the same look. Choose a look under Looks to
 apply it again later.

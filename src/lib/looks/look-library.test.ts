@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { lookSourceSha256, sha256Hex } from '@lumaforge/render-engine/manifest'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -845,6 +845,78 @@ describe('the browser look library', () => {
     expect(await looks.takenFrom('0'.repeat(64))).toEqual([])
   })
 
+  it('holds one record a look: an add from other bytes keeps the first and says so, a replace onto it changes nothing, and Keep of that look puts its bytes in its place', async () => {
+    const factory = new IDBFactory()
+    const looks = await library(factory)
+    const recipe = (title: string, target = [0.84, 0.6, 0.46]) =>
+      new TextEncoder().encode(
+        JSON.stringify({
+          schema: 'lumaforge.recipe.v1',
+          title,
+          control_points: [{ source: [0.8, 0.6, 0.5], target }],
+        }),
+      )
+    const first = await looks.add({
+      bytes: recipe('One'),
+      filename: 'one.json',
+    })
+    if (first.kind !== 'look') throw new Error(first.kind)
+    const twin = await looks.add({ bytes: recipe('Two'), filename: 'two.json' })
+    if (twin.kind !== 'look') throw new Error(twin.kind)
+    expect(twin.record.look_sha256).toBe(first.record.look_sha256)
+    expect(twin).toMatchObject({
+      status: 'different-source',
+      heldSourceSha256: first.heldSourceSha256,
+    })
+
+    // Another look edited into this one: the replace stores nothing, so it
+    // removes nothing either.
+    const other = await looks.add({
+      bytes: recipe('Other', [0.7, 0.6, 0.5]),
+      filename: 'other.json',
+    })
+    if (other.kind !== 'look') throw new Error(other.kind)
+    expect(
+      await looks.replace(other.record.look_sha256, {
+        bytes: recipe('Other'),
+        filename: 'other.json',
+      }),
+    ).toMatchObject({
+      status: 'different-source',
+      heldSourceSha256: first.heldSourceSha256,
+      replaced: null,
+    })
+    // Or into these very bytes: the library already keeps them, so the
+    // replace removes nothing either.
+    expect(
+      await looks.replace(other.record.look_sha256, {
+        bytes: recipe('One'),
+        filename: 'one.json',
+      }),
+    ).toMatchObject({ status: 'same-source', replaced: null })
+    expect((await looks.list()).map((entry) => entry.title).sort()).toEqual([
+      'One',
+      'Other',
+    ])
+    await looks.remove(other.record.look_sha256)
+
+    const kept = await looks.replace(first.record.look_sha256, {
+      bytes: recipe('Two'),
+      filename: 'two.json',
+    })
+    if (kept.kind !== 'look') throw new Error(kept.kind)
+    const twinSource = lookSourceSha256(twin.record.provenance.source)
+    expect(kept).toMatchObject({
+      status: 'stored',
+      heldSourceSha256: twinSource,
+    })
+    // The first bytes go: no record uses them now.
+    expect(await rawKeys(factory, 'sources')).toEqual([twinSource])
+    expect(
+      (await looks.exportLook(first.record.look_sha256))?.source.filename,
+    ).toBe('two.json')
+  })
+
   it('keeps a look artifacts were compiled from beside the look its new contract makes', async () => {
     const factory = new IDBFactory()
     const looks = await library(factory)
@@ -873,15 +945,29 @@ describe('the browser look library', () => {
     expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
       [first.record.look_sha256, changed.record.look_sha256].toSorted(),
     )
-    // A look nothing was compiled from is replaced as before.
+    // Back to the contract of the look the library keeps: the replace
+    // writes no record of its own, so it removes none.
     const again = await looks.replace(changed.record.look_sha256, {
       bytes,
       filename: 'vlog.cube',
       contract: vlogContract('bt709'),
     })
     if (again.kind !== 'look') throw new Error(again.kind)
-    expect(again.replaced).toBe('removed')
-    expect(await rawKeys(factory, 'looks')).toEqual([first.record.look_sha256])
+    expect(again).toMatchObject({ status: 'same-source', replaced: null })
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [first.record.look_sha256, changed.record.look_sha256].toSorted(),
+    )
+    // A look nothing was compiled from is replaced by a new one.
+    const third = await looks.replace(changed.record.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('gamma24'),
+    })
+    if (third.kind !== 'look') throw new Error(third.kind)
+    expect(third.replaced).toBe('removed')
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [first.record.look_sha256, third.record.look_sha256].toSorted(),
+    )
   })
 
   it('tells other tabs about changes, closes when a newer tab upgrades, and refuses a newer database', async () => {

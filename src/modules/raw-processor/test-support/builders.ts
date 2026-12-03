@@ -5,10 +5,13 @@ import type {
 import type {
   LUTContractResolution,
   LUTContractSelection,
+  LUTGridSize,
   ParsedLUT,
+  RecipeControlPoint,
 } from '@lumaforge/luma-color-runtime'
 import {
   buildStoredContractSelection,
+  createRecipeLook,
   createTableLook,
   generateIdentityLUT,
 } from '@lumaforge/luma-color-runtime'
@@ -19,8 +22,10 @@ import {
   fingerprintLook,
   IdentifiedLook,
   lookIdentity,
+  lookSourceSha256,
 } from '@lumaforge/render-engine/manifest'
 
+import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
 import type { ActiveLook } from '../model/active-look'
@@ -31,6 +36,7 @@ import {
 } from '../model/session-factory'
 import type { LookPageState } from '../services/look/active-look'
 import { lookPageState } from '../services/look/active-look'
+import { recipeRequest } from '../services/look/recipe-draft'
 import type {
   TransformEvent,
   TransformStatus,
@@ -118,6 +124,25 @@ export function createTestDecodedImage(
     source: 'quick',
     metadata: { width, height },
     renderExposure: { ev: 0, multiplier: 1, source: 'identity' },
+    ...overrides,
+  }
+}
+
+/** The descriptor of an accepted quick frame, 400x300 unless given. */
+export function createTestDecodedFrame(
+  overrides: Partial<DecodedPreviewFrame> = {},
+): DecodedPreviewFrame {
+  return {
+    sessionId: 'session-1',
+    frameId: 'decoded-frame-1',
+    stage: 'quick',
+    width: 400,
+    height: 300,
+    exposure: {
+      kind: 'unpinned',
+      value: { ev: 0, multiplier: 1, source: 'identity' },
+    },
+    quickPredecessorFrameId: null,
     ...overrides,
   }
 }
@@ -257,6 +282,8 @@ export function testActiveLook({
     source: lookSource,
     declared: declared ?? table.profileResolution,
     libraryId,
+    // The library holds it from these bytes.
+    keptSource: libraryId ? lookSourceSha256(lookSource) : null,
   }
   if (contract === null) return { ...base, state: { kind: 'unconfirmed' } }
   const stored = buildStoredContractSelection(contract)
@@ -290,6 +317,58 @@ export function testActiveLook({
   }
 }
 
+/**
+ * The active look of a recipe the page authored: `points` at the default
+ * grid, resolved as the look engine resolves its written document.
+ */
+export function testRecipeActiveLook({
+  title = 'New recipe',
+  size = 33,
+  points = [],
+  libraryId = null,
+}: {
+  title?: string
+  size?: LUTGridSize
+  points?: readonly RecipeControlPoint[]
+  libraryId?: string | null
+} = {}): ActiveLook {
+  const built = createRecipeLook({ controlPoints: points }, size)
+  if (!built.ok) throw new Error(built.issues[0].message)
+  const request = recipeRequest({ title, size, points })
+  const identity = lookIdentity(built.look)
+  const lookSource = fileLookSource(request.filename, 'b'.repeat(64), 'recipe')
+  // The contract a recipe document fixes: display sRGB in and out.
+  const contract = buildStoredContractSelection(DISPLAY_SRGB)
+  if (!contract.ok) throw new Error(contract.issues[0].message)
+  return {
+    origin: 'file',
+    request,
+    format: 'recipe',
+    title,
+    size: built.look.operator.size,
+    source: lookSource,
+    declared: { kind: 'unknown' },
+    libraryId,
+    keptSource: libraryId ? lookSourceSha256(lookSource) : null,
+    state: {
+      kind: 'look',
+      look: new IdentifiedLook(built.look),
+      contract: contract.value,
+      record: {
+        schema: 'lumaforge.look.v1',
+        look_sha256: fingerprintLook(identity),
+        identity,
+        title,
+        provenance: {
+          source: lookSource,
+          contract_source: 'format-rule',
+          assumptions: built.assumptions,
+        },
+      },
+    },
+  }
+}
+
 /** The page of a test look the library keeps, or of a candidate. */
 export function testLookPage({
   kept = true,
@@ -297,10 +376,11 @@ export function testLookPage({
 }: { kept?: boolean; title?: string } = {}): LookPageState {
   const active = testActiveLook({ title })
   if (active.state.kind !== 'look') throw new Error('expected a look')
-  return lookPageState({
-    ...active,
-    libraryId: kept ? active.state.record.look_sha256 : null,
-  })
+  return lookPageState(
+    kept
+      ? testActiveLook({ title, libraryId: active.state.record.look_sha256 })
+      : active,
+  )
 }
 
 /**

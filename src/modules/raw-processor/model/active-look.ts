@@ -49,5 +49,11 @@ export interface ActiveLook {
   readonly declared: LUTContractResolution
   /** The library look this one stands for, which a contract choice replaces. */
   readonly libraryId: string | null
+  /**
+   * The source the library holds for `libraryId`. The look stands kept only
+   * while that source is its own: a recipe renamed keeps its look and
+   * changes its source.
+   */
+  readonly keptSource: string | null
   readonly state: ActiveLookState
 }

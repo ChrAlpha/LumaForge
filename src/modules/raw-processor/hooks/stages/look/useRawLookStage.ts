@@ -35,10 +35,15 @@ import {
   loadOnlineLook,
   openLibraryLook,
   removeLibraryLook,
+  tryRecipe,
 } from '../../../services/look/orchestrate-look-load'
 import { computeIntensityChange } from '../../../services/look/orchestrate-params-update'
+import type { RecipeDraft } from '../../../services/look/recipe-draft'
+import { newRecipeDraft } from '../../../services/look/recipe-draft'
+import { createRecipeEditQueue } from '../../../services/look/recipe-edit-queue'
 import type { VerifyOrder } from '../../../services/look/verify-look-file'
 import { verifyFileAgainstKeptLook } from '../../../services/look/verify-look-file'
+import { setLookSettling } from '../../../state/look-settling.atoms'
 import {
   rawWorkflowStore,
   useActiveLookValue,
@@ -98,6 +103,13 @@ function lookToast(notification: LookNotification, t: Translate): () => void {
         ? t('raw.look.toast.compiledLookStays')
         : undefined
       return () => toast.success(title, { description })
+    }
+    case 'already-kept': {
+      const title = t('raw.look.toast.alreadyKept')
+      const description = notification.title
+        ? t('raw.look.toast.alreadyKeptAs', { title: notification.title })
+        : undefined
+      return () => toast.info(title, { description })
     }
     case 'library-unavailable': {
       const title = t('raw.look.toast.libraryUnavailable')
@@ -186,7 +198,37 @@ export function useRawLookStage({
     [lookCtx],
   )
 
-  const keepLook = useCallback(() => void keepActiveLook(lookCtx), [lookCtx])
+  // A recipe the page authors lands as a trial, as a contract choice does;
+  // Keep stores it. A fresh one is named in the page's language.
+  const startRecipe = useCallback(
+    () =>
+      void tryRecipe(
+        newRecipeDraft(t('raw.look.recipe.newTitle')),
+        true,
+        lookCtx,
+      ),
+    [lookCtx, t],
+  )
+  // Recipe edits and Keep take their place in the request order as the
+  // user makes them and run one at a time: Keep waits while an edit
+  // resolves, and an edit made while Keep stores edits what it left.
+  const recipeEdits = useMemo(
+    () =>
+      createRecipeEditQueue(
+        {
+          edit: (draft, turn) => tryRecipe(draft, false, lookCtx, turn),
+          keep: (turn) => keepActiveLook(lookCtx, turn),
+        },
+        sequenceRef,
+        setLookSettling,
+      ),
+    [lookCtx],
+  )
+  const editRecipe = useCallback(
+    (draft: RecipeDraft) => recipeEdits.edit(draft),
+    [recipeEdits],
+  )
+  const keepLook = useCallback(() => void recipeEdits.keep(), [recipeEdits])
   const openLook = useCallback(
     (lookSha256: string) => openLibraryLook(lookSha256, lookCtx),
     [lookCtx],
@@ -264,6 +306,8 @@ export function useRawLookStage({
     compileLook,
     takeCompiled,
     verifyFile,
+    startRecipe,
+    editRecipe,
     setIntensity,
     clearLook,
     ...adjustmentActions,

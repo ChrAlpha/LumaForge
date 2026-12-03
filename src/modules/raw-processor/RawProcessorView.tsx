@@ -27,6 +27,7 @@ import {
 } from './components/RawToolSurface'
 import { RawTransformOverlay } from './components/RawTransformOverlay'
 import { RawWorkflowToolProvider } from './components/RawWorkflowToolProvider'
+import { RecipePickLayer } from './components/RecipePickLayer'
 import { ReferenceRenderProvider } from './components/ReferenceRenderContext'
 import { WorkspaceHeader } from './components/WorkspaceHeader'
 import { useRawProcessorViewController } from './hooks/useRawProcessorViewController'
@@ -228,6 +229,12 @@ function RawProcessorViewInner({
       </div>
 
       <RawTransformOverlay feature={transform} target={view.previewFrameEl} />
+      {!isMobileSurface && (
+        <RecipePickLayer
+          target={view.previewFrameEl}
+          frame={workflow.decodedFrame}
+        />
+      )}
 
       <ErrorOverlay
         visible={status === 'error' && !!error}

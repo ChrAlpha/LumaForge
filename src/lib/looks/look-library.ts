@@ -144,6 +144,11 @@ export type AddOutcome =
   | (SourceLook & {
       readonly status: StorageStatus
       /**
+       * The source the library holds for this look now: these bytes, or the
+       * ones its first record named; null when nothing was stored.
+       */
+      readonly heldSourceSha256: string | null
+      /**
        * For a replace: the look it replaces was removed, or stays because
        * artifacts were compiled from it; null when nothing was replaced.
        */
@@ -400,8 +405,12 @@ export async function openLookLibrary(
   /**
    * Write a resolved look and its source in one transaction, and remove the
    * record it replaces, unless this build cannot read that record or
-   * artifacts were compiled from it. A source stays while any other record
-   * uses it, or might.
+   * artifacts were compiled from it. A look the library holds from other
+   * bytes keeps its first record, unless the write replaces that very look
+   * (Keep of a renamed recipe): then this record and source take its place.
+   * A replace removes the record it replaces only when it writes a record of
+   * its own: a look the library already keeps, from any bytes, leaves both
+   * as they were. A source stays while any other record uses it, or might.
    */
   async function store(
     resolved: SourceLook,
@@ -410,10 +419,9 @@ export async function openLookLibrary(
   ): Promise<AddOutcome> {
     const { record, format } = resolved
     const sourceSha256 = lookSourceSha256(record.provenance.source)
+    const rewrites = replacedSha256 === record.look_sha256
     const replacing =
-      replacedSha256 !== undefined && replacedSha256 !== record.look_sha256
-        ? replacedSha256
-        : undefined
+      replacedSha256 !== undefined && !rewrites ? replacedSha256 : undefined
     const transaction = db.transaction(
       [LOOKS, SOURCES, COMPILATIONS],
       'readwrite',
@@ -443,18 +451,24 @@ export async function openLookLibrary(
                   .count(replacing),
               ),
         ])
+      const existingSource = existing
+        ? storedSourceSha256(existing.record)
+        : null
       let status: Exclude<StorageStatus, 'quota-exceeded'>
       if (!existing) status = 'stored'
-      else if (
-        classify(existing.record).state !== 'ok' ||
-        storedSourceSha256(existing.record) !== sourceSha256
-      )
-        // A record already holds this look; the first one stays.
+      else if (classify(existing.record).state !== 'ok')
         status = 'different-source'
+      else if (existingSource !== sourceSha256)
+        // A record already holds this look; the first one stays unless this
+        // write replaces it.
+        status = rewrites ? 'stored' : 'different-source'
       else status = storedSource === undefined ? 'repaired' : 'same-source'
       if (status === 'stored')
         looks.put(
-          { record, added_at: Date.now() } satisfies StoredLook,
+          {
+            record,
+            added_at: existing?.added_at ?? Date.now(),
+          } satisfies StoredLook,
           record.look_sha256,
         )
       if (
@@ -469,23 +483,27 @@ export async function openLookLibrary(
           } satisfies StoredSource,
           sourceSha256,
         )
+      // A source no remaining record uses, or might, goes.
+      const dropUnshared = async (digest: string | null) => {
+        if (digest === null || digest === sourceSha256) return
+        const remaining = (await requested(looks.getAll())) as StoredLook[]
+        const shared = remaining.some((value) => {
+          const used = storedSourceSha256(value.record)
+          return used === null || used === digest
+        })
+        if (!shared) sources.delete(digest)
+      }
       const removes =
+        !existing &&
         replacing !== undefined &&
         replaced !== undefined &&
         classify(replaced.record).state !== 'needs-newer' &&
         compiledFrom === 0
       if (removes) {
         looks.delete(replacing)
-        const replacedSource = storedSourceSha256(replaced.record)
-        if (replacedSource !== null && replacedSource !== sourceSha256) {
-          const remaining = (await requested(looks.getAll())) as StoredLook[]
-          const shared = remaining.some((value) => {
-            const digest = storedSourceSha256(value.record)
-            return digest === null || digest === replacedSource
-          })
-          if (!shared) sources.delete(replacedSource)
-        }
+        await dropUnshared(storedSourceSha256(replaced.record))
       }
+      if (existing && status === 'stored') await dropUnshared(existingSource)
       await outcome
       if (status === 'stored' || status === 'repaired')
         refused.delete(record.look_sha256)
@@ -494,9 +512,11 @@ export async function openLookLibrary(
       return {
         ...resolved,
         status,
+        heldSourceSha256:
+          status === 'different-source' ? existingSource : sourceSha256,
         replaced: removes
           ? 'removed'
-          : replacing !== undefined && compiledFrom > 0
+          : !existing && replacing !== undefined && compiledFrom > 0
             ? 'compiled'
             : null,
       }
@@ -504,7 +524,12 @@ export async function openLookLibrary(
       abortQuietly(transaction)
       await outcome.catch(() => {})
       if (isQuotaError(error))
-        return { ...resolved, status: 'quota-exceeded', replaced: null }
+        return {
+          ...resolved,
+          status: 'quota-exceeded',
+          heldSourceSha256: null,
+          replaced: null,
+        }
       throw error
     }
   }
@@ -601,7 +626,12 @@ export async function openLookLibrary(
       if (result.kind === 'unconfirmed' && !request.contract) {
         const held = await newestFromSource(result.inspection.sha256)
         if (held?.kind === 'look')
-          return { ...held, status: 'same-source', replaced: null }
+          return {
+            ...held,
+            status: 'same-source',
+            heldSourceSha256: result.inspection.sha256,
+            replaced: null,
+          }
       }
       return result
     },

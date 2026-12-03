@@ -140,7 +140,7 @@ test('keeps a look as it is added, tries contracts until Keep, reopens and remov
 
   // Another contract is a trial on the kept look: drawn, not stored.
   await chooseOutput(page, 'Use Display P3 / sRGB as LUT output')
-  await expect(standing(page)).toHaveText('Contract changed')
+  await expect(standing(page)).toHaveText('Changed')
   expect(await storedLookContracts(page)).toHaveLength(1)
   await action(page, 'keep').click()
   await expect(standing(page)).toHaveText('Kept')
@@ -208,7 +208,7 @@ test("keeps a catalog entry it tried under its catalog's contract, or under one 
 
   // Under another contract the user tried, the kept look is the user's.
   await chooseOutput(page, 'Use Display sRGB as LUT output')
-  await expect(standing(page)).toHaveText('Contract changed')
+  await expect(standing(page)).toHaveText('Changed')
   await action(page, 'keep').click()
   await expect(standing(page)).toHaveText('Kept')
   await expect.poll(() => storedContractSources(page)).toEqual(['user'])

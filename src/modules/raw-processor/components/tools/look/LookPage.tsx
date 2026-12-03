@@ -14,6 +14,7 @@ import { LOOK_STANDING_COPY } from '../../../services/look/active-look'
 import type { LookPageFact } from '../../../services/look/look-page-facts'
 import { lookPageFacts } from '../../../services/look/look-page-facts'
 import type { PreviewLookReason } from '../../../services/surface/raw-reason'
+import { useLookSettlingValue } from '../../../state/look-settling.atoms'
 import type { LookStage } from '../../ReferenceRenderContext'
 import { LUTProfileStatus } from '../lut/LUTProfileStatus'
 
@@ -86,6 +87,8 @@ export const LookPage = memo(
     onClear: () => void
   }) => {
     const { t } = useI18n()
+    // Keep stores what the page shows: it waits while a recipe edit resolves.
+    const settling = useLookSettlingValue()
 
     if (!page) {
       return (
@@ -155,7 +158,7 @@ export const LookPage = memo(
             <Button
               size="sm"
               data-raw-look-action="keep"
-              disabled={disabled}
+              disabled={disabled || settling !== null}
               onClick={onKeep}
             >
               {page.standing === 'changed'

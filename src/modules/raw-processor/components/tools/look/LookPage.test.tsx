@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { LookPageState } from '../../../services/look/active-look'
 import { canKeepLook } from '../../../services/look/active-look'
+import { setLookSettling } from '../../../state/look-settling.atoms'
 import type { LookStage } from '../../ReferenceRenderContext'
 import { LookPage } from './LookPage'
 
@@ -49,7 +50,10 @@ function renderPage(
   return commands
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setLookSettling(null)
+})
 
 describe('the look page', () => {
   it('says what a look would draw on without one: the reference scene, the RAW to open, or the photo', () => {
@@ -116,9 +120,20 @@ describe('the look page', () => {
     const commands = renderPage(
       page({ standing: 'changed', lookSha256: 'd'.repeat(64) }),
     )
-    expect(screen.getByText('Contract changed')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this contract' }))
+    expect(screen.getByText('Changed')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep changes' }))
     expect(commands.onKeep).toHaveBeenCalledOnce()
+  })
+
+  it('waits to keep while a recipe edit resolves or Keep stores', () => {
+    renderPage(page({ standing: 'changed', lookSha256: 'd'.repeat(64) }))
+    const keep = screen.getByRole('button', { name: 'Keep changes' })
+    act(() => setLookSettling('recipe-edit'))
+    expect(keep).toBeDisabled()
+    act(() => setLookSettling('keep'))
+    expect(keep).toBeDisabled()
+    act(() => setLookSettling(null))
+    expect(keep).toBeEnabled()
   })
 
   it('names a catalog source by its entry and license, and has nothing to keep while the contract is pending', () => {

@@ -30,7 +30,7 @@ export function activeLookFromSource(
   resolved: SourceLook,
   request: IngestRequest,
   origin: ActiveLook['origin'],
-  libraryId: string | null,
+  library: LibraryHold | null,
 ): ActiveLook {
   const { record } = resolved
   return {
@@ -41,7 +41,8 @@ export function activeLookFromSource(
     size: resolved.look.operator.size,
     source: record.provenance.source,
     declared: resolved.declared,
-    libraryId,
+    libraryId: library?.lookSha256 ?? null,
+    keptSource: library?.sourceSha256 ?? null,
     state: {
       kind: 'look',
       look: new IdentifiedLook(resolved.look),
@@ -73,6 +74,7 @@ export function activeLookFromInspection(
       fileLookSource(inspection.filename, inspection.sha256, inspection.format),
     declared: inspection.resolution,
     libraryId: null,
+    keptSource: null,
     state: refusal.contract
       ? { kind: 'refused', contract: refusal.contract, refusal }
       : { kind: 'unconfirmed' },
@@ -153,11 +155,25 @@ export interface LookPageState {
   readonly hdrRendition: boolean | null
 }
 
-/** Whether the library holds the active look as it stands. */
+/** What the library holds that an active look stands for: a look, from a source. */
+export interface LibraryHold {
+  readonly lookSha256: string
+  readonly sourceSha256: string | null
+}
+
+/** The library hold an active look carries, for a trial that stands for the same one. */
+export function libraryHoldOf(look: ActiveLook): LibraryHold | null {
+  return look.libraryId
+    ? { lookSha256: look.libraryId, sourceSha256: look.keptSource }
+    : null
+}
+
+/** Whether the library holds the active look as it stands: its look, from its source. */
 export function isKept(look: ActiveLook): boolean {
   return (
     look.state.kind === 'look' &&
-    look.libraryId === look.state.record.look_sha256
+    look.libraryId === look.state.record.look_sha256 &&
+    look.keptSource === lookSourceSha256(look.source)
   )
 }
 

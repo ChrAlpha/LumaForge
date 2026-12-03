@@ -25,7 +25,12 @@ import {
   createDeferredTestCubeFile,
   createTestCube,
 } from '../../test-support/builders'
-import { confirmedLookOf, isKept, lookContractState } from './active-look'
+import {
+  confirmedLookOf,
+  isKept,
+  lookContractState,
+  lookPageState,
+} from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
 import type { LookLoadContext } from './orchestrate-look-load'
 import {
@@ -37,7 +42,10 @@ import {
   openLibraryLook,
   reconcileActiveLook,
   removeLibraryLook,
+  tryRecipe,
 } from './orchestrate-look-load'
+import type { RecipeDraft } from './recipe-draft'
+import { newRecipeDraft, recipeDraftOf, recipeRequest } from './recipe-draft'
 
 vi.mock('~/lib/profiles/fetch', () => ({
   createBrowserOnlineProfileCache: vi.fn(() => ({})),
@@ -571,6 +579,195 @@ describe('a contract choice', () => {
     await loadLookFile(file('display.cube', cube('Display', DISPLAY)), h.ctx)
     await late
     expect(h.active()?.title).toBe('Display')
+  })
+})
+
+describe('an authored recipe', () => {
+  const warm: RecipeDraft = {
+    title: 'Warm skin',
+    size: 33,
+    points: [{ source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] }],
+  }
+
+  it('starts a fresh recipe as a candidate at full strength, writing nothing, and Keep adds it', async () => {
+    const h = await harness()
+    await loadLookFile(vlogFile(), h.ctx)
+    expect(await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)).toBe(
+      true,
+    )
+    const active = h.active()!
+    expect(active).toMatchObject({
+      format: 'recipe',
+      title: 'New recipe',
+      libraryId: null,
+    })
+    expect(recipeDraftOf(active)).toEqual(newRecipeDraft('New recipe'))
+    expect(h.intent().intensity).toBe(1)
+    // The cube waits for a contract; nothing is stored.
+    expect(await h.stored()).toEqual([])
+    expect(h.ctx.services.notify).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'loaded', title: 'New recipe' }),
+    )
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toEqual([h.active()!.libraryId])
+  })
+
+  it('tries an edit of the active recipe keeping its strength and the library look Keep replaces', async () => {
+    const h = await harness()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const kept = h.active()!.libraryId
+    h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.5 }))
+
+    expect(await tryRecipe(warm, false, h.ctx)).toBe(true)
+    const edited = h.active()!
+    expect(recipeDraftOf(edited)).toEqual(warm)
+    expect(edited.libraryId).toBe(kept)
+    expect(isKept(edited)).toBe(false)
+    expect(h.intent().intensity).toBe(0.5)
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(await h.stored()).toEqual([h.active()!.libraryId])
+  })
+
+  it('stands changed after a rename, which keeps the look, until Keep stores the new name and bytes in its place', async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const kept = h.active()!.state
+    if (kept.kind !== 'look') throw new Error(kept.kind)
+
+    expect(await tryRecipe({ ...warm, title: 'Warmer' }, false, h.ctx)).toBe(
+      true,
+    )
+    const renamed = h.active()!
+    // The same look, from other bytes: not what the library holds.
+    expect(renamed.state).toMatchObject({
+      record: { look_sha256: kept.record.look_sha256 },
+    })
+    expect(lookPageState(renamed).standing).toBe('changed')
+
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(isKept(h.active()!)).toBe(true)
+    expect(await h.stored()).toEqual([kept.record.look_sha256])
+    const exported = await h.library!.exportLook(kept.record.look_sha256)
+    expect(exported?.source.filename).toBe('Warmer.json')
+  })
+
+  it('writes nothing over a look the library keeps from other bytes, and says so', async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+
+    // A fresh recipe with the same points is the same look.
+    await tryRecipe({ ...warm, title: 'Twin' }, true, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(h.active()).toMatchObject({ title: 'Twin', libraryId: null })
+
+    // A kept recipe edited into it: neither record changes.
+    await tryRecipe(
+      {
+        ...warm,
+        title: 'Other',
+        points: [{ source: [0.8, 0.6, 0.5], target: [0.7, 0.6, 0.5] }],
+      },
+      true,
+      h.ctx,
+    )
+    await keepActiveLook(h.ctx)
+    const other = h.active()!.libraryId
+    await tryRecipe({ ...warm, title: 'Other' }, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(lookPageState(h.active()!).standing).toBe('changed')
+    expect(h.active()!.libraryId).toBe(other)
+    expect((await h.stored()).sort()).toEqual([first, other].sort())
+    expect((await h.library!.exportLook(first))?.source.filename).toBe(
+      'Warm skin.json',
+    )
+
+    // Or into the very document the first is: still neither changes.
+    await tryRecipe(warm, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect((await h.stored()).sort()).toEqual([first, other].sort())
+  })
+
+  it('leaves a fresh recipe the library already keeps, byte for byte, a candidate', async () => {
+    const h = await harness()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'New recipe',
+    })
+    expect(h.active()!.libraryId).toBeNull()
+    // Its edits keep it a recipe of its own: Keep adds them beside the first.
+    await tryRecipe(warm, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(true)
+    expect(await h.stored()).toContain(first)
+    expect(await h.stored()).toHaveLength(2)
+  })
+
+  it('stays a candidate when a file brings a look the library keeps from other bytes, and Keep says so', async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+    const twin = new File(
+      [
+        new TextDecoder().decode(
+          recipeRequest({ ...warm, title: 'Twin' }).bytes,
+        ),
+      ],
+      'Twin.json',
+    )
+    expect(await loadLookFile(twin, h.ctx)).toBe('loaded')
+    expect(h.active()).toMatchObject({ title: 'Twin', libraryId: null })
+    expect(lookPageState(h.active()!).standing).toBe('candidate')
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(await h.stored()).toEqual([first])
+    expect((await h.library!.exportLook(first))?.source.filename).toBe(
+      'Warm skin.json',
+    )
+  })
+
+  it('lands an edit only while its recipe is still the active look and the request the newest', async () => {
+    const h = await harness()
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
+    const first = tryRecipe(warm, false, h.ctx)
+    const second = tryRecipe({ ...warm, title: 'Warmer' }, false, h.ctx)
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(h.active()!.title).toBe('Warmer')
+
+    // Another look took the page: an edit of the recipe no longer lands.
+    const late = tryRecipe(warm, false, h.ctx)
+    await loadLookFile(vlogFile(), h.ctx)
+    expect(await late).toBe(false)
+    expect(h.active()!.format).toBe('cube')
+    // And there is no recipe to edit.
+    expect(await tryRecipe(warm, false, h.ctx)).toBe(false)
   })
 })
 

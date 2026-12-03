@@ -12,6 +12,7 @@ import { onTestFinished } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
 
+import type { ActiveLook } from '../model/active-look'
 import type { ProcessingStatus } from '../model/workflow'
 import { lookPageState } from '../services/look/active-look'
 import { DEFAULT_LOOK_INTENSITY } from '../services/look/look-strength'
@@ -54,6 +55,8 @@ import { toolAvailabilityFixture } from './tool-availability.fixture'
 interface RawToolStoreFacts {
   /** An active look under this title, whose contract resolves. */
   lookTitle?: string | null
+  /** The active look itself, when a title does not say enough (a recipe). */
+  activeLook?: ActiveLook
   /** Needs an active look (`lookTitle`) unless it is the default. */
   activeIntensity?: number
   tone?: Partial<ToneValue>
@@ -127,7 +130,7 @@ function resetToolStore() {
 function seedToolStore(props: RawToolSurfaceFixtureProps) {
   resetToolStore()
   const intensity = props.activeIntensity ?? DEFAULT_LOOK_INTENSITY
-  const lookTitle = props.lookTitle
+  const lookTitle = props.activeLook?.title ?? props.lookTitle
   if (!lookTitle && intensity !== DEFAULT_LOOK_INTENSITY) {
     throw new Error('A look strength needs an active look (lookTitle)')
   }
@@ -140,7 +143,10 @@ function seedToolStore(props: RawToolSurfaceFixtureProps) {
     selectiveColor: props.selectiveColor ?? NEUTRAL_SELECTIVE_COLOR,
     ...(lookTitle ? { intensity } : {}),
   })
-  setActiveLook(lookTitle ? testActiveLook({ title: lookTitle }) : null)
+  setActiveLook(
+    props.activeLook ??
+      (lookTitle ? testActiveLook({ title: lookTitle }) : null),
+  )
   setProcessingStatus(statusFor(props))
   setProgress(props.progress ?? 0)
   setHdrExport(props.hdrExport === true)
@@ -174,6 +180,9 @@ function createFixtureCommands(latest: {
     onCompiledTake: (outcome) => latest.current.onCompiledTake?.(outcome),
     onLookVerify: (order, signal) =>
       latest.current.onLookVerify?.(order, signal),
+    onRecipeStart: () => latest.current.onRecipeStart?.(),
+    onRecipeEdit: (draft) => latest.current.onRecipeEdit?.(draft),
+    onRecipeSample: (u, v) => latest.current.onRecipeSample?.(u, v) ?? null,
     onViewModeChange: (mode) => latest.current.onViewModeChange?.(mode),
     onCompareSplitChange: (split) =>
       latest.current.onCompareSplitChange?.(split),

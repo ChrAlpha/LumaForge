@@ -8,7 +8,10 @@ import {
   toLUTContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import type { LookSource } from '@lumaforge/render-engine/manifest'
-import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
+import {
+  lookSourceSha256,
+  sourceContentIdFromBytes,
+} from '@lumaforge/render-engine/manifest'
 
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { IngestRequest, IngestResult } from '~/lib/looks/look-engine'
@@ -28,12 +31,16 @@ import {
 
 import type { ActiveLook } from '../../model/active-look'
 import { isAbortError } from '../ingest/workflow-status'
+import type { LibraryHold } from './active-look'
 import {
   activeLookFromInspection,
   activeLookFromSource,
   isKept,
+  libraryHoldOf,
 } from './active-look'
 import { DEFAULT_LOOK_INTENSITY } from './look-strength'
+import type { RecipeDraft } from './recipe-draft'
+import { recipeDraftOf, recipeRequest } from './recipe-draft'
 
 const MAX_ONLINE_CUBE_BYTES = 64 * 1024 * 1024
 const onlineProfileCache = createBrowserOnlineProfileCache()
@@ -71,6 +78,11 @@ export type LookNotification =
    * look in the library beside it.
    */
   | { kind: 'kept'; title: string; compiledLookStays: boolean }
+  /**
+   * Keep wrote nothing: the library already keeps this look from other
+   * bytes, under the title given (null when its record names none).
+   */
+  | { kind: 'already-kept'; title: string | null }
   /** The browser holds no library this page can write. */
   | { kind: 'library-unavailable' }
   /** The browser's storage refused the look. */
@@ -108,22 +120,36 @@ export interface LookLoadContext {
 
 type Unconfirmed = Extract<IngestResult, { kind: 'unconfirmed' }>
 
+/** Whether a request is still the newest the page made: it lands only then. */
+export type LookTurn = () => boolean
+
+/** The next place in the page's request order. */
+function takeTurn(ctx: LookLoadContext): LookTurn {
+  const at = ++ctx.sequence.current
+  return () => at === ctx.sequence.current
+}
+
 function refusalNotification(refusal: IngestRefusal): LookNotification {
   return refusal.code === 'format-unsupported'
     ? { kind: 'unsupported-format' }
     : { kind: 'load-failed', message: refusal.message }
 }
 
-/** The library look an outcome leaves this source standing for. */
-function libraryIdAfter(
+/** What the library holds that an outcome leaves this source standing for. */
+function libraryHoldAfter(
   outcome: AddOutcome | IngestResult,
-  previous: string | null,
-): string | null {
+  previous: LibraryHold | null,
+): LibraryHold | null {
   if (outcome.kind !== 'look' || !('status' in outcome)) return previous
-  // Nothing was written: the look it replaced is still the library's.
-  return outcome.status === 'quota-exceeded'
+  // Nothing was written: the look it replaced is still the library's, and a
+  // look the library keeps from other bytes is another record's.
+  return outcome.status === 'quota-exceeded' ||
+    outcome.status === 'different-source'
     ? previous
-    : outcome.record.look_sha256
+    : {
+        lookSha256: outcome.record.look_sha256,
+        sourceSha256: outcome.heldSourceSha256,
+      }
 }
 
 /**
@@ -150,11 +176,15 @@ function activeLookFor(
   outcome: Exclude<AddOutcome | IngestResult, { kind: 'refused' }>,
   request: IngestRequest,
   origin: ActiveLook['origin'],
-  libraryId: string | null,
+  library: LibraryHold | null,
 ): ActiveLook {
   return outcome.kind === 'look'
-    ? activeLookFromSource(outcome, request, origin, libraryId)
-    : { ...activeLookFromInspection(outcome, request, origin), libraryId }
+    ? activeLookFromSource(outcome, request, origin, library)
+    : {
+        ...activeLookFromInspection(outcome, request, origin),
+        libraryId: library?.lookSha256 ?? null,
+        keptSource: library?.sourceSha256 ?? null,
+      }
 }
 
 /** Browsers expose `arrayBuffer()`; older DOM shims (jsdom) only expose `text()`. */
@@ -198,7 +228,7 @@ export async function loadLookFile(
       return 'failed'
     }
     applyNewLook(
-      activeLookFor(outcome, applied, 'file', libraryIdAfter(outcome, null)),
+      activeLookFor(outcome, applied, 'file', libraryHoldAfter(outcome, null)),
       ctx,
     )
     return 'loaded'
@@ -397,23 +427,91 @@ export async function chooseLookContract(
   }
   ctx.services.invalidateExportGraph()
   ctx.store.setActiveLook(
-    activeLookFor(outcome, request, current.origin, current.libraryId),
+    activeLookFor(outcome, request, current.origin, libraryHoldOf(current)),
   )
   return true
 }
 
 /**
- * Keep the active look in the library as it stands: a candidate is added, a
- * library look under another contract replaces the one it was opened as, in
- * one transaction, unless artifacts were compiled from that one. Keep is the user's write: it stores even when a newer
- * request lands on the page first, and the page follows the library through
- * `reconcileActiveLook` when its listing changes. Only the newest request
- * marks the page's look kept.
+ * Resolve a recipe the page authors as the active look: a trial that writes
+ * nothing, as a contract choice is, and Keep stores it. A fresh recipe
+ * replaces the active look at full strength, so its targets read as set; an
+ * edit of the active recipe keeps its strength and the library look it
+ * stands for, and lands only while that recipe is still the active look.
+ * Only the newest request lands, and none while an export runs or holds the
+ * preview; `turn` is a place the request took when the user made it.
+ * Resolves whether it landed.
  */
-export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
+export async function tryRecipe(
+  draft: RecipeDraft,
+  fresh: boolean,
+  ctx: LookLoadContext,
+  turn?: LookTurn,
+): Promise<boolean> {
+  const edited = fresh ? null : ctx.store.getActiveLook()
+  if (!fresh && !recipeDraftOf(edited)) return false
+  const newest = turn ?? takeTurn(ctx)
+  const request = recipeRequest(draft)
+  const lands = () =>
+    newest() &&
+    ctx.services.canChangeLook() &&
+    (fresh ||
+      ctx.store.getActiveLook()?.request.bytes === edited?.request.bytes)
+  let outcome: IngestResult
+  try {
+    outcome = await ctx.looks.engine.ingest(request)
+  } catch (err) {
+    if (lands())
+      ctx.services.notify({
+        kind: 'load-failed',
+        message: err instanceof Error ? err.message : null,
+      })
+    return false
+  }
+  if (!lands()) return false
+  if (outcome.kind !== 'look') {
+    ctx.services.notify(
+      outcome.kind === 'refused'
+        ? refusalNotification(outcome.refusal)
+        : { kind: 'load-failed', message: null },
+    )
+    return false
+  }
+  ctx.services.invalidateExportGraph()
+  ctx.store.setActiveLook(
+    activeLookFromSource(
+      outcome,
+      request,
+      'file',
+      edited ? libraryHoldOf(edited) : null,
+    ),
+  )
+  if (fresh)
+    ctx.store.setColorIntent((prev) =>
+      prev.intensity === 1 ? prev : { ...prev, intensity: 1 },
+    )
+  return true
+}
+
+/**
+ * Keep the active look in the library as it stands: a candidate is added, a
+ * library look whose source or contract changed replaces the one it was
+ * opened as, in one transaction, unless artifacts were compiled from that
+ * one. Keep never writes over or merges into another record: when the
+ * library already keeps the look under a record the page does not stand
+ * for, nothing is written or removed and the page stays as it was. Keep is the user's write: it stores even when a
+ * newer request lands on the page first, and the page follows the library
+ * through `reconcileActiveLook` when its listing changes. Only the newest
+ * request marks the page's look kept; `turn` is a place Keep took when the
+ * user asked for it.
+ */
+export async function keepActiveLook(
+  ctx: LookLoadContext,
+  turn?: LookTurn,
+): Promise<boolean> {
   const active = ctx.store.getActiveLook()
   if (!active || active.state.kind !== 'look' || isKept(active)) return false
-  const sequence = ++ctx.sequence.current
+  const newest = turn ?? takeTurn(ctx)
   const kept = active.state.record.look_sha256
   try {
     const library = await ctx.looks.library()
@@ -436,9 +534,22 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
       ctx.services.notify({ kind: 'quota-exceeded' })
       return false
     }
+    // The library keeps this look under another record (from other bytes,
+    // or from these under a record the page does not stand for): Keep
+    // changes neither.
+    if (
+      outcome.status === 'different-source' ||
+      (outcome.status !== 'stored' && active.libraryId !== kept)
+    ) {
+      const held = (await library.list()).find(
+        (entry) => entry.lookSha256 === kept,
+      )
+      ctx.services.notify({ kind: 'already-kept', title: held?.title ?? null })
+      return false
+    }
     const current = ctx.store.getActiveLook()
     if (
-      sequence !== ctx.sequence.current ||
+      !newest() ||
       current?.state.kind !== 'look' ||
       current.state.record.look_sha256 !== kept
     )
@@ -446,6 +557,7 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
     ctx.store.setActiveLook({
       ...current,
       libraryId: outcome.record.look_sha256,
+      keptSource: outcome.heldSourceSha256,
     })
     ctx.services.notify({
       kind: 'kept',
@@ -513,7 +625,7 @@ export async function openLibraryLook(
         opened,
         request,
         source.kind === 'catalog' ? 'online' : 'file',
-        lookSha256,
+        { lookSha256, sourceSha256: lookSourceSha256(source) },
       ),
       ctx,
     )
@@ -546,7 +658,7 @@ export async function removeLibraryLook(
     if (outcome.kind !== 'removed') return false
     const current = ctx.store.getActiveLook()
     if (current?.libraryId === lookSha256)
-      ctx.store.setActiveLook({ ...current, libraryId: null })
+      ctx.store.setActiveLook({ ...current, libraryId: null, keptSource: null })
     return true
   } catch (err) {
     ctx.services.notify({
@@ -567,13 +679,18 @@ export function reconcileActiveLook(
   store: LookLoadContext['store'],
 ): void {
   const current = store.getActiveLook()
-  if (
-    current?.libraryId &&
-    !entries.some(
-      (entry) => entry.state === 'ok' && entry.lookSha256 === current.libraryId,
-    )
+  if (!current?.libraryId) return
+  const held = entries.find(
+    (entry) => entry.state === 'ok' && entry.lookSha256 === current.libraryId,
   )
-    store.setActiveLook({ ...current, libraryId: null })
+  if (!held || held.state !== 'ok') {
+    store.setActiveLook({ ...current, libraryId: null, keptSource: null })
+    return
+  }
+  // Another tab may have kept the look from other bytes.
+  const source = lookSourceSha256(held.record.provenance.source)
+  if (source !== current.keptSource)
+    store.setActiveLook({ ...current, keptSource: source })
 }
 
 /** A look the library keeps, as its source and contract file, or null after saying why not. */
