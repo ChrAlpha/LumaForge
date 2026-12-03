@@ -145,7 +145,6 @@ export type LookVerifyAnswer =
   | {
       readonly kind: 'verified'
       readonly targetId: RegisteredCompileTarget['id']
-      readonly sha256: string
       readonly verifications: readonly LookVerification[]
     }
   /**
@@ -172,17 +171,8 @@ export type LookVerifyAnswer =
 export async function verifyAgainstStoredLook(
   request: LookVerifyRequest,
 ): Promise<LookVerifyAnswer> {
-  const rebuilt = await createLookEngine().rebuild(
-    request.record,
-    request.source,
-  )
-  if (rebuilt.kind === 'refused')
-    return {
-      kind: 'refused',
-      reason: 'rebuild',
-      targetId: null,
-      message: rebuilt.refusal.message,
-    }
+  // The file first, as the CLI reads it: a wrong pick is refused before
+  // the look is rebuilt.
   let artifact: Awaited<ReturnType<typeof prepareArtifactVerification>>
   try {
     artifact = await prepareArtifactVerification(request.bytes)
@@ -200,6 +190,17 @@ export async function verifyAgainstStoredLook(
     }
   }
   const { target, sha256 } = artifact
+  const rebuilt = await createLookEngine().rebuild(
+    request.record,
+    request.source,
+  )
+  if (rebuilt.kind === 'refused')
+    return {
+      kind: 'refused',
+      reason: 'rebuild',
+      targetId: target.id,
+      message: rebuilt.refusal.message,
+    }
   const acceptance = target.accepts(rebuilt.look)
   if (!acceptance.accepted)
     return {
@@ -224,5 +225,5 @@ export async function verifyAgainstStoredLook(
   }
   if (!verifications.length)
     verifications.push({ recorded: null, ...artifact.verify(rebuilt.look) })
-  return { kind: 'verified', targetId: target.id, sha256, verifications }
+  return { kind: 'verified', targetId: target.id, verifications }
 }

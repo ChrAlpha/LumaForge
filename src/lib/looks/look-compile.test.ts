@@ -221,15 +221,16 @@ describe('verifying a file against a stored look', () => {
     const kept = await keptLook()
     const compiled = await compileStoredLook(request(kept))
     if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const record = taken(kept, compiled.artifact, compiled.report)
     const answer = await verifyAgainstStoredLook({
       ...kept,
       bytes: compiled.artifact.bytes,
-      taken: [taken(kept, compiled.artifact, compiled.report)],
+      // Another file taken from the look is no baseline for this one.
+      taken: [{ ...record, artifact_sha256: 'f'.repeat(64) }, record],
     })
     expect(answer).toMatchObject({
       kind: 'verified',
       targetId: 'adobe-rgbtable-xmp',
-      sha256: compiled.artifact.sha256,
       verifications: [
         {
           recorded: { filename: 'Warm-Fade.xmp', report: compiled.report },
@@ -270,11 +271,16 @@ describe('verifying a file against a stored look', () => {
       request(other, { targetId: 'panasonic-lumix-cube', intensity: 0.5 }),
     )
     if (compiled.kind !== 'compiled') throw new Error(compiled.message)
+    const record = taken(kept, compiled.artifact, compiled.report)
     const answer = await verifyAgainstStoredLook({
       ...kept,
       bytes: compiled.artifact.bytes,
-      // Taken from another look: no baseline for this one.
-      taken: [],
+      // What this look's compilations hold is no baseline for these bytes:
+      // another artifact, and these bytes under another target.
+      taken: [
+        { ...record, artifact_sha256: 'f'.repeat(64) },
+        { ...record, target_id: 'adobe-rgbtable-xmp' },
+      ],
     })
     expect(answer).toMatchObject({
       kind: 'verified',

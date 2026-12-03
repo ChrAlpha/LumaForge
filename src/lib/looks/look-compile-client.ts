@@ -78,10 +78,14 @@ function answerOnWorker(
       )
     }) as never)
     worker.addEventListener('error', (() =>
-      settle(() => reject(new Error('The compile worker stopped.')))) as never)
+      settle(() =>
+        reject(new Error("The look compiler's worker stopped.")),
+      )) as never)
     worker.addEventListener('messageerror', (() =>
       settle(() =>
-        reject(new Error('The compile worker sent an unreadable message.')),
+        reject(
+          new Error("The look compiler's worker sent an unreadable message."),
+        ),
       )) as never)
     worker.postMessage(message)
   })

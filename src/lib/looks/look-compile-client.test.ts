@@ -70,7 +70,7 @@ describe('compiling on a worker', () => {
     const second = fakeWorker()
     const stopped = compileLookInWorker(request, undefined, () => second.worker)
     second.fail()
-    await expect(stopped).rejects.toThrow('The compile worker stopped.')
+    await expect(stopped).rejects.toThrow("The look compiler's worker stopped.")
     expect(second.worker.terminate).toHaveBeenCalledOnce()
   })
 
