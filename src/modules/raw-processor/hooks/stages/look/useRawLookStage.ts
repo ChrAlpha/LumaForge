@@ -35,8 +35,10 @@ import {
   loadOnlineLook,
   openLibraryLook,
   removeLibraryLook,
+  tryRecipe,
 } from '../../../services/look/orchestrate-look-load'
 import { computeIntensityChange } from '../../../services/look/orchestrate-params-update'
+import type { RecipeDraft } from '../../../services/look/recipe-draft'
 import type { VerifyOrder } from '../../../services/look/verify-look-file'
 import { verifyFileAgainstKeptLook } from '../../../services/look/verify-look-file'
 import {
@@ -186,6 +188,22 @@ export function useRawLookStage({
     [lookCtx],
   )
 
+  // A recipe the page authors lands as a trial, as a contract choice does;
+  // Keep stores it. A fresh one is named in the page's language.
+  const startRecipe = useCallback(
+    () =>
+      void tryRecipe(
+        { title: t('raw.look.recipe.newTitle'), points: [] },
+        true,
+        lookCtx,
+      ),
+    [lookCtx, t],
+  )
+  const editRecipe = useCallback(
+    (draft: RecipeDraft) => tryRecipe(draft, false, lookCtx),
+    [lookCtx],
+  )
+
   const keepLook = useCallback(() => void keepActiveLook(lookCtx), [lookCtx])
   const openLook = useCallback(
     (lookSha256: string) => openLibraryLook(lookSha256, lookCtx),
@@ -264,6 +282,8 @@ export function useRawLookStage({
     compileLook,
     takeCompiled,
     verifyFile,
+    startRecipe,
+    editRecipe,
     setIntensity,
     clearLook,
     ...adjustmentActions,

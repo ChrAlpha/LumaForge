@@ -20,7 +20,12 @@ function renderLibrary(
   library: LookLibraryView,
   page: LookPageState | null = null,
 ) {
-  const commands = { onLookLoad: vi.fn(), onOpen: vi.fn(), onRemove: vi.fn() }
+  const commands = {
+    onLookLoad: vi.fn(),
+    onNewRecipe: vi.fn(),
+    onOpen: vi.fn(),
+    onRemove: vi.fn(),
+  }
   render(
     <LookLibrary
       library={library}

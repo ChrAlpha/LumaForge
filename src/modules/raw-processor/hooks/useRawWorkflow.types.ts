@@ -4,6 +4,7 @@ import type {
   HSLBandShift,
   Look,
   LUTColorProfile,
+  RecipeRgb,
 } from '@lumaforge/luma-color-runtime'
 import type { RefObject } from 'react'
 
@@ -40,6 +41,7 @@ import type {
   CompileOutcome,
 } from '../services/look/compile-look'
 import type { LookLoadOutcome } from '../services/look/orchestrate-look-load'
+import type { RecipeDraft } from '../services/look/recipe-draft'
 import type {
   VerifyOrder,
   VerifyOutcome,
@@ -145,6 +147,15 @@ export interface UseRawWorkflowReturn {
   ) => Promise<CompileOutcome>
   /** Save a compiled artifact and record it in the library. */
   takeCompiled: (outcome: CompiledOutcome) => Promise<void>
+  /** Start an empty recipe as the active look, at full strength. */
+  startRecipe: () => void
+  /** Try an edit of the active recipe; resolves whether it landed. */
+  editRecipe: (draft: RecipeDraft) => Promise<boolean>
+  /**
+   * What the active look receives at a point of the decoded frame (`u`, `v`
+   * in [0, 1] across and down it); null without a frame or a resolved look.
+   */
+  sampleLookInputAt: (u: number, v: number) => RecipeRgb | null
   /** Verify a file against a kept look on a worker of its own; nothing is stored. */
   verifyFile: (
     order: VerifyOrder,

@@ -132,6 +132,7 @@ export function PreviewStageFrame({
         <div
           ref={surfaceRef}
           data-raw-preview-surface
+          data-raw-pick-surface
           className="raw-preview-surface"
         >
           {originalGpuLayer && (

@@ -5,6 +5,7 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { testActiveLook } from '../../test-support/builders'
+import type { RecipeDraft } from './recipe-draft'
 import {
   addRecipePoint,
   RECIPE_POINT_LIMIT,
@@ -40,7 +41,7 @@ describe('an authored recipe', () => {
   })
 
   it('adds up to the operator limit, removes a point, and keeps a name a blank would erase', () => {
-    let draft = { ...empty, points: [] as typeof empty.points }
+    let draft: RecipeDraft = empty
     for (let i = 0; i < RECIPE_POINT_LIMIT + 1; i++)
       draft = addRecipePoint(draft, [i / 1000, 0, 0])
     expect(draft.points).toHaveLength(RECIPE_POINT_LIMIT)

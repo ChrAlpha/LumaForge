@@ -3,6 +3,7 @@ import type {
   HSLBandShift,
   LUTColorProfile,
   PreviewHistogramState,
+  RecipeRgb,
 } from '@lumaforge/luma-color-runtime'
 import { createContext, useContext } from 'react'
 
@@ -28,6 +29,7 @@ import type {
   CompileOrder,
   CompileOutcome,
 } from '../services/look/compile-look'
+import type { RecipeDraft } from '../services/look/recipe-draft'
 import type {
   VerifyOrder,
   VerifyOutcome,
@@ -175,6 +177,15 @@ export interface RawToolCommands {
   ) => Promise<CompileOutcome> | undefined
   /** Save a compiled artifact and record it in the library. */
   onCompiledTake: (outcome: CompiledOutcome) => void
+  /** Start an empty recipe as the active look; nothing while looks cannot change. */
+  onRecipeStart: () => void
+  /**
+   * Try an edit of the active recipe; resolves whether it landed, nothing
+   * while looks cannot change.
+   */
+  onRecipeEdit: (draft: RecipeDraft) => Promise<boolean> | undefined
+  /** What the active look receives at a point of the frame on screen, or null. */
+  onRecipeSample: (u: number, v: number) => RecipeRgb | null
   /**
    * Verify a file against a kept look; nothing while looks cannot change.
    * Aborting the signal ends the verification.

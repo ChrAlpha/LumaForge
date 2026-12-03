@@ -275,6 +275,7 @@ export function CpuPreviewCanvas({
     >
       <canvas
         ref={visibleRef}
+        data-raw-pick-surface
         className="w-full h-full object-contain"
         aria-label={t('raw.preview.embeddedAlt')}
       />

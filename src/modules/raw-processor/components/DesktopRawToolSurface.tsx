@@ -34,6 +34,7 @@ import { ExportTool } from './tools/ExportTool'
 import { FileFactsTool } from './tools/FileFactsTool'
 import { DesktopLookLibrary } from './tools/library/DesktopLookLibrary'
 import { LookPage } from './tools/look/LookPage'
+import { RecipeSection } from './tools/look/RecipeSection'
 import { ToolCard, ToolCardStack } from './tools/ToolCard'
 import { TransformTool } from './tools/TransformTool'
 
@@ -117,6 +118,10 @@ export function DesktopRawToolSurface() {
             onRemove={commands.onLookRemove}
             onClear={commands.onLookClear}
           />
+          {/* A recipe is edited where it is shown: its points and targets. */}
+          <div className="mt-3 empty:hidden">
+            <RecipeSection commands={commands} disabled={lookChangeDisabled} />
+          </div>
           <div className="mt-3">
             <DesktopLookStrength
               onIntensityChange={commands.onIntensityChange}

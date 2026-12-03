@@ -5,6 +5,7 @@ import { createLookAccess } from '~/lib/looks/look-access'
 
 import { hasActiveExport } from '../services/export/export-state'
 import { reconcileActiveLook } from '../services/look/orchestrate-look-load'
+import { sampleLookInput } from '../services/look/sample-look-input'
 import { getHdrExport, useHdrExportValue } from '../state/export-options.atoms'
 import {
   useDetachedPreviewViewValue,
@@ -148,6 +149,23 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     invalidateExportGraph,
     canChangeLook,
   })
+  // A recipe's source: what the look receives at a point of the frame on
+  // screen, under the edits and look the store holds now.
+  const sampleLookInputAt = useCallback(
+    (u: number, v: number) => {
+      const image = decodedImageRef.current
+      const active = rawWorkflowStore.getActiveLook()
+      if (!image || active?.state.kind !== 'look') return null
+      return sampleLookInput({
+        image,
+        u,
+        v,
+        intent: rawWorkflowStore.getColorIntent(),
+        look: active.state.look,
+      })
+    },
+    [decodedImageRef],
+  )
   // Read after the effect above opens the library.
   const lookLibrary = useLookLibraryView(looks)
   // The page follows the library: a look it no longer holds is a candidate.
@@ -279,6 +297,7 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     ...sourceState,
     ...compareStage,
     ...lookStage,
+    sampleLookInputAt,
     lookLibrary,
     ...exportState,
     ...exportResultActions,

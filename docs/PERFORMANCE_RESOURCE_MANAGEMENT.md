@@ -702,6 +702,16 @@ The surfaces read only the scene's state (loading, shown with its aspect, or
 absent) through a context of their own, so a strength step or a new frame
 renders the stage alone.
 
+### Recipe Authoring
+
+A recipe edit resolves on the look library's worker
+(`src/lib/looks/look-library.worker.ts`), the trial path a contract choice
+takes: the worker bakes the recipe's table, about 2 ms per point at 33³.
+The Recipe section keeps one resolve in flight and lets a newer edit replace
+the one waiting, so a slider scrub queues at most one. A pick runs on the
+main thread over the decoded frame it already holds: a 5x5 patch averaged
+and carried through the graph once, with no bake and no copy of the frame.
+
 ### Look Compile and Verify
 
 A compile or a verification runs on a worker of its own

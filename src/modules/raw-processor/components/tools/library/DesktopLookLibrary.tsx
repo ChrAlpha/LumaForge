@@ -14,6 +14,7 @@ export function DesktopLookLibrary() {
       page={props.lookPage}
       disabled={!props.toolAvailability.desktop.lookChange.available}
       onLookLoad={commands.onLookLoad}
+      onNewRecipe={commands.onRecipeStart}
       onOpen={commands.onLookOpen}
       onRemove={commands.onLookRemove}
       onlineLutSources={props.onlineLutSources}

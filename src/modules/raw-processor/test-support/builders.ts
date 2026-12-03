@@ -6,9 +6,11 @@ import type {
   LUTContractResolution,
   LUTContractSelection,
   ParsedLUT,
+  RecipeControlPoint,
 } from '@lumaforge/luma-color-runtime'
 import {
   buildStoredContractSelection,
+  createRecipeLook,
   createTableLook,
   generateIdentityLUT,
 } from '@lumaforge/luma-color-runtime'
@@ -31,6 +33,7 @@ import {
 } from '../model/session-factory'
 import type { LookPageState } from '../services/look/active-look'
 import { lookPageState } from '../services/look/active-look'
+import { recipeRequest } from '../services/look/recipe-draft'
 import type {
   TransformEvent,
   TransformStatus,
@@ -284,6 +287,55 @@ export function testActiveLook({
           source: lookSource,
           contract_source: 'file-metadata',
           assumptions: resolved.assumptions,
+        },
+      },
+    },
+  }
+}
+
+/**
+ * The active look of a recipe the page authored: `points` at the default
+ * grid, resolved as the look engine resolves its written document.
+ */
+export function testRecipeActiveLook({
+  title = 'New recipe',
+  points = [],
+  libraryId = null,
+}: {
+  title?: string
+  points?: readonly RecipeControlPoint[]
+  libraryId?: string | null
+} = {}): ActiveLook {
+  const built = createRecipeLook({ controlPoints: points })
+  if (!built.ok) throw new Error(built.issues[0].message)
+  const request = recipeRequest({ title, points })
+  const identity = lookIdentity(built.look)
+  const lookSource = fileLookSource(request.filename, 'b'.repeat(64), 'recipe')
+  // The contract a recipe document fixes: display sRGB in and out.
+  const contract = buildStoredContractSelection(DISPLAY_SRGB)
+  if (!contract.ok) throw new Error(contract.issues[0].message)
+  return {
+    origin: 'file',
+    request,
+    format: 'recipe',
+    title,
+    size: built.look.operator.size,
+    source: lookSource,
+    declared: { kind: 'unknown' },
+    libraryId,
+    state: {
+      kind: 'look',
+      look: new IdentifiedLook(built.look),
+      contract: contract.value,
+      record: {
+        schema: 'lumaforge.look.v1',
+        look_sha256: fingerprintLook(identity),
+        identity,
+        title,
+        provenance: {
+          source: lookSource,
+          contract_source: 'format-rule',
+          assumptions: built.assumptions,
         },
       },
     },
