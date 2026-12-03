@@ -42,14 +42,33 @@ describe('display sRGB as OKLCH', () => {
     expect(displaySrgbToOklch(more).c).toBeCloseTo(got.c, 3)
   })
 
-  it('keeps the chroma sRGB holds near blue, where in-gamut colors leave and come back along a hue', () => {
+  it('takes the outermost chroma sRGB holds near blue, where in-gamut colors leave and come back along a hue', () => {
     const blue = displaySrgbToOklch([0, 0, 1])
-    // More chroma than sRGB holds there, moving blue itself: it keeps the
-    // chroma blue has, at the gamut's corner.
-    const fitted = displaySrgbToOklch(
-      oklchToDisplaySrgb({ ...blue, c: 0.37 }, blue.c),
-    )
-    expect(fitted.c).toBeGreaterThanOrEqual(blue.c - 1e-3)
+    // More chroma than sRGB holds at blue's lightness and hue: blue itself,
+    // at the gamut's corner.
+    const fitted = displaySrgbToOklch(oklchToDisplaySrgb({ ...blue, c: 0.37 }))
+    expect(fitted.c).toBeGreaterThanOrEqual(blue.c - 1e-4)
     expect(fitted.h).toBeCloseTo(blue.h, 0)
+    // Blue a little darker: the same blue scaled down in linear light.
+    const darker = oklchToDisplaySrgb({ ...blue, l: 0.45 })
+    expect(darker[0]).toBeLessThan(1e-3)
+    expect(darker[1]).toBeLessThan(1e-3)
+    expect(displaySrgbToOklch(darker).c).toBeGreaterThan(0.311)
+  })
+
+  it('leaves no chroma that sRGB holds between the answer and the one asked', () => {
+    const asked = 0.4
+    for (const l of [0.2, 0.45, 0.6, 0.85])
+      for (let h = 0; h < 360; h += 15) {
+        const got = displaySrgbToOklch(oklchToDisplaySrgb({ l, c: asked, h }))
+        expect(got.l).toBeCloseTo(l, 3)
+        for (let step = 1; step <= 200; step++) {
+          const c = got.c + ((asked - got.c) * step) / 200
+          // A chroma sRGB holds would come back as asked: above the answer,
+          // each comes back to it.
+          const back = displaySrgbToOklch(oklchToDisplaySrgb({ l, c, h }))
+          expect(back.c).toBeCloseTo(got.c, 3)
+        }
+      }
   })
 })
