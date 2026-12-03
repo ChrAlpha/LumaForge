@@ -17,3 +17,8 @@ if (!Blob.prototype.stream) {
     })
   }
 }
+
+// jsdom lays nothing out, so it has no scrolling into view either. Tests
+// in the Node environment have no elements at all.
+if (typeof Element !== 'undefined')
+  Element.prototype.scrollIntoView ??= function () {}

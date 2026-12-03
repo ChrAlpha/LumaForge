@@ -101,16 +101,11 @@ function refusalText(
   t: Translate,
   outcome: Parameters<typeof verifyRefusalCopy>[0],
 ): string {
-  const values =
-    outcome.kind === 'refused'
-      ? {
-          target: outcome.targetId
-            ? t(VERIFY_TARGET_NAME[outcome.targetId])
-            : '',
-          message: outcome.message,
-        }
-      : undefined
-  return t(verifyRefusalCopy(outcome), values)
+  const target =
+    outcome.kind === 'refused' && outcome.targetId
+      ? t(VERIFY_TARGET_NAME[outcome.targetId])
+      : ''
+  return t(verifyRefusalCopy(outcome), { target })
 }
 
 /**
@@ -155,7 +150,7 @@ export function LookVerifySection({
     handLostFocusTo(step === 'running' ? cancelRef.current : pickRef.current)
     // An answer lands under the picker; on a phone that can be below the
     // fold, so it comes into view where focus stays.
-    resultRef.current?.scrollIntoView?.({ block: 'nearest' })
+    resultRef.current?.scrollIntoView({ block: 'nearest' })
   }, [step])
 
   if (page.standing !== 'kept') return null

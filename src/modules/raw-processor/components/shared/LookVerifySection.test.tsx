@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { LookVerification } from '~/lib/looks/look-compile'
 
@@ -100,8 +100,8 @@ describe('the verify section', () => {
   })
 
   it('verifies a picked file against the kept look, handing focus to Cancel and back and bringing the answer into view', async () => {
-    const scrolled = vi.fn()
-    HTMLElement.prototype.scrollIntoView = scrolled
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    onTestFinished(() => scrolled.mockRestore())
     const { onLookVerify, settle } = renderSection()
     expect(document.body).toHaveFocus()
     pick()
@@ -130,7 +130,6 @@ describe('the verify section', () => {
     expect(scrolled.mock.contexts.at(-1)).toContainElement(
       document.querySelector('[data-verify-file]'),
     )
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     expect(document.querySelector('[data-verify-file]')).toHaveTextContent(
       'WARMFADE.CUBE · LUMIX (.CUBE)',
     )

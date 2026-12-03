@@ -170,7 +170,7 @@ export function LookCompileSection({
     )
     // A result lands under the controls; on a phone that can be below the
     // fold, so it comes into view where focus goes.
-    resultRef.current?.scrollIntoView?.({ block: 'nearest' })
+    resultRef.current?.scrollIntoView({ block: 'nearest' })
   }, [step, target])
 
   const segment = (active: boolean) =>
