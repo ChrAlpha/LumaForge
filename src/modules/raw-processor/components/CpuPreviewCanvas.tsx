@@ -20,6 +20,8 @@ import { LoadingCircle } from '~/components/ui/loading'
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
 
+import { aspectFitBox } from '../services/preview/aspect-fit'
+
 /** Trailing delay before a resized canvas is redrawn at its new box. */
 export const CPU_CANVAS_RESIZE_SETTLE_MS = 90
 
@@ -76,18 +78,10 @@ export function CpuPreviewCanvas({
     const visibleCtx = visible.getContext('2d')
     if (!visibleCtx) return
 
-    const aspectRatio = current.width / current.height
-    const containerAspect = containerWidth / containerHeight
-
-    let destW: number
-    let destH: number
-    if (aspectRatio > containerAspect) {
-      destW = containerWidth
-      destH = containerWidth / aspectRatio
-    } else {
-      destH = containerHeight
-      destW = containerHeight * aspectRatio
-    }
+    const { width: destW, height: destH } = aspectFitBox(
+      { width: containerWidth, height: containerHeight },
+      current,
+    )
 
     const dpr = Math.min(
       typeof window !== 'undefined' ? window.devicePixelRatio : 1,

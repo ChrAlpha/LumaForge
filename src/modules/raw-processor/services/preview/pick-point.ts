@@ -1,3 +1,5 @@
+import { aspectFitBox } from './aspect-fit'
+
 /** A box on screen, as `getBoundingClientRect` reports it. */
 export interface ScreenBox {
   readonly left: number
@@ -20,9 +22,7 @@ export function pickPointOnPhoto(
   aspect: number,
 ): { u: number; v: number } | null {
   if (!(surface.width > 0 && surface.height > 0 && aspect > 0)) return null
-  const fitsWidth = aspect > surface.width / surface.height
-  const width = fitsWidth ? surface.width : surface.height * aspect
-  const height = fitsWidth ? surface.width / aspect : surface.height
+  const { width, height } = aspectFitBox(surface, { width: aspect, height: 1 })
   const u = (clientX - surface.left - (surface.width - width) / 2) / width
   const v = (clientY - surface.top - (surface.height - height) / 2) / height
   return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : null

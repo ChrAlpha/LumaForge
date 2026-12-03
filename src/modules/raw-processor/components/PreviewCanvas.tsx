@@ -17,7 +17,6 @@ import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 import { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
 
 import {
-  aspectFitBox,
   backingStoreSize,
   observeSettledBackingStore,
 } from '../hooks/preview/backing-store-resize'
@@ -29,6 +28,7 @@ import type { DisplaySource } from '../model/session'
 import type { CompareRenderMode } from '../services/compare/compare-render-mode'
 import { supportsLayeredCompareCss } from '../services/compare/compare-render-mode'
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
+import { aspectFitBox } from '../services/preview/aspect-fit'
 import type { PreviewViewport } from '../services/preview/preview-viewport'
 import {
   DEFAULT_PREVIEW_VIEWPORT,
