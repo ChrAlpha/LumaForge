@@ -158,7 +158,10 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   colors near its source toward its target, fading to nothing within a
   fixed radius, near-identical sources share one move, a point given twice
   counts once, and a color moves by no more than the largest move that
-  reaches it. `recipeRbfIssues` names out-of-range values, too many
+  reaches it. A move's chroma part turns and scales each nearby color's own
+  chroma as it does the source's, so the grays beside a desaturated muted
+  color stay gray; only a source within about 0.01 of gray tints the colors
+  near it. `recipeRbfIssues` names out-of-range values, too many
   points and unsupported sizes. `createRecipeLook` builds a confirmed look
   with the display sRGB to sRGB contract `isRecipeLookContract` accepts. Its
   `RecipeLookOperator` carries a frozen copy of the parameters

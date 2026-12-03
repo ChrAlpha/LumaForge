@@ -98,14 +98,33 @@ const GRAY_WEIGHT_SQUARED = 0.1225
 const OFF_GRAY = (1 - GRAY_WEIGHT_SQUARED) / 3
 const GRAY_PER_MOVE = GRAY_WEIGHT_SQUARED / 3
 const KAPPA_SQUARED = 11.79648
+// A point's chroma move turns and scales the chroma of each color near it,
+// so a gray stays gray, unless its source sits within this chroma (squared)
+// of gray: then the move shifts the colors near it, which is how grays are
+// tinted. Chroma is measured in an orthonormal basis of the plane across
+// gray, (1, -1, 0) / √2 and (1, 1, -2) / √6.
+const GRAY_CHROMA_SQUARED = 0.0001
+const ROOT_TWO = 1.4142135623730951
+const ROOT_SIX = 2.449489742783178
+
+function chromaOf(rgb: ArrayLike<number>): readonly [number, number] {
+  return [
+    (rgb[0] - rgb[1]) / ROOT_TWO,
+    (rgb[0] + rgb[1] - 2 * rgb[2]) / ROOT_SIX,
+  ]
+}
 
 /**
  * The version 1 transform of these parameters, for one sRGB display color.
  * Each point's move fades with the color's distance from its source to
  * nothing at the radius (a poly6 falloff), and the moves that reach a color
  * are blended with weights that favor the nearest source, so the color
- * moves by no more than the largest of them. Beyond every point's reach a
- * color stays as it is; zero points is the identity. Two limits remain: a
+ * moves by no more than the largest of them. A move's gray part shifts the
+ * colors near the source; its chroma part acts on each color's own chroma,
+ * turned and scaled as the source's is (never more than the source's move),
+ * so desaturating a muted color leaves the grays beside it gray. Beyond
+ * every point's reach a color stays as it is; zero points is the identity.
+ * Two limits remain: a
  * chroma move beyond about 0.04, or a hue move beyond about 24 degrees on a
  * saturated color, folds the colors it passes, and distinct sources closer
  * than about 0.05 pull each other off their targets.
@@ -123,30 +142,32 @@ export function recipeRbfTransform(
     return true
   })
   const points = distinct.map(({ source, target }) => {
-    const move = [
-      target[0] - source[0],
-      target[1] - source[1],
-      target[2] - source[2],
-    ] as const
-    const lift = move[0] + move[1] + move[2]
+    const lift =
+      target[0] - source[0] + (target[1] - source[1]) + (target[2] - source[2])
     const stretched = Math.max(
       RADIUS_SQUARED,
       KAPPA_SQUARED * GRAY_PER_MOVE * lift * lift,
     )
+    const from = chromaOf(source)
+    const to = chromaOf(target)
     return {
       source,
-      move,
       lift,
       shrink: (1 - RADIUS_SQUARED / stretched) * GRAY_PER_MOVE,
+      from,
+      fromChroma: Math.sqrt(from[0] * from[0] + from[1] * from[1]),
+      turn: [to[0] - from[0], to[1] - from[1]] as const,
     }
   })
   const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
   return (rgb) => {
+    const own = chromaOf(rgb)
+    const ownChroma = Math.sqrt(own[0] * own[0] + own[1] * own[1])
     let weight = 0
     let r = 0
     let g = 0
     let b = 0
-    for (const { source, move, lift, shrink } of points) {
+    for (const { source, lift, shrink, from, fromChroma, turn } of points) {
       const dr = rgb[0] - source[0]
       const dg = rgb[1] - source[1]
       const db = rgb[2] - source[2]
@@ -160,9 +181,21 @@ export function recipeRbfTransform(
       const fade = left * left * left
       const near = fade / (EPSILON_SQUARED + squared)
       weight += near
-      r += fade * near * move[0]
-      g += fade * near * move[1]
-      b += fade * near * move[2]
+      // The chroma move as it acts on this color: the change from the
+      // source's chroma to the target's, times this color's chroma over the
+      // source's (a complex ratio, its length capped at 1).
+      const scale =
+        fromChroma * Math.max(ownChroma, fromChroma) + GRAY_CHROMA_SQUARED
+      const along =
+        (own[0] * from[0] + own[1] * from[1] + GRAY_CHROMA_SQUARED) / scale
+      const across = (own[1] * from[0] - own[0] * from[1]) / scale
+      const re = turn[0] * along - turn[1] * across
+      const im = turn[0] * across + turn[1] * along
+      const share = fade * near
+      const level = lift / 3
+      r += share * (level + (re / ROOT_TWO + im / ROOT_SIX))
+      g += share * (level + (-re / ROOT_TWO + im / ROOT_SIX))
+      b += share * (level + (-2 * im) / ROOT_SIX)
     }
     if (weight === 0) return [rgb[0], rgb[1], rgb[2]]
     return [

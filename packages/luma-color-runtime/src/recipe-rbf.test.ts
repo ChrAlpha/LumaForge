@@ -140,6 +140,51 @@ describe('the recipe-rbf operator', () => {
         }
   })
 
+  // A muted warm surface (a laptop's palm rest on the public iPhone SE
+  // frame), in 8-bit codes.
+  const muted: RecipeRgb = [68 / 255, 61 / 255, 54 / 255]
+  const spread = (rgb: ArrayLike<number>) =>
+    (Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2])) * 255
+
+  it('leaves the grays beside a muted color gray when it is desaturated', () => {
+    const controlPoints: RecipeControlPoint[] = [
+      { source: muted, target: [62 / 255, 62 / 255, 62 / 255] },
+    ]
+    const transform = recipeRbfTransform({ controlPoints })
+    // A wall of gray 55 sits well within the point's reach.
+    expect(spread(transform([55 / 255, 55 / 255, 55 / 255]))).toBeLessThan(1)
+    const size = 33
+    const data = bakeRecipeRbf({ controlPoints }, size)
+    for (let index = 0; index < size; index++) {
+      const at = node(size, index, index, index)
+      expect(spread(data.subarray(at, at + 3))).toBeLessThan(1)
+    }
+  })
+
+  it('moves no color further than the point does when a muted color is saturated', () => {
+    const mean = (muted[0] + muted[1] + muted[2]) / 3
+    const target = muted.map(
+      (value) => mean + 2 * (value - mean),
+    ) as unknown as RecipeRgb
+    const move = Math.hypot(...target.map((value, c) => value - muted[c]))
+    const size = 33
+    const data = bakeRecipeRbf(
+      { controlPoints: [{ source: muted, target }] },
+      size,
+    )
+    for (let b = 0; b < size; b++)
+      for (let g = 0; g < size; g++)
+        for (let r = 0; r < size; r++) {
+          const at = node(size, r, g, b)
+          const moved = Math.hypot(
+            data[at] - r / (size - 1),
+            data[at + 1] - g / (size - 1),
+            data[at + 2] - b / (size - 1),
+          )
+          expect(moved).toBeLessThanOrEqual(move + 1e-6)
+        }
+  })
+
   it('keeps tones rising along gray under a large shadow lift', () => {
     const gray: RecipeRgb = [0.05, 0.05, 0.05]
     const lch = displaySrgbToOklch(gray)
