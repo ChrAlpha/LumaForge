@@ -140,7 +140,8 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
 
 - `displaySrgbToOklch` and `oklchToDisplaySrgb` convert encoded display sRGB
   to OKLCH (`Oklch`, hue in degrees) and back; a color outside sRGB keeps
-  its lightness and hue and takes the largest chroma sRGB holds there.
+  its lightness and hue and takes the largest chroma, up to the one asked,
+  that sRGB holds there, never below a chroma the caller knows fits.
 
 - `UncheckedContractSelection` names the unchecked contract fields that
   `buildStoredContractSelection` and `buildCubeContractSelection` validate.

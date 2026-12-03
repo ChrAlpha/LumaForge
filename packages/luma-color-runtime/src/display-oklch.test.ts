@@ -41,4 +41,15 @@ describe('display sRGB as OKLCH', () => {
     const more = oklchToDisplaySrgb({ ...asked, c: got.c + 0.01 })
     expect(displaySrgbToOklch(more).c).toBeCloseTo(got.c, 3)
   })
+
+  it('keeps the chroma sRGB holds near blue, where in-gamut colors leave and come back along a hue', () => {
+    const blue = displaySrgbToOklch([0, 0, 1])
+    // More chroma than sRGB holds there, moving blue itself: it keeps the
+    // chroma blue has, at the gamut's corner.
+    const fitted = displaySrgbToOklch(
+      oklchToDisplaySrgb({ ...blue, c: 0.37 }, blue.c),
+    )
+    expect(fitted.c).toBeGreaterThanOrEqual(blue.c - 1e-3)
+    expect(fitted.h).toBeCloseTo(blue.h, 0)
+  })
 })
