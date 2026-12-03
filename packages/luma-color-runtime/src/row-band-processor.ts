@@ -348,33 +348,32 @@ function compilePlainSdr(): RenderSdrBlock {
 }
 
 /**
- * Samples the LUT for one pixel of the edited scene (linear ProPhoto) and its
- * SDR display light, writing the LUT's output signal with its range removed.
- * A display look reads the display light; every other role reads the scene
- * in its input gamut.
+ * Carries one pixel of the edited scene (linear ProPhoto) and its SDR display
+ * light to the look's input: its gamut, transfer and range, compressed into
+ * the table's domain and normalized as the table sampler reads it, each
+ * channel in [0, 1]. A display look reads the display light; every other
+ * role reads the scene in its input gamut.
  */
-type LutSampler = (
+type LutInputReader = (
   sceneR: number,
   sceneG: number,
   sceneB: number,
   baseDisplayLinearR: number,
   baseDisplayLinearG: number,
   baseDisplayLinearB: number,
-  out: MutableRgb,
+  coordinates: MutableRgb,
 ) => void
 
-function compileLutSampler(
+function compileLutInput(
   inputStep: StepOfKind<'gamut-to-lut-input'>,
   encodeStep: StepOfKind<'encode-lut-transfer'>,
   lutStep: StepOfKind<'lut3d'>,
-  outputStep: StepOfKind<'lut-output-to-srgb' | 'lut-hdr-output-to-srgb'>,
-): LutSampler {
+  readsDisplay: boolean,
+): LutInputReader {
   const inputMatrix = inputStep.matrix
   const encodeTransfer = getTransferFunction(encodeStep.transfer)
   if (!encodeTransfer) throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
-  const readsDisplay = outputStep.role === 'display-look'
   const inputIsLegalRange = encodeStep.range === 'legal'
-  const outputIsLegalRange = outputStep.range === 'legal'
   const domainMin = lutStep.domainMin
   const domainMax = lutStep.domainMax
   const inverseDomainSpanR =
@@ -393,7 +392,7 @@ function compileLutSampler(
     baseDisplayLinearR,
     baseDisplayLinearG,
     baseDisplayLinearB,
-    out,
+    coordinates,
   ) => {
     const r = readsDisplay ? baseDisplayLinearR : sceneR
     const g = readsDisplay ? baseDisplayLinearG : sceneG
@@ -423,13 +422,66 @@ function compileLutSampler(
       domainMax,
       lutInputDomain,
     )
+    coordinates[0] = normalizeLutSample(
+      lutInputDomain[0],
+      domainMin[0],
+      inverseDomainSpanR,
+    )
+    coordinates[1] = normalizeLutSample(
+      lutInputDomain[1],
+      domainMin[1],
+      inverseDomainSpanG,
+    )
+    coordinates[2] = normalizeLutSample(
+      lutInputDomain[2],
+      domainMin[2],
+      inverseDomainSpanB,
+    )
+  }
+}
 
+/** Samples the LUT at a pixel's input, writing its output signal with the range removed. */
+type LutSampler = LutInputReader
+
+function compileLutSampler(
+  inputStep: StepOfKind<'gamut-to-lut-input'>,
+  encodeStep: StepOfKind<'encode-lut-transfer'>,
+  lutStep: StepOfKind<'lut3d'>,
+  outputStep: StepOfKind<'lut-output-to-srgb' | 'lut-hdr-output-to-srgb'>,
+): LutSampler {
+  const readInput = compileLutInput(
+    inputStep,
+    encodeStep,
+    lutStep,
+    outputStep.role === 'display-look',
+  )
+  const outputIsLegalRange = outputStep.range === 'legal'
+  const coordinates: MutableRgb = [0, 0, 0]
+
+  return (
+    sceneR,
+    sceneG,
+    sceneB,
+    baseDisplayLinearR,
+    baseDisplayLinearG,
+    baseDisplayLinearB,
+    out,
+  ) => {
+    readInput(
+      sceneR,
+      sceneG,
+      sceneB,
+      baseDisplayLinearR,
+      baseDisplayLinearG,
+      baseDisplayLinearB,
+      coordinates,
+    )
     sampleLutTrilinear(
       lutStep.data,
       lutStep.size,
-      normalizeLutSample(lutInputDomain[0], domainMin[0], inverseDomainSpanR),
-      normalizeLutSample(lutInputDomain[1], domainMin[1], inverseDomainSpanG),
-      normalizeLutSample(lutInputDomain[2], domainMin[2], inverseDomainSpanB),
+      coordinates[0],
+      coordinates[1],
+      coordinates[2],
       out,
     )
     out[0] = removeSignalRangeFromLutOutput(out[0], outputIsLegalRange)
@@ -700,6 +752,60 @@ function compileGraphStages(
     throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
   }
   return { prepareScene: compileSceneStage(steps), renderBlock }
+}
+
+/**
+ * What the graph's look reads at each scene sample: the edited scene (linear
+ * ProPhoto RGB, as the processor's float rows hold it) through the scene
+ * steps, carried to the look's input and normalized as the table sampler
+ * reads it, each channel in [0, 1]. For a display-sRGB look such as a recipe
+ * this is the color a control point's source names. Strength plays no part.
+ */
+export function readLookInput(
+  graph: SupportedExportColorGraphDescriptor,
+  scene: Float32Array,
+): Float64Array {
+  if (scene.length % CHANNELS_PER_PIXEL !== 0)
+    throw new TypeError('LOOK_INPUT_INVALID_SAMPLES')
+  const { steps } = graph
+  const lut = hasStepKinds(steps, EXPORT_HDR_LUT_STEP_KINDS)
+    ? steps
+    : hasStepKinds(steps, EXPORT_LUT_STEP_KINDS)
+      ? steps
+      : null
+  if (!lut) throw new Error('LOOK_INPUT_NO_LOOK')
+  const readInput = compileLutInput(
+    lut[8],
+    lut[9],
+    lut[10],
+    lut[11].role === 'display-look',
+  )
+  const sceneScratch = new Float32Array(scene.length)
+  compileSceneStage(lut)(scene, sceneScratch)
+  const out = new Float64Array(scene.length)
+  const base: MutableRgb = [0, 0, 0]
+  const coordinates: MutableRgb = [0, 0, 0]
+  for (let i = 0; i < scene.length; i += CHANNELS_PER_PIXEL) {
+    writeBaseDisplayLinear(
+      sceneScratch[i],
+      sceneScratch[i + 1],
+      sceneScratch[i + 2],
+      base,
+    )
+    readInput(
+      sceneScratch[i],
+      sceneScratch[i + 1],
+      sceneScratch[i + 2],
+      base[0],
+      base[1],
+      base[2],
+      coordinates,
+    )
+    out[i] = coordinates[0]
+    out[i + 1] = coordinates[1]
+    out[i + 2] = coordinates[2]
+  }
+  return out
 }
 
 export type RowBandProcessor<Output extends SdrBand = Uint8Array> = {

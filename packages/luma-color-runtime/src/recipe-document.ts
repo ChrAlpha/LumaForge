@@ -115,3 +115,25 @@ export function parseRecipeDocument(
     },
   }
 }
+
+/**
+ * The `lumaforge.recipe.v1` text of a recipe: its members in schema order,
+ * two-space indentation and a final newline. ECMAScript fixes how a number
+ * is spelled (the shortest text that reads back as the same number), so the
+ * same recipe writes the same bytes in every engine and reads back exactly.
+ */
+export function writeRecipeDocument(recipe: RecipeDocument): string {
+  return `${JSON.stringify(
+    {
+      schema: RECIPE_DOCUMENT_SCHEMA,
+      title: recipe.title,
+      size: recipe.size,
+      control_points: recipe.params.controlPoints.map((point) => ({
+        source: point.source,
+        target: point.target,
+      })),
+    },
+    null,
+    2,
+  )}\n`
+}

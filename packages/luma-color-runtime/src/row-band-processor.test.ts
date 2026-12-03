@@ -4,11 +4,12 @@ import type {
 } from './color-graph'
 import { resolveExportColorGraph } from './color-graph'
 import type { TransferFunctionId } from './log-encoding'
+import { createRecipeLook } from './look'
 import type { Mat3 } from './matrix'
 import { getGamutMatrix, mat3Identity } from './matrix'
 import { linearProPhotoToOklab, oklabToLinearProPhoto } from './oklab'
 import type { LUTRole } from './registry'
-import { createRowBandProcessor } from './row-band-processor'
+import { createRowBandProcessor, readLookInput } from './row-band-processor'
 import {
   CHROMA_CLAMP_HIGH,
   CHROMA_CLAMP_LOW,
@@ -738,5 +739,54 @@ describe('createRowBandProcessor', () => {
     )
     expect(rows[0]).toBe(toSrgbByte(base + (lutOutput - base) * intensity))
     expect(rows[0]).not.toBe(toSrgbByte(base))
+  })
+})
+
+describe('the look input', () => {
+  const recipe = createRecipeLook({ controlPoints: [] })
+  if (!recipe.ok) throw new Error(recipe.issues[0].message)
+  const edits = { userExposureEv: 0.7, userContrast: 20, saturation: 15 }
+
+  /** What the plain graph outputs for the same scene and edits, unrounded. */
+  function plainOutput(scene: Float32Array) {
+    const processor = createRowBandProcessor({
+      width: scene.length / 3,
+      rowBandRows: 1,
+      graph: resolvedGraph(edits),
+      output: 'srgb-f64',
+    })
+    return Array.from(processor.processFloatRows(scene, 1))
+  }
+
+  it("is the edited scene's display picture while it stays in range, as a display look reads it", () => {
+    const scene = new Float32Array([0.02, 0.05, 0.1, 0.18, 0.18, 0.18])
+    const input = readLookInput(
+      resolvedGraph({ ...edits, look: recipe.look }),
+      scene,
+    )
+    const plain = plainOutput(scene)
+    for (const [index, value] of input.entries())
+      expect(value).toBeCloseTo(plain[index], 12)
+  })
+
+  it('compresses a display picture above white into the table domain by its largest channel, where the plain picture clips', () => {
+    const scene = new Float32Array([0.9, 0.5, 0.2])
+    const input = Array.from(
+      readLookInput(resolvedGraph({ ...edits, look: recipe.look }), scene),
+    )
+    const plain = plainOutput(scene)
+    // Red is above white: the plain picture clips it alone; the look's input
+    // divides every channel by it, keeping their ratios.
+    expect(plain[0]).toBe(1)
+    expect(input[0]).toBe(1)
+    expect(input[1]).toBeLessThan(plain[1])
+    expect(input[2]).toBeLessThan(plain[2])
+    expect(input[1] / input[2]).toBeCloseTo(plain[1] / plain[2], 12)
+  })
+
+  it('needs a look to read', () => {
+    expect(() => readLookInput(noLutGraph, new Float32Array(3))).toThrow(
+      'LOOK_INPUT_NO_LOOK',
+    )
   })
 })

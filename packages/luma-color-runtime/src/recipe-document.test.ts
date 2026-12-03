@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseRecipeDocument, RECIPE_RBF_MAX_POINTS } from './index'
+import {
+  parseRecipeDocument,
+  RECIPE_RBF_MAX_POINTS,
+  writeRecipeDocument,
+} from './index'
 
 const point = { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] }
 
@@ -98,6 +102,54 @@ describe('parseRecipeDocument', () => {
         expect.stringMatching(/^size: /),
         expect.stringMatching(/^control_points: /),
       ],
+    })
+  })
+})
+
+describe('writeRecipeDocument', () => {
+  const recipe = {
+    title: 'Skin warm',
+    size: 33 as const,
+    params: {
+      controlPoints: [
+        {
+          source: [0.71234567, 0.52, 0.4] as const,
+          target: [0.75, 0.5, 0.36000004] as const,
+        },
+      ],
+    },
+  }
+
+  it('writes members in schema order with each value as written, which reads back exactly', () => {
+    const text = writeRecipeDocument(recipe)
+    expect(text).toBe(
+      `${JSON.stringify(
+        {
+          schema: 'lumaforge.recipe.v1',
+          title: 'Skin warm',
+          size: 33,
+          control_points: [
+            {
+              source: [0.71234567, 0.52, 0.4],
+              target: [0.75, 0.5, 0.36000004],
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+    )
+    const read = parseRecipeDocument(text)
+    if (!read.ok) throw new Error(read.issues[0])
+    expect(read.recipe).toEqual(recipe)
+    expect(writeRecipeDocument(read.recipe)).toBe(text)
+  })
+
+  it('writes an empty recipe that reads back', () => {
+    const empty = { ...recipe, params: { controlPoints: [] } }
+    expect(parseRecipeDocument(writeRecipeDocument(empty))).toEqual({
+      ok: true,
+      recipe: empty,
     })
   })
 })
