@@ -221,6 +221,7 @@ describe('raw lab accent grammar', () => {
   it('keeps the Look deck neutral without a look and with a confirmed contract', () => {
     const { container, getByRole, rerender } = render(
       <MobileLookDeck
+        importArm={{ current: null }}
         look={mobileLookControlsFixture()}
         onOpenLooks={vi.fn()}
         view="strip"
@@ -241,6 +242,7 @@ describe('raw lab accent grammar', () => {
     }
     rerender(
       <MobileLookDeck
+        importArm={{ current: null }}
         look={mobileLookControlsFixture({
           lookTitle: 'Film.cube',
           lookContract: confirmedLookContract(displayLook),
@@ -257,6 +259,7 @@ describe('raw lab accent grammar', () => {
   it('keeps amber on a look contract that still needs a choice', () => {
     const { container } = render(
       <MobileLookDeck
+        importArm={{ current: null }}
         look={mobileLookControlsFixture({
           lookTitle: 'Film.cube',
           lookContract: pendingLookContract({ kind: 'unknown' }),

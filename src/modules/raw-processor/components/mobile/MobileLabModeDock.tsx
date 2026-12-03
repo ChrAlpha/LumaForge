@@ -1,5 +1,5 @@
 import { m } from 'motion/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, ReactNode, RefObject } from 'react'
 
 import { surfaceFade } from '~/lib/spring'
 
@@ -11,7 +11,7 @@ import type { ScrubFieldId } from './AdjustListPanel'
 import { AdjustListPanel } from './AdjustListPanel'
 import type { MobileLookView, MobileMode } from './mobile-stage-layout'
 import { isMobileListDeck } from './mobile-stage-layout'
-import type { MobileLookControls } from './MobileLookDeck'
+import type { LookImportArm, MobileLookControls } from './MobileLookDeck'
 import { MobileLookDeck } from './MobileLookDeck'
 import { MobileModeDock } from './MobileModeDock'
 import { TransformListPanel } from './TransformListPanel'
@@ -35,6 +35,7 @@ export function MobileLabModeDock({
   onOpenLooks,
   lookView,
   onLookViewChange,
+  lookImport,
   deckHeight,
   onTabBarHeightChange,
   onDeckNaturalHeightChange,
@@ -67,6 +68,8 @@ export function MobileLabModeDock({
   onOpenLooks: (view: 'overview' | 'look') => void
   lookView: MobileLookView
   onLookViewChange: (view: MobileLookView) => void
+  /** The import the Look deck waits on, kept here as the deck comes and goes. */
+  lookImport: RefObject<LookImportArm | null>
   deckHeight?: number
   onTabBarHeightChange?: (height: number) => void
   onDeckNaturalHeightChange?: (height: number) => void
@@ -113,6 +116,7 @@ export function MobileLabModeDock({
               onOpenLooks={onOpenLooks}
               lookView={lookView}
               onLookViewChange={onLookViewChange}
+              lookImport={lookImport}
             />
           )}
         </m.div>
@@ -131,6 +135,7 @@ function MobileLabModePanel({
   onOpenLooks,
   lookView,
   onLookViewChange,
+  lookImport,
 }: {
   transform?: RawTransformFeature
   availability: ToolAvailability
@@ -141,6 +146,7 @@ function MobileLabModePanel({
   onOpenLooks: (view: 'overview' | 'look') => void
   lookView: MobileLookView
   onLookViewChange: (view: MobileLookView) => void
+  lookImport: RefObject<LookImportArm | null>
 }) {
   if (mode === 'transform') {
     return transform ? (
@@ -165,6 +171,7 @@ function MobileLabModePanel({
       onOpenLooks={onOpenLooks}
       view={lookView}
       onViewChange={onLookViewChange}
+      importArm={lookImport}
       onScrubChange={onScrubChange}
     />
   )

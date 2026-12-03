@@ -13,7 +13,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { stubResizeObserver } from '~/test/resize-observer'
@@ -31,7 +31,7 @@ import {
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import { mobileLookControlsFixture } from './mobile-look-controls.fixture'
 import type { MobileLookView } from './mobile-stage-layout'
-import type { MobileLookControls } from './MobileLookDeck'
+import type { LookImportArm, MobileLookControls } from './MobileLookDeck'
 import { MobileLookDeck } from './MobileLookDeck'
 
 const SHA_KODAK = 'a'.repeat(64)
@@ -165,9 +165,16 @@ interface Handlers {
   initialView?: MobileLookView
 }
 
-/** The deck under a parent that owns its view, as the chrome does. */
-function DeckHarness(props: Handlers & { controls: MobileLookControls }) {
+/**
+ * The deck under a parent that owns its view and the import it waits on, as
+ * the chrome does; `hidden` unmounts the deck as a busy pipeline does.
+ */
+function DeckHarness(
+  props: Handlers & { controls: MobileLookControls; hidden?: boolean },
+) {
   const [view, setView] = useState<MobileLookView>(props.initialView ?? 'strip')
+  const importArm = useRef<LookImportArm | null>(null)
+  if (props.hidden) return null
   return (
     <MobileLookDeck
       look={props.controls}
@@ -177,6 +184,7 @@ function DeckHarness(props: Handlers & { controls: MobileLookControls }) {
         props.onViewChange?.(next)
         setView(next)
       }}
+      importArm={importArm}
     />
   )
 }
@@ -188,8 +196,10 @@ function renderDeck(
   const utils = render(<DeckHarness controls={controls} {...handlers} />)
   return {
     ...utils,
-    rerenderDeck: (next: MobileLookControls) =>
-      utils.rerender(<DeckHarness controls={next} {...handlers} />),
+    rerenderDeck: (next: MobileLookControls, hidden = false) =>
+      utils.rerender(
+        <DeckHarness controls={next} hidden={hidden} {...handlers} />,
+      ),
   }
 }
 
@@ -627,6 +637,7 @@ describe('mobileLookDeck', () => {
     const onScrubChange = vi.fn()
     const { container } = render(
       <MobileLookDeck
+        importArm={{ current: null }}
         look={applied('Kodak 2383', SHA_KODAK)}
         onOpenLooks={vi.fn()}
         view="strip"
@@ -845,6 +856,21 @@ describe('mobileLookDeck', () => {
       importCube(container, 'client.cube')
       rerenderDeck({ ...unknownFile(), onLookLoad })
       await act(async () => settle('loaded'))
+      expect(onViewChange).toHaveBeenLastCalledWith('contract')
+    })
+
+    it('still opens the contract when the deck went away while the imported LUT landed', async () => {
+      // An import made while a RAW still decodes lands across the busy
+      // pipeline, which hides and unmounts the deck.
+      const onLookLoad = pendingImport()
+      const onViewChange = vi.fn()
+      const { container, rerenderDeck } = renderDeck(look({ onLookLoad }), {
+        onViewChange,
+      })
+      importCube(container, 'client.cube')
+      await act(async () => settle('loaded'))
+      rerenderDeck({ ...unknownFile(), onLookLoad }, true)
+      rerenderDeck({ ...unknownFile(), onLookLoad })
       expect(onViewChange).toHaveBeenLastCalledWith('contract')
     })
 
