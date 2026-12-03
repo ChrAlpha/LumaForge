@@ -45,7 +45,7 @@ import {
   tryRecipe,
 } from './orchestrate-look-load'
 import type { RecipeDraft } from './recipe-draft'
-import { recipeDraftOf } from './recipe-draft'
+import { newRecipeDraft, recipeDraftOf } from './recipe-draft'
 
 vi.mock('~/lib/profiles/fetch', () => ({
   createBrowserOnlineProfileCache: vi.fn(() => ({})),
@@ -583,26 +583,25 @@ describe('a contract choice', () => {
 })
 
 describe('an authored recipe', () => {
-  const warm = {
+  const warm: RecipeDraft = {
     title: 'Warm skin',
-    points: [
-      { source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] },
-    ] as RecipeDraft['points'],
+    size: 33,
+    points: [{ source: [0.8, 0.6, 0.5], target: [0.84, 0.6, 0.46] }],
   }
 
   it('starts a fresh recipe as a candidate at full strength, writing nothing, and Keep adds it', async () => {
     const h = await harness()
     await loadLookFile(vlogFile(), h.ctx)
-    expect(
-      await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx),
-    ).toBe(true)
+    expect(await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)).toBe(
+      true,
+    )
     const active = h.active()!
     expect(active).toMatchObject({
       format: 'recipe',
       title: 'New recipe',
       libraryId: null,
     })
-    expect(recipeDraftOf(active)).toEqual({ title: 'New recipe', points: [] })
+    expect(recipeDraftOf(active)).toEqual(newRecipeDraft('New recipe'))
     expect(h.intent().intensity).toBe(1)
     // The cube waits for a contract; nothing is stored.
     expect(await h.stored()).toEqual([])
@@ -617,7 +616,7 @@ describe('an authored recipe', () => {
 
   it('tries an edit of the active recipe keeping its strength and the library look Keep replaces', async () => {
     const h = await harness()
-    await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx)
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
     await keepActiveLook(h.ctx)
     const kept = h.active()!.libraryId
     h.ctx.store.setColorIntent((prev) => ({ ...prev, intensity: 0.5 }))
@@ -674,7 +673,7 @@ describe('an authored recipe', () => {
 
   it('lands an edit only while its recipe is still the active look and the request the newest', async () => {
     const h = await harness()
-    await tryRecipe({ title: 'New recipe', points: [] }, true, h.ctx)
+    await tryRecipe(newRecipeDraft('New recipe'), true, h.ctx)
     const first = tryRecipe(warm, false, h.ctx)
     const second = tryRecipe({ ...warm, title: 'Warmer' }, false, h.ctx)
     expect(await first).toBe(false)

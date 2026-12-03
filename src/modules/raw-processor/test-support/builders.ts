@@ -5,6 +5,7 @@ import type {
 import type {
   LUTContractResolution,
   LUTContractSelection,
+  LUTGridSize,
   ParsedLUT,
   RecipeControlPoint,
 } from '@lumaforge/luma-color-runtime'
@@ -302,16 +303,18 @@ export function testActiveLook({
  */
 export function testRecipeActiveLook({
   title = 'New recipe',
+  size = 33,
   points = [],
   libraryId = null,
 }: {
   title?: string
+  size?: LUTGridSize
   points?: readonly RecipeControlPoint[]
   libraryId?: string | null
 } = {}): ActiveLook {
-  const built = createRecipeLook({ controlPoints: points })
+  const built = createRecipeLook({ controlPoints: points }, size)
   if (!built.ok) throw new Error(built.issues[0].message)
-  const request = recipeRequest({ title, points })
+  const request = recipeRequest({ title, size, points })
   const identity = lookIdentity(built.look)
   const lookSource = fileLookSource(request.filename, 'b'.repeat(64), 'recipe')
   // The contract a recipe document fixes: display sRGB in and out.

@@ -1,4 +1,5 @@
 import type {
+  LUTGridSize,
   Oklch,
   RecipeControlPoint,
   RecipeRgb,
@@ -16,31 +17,50 @@ import type { IngestRequest } from '~/lib/looks/look-engine'
 
 import type { ActiveLook } from '../../model/active-look'
 
-/** A recipe as the page authors it: its name and its control points, at the default grid. */
+/**
+ * A recipe as the page authors it: its name, its grid and its control
+ * points, held as the document writes them.
+ */
 export interface RecipeDraft {
   readonly title: string
+  readonly size: LUTGridSize
   readonly points: readonly RecipeControlPoint[]
 }
 
-export const NEW_RECIPE_TITLE = 'New recipe'
 export const RECIPE_POINT_LIMIT = RECIPE_RBF_MAX_POINTS
 
-/** The recipe the active look is, when it is one. */
+/** An empty recipe at the default grid. */
+export function newRecipeDraft(title: string): RecipeDraft {
+  return { title, size: RECIPE_RBF_DEFAULT_SIZE, points: [] }
+}
+
+/**
+ * The recipe the active look is, when it is one, as its document writes it:
+ * a source read with more precision than six decimals is held as written,
+ * so an edit's own landing is the draft it sent.
+ */
 export function recipeDraftOf(active: ActiveLook | null): RecipeDraft | null {
   if (active?.state.kind !== 'look') return null
   const { operator } = active.state.look
   if (operator.kind !== 'recipe-rbf') return null
-  return { title: active.title, points: operator.params.controlPoints }
+  return {
+    title: active.title,
+    size: operator.size,
+    points: operator.params.controlPoints.map((point) => ({
+      source: rounded(point.source),
+      target: rounded(point.target),
+    })),
+  }
 }
 
 /**
  * The document a draft writes and the source the look engine resolves it
- * from: a `.json` recipe named for its title, at the default grid.
+ * from: a `.json` recipe named for its title.
  */
 export function recipeRequest(draft: RecipeDraft): IngestRequest {
   const text = writeRecipeDocument({
     title: draft.title,
-    size: RECIPE_RBF_DEFAULT_SIZE,
+    size: draft.size,
     params: { controlPoints: draft.points },
   })
   return {
@@ -79,10 +99,10 @@ export function removeRecipePoint(
   return { ...draft, points: draft.points.filter((_, at) => at !== index) }
 }
 
-/** A recipe keeps a name: a blank one leaves it as it was. */
+/** A recipe keeps a name: a blank one, or the same one, leaves the draft as it was. */
 export function renameRecipe(draft: RecipeDraft, title: string): RecipeDraft {
   const named = title.trim()
-  return named ? { ...draft, title: named } : draft
+  return named && named !== draft.title ? { ...draft, title: named } : draft
 }
 
 /** A point's target as the editor's sliders show it. */
@@ -116,6 +136,7 @@ export function setRecipeTarget(
 export function sameRecipeDraft(a: RecipeDraft, b: RecipeDraft): boolean {
   return (
     a.title === b.title &&
+    a.size === b.size &&
     a.points.length === b.points.length &&
     a.points.every(
       (point, index) =>

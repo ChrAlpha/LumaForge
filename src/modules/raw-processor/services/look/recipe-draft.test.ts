@@ -16,7 +16,7 @@ import {
   setRecipeTarget,
 } from './recipe-draft'
 
-const empty = { title: 'Warm/skin', points: [] }
+const empty: RecipeDraft = { title: 'Warm/skin', size: 33, points: [] }
 
 describe('an authored recipe', () => {
   it('writes its document as a .json recipe source named for it', () => {
