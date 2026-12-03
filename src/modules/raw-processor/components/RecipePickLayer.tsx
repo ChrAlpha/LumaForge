@@ -67,27 +67,42 @@ function samePhotoBox(a: PhotoBox | null, b: PhotoBox | null): boolean {
 export function RecipePickLayer({
   target,
   frame,
+  touch,
 }: {
   target: HTMLDivElement | null
   /** The decoded frame the stage draws; null until one is accepted. */
   frame: DecodedPreviewFrame | null
+  /** The phone's stage: its line says to tap the photo. */
+  touch: boolean
 }) {
   const pick = useRecipePickValue()
   if (!pick || !target) return null
   return createPortal(
-    <PickSurface pick={pick} target={target} frame={frame} />,
+    <PickSurface pick={pick} target={target} frame={frame} touch={touch} />,
     target,
   )
 }
+
+// The stage's own gestures (peek, pan, zoom, the split) that a pick takes
+// over while it waits.
+const STAGE_GESTURE_EVENTS = [
+  'pointerdown',
+  'pointermove',
+  'pointerup',
+  'pointercancel',
+  'contextmenu',
+] as const
 
 function PickSurface({
   pick,
   target,
   frame,
+  touch,
 }: {
   pick: RecipePick
   target: HTMLDivElement
   frame: DecodedPreviewFrame | null
+  touch: boolean
 }) {
   const { t } = useI18n()
   const layerRef = useRef<HTMLDivElement>(null)
@@ -95,6 +110,18 @@ function PickSurface({
   const [photo, setPhoto] = useState<PhotoBox | null>(null)
 
   useLayoutEffect(() => layerRef.current?.focus({ preventScroll: true }), [])
+  // The phone's stage listens for its gestures natively, above this layer:
+  // they stop here, so a pick never peeks, pans or zooms.
+  useLayoutEffect(() => {
+    const layer = layerRef.current
+    if (!layer) return
+    const stop = (event: Event) => event.stopPropagation()
+    for (const type of STAGE_GESTURE_EVENTS) layer.addEventListener(type, stop)
+    return () => {
+      for (const type of STAGE_GESTURE_EVENTS)
+        layer.removeEventListener(type, stop)
+    }
+  }, [])
   // The marker follows the photo frame by frame while the pick waits: the
   // stage can resize, settle its zoom or swap in the surface that draws the
   // photo (the CPU canvas once the worker draws) without telling this layer.
@@ -158,7 +185,7 @@ function PickSurface({
       }}
     >
       <span className="pointer-events-none absolute inset-x-0 top-2 mx-auto w-fit rounded-md bg-lf-surface/90 px-3 py-1.5 text-xs text-lf-on-surface shadow-[0_8px_24px_oklch(0.04_0.006_255/0.5)]">
-        {t('raw.look.recipe.picking')}
+        {t(touch ? 'raw.look.recipe.pickingTouch' : 'raw.look.recipe.picking')}
       </span>
       {photo && (
         <span

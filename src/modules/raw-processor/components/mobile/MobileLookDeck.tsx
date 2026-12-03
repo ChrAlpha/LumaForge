@@ -40,6 +40,7 @@ import { MobileLookFooter } from './MobileLookFooter'
 import { MobileLookStrength } from './MobileLookStrength'
 import { MobileLookStrip } from './MobileLookStrip'
 import { MobileLutContractView } from './MobileLutContractView'
+import { MobileRecipeView } from './MobileRecipeView'
 import { useMobileLutContractEditor } from './useMobileLutContractEditor'
 
 /** How long the Strength row's disabled reason stays in the footer. */
@@ -66,6 +67,9 @@ export interface MobileLookControls {
   onLookCompile: RawToolCommands['onLookCompile']
   onCompiledTake: RawToolCommands['onCompiledTake']
   onLookVerify: RawToolCommands['onLookVerify']
+  onRecipeStart: RawToolCommands['onRecipeStart']
+  onRecipeEdit: RawToolCommands['onRecipeEdit']
+  onRecipeSample: RawToolCommands['onRecipeSample']
   /** The applied look's contract and what its source declares. */
   lookContract: LookContractState | null
   /** Why the preview does not draw the applied look; null when it does. */
@@ -172,10 +176,15 @@ export function MobileLookDeck(props: {
     openContractRef.current = openContract
   })
 
-  // No look, no contract to choose.
+  // No look, no contract to choose; no recipe, nothing to edit.
+  const recipeApplied = page?.format === 'recipe'
   useEffect(() => {
-    if (view === 'contract' && !lookApplied) onViewChange('strip')
-  }, [lookApplied, onViewChange, view])
+    if (
+      (view === 'contract' && !lookApplied) ||
+      (view === 'recipe' && !recipeApplied)
+    )
+      onViewChange('strip')
+  }, [lookApplied, onViewChange, recipeApplied, view])
 
   // Leaving the contract view (complete, or back) removes the control that
   // had focus. The footer's contract button takes it, or the applied tile
@@ -183,7 +192,11 @@ export function MobileLookDeck(props: {
   // in.
   const rootRef = useRef<HTMLDivElement>(null)
   const shownView: MobileLookView =
-    view === 'contract' && lookApplied ? 'contract' : 'strip'
+    view === 'contract' && lookApplied
+      ? 'contract'
+      : view === 'recipe' && recipeApplied
+        ? 'recipe'
+        : 'strip'
   const startEditor = useRef(editor.start)
   useLayoutEffect(() => {
     startEditor.current = editor.start
@@ -198,10 +211,14 @@ export function MobileLookDeck(props: {
   useEffect(() => {
     const previous = previousShownView.current
     previousShownView.current = shownView
-    if (previous !== 'contract' || shownView !== 'strip') return
+    if (previous === 'strip' || shownView !== 'strip') return
     const root = rootRef.current
     handLostFocusTo(
-      root?.querySelector<HTMLElement>('[data-look-contract-button]') ??
+      root?.querySelector<HTMLElement>(
+        previous === 'recipe'
+          ? '[data-mobile-look-edit-recipe]'
+          : '[data-look-contract-button]',
+      ) ??
         root?.querySelector<HTMLElement>(
           '[data-mobile-look-tile][aria-pressed="true"]',
         ),
@@ -294,6 +311,26 @@ export function MobileLookDeck(props: {
 
   const canKeep = canKeepLook(page, look.library.status === 'ready')
 
+  if (shownView === 'recipe') {
+    return (
+      <m.div
+        ref={rootRef}
+        key="recipe"
+        data-mobile-look-deck="recipe"
+        className="h-full min-h-0"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={surfaceFade}
+      >
+        <MobileRecipeView
+          commands={look}
+          disabled={look.disabled}
+          onClose={() => onViewChange('strip')}
+        />
+      </m.div>
+    )
+  }
+
   if (view === 'contract' && page) {
     return (
       <m.div
@@ -346,6 +383,14 @@ export function MobileLookDeck(props: {
           onCancelEntry={cancelOnlineLutEntry}
           onOpenLook={openLook}
           onOpenPage={() => props.onOpenLooks('look')}
+          onNewRecipe={() => {
+            disarmImport()
+            cancelOnlineLutEntry()
+            // The recipe opens once it is the page's look.
+            void look.onRecipeStart()?.then((landed) => {
+              if (landed) onViewChange('recipe')
+            })
+          }}
           onImport={(files) => {
             setDismissedFailureId(failedEntryId)
             cancelOnlineLutEntry()
@@ -414,6 +459,9 @@ export function MobileLookDeck(props: {
               : null
           }
           disabled={look.disabled}
+          onEditRecipe={
+            recipeApplied ? () => onViewChange('recipe') : undefined
+          }
           onOpenContract={openContract}
           onApplyRecommendation={look.onLookContractTry}
           onOpenLooks={() => props.onOpenLooks('overview')}

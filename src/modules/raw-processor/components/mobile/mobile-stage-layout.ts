@@ -18,10 +18,11 @@ export type MobileMode = 'look' | 'tone' | 'transform'
 const LIST_TOOLS: ReadonlySet<MobileMode> = new Set(['tone', 'transform'])
 
 /**
- * What the Look deck shows: its strip, or the LUT contract chosen inline,
- * which is a list and takes list-tool sizing so the photo stays above it.
+ * What the Look deck shows: its strip, the LUT contract chosen inline, or
+ * the active recipe being edited. The contract and the recipe are lists and
+ * take list-tool sizing, so the photo stays above them.
  */
-export type MobileLookView = 'strip' | 'contract'
+export type MobileLookView = 'strip' | 'contract' | 'recipe'
 
 /** The deck's vertical padding (14px top + 10px bottom). */
 export const DECK_PADDING_Y_PX = 24
@@ -36,7 +37,7 @@ export function isMobileListDeck(
   lookView: MobileLookView = 'strip',
 ) {
   if (exportOpen) return false
-  return LIST_TOOLS.has(tool) || (tool === 'look' && lookView === 'contract')
+  return LIST_TOOLS.has(tool) || (tool === 'look' && lookView !== 'strip')
 }
 
 /** A list deck never drops below this, so a few rows stay in reach. */

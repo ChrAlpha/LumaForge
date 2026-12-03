@@ -202,11 +202,7 @@ export function useRawLookStage({
   // Keep stores it. A fresh one is named in the page's language.
   const startRecipe = useCallback(
     () =>
-      void tryRecipe(
-        newRecipeDraft(t('raw.look.recipe.newTitle')),
-        true,
-        lookCtx,
-      ),
+      tryRecipe(newRecipeDraft(t('raw.look.recipe.newTitle')), true, lookCtx),
     [lookCtx, t],
   )
   // Recipe edits and Keep take their place in the request order as the

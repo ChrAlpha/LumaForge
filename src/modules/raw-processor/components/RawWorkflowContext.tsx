@@ -177,8 +177,11 @@ export interface RawToolCommands {
   ) => Promise<CompileOutcome> | undefined
   /** Save a compiled artifact and record it in the library. */
   onCompiledTake: (outcome: CompiledOutcome) => void
-  /** Start an empty recipe as the active look; nothing while looks cannot change. */
-  onRecipeStart: () => void
+  /**
+   * Start an empty recipe as the active look; resolves whether it landed,
+   * nothing while looks cannot change.
+   */
+  onRecipeStart: () => Promise<boolean> | undefined
   /**
    * Try an edit of the active recipe; resolves whether it landed, nothing
    * while looks cannot change.

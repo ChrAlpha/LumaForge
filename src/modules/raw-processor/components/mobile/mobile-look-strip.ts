@@ -37,6 +37,7 @@ export type LookStripItem =
       entries: LookStripEntryItem[]
     }
   | { kind: 'import'; key: 'import' }
+  | { kind: 'recipe'; key: 'new-recipe' }
 
 export interface LookStripLibraryItem {
   key: string
@@ -222,6 +223,7 @@ export function buildLookStripItems(input: {
   }
   items.push(...groups)
   items.push({ kind: 'import', key: 'import' })
+  items.push({ kind: 'recipe', key: 'new-recipe' })
   return items
 }
 

@@ -108,6 +108,7 @@ describe('mobileLookStrip', () => {
       onOpenLook: vi.fn(),
       onOpenPage: vi.fn(),
       onImport: vi.fn(),
+      onNewRecipe: vi.fn(),
     }
     const { rerender } = render(
       <MobileLookStrip {...props} items={items('e')} />,
@@ -136,6 +137,7 @@ describe('mobileLookStrip', () => {
         onOpenLook={vi.fn()}
         onOpenPage={vi.fn()}
         onImport={vi.fn()}
+        onNewRecipe={vi.fn()}
       />,
     )
     const strip = container.querySelector<HTMLElement>(
@@ -199,6 +201,7 @@ describe('mobileLookStrip', () => {
       onOpenLook: vi.fn(),
       onOpenPage: vi.fn(),
       onImport: vi.fn(),
+      onNewRecipe: vi.fn(),
     }
     const titleOf = () => {
       const tile = document.querySelector<HTMLElement>(
@@ -268,6 +271,7 @@ describe('mobileLookStrip', () => {
         onOpenLook={onOpenLook}
         onOpenPage={onOpenPage}
         onImport={vi.fn()}
+        onNewRecipe={vi.fn()}
       />
     )
     const { rerender } = render(strip(null))
@@ -315,6 +319,7 @@ describe('mobileLookStrip', () => {
         onOpenLook={vi.fn()}
         onOpenPage={onOpenPage}
         onImport={vi.fn()}
+        onNewRecipe={vi.fn()}
       />,
     )
     const tile = within(

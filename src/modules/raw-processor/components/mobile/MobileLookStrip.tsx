@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Plus } from 'lucide-react'
+import { Check, CircleAlert, Pipette, Plus } from 'lucide-react'
 import { useReducedMotion } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -43,6 +43,8 @@ export interface MobileLookStripProps {
   /** The applied tile tapped again: the look's own page. */
   onOpenPage: () => void
   onImport: (files: File[]) => void
+  /** Start an empty recipe and edit it. */
+  onNewRecipe: () => void
 }
 
 function edgeMask(left: boolean, right: boolean): CSSProperties | undefined {
@@ -278,6 +280,20 @@ export function MobileLookStrip(props: MobileLookStripProps) {
             </LookTileGroup>
           )
         }
+        if (item.kind === 'recipe') {
+          return (
+            <LookTile
+              key={item.key}
+              kind="recipe"
+              state={props.disabled ? 'disabled' : 'idle'}
+              applied={false}
+              title={t('raw.look.recipe.new')}
+              ariaLabel={t('raw.look.recipe.new')}
+              icon={<Pipette aria-hidden="true" className="size-4" />}
+              onClick={props.onNewRecipe}
+            />
+          )
+        }
         if (item.kind === 'import') {
           return (
             <LookTile
@@ -348,7 +364,7 @@ function LookTileGroup(props: { label: string; children: ReactNode }) {
 
 function LookTile(props: {
   ref?: (node: HTMLButtonElement | null) => void
-  kind: 'original' | 'active' | 'library' | 'entry' | 'import'
+  kind: 'original' | 'active' | 'library' | 'entry' | 'import' | 'recipe'
   state: LookTileState
   applied: boolean
   title: string
@@ -370,7 +386,11 @@ function LookTile(props: {
       data-state={state}
       data-look-title={props.title}
       aria-label={props.ariaLabel}
-      aria-pressed={props.kind === 'import' ? undefined : props.applied}
+      aria-pressed={
+        props.kind === 'import' || props.kind === 'recipe'
+          ? undefined
+          : props.applied
+      }
       aria-busy={loading || undefined}
       disabled={state === 'disabled'}
       onClick={props.onClick}
@@ -383,7 +403,9 @@ function LookTile(props: {
         'disabled:cursor-not-allowed disabled:opacity-45',
         // A look's name sits at the foot of its tile, clear of the applied
         // check and the contract dot in the top corner.
-        props.kind === 'import' || props.kind === 'original'
+        props.kind === 'import' ||
+          props.kind === 'recipe' ||
+          props.kind === 'original'
           ? 'place-content-center justify-items-center text-center'
           : 'content-end',
         state === 'failed' && 'opacity-60',

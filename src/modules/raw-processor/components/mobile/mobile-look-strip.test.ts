@@ -155,6 +155,7 @@ describe('buildLookStripItems', () => {
       'One@one[a1,a2]',
       'Two@two[b1]',
       'import',
+      'recipe',
     ])
     // No look: the Original is applied.
     expect(appliedKeys(items)).toEqual(['original'])
@@ -165,7 +166,7 @@ describe('buildLookStripItems', () => {
       resources: [resource('one', 'One'), resource('empty', 'Empty')],
       entries: [entry('a1', 'one', SHA_A)],
     })
-    expect(kinds(items)).toEqual(['original', '-@one[a1]', 'import'])
+    expect(kinds(items)).toEqual(['original', '-@one[a1]', 'import', 'recipe'])
   })
 
   it('groups consecutive entries by their humanized family, one divider each', () => {
@@ -189,6 +190,7 @@ describe('buildLookStripItems', () => {
       'LumaForge Profiles@one[n1]',
       'ARRI@one[a3,a4]',
       'import',
+      'recipe',
     ])
     // Keys stay unique when a family label comes back later in the list.
     const keys = items.map((item) => item.key)
@@ -200,7 +202,12 @@ describe('buildLookStripItems', () => {
       resources: [resource('one', 'LumaForge Profiles')],
       entries: [entry('a1', 'one', SHA_A, { family: 'arri-look-library' })],
     })
-    expect(kinds(items)).toEqual(['original', 'ARRI@one[a1]', 'import'])
+    expect(kinds(items)).toEqual([
+      'original',
+      'ARRI@one[a1]',
+      'import',
+      'recipe',
+    ])
   })
 
   it("lists the library's readable looks after the Original, and keeps a lone catalog labelled after them", () => {
@@ -226,11 +233,13 @@ describe('buildLookStripItems', () => {
       'library[Newest,Older]',
       'One@one[a1]',
       'import',
+      'recipe',
     ])
     // A library that is not open lists nothing here.
     expect(kinds(build({ library: { status: 'unavailable' } }))).toEqual([
       'original',
       'import',
+      'recipe',
     ])
   })
 
@@ -263,7 +272,12 @@ describe('buildLookStripItems', () => {
       ],
       page: page(SHA_B.toUpperCase()),
     })
-    expect(kinds(items)).toEqual(['original', '-@one[a1,b1,b2]', 'import'])
+    expect(kinds(items)).toEqual([
+      'original',
+      '-@one[a1,b1,b2]',
+      'import',
+      'recipe',
+    ])
     expect(appliedKeys(items)).toEqual(['one:b1'])
   })
 
@@ -278,6 +292,7 @@ describe('buildLookStripItems', () => {
       'active',
       'One@one[a1]',
       'import',
+      'recipe',
     ])
     expect(items[1]).toEqual({
       kind: 'active',

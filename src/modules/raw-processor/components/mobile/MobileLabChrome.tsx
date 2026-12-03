@@ -136,6 +136,7 @@ export function MobileLabChrome(props: {
     closeLooks,
     setLookView,
     openLookContract,
+    openLookRecipe,
     handleModeChange,
     openExport,
     closeExport,
@@ -463,6 +464,7 @@ export function MobileLabChrome(props: {
         onClose={closeLooks}
         look={props.look}
         onChangeContract={openLookContract}
+        onEditRecipe={openLookRecipe}
       />
 
       {props.moreSheet({

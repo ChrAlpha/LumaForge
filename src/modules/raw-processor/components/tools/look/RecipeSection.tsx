@@ -1,7 +1,6 @@
-import type { RecipeRgb } from '@lumaforge/luma-color-runtime'
 import { displaySrgbToOklch } from '@lumaforge/luma-color-runtime'
 import { ArrowRight, Pipette, Trash2, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import { Input } from '~/components/ui/input'
 import { clsxm } from '~/lib/cn'
@@ -9,37 +8,20 @@ import { useI18n } from '~/lib/i18n'
 
 import { useRecipeEditor } from '../../../hooks/useRecipeEditor'
 import {
-  RECIPE_POINT_LIMIT,
-  recipeTargetOklch,
-} from '../../../services/look/recipe-draft'
+  useRecipePickControl,
+  useRecipePickReason,
+} from '../../../hooks/useRecipePick'
+import { recipeTargetOklch } from '../../../services/look/recipe-draft'
+import { RECIPE_TARGET_ROWS } from '../../../services/look/recipe-target-rows'
 import type { RawToolCommands } from '../../RawWorkflowContext'
-import { useRawWorkflowContext } from '../../RawWorkflowContext'
-import { handLostFocusTo } from '../../shared/focus-handoff'
 import {
   LOOK_SECTION_ACTION,
   LOOK_SECTION_PAINT,
 } from '../../shared/look-section-paint'
+import { RECIPE_SWATCH_CHIP, recipeSwatch } from '../../shared/recipe-swatch'
 import { DesktopAdjustRow } from '../DesktopAdjustRow'
 
 const paint = LOOK_SECTION_PAINT.pointer
-
-function swatch(rgb: RecipeRgb) {
-  const [r, g, b] = rgb.map((value) => Math.round(value * 255))
-  return `rgb(${r} ${g} ${b})`
-}
-
-/** Why the stage cannot be picked from now, or null. */
-function usePickReason(points: number, disabled: boolean): string | null {
-  const { t } = useI18n()
-  const { hasImage, transform } = useRawWorkflowContext()
-  if (disabled) return t('raw.look.held')
-  if (!hasImage) return t('raw.look.recipe.noPhoto')
-  if (transform?.active || transform?.showOverlay)
-    return t('raw.look.recipe.transform')
-  if (points >= RECIPE_POINT_LIMIT)
-    return t('raw.look.recipe.limit', { count: RECIPE_POINT_LIMIT })
-  return null
-}
 
 /**
  * A recipe look's Recipe section on the desktop look card: its name, its
@@ -63,33 +45,8 @@ export function RecipeSection({
   const { draft } = editor
   const [name, setName] = useState(draft?.title ?? '')
   useEffect(() => setName(draft?.title ?? ''), [draft?.title])
-  const reason = usePickReason(draft?.points.length ?? 0, disabled)
-  // A pick the stage waits on ends once picking is off, and is asked again
-  // when it answers.
-  const pickable = useRef(reason === null)
-  pickable.current = reason === null
-  const { cancelPick: endPick, picking: waiting } = editor
-  useEffect(() => {
-    if (waiting && reason !== null) endPick()
-  }, [waiting, reason, endPick])
-  // The stage held focus while it waited; it comes back to Pick.
-  const pickRef = useRef<HTMLButtonElement>(null)
-  const wasPicking = useRef(waiting)
-  useLayoutEffect(() => {
-    if (wasPicking.current && !waiting) handLostFocusTo(pickRef.current)
-    wasPicking.current = waiting
-  }, [waiting])
-
-  // Escape ends a pick the stage is waiting on.
-  const { picking, cancelPick } = editor
-  useEffect(() => {
-    if (!picking) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cancelPick()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [picking, cancelPick])
+  const reason = useRecipePickReason(draft?.points.length ?? 0, disabled)
+  const pick = useRecipePickControl(editor, reason)
 
   if (!draft) return null
   const selected =
@@ -137,12 +94,12 @@ export function RecipeSection({
           </button>
         ) : (
           <button
-            ref={pickRef}
+            ref={pick.pickRef}
             type="button"
             data-raw-look-recipe-action="pick"
             disabled={disabled || reason !== null}
             aria-describedby={reason ? reasonId : undefined}
-            onClick={() => editor.startPick(() => pickable.current)}
+            onClick={pick.startPick}
             className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
           >
             <Pipette aria-hidden="true" />
@@ -187,8 +144,8 @@ export function RecipeSection({
                 >
                   <span
                     aria-hidden="true"
-                    className="size-4 shrink-0 rounded-[4px] shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.18)]"
-                    style={{ background: swatch(point.source) }}
+                    className={clsxm('size-4', RECIPE_SWATCH_CHIP)}
+                    style={{ background: recipeSwatch(point.source) }}
                   />
                   <ArrowRight
                     aria-hidden="true"
@@ -196,8 +153,8 @@ export function RecipeSection({
                   />
                   <span
                     aria-hidden="true"
-                    className="size-4 shrink-0 rounded-[4px] shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.18)]"
-                    style={{ background: swatch(point.target) }}
+                    className={clsxm('size-4', RECIPE_SWATCH_CHIP)}
+                    style={{ background: recipeSwatch(point.target) }}
                   />
                   <span className="truncate">{label}</span>
                 </button>
@@ -232,8 +189,8 @@ export function RecipeSection({
           >
             <span
               aria-hidden="true"
-              className="size-4 rounded-[4px] shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.18)]"
-              style={{ background: swatch(selected.source) }}
+              className={clsxm('size-4', RECIPE_SWATCH_CHIP)}
+              style={{ background: recipeSwatch(selected.source) }}
             />
             {t('raw.look.recipe.picked')}
             <ArrowRight
@@ -242,63 +199,29 @@ export function RecipeSection({
             />
             <span
               aria-hidden="true"
-              className="size-4 rounded-[4px] shadow-[inset_0_0_0_1px_oklch(0.96_0.006_255/0.18)]"
-              style={{ background: swatch(selected.target) }}
+              className={clsxm('size-4', RECIPE_SWATCH_CHIP)}
+              style={{ background: recipeSwatch(selected.target) }}
             />
             {t('raw.look.recipe.becomes')}
           </p>
-          <DesktopAdjustRow
-            label={t('raw.look.recipe.lightness')}
-            value={round(target.l * 100, 1)}
-            neutral={round(source.l * 100, 1)}
-            min={0}
-            max={100}
-            step={0.5}
-            disabled={disabled}
-            formatValue={(value) => value.toFixed(1)}
-            onChange={(value) =>
-              editor.setTarget(editor.selected!, {
-                ...target,
-                l: value / 100,
-              })
-            }
-          />
-          <DesktopAdjustRow
-            label={t('raw.look.recipe.chroma')}
-            value={round(target.c * 100, 1)}
-            neutral={round(source.c * 100, 1)}
-            min={0}
-            max={37}
-            step={0.5}
-            disabled={disabled}
-            formatValue={(value) => value.toFixed(1)}
-            onChange={(value) =>
-              editor.setTarget(editor.selected!, {
-                ...target,
-                c: value / 100,
-              })
-            }
-          />
-          <DesktopAdjustRow
-            label={t('raw.look.recipe.hue')}
-            value={round(target.h, 0)}
-            neutral={round(source.h, 0)}
-            min={0}
-            max={359}
-            step={1}
-            disabled={disabled}
-            formatValue={(value) => `${value.toFixed(0)}°`}
-            onChange={(value) =>
-              editor.setTarget(editor.selected!, { ...target, h: value })
-            }
-          />
+          {RECIPE_TARGET_ROWS.map((row) => (
+            <DesktopAdjustRow
+              key={row.field}
+              label={t(row.labelKey)}
+              value={row.read(target)}
+              neutral={row.read(source)}
+              min={row.min}
+              max={row.max}
+              step={row.step}
+              disabled={disabled}
+              formatValue={row.format}
+              onChange={(value) =>
+                editor.setTarget(editor.selected!, row.write(target, value))
+              }
+            />
+          ))}
         </div>
       )}
     </section>
   )
-}
-
-function round(value: number, places: number) {
-  const scale = 10 ** places
-  return Math.round(value * scale) / scale
 }

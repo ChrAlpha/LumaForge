@@ -308,6 +308,24 @@ export function seedRawToolStore(facts: RawToolStoreFacts = {}) {
 }
 
 /**
+ * Render a part of a surface inside the providers the surfaces read, the
+ * production store seeded with the facts. The store returns to its
+ * defaults when the test finishes.
+ */
+export function renderInToolProviders(
+  ui: ReactNode,
+  props: RawToolSurfaceFixtureProps = {},
+): RenderResult {
+  onTestFinished(resetToolStore)
+  act(() => seedToolStore(props))
+  return render(
+    <Provider store={jotaiStore}>
+      <FixtureToolProviders props={props}>{ui}</FixtureToolProviders>
+    </Provider>,
+  )
+}
+
+/**
  * Render the tool surface through the production store and its providers.
  * Unset availability is the provider's, derived from the same facts. The
  * store returns to its defaults when the test finishes.

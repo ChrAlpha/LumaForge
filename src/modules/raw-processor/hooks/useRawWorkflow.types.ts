@@ -147,8 +147,8 @@ export interface UseRawWorkflowReturn {
   ) => Promise<CompileOutcome>
   /** Save a compiled artifact and record it in the library. */
   takeCompiled: (outcome: CompiledOutcome) => Promise<void>
-  /** Start an empty recipe as the active look, at full strength. */
-  startRecipe: () => void
+  /** Start an empty recipe as the active look, at full strength; resolves whether it landed. */
+  startRecipe: () => Promise<boolean>
   /** Try an edit of the active recipe; resolves whether it landed. */
   editRecipe: (draft: RecipeDraft) => Promise<boolean>
   /**

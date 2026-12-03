@@ -540,7 +540,9 @@ async function renderAuthoring() {
 describe('recipe authoring with Keep', () => {
   it('keeps an edit made while Keep stores, and the name typed after it', async () => {
     const { hook, resolve, keep } = await renderAuthoring()
-    act(() => hook.result.current.stage.startRecipe())
+    act(() => {
+      void hook.result.current.stage.startRecipe()
+    })
     await resolve()
     act(() => hook.result.current.stage.keepLook())
     act(() => hook.result.current.editor.startPick(() => true))
@@ -563,7 +565,9 @@ describe('recipe authoring with Keep', () => {
 
   it('lands an edit of a recipe opened while another one is being kept', async () => {
     const { hook, library, resolve, keep } = await renderAuthoring()
-    act(() => hook.result.current.stage.startRecipe())
+    act(() => {
+      void hook.result.current.stage.startRecipe()
+    })
     await resolve()
     // Another recipe the library keeps.
     const other = await library.add(
