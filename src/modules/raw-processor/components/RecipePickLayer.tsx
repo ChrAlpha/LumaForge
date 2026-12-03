@@ -45,6 +45,18 @@ function photoBox(
   }
 }
 
+function samePhotoBox(a: PhotoBox | null, b: PhotoBox | null): boolean {
+  return (
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      a.left === b.left &&
+      a.top === b.top &&
+      a.width === b.width &&
+      a.height === b.height)
+  )
+}
+
 /**
  * The desktop stage while a recipe waits for a pick: a crosshair over the
  * photo whose click answers the pick with the point under it. It lies over
@@ -83,16 +95,18 @@ function PickSurface({
   const [photo, setPhoto] = useState<PhotoBox | null>(null)
 
   useLayoutEffect(() => layerRef.current?.focus({ preventScroll: true }), [])
-  // The photo moves with a new frame and with the stage's size; the stage
-  // cannot pan or zoom under this layer.
+  // The marker follows the photo frame by frame while the pick waits: the
+  // stage can resize, settle its zoom or swap in the surface that draws the
+  // photo (the CPU canvas once the worker draws) without telling this layer.
   useLayoutEffect(() => {
-    const measure = () => setPhoto(photoBox(target, frame))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(target)
-    const surface = target.querySelector(PICK_SURFACE)
-    if (surface) observer.observe(surface)
-    return () => observer.disconnect()
+    let frameRequest = 0
+    const follow = () => {
+      const next = photoBox(target, frame)
+      setPhoto((was) => (samePhotoBox(was, next) ? was : next))
+      frameRequest = requestAnimationFrame(follow)
+    }
+    follow()
+    return () => cancelAnimationFrame(frameRequest)
   }, [frame, target])
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {

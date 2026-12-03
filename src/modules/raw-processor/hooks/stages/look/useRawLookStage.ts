@@ -209,14 +209,15 @@ export function useRawLookStage({
       ),
     [lookCtx, t],
   )
-  // Recipe edits and Keep run one at a time: Keep waits while an edit
+  // Recipe edits and Keep take their place in the request order as the
+  // user makes them and run one at a time: Keep waits while an edit
   // resolves, and an edit made while Keep stores edits what it left.
   const recipeEdits = useMemo(
     () =>
       createRecipeEditQueue(
         {
-          edit: (draft) => tryRecipe(draft, false, lookCtx),
-          keep: () => keepActiveLook(lookCtx),
+          edit: (draft, turn) => tryRecipe(draft, false, lookCtx, turn),
+          keep: (turn) => keepActiveLook(lookCtx, turn),
         },
         sequenceRef,
         setLookSettling,

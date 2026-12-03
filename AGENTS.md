@@ -147,8 +147,10 @@ image-editor assumptions.
   earlier build stored for its bytes) and every contract choice are trials
   that write nothing. Keep stores the active look: a candidate is added, a
   library look under another contract replaces the one it was opened as,
-  and a look the library already keeps from other bytes under another
-  record is written over by nothing (the page stays as it was). A
+  and Keep never writes over or merges into another record: when the
+  library keeps the look under a record the page does not stand for,
+  nothing changes and the page stays as it was (a file bringing such a
+  look stays a candidate). A
   look is kept when its `libraryId` is its record's `look_sha256` and the
   library holds it from the page's own source (`keptSource`): a renamed
   recipe keeps its look and stands changed until Keep puts its bytes in
@@ -165,11 +167,14 @@ image-editor assumptions.
   the strength and the library look Keep replaces; the desktop look card
   edits it (`src/modules/raw-processor/components/tools/look/RecipeSection.tsx`
   over `src/modules/raw-processor/hooks/useRecipeEditor.ts`), the look
-  stage runs the edits and Keep one at a time and drops a waiting edit once
-  another look request comes
+  stage runs the edits and Keep one at a time, each in the request order
+  from when the user made it, so an edit drops once another look request
+  comes after it and not before
   (`src/modules/raw-processor/services/look/recipe-edit-queue.ts`): Keep
   waits while an edit resolves (`src/modules/raw-processor/state/look-settling.atoms.ts`),
-  and an edit made while Keep stores waits for it. A pick
+  and an edit made while Keep stores waits for it. The editor follows the
+  page's recipe document, so Keep marking it kept leaves the draft as it
+  is. A pick
   (`src/modules/raw-processor/state/recipe-pick.atoms.ts`, answered by
   `src/modules/raw-processor/components/RecipePickLayer.tsx` on the stage)
   reads what the look receives at a point of the main thread's decoded
@@ -325,9 +330,10 @@ image-editor assumptions.
   `lmfg.contract.v1` file. An unconfirmed source is answered with its
   inspection and never stored, or, when the library holds a look from the
   same bytes, with the newest such look. A look the library holds from other
-  bytes keeps its first record on an add or a replace, which then store and
-  remove nothing, and Keep of that very look puts the new record and source
-  in its place. A contract change replaces a stored
+  bytes keeps its first record on an add, and Keep of that very look puts
+  the new record and source in its place. A replace removes the record it
+  replaces only when it writes a record of its own: onto a look the library
+  keeps already, from any bytes, it leaves both. A contract change replaces a stored
   look in one transaction, and opening a look answers it with the source
   bytes it was rebuilt from. A database a newer build upgraded is reported
   as needing a newer build. Version 2 also keeps, as `lmfg` does, every
@@ -537,8 +543,9 @@ variant:
   public preview and export graph entries run this same check on each look
   they receive. `packages/luma-color-runtime/src/recipe-document.ts` reads
   the `lumaforge.recipe.v1` documents `lmfg` ingests as `recipe` file
-  sources, and `writeRecipeDocument` writes them (values to six decimals,
-  the same bytes in every engine). `readLookInput` in
+  sources, and `writeRecipeDocument` writes them (each value as ECMAScript
+  spells it, so the same bytes in every engine and an exact read back; the
+  page authors a picked or set color to six decimals). `readLookInput` in
   `packages/luma-color-runtime/src/row-band-processor.ts` returns what a
   graph's look reads at scene samples, the input the executor's LUT
   sampler computes through the same code; a recipe's sources are this. Look grids accept 2–65 divisions. Generic cubes use 17³, 33³ or 65³ grids. Tagged or explicitly declared LUMIX cubes use 2–33 points per dimension. The parser requires exact RGB

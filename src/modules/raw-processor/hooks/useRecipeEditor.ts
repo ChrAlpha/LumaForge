@@ -54,16 +54,21 @@ export function useRecipeEditor(
 
   // Another recipe, or another look, took the page: edit what it is now. An
   // edit of this page landing is already in the draft, and the ones sent
-  // before it can no longer land.
+  // before it can no longer land. The page's document landing again, as
+  // Keep marks it kept, changes nothing here.
   const [seen, setSeen] = useState(activeDraft)
   if (activeDraft !== seen) {
     setSeen(activeDraft)
+    const sameDocument =
+      activeDraft !== null &&
+      seen !== null &&
+      sameRecipeDraft(activeDraft, seen)
     const landed = activeDraft
       ? sent.current.findIndex((next) => sameRecipeDraft(activeDraft, next))
       : -1
     if (landed >= 0) {
       sent.current = sent.current.slice(landed + 1)
-    } else {
+    } else if (!sameDocument) {
       sent.current = []
       setDraft(activeDraft)
       setSelected(null)

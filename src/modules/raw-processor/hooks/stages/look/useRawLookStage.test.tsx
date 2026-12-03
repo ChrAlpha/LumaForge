@@ -1,19 +1,36 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { IDBFactory } from 'fake-indexeddb'
 import i18n from 'i18next'
 import type { ComponentType, PropsWithChildren } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest'
 
 import { I18nProvider } from '~/lib/i18n'
 import type { LookAccess } from '~/lib/looks/look-access'
+import type { IngestRequest } from '~/lib/looks/look-engine'
 import { createLookEngine } from '~/lib/looks/look-engine'
+import { openLookLibrary } from '~/lib/looks/look-library'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 import { fetchVerifiedCubeAsset } from '~/lib/profiles/fetch'
 
 import type { ActiveLook } from '../../../model/active-look'
+import { isKept } from '../../../services/look/active-look'
 import { DEFAULT_LOOK_INTENSITY } from '../../../services/look/look-strength'
 import type { LookLoadOutcome } from '../../../services/look/orchestrate-look-load'
+import {
+  newRecipeDraft,
+  recipeRequest,
+} from '../../../services/look/recipe-draft'
+import { getRecipePick } from '../../../state/recipe-pick.atoms'
 import {
   getCurrentSession,
   setCurrentSession,
@@ -31,6 +48,7 @@ import {
   createTestSession,
   testActiveLook,
 } from '../../../test-support/builders'
+import { useRecipeEditor } from '../../useRecipeEditor'
 import { useRawLookStage } from './useRawLookStage'
 
 vi.mock('~/lib/profiles/fetch', () => ({
@@ -443,5 +461,128 @@ describe('useRawLookStage', () => {
         ])
       })
     })
+  })
+})
+
+/** A wait the test ends. */
+function hold() {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  return { released, release }
+}
+
+/**
+ * The look stage and the recipe editor over the production store, with a
+ * look engine whose resolves and a library whose Keeps wait for the test.
+ */
+async function renderAuthoring() {
+  const engine = createLookEngine()
+  const opening = await openLookLibrary({
+    engine,
+    indexedDB: new IDBFactory(),
+  })
+  if (opening.kind !== 'open') throw new Error(opening.kind)
+  const library = opening.library
+  onTestFinished(() => library.close())
+  const resolves: Array<() => void> = []
+  const keeps: Array<() => void> = []
+  const waited =
+    <Args extends unknown[], Result>(
+      queue: Array<() => void>,
+      run: (...args: Args) => Promise<Result>,
+    ) =>
+    async (...args: Args) => {
+      const { released, release } = hold()
+      queue.push(release)
+      await released
+      return run(...args)
+    }
+  const looks: LookAccess = {
+    engine: { ...engine, ingest: waited(resolves, engine.ingest) },
+    access: () => Promise.resolve({ kind: 'open' as const, library }),
+    library: () =>
+      Promise.resolve({
+        ...library,
+        add: waited(keeps, library.add),
+        replace: waited(keeps, (id: string, request: IngestRequest) =>
+          library.replace(id, request),
+        ),
+      }),
+  }
+  // The workflow hands the stage stable inputs, as here.
+  const input = {
+    looks,
+    scheduleToast: vi.fn(),
+    invalidateExportGraph: vi.fn(),
+    canChangeLook: () => true,
+  }
+  const hook = renderHook(() => {
+    const stage = useRawLookStage(input)
+    const editor = useRecipeEditor({
+      onRecipeEdit: stage.editRecipe,
+      onRecipeSample: () => [0.2, 0.3, 0.4],
+    })
+    return { stage, editor }
+  })
+  /** Let the oldest waiting resolve or Keep run, and settle what follows. */
+  const release = async (queue: Array<() => void>) => {
+    await waitFor(() => expect(queue.length).toBeGreaterThan(0))
+    await act(async () => queue.shift()!())
+  }
+  return {
+    hook,
+    library,
+    resolve: () => release(resolves),
+    keep: () => release(keeps),
+  }
+}
+
+describe('recipe authoring with Keep', () => {
+  it('keeps an edit made while Keep stores, and the name typed after it', async () => {
+    const { hook, resolve, keep } = await renderAuthoring()
+    act(() => hook.result.current.stage.startRecipe())
+    await resolve()
+    act(() => hook.result.current.stage.keepLook())
+    act(() => hook.result.current.editor.startPick(() => true))
+    act(() => getRecipePick()!.onPick(0.5, 0.5))
+    expect(hook.result.current.editor.draft?.points).toHaveLength(1)
+    await keep()
+    await waitFor(() => expect(isKept(getActiveLook()!)).toBe(true))
+    // Keep marked the page's recipe kept: the draft and its point stay.
+    expect(hook.result.current.editor.draft?.points).toHaveLength(1)
+    expect(hook.result.current.editor.selected).toBe(0)
+    act(() => hook.result.current.editor.rename('After Keep'))
+    await resolve()
+    await resolve()
+    await waitFor(() => expect(getActiveLook()?.title).toBe('After Keep'))
+    const look = getActiveLook()!.state
+    if (look.kind !== 'look' || look.look.operator.kind !== 'recipe-rbf')
+      throw new Error('not a recipe')
+    expect(look.look.operator.params.controlPoints).toHaveLength(1)
+  })
+
+  it('lands an edit of a recipe opened while another one is being kept', async () => {
+    const { hook, library, resolve, keep } = await renderAuthoring()
+    act(() => hook.result.current.stage.startRecipe())
+    await resolve()
+    // Another recipe the library keeps.
+    const other = await library.add(
+      recipeRequest({
+        ...newRecipeDraft('Other'),
+        points: [{ source: [0.6, 0.5, 0.4], target: [0.7, 0.5, 0.4] }],
+      }),
+    )
+    if (other.kind !== 'look') throw new Error(other.kind)
+    act(() => hook.result.current.stage.keepLook())
+    let opened: Promise<LookLoadOutcome>
+    act(() => {
+      opened = hook.result.current.stage.openLook(other.record.look_sha256)
+    })
+    await act(async () => expect(await opened).toBe('loaded'))
+    expect(getActiveLook()?.title).toBe('Other')
+    act(() => hook.result.current.editor.rename('Other renamed'))
+    await keep()
+    await resolve()
+    await waitFor(() => expect(getActiveLook()?.title).toBe('Other renamed'))
   })
 })

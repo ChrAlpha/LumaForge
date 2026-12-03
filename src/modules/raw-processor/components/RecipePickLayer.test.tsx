@@ -1,18 +1,32 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { stubResizeObserver } from '~/test/resize-observer'
-
 import { setRecipePick } from '../state/recipe-pick.atoms'
 import { createTestDecodedFrame } from '../test-support/builders'
 import { RecipePickLayer } from './RecipePickLayer'
 
+/** Animation frames the test runs one at a time. */
+function stubFrames() {
+  const waiting: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+    waiting.push(callback),
+  )
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return () =>
+    act(() => {
+      for (const callback of waiting.splice(0)) callback(0)
+    })
+}
+
 /** A stage frame and the surface that draws its photo, both at `size`. */
-function stageFrame(size = { width: 400, height: 300 }) {
+function stageFrame(size = { width: 400, height: 300 }, drawn = true) {
   const frame = document.createElement('div')
   const surface = document.createElement('div')
   surface.setAttribute('data-raw-pick-surface', '')
-  frame.append(surface)
+  if (drawn) frame.append(surface)
   document.body.append(frame)
   const resize = (next: { width: number; height: number }) => {
     const box = { x: 0, y: 0, left: 0, top: 0, ...next }
@@ -27,7 +41,7 @@ function stageFrame(size = { width: 400, height: 300 }) {
   }
   resize(size)
   onTestFinished(() => frame.remove())
-  return { frame, resize }
+  return { frame, resize, draw: () => frame.append(surface) }
 }
 
 function armPick() {
@@ -42,7 +56,7 @@ const marker = () =>
 
 describe('the pick on the desktop stage', () => {
   it('takes focus as a point on the photo that the arrow keys move and Enter picks', () => {
-    stubResizeObserver()
+    stubFrames()
     const onPick = armPick()
     const { frame } = stageFrame()
     render(<RecipePickLayer target={frame} frame={createTestDecodedFrame()} />)
@@ -61,8 +75,7 @@ describe('the pick on the desktop stage', () => {
   })
 
   it('keeps the point it marks where the photo is after the stage resizes', () => {
-    const resized: ResizeObserverCallback[] = []
-    stubResizeObserver((callback) => resized.push(callback))
+    const nextFrame = stubFrames()
     const onPick = armPick()
     const stage = stageFrame()
     render(
@@ -72,9 +85,7 @@ describe('the pick on the desktop stage', () => {
     expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
     // Wider: the 4:3 photo stays 400 wide, centered in an 800 stage.
     stage.resize({ width: 800, height: 300 })
-    act(() => {
-      for (const callback of resized) callback([], {} as ResizeObserver)
-    })
+    nextFrame()
     fireEvent.keyDown(point, { key: 'ArrowRight' })
     expect(marker()).toHaveStyle({ left: '404px', top: '150px' })
     fireEvent.keyDown(point, { key: 'Enter' })
@@ -82,7 +93,7 @@ describe('the pick on the desktop stage', () => {
   })
 
   it('waits for the photo: no point and no pick before a frame shows', () => {
-    stubResizeObserver()
+    stubFrames()
     const onPick = armPick()
     const { frame } = stageFrame()
     const view = render(<RecipePickLayer target={frame} frame={null} />)
@@ -101,8 +112,24 @@ describe('the pick on the desktop stage', () => {
     expect(onPick).toHaveBeenCalledWith(0.5, 0.5)
   })
 
+  it('follows a surface that starts drawing after the frame shows, as the CPU canvas does', () => {
+    const nextFrame = stubFrames()
+    const onPick = armPick()
+    const stage = stageFrame(undefined, false)
+    render(
+      <RecipePickLayer target={stage.frame} frame={createTestDecodedFrame()} />,
+    )
+    const point = screen.getByRole('button', { name: /Point on the photo/ })
+    expect(marker()).toBeNull()
+    stage.draw()
+    nextFrame()
+    expect(marker()).toHaveStyle({ left: '200px', top: '150px' })
+    fireEvent.keyDown(point, { key: 'Enter' })
+    expect(onPick).toHaveBeenCalledWith(0.5, 0.5)
+  })
+
   it('answers a click with the point under it, and nothing in the bars beside the photo', () => {
-    stubResizeObserver()
+    stubFrames()
     const onPick = armPick()
     const { frame } = stageFrame()
     // A 3:2 frame in the 4:3 surface: bars above and below.
