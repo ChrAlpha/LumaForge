@@ -13,6 +13,7 @@ import {
   parseLookFidelityReport,
   prepareArtifactVerification,
 } from '@lumaforge/look-compiler'
+import { parseCubeLUT } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
 
 import type { StoredSourceBytes } from './look-engine'
@@ -148,14 +149,20 @@ export type LookVerifyAnswer =
       readonly verifications: readonly LookVerification[]
     }
   /**
-   * Nothing was measured: the look does not rebuild from its stored
-   * source, no target recognizes the bytes, the target cannot read them,
-   * or the target does not take the look.
+   * Nothing was measured: no target recognizes the bytes, a cube is not a
+   * LUMIX card file, the target cannot read them, the look does not rebuild
+   * from its stored source, or the target does not take the look.
    */
   | {
       readonly kind: 'refused'
       readonly reason:
-        'rebuild' | 'unrecognized' | 'unreadable' | 'unsupported-input'
+        | 'rebuild'
+        | 'unrecognized'
+        /** A cube that reads, but not as a LUMIX card file: no unadjusted V-Log photo style over the unit domain. */
+        | 'not-card'
+        /** The recognized target cannot decode the bytes: a damaged file. */
+        | 'unreadable'
+        | 'unsupported-input'
       readonly targetId: RegisteredCompileTarget['id'] | null
       readonly message: string
     }
@@ -177,14 +184,17 @@ export async function verifyAgainstStoredLook(
   try {
     artifact = await prepareArtifactVerification(request.bytes)
   } catch (error) {
-    // Bytes a target recognizes but cannot decode are a damaged file of it.
     const recognized =
       error instanceof ArtifactRecognitionError
         ? null
         : (artifactTarget(request.bytes)?.id ?? null)
     return {
       kind: 'refused',
-      reason: recognized ? 'unreadable' : 'unrecognized',
+      reason: !recognized
+        ? 'unrecognized'
+        : recognized === 'panasonic-lumix-cube' && readsAsCube(request.bytes)
+          ? 'not-card'
+          : 'unreadable',
       targetId: recognized,
       message: error instanceof Error ? error.message : String(error),
     }
@@ -226,4 +236,14 @@ export async function verifyAgainstStoredLook(
   if (!verifications.length)
     verifications.push({ recorded: null, ...artifact.verify(rebuilt.look) })
   return { kind: 'verified', targetId: target.id, verifications }
+}
+
+/** Whether the bytes are a cube any look source could be: what LUMIX recognizes but cannot read as a card file. */
+function readsAsCube(bytes: Uint8Array): boolean {
+  try {
+    parseCubeLUT(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    return true
+  } catch {
+    return false
+  }
 }

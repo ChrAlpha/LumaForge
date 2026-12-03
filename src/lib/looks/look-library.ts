@@ -77,7 +77,6 @@ export interface Compilation {
 /**
  * An artifact taken from a look, with the report it was taken under as the
  * library stores it: a verifier reads the report back before comparing.
- * Missing when the report never fit the store.
  */
 export interface TakenArtifact extends Compilation {
   readonly report: unknown

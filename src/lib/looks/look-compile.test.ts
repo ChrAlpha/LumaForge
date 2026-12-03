@@ -298,7 +298,7 @@ describe('verifying a file against a stored look', () => {
     })
   })
 
-  it('refuses bytes no target recognizes, and a file its target cannot read', async () => {
+  it('refuses bytes no target recognizes, a cube that is not a LUMIX card file, and a file its target cannot read', async () => {
     const kept = await keptLook()
     await expect(
       verifyAgainstStoredLook({
@@ -310,6 +310,18 @@ describe('verifying a file against a stored look', () => {
       kind: 'refused',
       reason: 'unrecognized',
       targetId: null,
+    })
+    // A look's own cube is a cube, not a card file.
+    await expect(
+      verifyAgainstStoredLook({
+        ...kept,
+        bytes: new TextEncoder().encode(createTestCube('Plain')),
+        taken: [],
+      }),
+    ).resolves.toMatchObject({
+      kind: 'refused',
+      reason: 'not-card',
+      targetId: 'panasonic-lumix-cube',
     })
     await expect(
       verifyAgainstStoredLook({
