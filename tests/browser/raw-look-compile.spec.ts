@@ -164,55 +164,68 @@ async function nodeVerdict(
   return report.verdict
 }
 
+/**
+ * The identity display look kept on `surface`'s look page at full strength,
+ * as `lmfg` compiles it: the desktop look card, or the phone's look page in
+ * the Looks sheet.
+ */
+async function keepIdentity(
+  surface: 'desktop' | 'phone',
+  browser: Browser,
+  phonePage: Page,
+  testInfo: TestInfo,
+): Promise<{ page: Page; scope: Locator }> {
+  const file = {
+    name: 'plain-display.cube',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(identity),
+  }
+  if (surface === 'desktop') {
+    const page = await openDesktop(browser, testInfo)
+    await page
+      .locator('input[type="file"][accept=".cube,.xmp,.json"]')
+      .first()
+      .setInputFiles(file)
+    const scope = page.locator('[data-tool-card="look"]')
+    await expect(scope.locator('[data-raw-look-standing="kept"]')).toBeVisible({
+      timeout: 60_000,
+    })
+    // Compile bakes the strength the page sets: full, as `lmfg` does.
+    const strength = scope.getByRole('slider', { name: 'Strength' })
+    await strength.focus()
+    await strength.press('End')
+    return { page, scope }
+  }
+  await openLab(phonePage, testInfo, { surface: 'mobile' })
+  await phonePage.locator('[data-mobile-look-import-input]').setInputFiles(file)
+  const tile = lookStrip(phonePage).getByRole('button', {
+    name: 'Open the page of Plain Display',
+  })
+  await expect(tile).toBeVisible({ timeout: 60_000 })
+  const strength = phonePage
+    .locator('[data-mobile-look-strength]')
+    .getByRole('slider', { name: 'Strength' })
+  await strength.focus()
+  await strength.press('End')
+  await tile.click()
+  return {
+    page: phonePage,
+    scope: phonePage.locator('[data-mobile-looks-view="look"]'),
+  }
+}
+
 for (const surface of ['desktop', 'phone'] as const) {
   test(`${surface}: compiles a kept look for Camera Raw and LUMIX, gated by its verdict, into files Node verifies`, async ({
     browser,
     page: phonePage,
   }, testInfo) => {
     testInfo.setTimeout(600_000)
-    let page: Page
-    let scope: Page | Locator
-    if (surface === 'desktop') {
-      page = await openDesktop(browser, testInfo)
-      await page
-        .locator('input[type="file"][accept=".cube,.xmp,.json"]')
-        .first()
-        .setInputFiles({
-          name: 'plain-display.cube',
-          mimeType: 'text/plain',
-          buffer: Buffer.from(identity),
-        })
-      scope = page.locator('[data-tool-card="look"]')
-      await expect(
-        scope.locator('[data-raw-look-standing="kept"]'),
-      ).toBeVisible({ timeout: 60_000 })
-      // Compile bakes the strength the page sets: full, as `lmfg` does.
-      const strength = scope.getByRole('slider', { name: 'Strength' })
-      await strength.focus()
-      await strength.press('End')
-    } else {
-      page = phonePage
-      await openLab(page, testInfo, { surface: 'mobile' })
-      await page.locator('[data-mobile-look-import-input]').setInputFiles({
-        name: 'plain-display.cube',
-        mimeType: 'text/plain',
-        buffer: Buffer.from(identity),
-      })
-      await expect(
-        lookStrip(page).getByRole('button', {
-          name: 'Open the page of Plain Display',
-        }),
-      ).toBeVisible({ timeout: 60_000 })
-      const strength = page
-        .locator('[data-mobile-look-strength]')
-        .getByRole('slider', { name: 'Strength' })
-      await strength.focus()
-      await strength.press('End')
-      await lookStrip(page)
-        .getByRole('button', { name: 'Open the page of Plain Display' })
-        .click()
-      scope = page.locator('[data-mobile-looks-view="look"]')
-    }
+    const { page, scope } = await keepIdentity(
+      surface,
+      browser,
+      phonePage,
+      testInfo,
+    )
     await expect(compileSection(scope)).toContainText('this look at 100%')
     const look = await exportedLook(page, scope)
 
@@ -261,6 +274,99 @@ for (const surface of ['desktop', 'phone'] as const) {
         sha256(Buffer.from(profile.bytes)),
         sha256(Buffer.from(card.bytes)),
       ].toSorted(),
+    )
+  })
+}
+
+const verifySection = (scope: Locator) =>
+  scope.locator('[data-raw-look-verify]')
+
+/**
+ * Verify `file` against the look on `scope`'s page. The caller waits for
+ * the answer it expects, up to `MEASURED`: an earlier answer may still
+ * show while this one starts.
+ */
+async function verifyFile(
+  scope: Locator,
+  file: { name: string; bytes: Uint8Array },
+) {
+  await scope.locator('[data-raw-look-verify-input]').setInputFiles({
+    name: file.name,
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(file.bytes),
+  })
+}
+const MEASURED = { timeout: 180_000 }
+
+for (const surface of ['desktop', 'phone'] as const) {
+  test(`${surface}: verifies a file taken from a kept look against its report, any other afresh as Node measures it, and refuses a file no target reads`, async ({
+    browser,
+    page: phonePage,
+  }, testInfo) => {
+    testInfo.setTimeout(600_000)
+    const { page, scope } = await keepIdentity(
+      surface,
+      browser,
+      phonePage,
+      testInfo,
+    )
+    const look = await exportedLook(page, scope)
+
+    // A Camera Raw profile taken from the page matches the report it was
+    // taken with.
+    await compile(scope, 'adobe-rgbtable-xmp')
+    const downloading = page.waitForEvent('download')
+    await compileAction(scope, 'download').click()
+    const profile = await downloaded(await downloading)
+    await verifyFile(scope, profile)
+    await expect(verifySection(scope)).toHaveAttribute(
+      'data-raw-look-verify',
+      'verified',
+      MEASURED,
+    )
+    await expect(scope.locator('[data-verify-file]')).toHaveText(
+      'Plain-Display.xmp · Camera Raw (.xmp)',
+    )
+    await expect(scope.locator('[data-verify-status]')).toHaveAttribute(
+      'data-verify-status',
+      'match',
+    )
+    await expect(scope.locator('[data-verify-status]')).toContainText(
+      'Taken as Plain-Display.xmp: recorded Exact, measured Exact.',
+    )
+
+    // A LUMIX card file `lmfg` would compile from the exported look was
+    // never taken here: the page measures it afresh, to Node's verdict.
+    const { compileLook, panasonicLumixCube } = await builtCompiler()
+    const compiled = await compileLook(look, panasonicLumixCube, {
+      title: 'Plain Display',
+      intensity: 1,
+      acceptApproximate: true,
+    })
+    const card = compiled.artifact!.bytes
+    await verifyFile(scope, { name: 'PLAINDIS.CUBE', bytes: card })
+    await expect(scope.locator('[data-verify-status]')).toHaveAttribute(
+      'data-verify-status',
+      'fresh',
+      MEASURED,
+    )
+    await expect(scope.locator('[data-verify-verdict]')).toHaveAttribute(
+      'data-verify-verdict',
+      await nodeVerdict(look, card),
+    )
+
+    // Bytes no target reads measure nothing.
+    await verifyFile(scope, {
+      name: 'notes.cube',
+      bytes: new TextEncoder().encode('Not a look file.'),
+    })
+    await expect(verifySection(scope)).toHaveAttribute(
+      'data-raw-look-verify',
+      'refused',
+      MEASURED,
+    )
+    await expect(scope.locator('[data-verify-refusal]')).toHaveText(
+      'No compile target recognizes this file.',
     )
   })
 }
