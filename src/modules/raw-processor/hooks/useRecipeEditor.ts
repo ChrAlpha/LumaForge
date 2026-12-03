@@ -19,22 +19,25 @@ export interface RecipeEditorView {
   readonly draft: RecipeDraft | null
   readonly selected: number | null
   readonly select: (index: number) => void
+  /** Rename the recipe; a blank or unchanged name changes nothing. */
   readonly rename: (title: string) => void
   readonly setTarget: (index: number, target: Oklch) => void
   readonly remove: (index: number) => void
   /** The stage waits for a click on the photo. */
   readonly picking: boolean
-  readonly startPick: () => void
+  /** Ask the stage for a pick; `canPick` is asked again when it answers. */
+  readonly startPick: (canPick: () => boolean) => void
   readonly cancelPick: () => void
 }
 
 /**
  * The active recipe as its page edits it. Each edit shows at once and is
- * resolved as the page's look through `onRecipeEdit`, one at a time: a newer
- * edit replaces one still waiting, so a slider scrub resolves its latest
- * value. The draft follows the page when another look lands, and not when
- * its own edit does. A pick asks the stage for its next click on the photo
- * and adds the color the look receives there.
+ * resolved as the page's look through `onRecipeEdit`, which resolves them
+ * one at a time. The draft follows the page when another look lands, and
+ * not when one of its own edits does; the newest edit not landing returns
+ * the draft to the page's recipe. A pick asks the stage for its next click
+ * on the photo and adds the color the look receives there; it belongs to
+ * the recipe that asked, and ends when the page shows another.
  */
 export function useRecipeEditor(
   commands: Pick<RawToolCommands, 'onRecipeEdit' | 'onRecipeSample'>,
@@ -43,6 +46,8 @@ export function useRecipeEditor(
   const activeDraft = useMemo(() => recipeDraftOf(active), [active])
   const [draft, setDraft] = useState(activeDraft)
   const [selected, setSelected] = useState<number | null>(null)
+  // Each time the page shows another recipe, or another look.
+  const [lineage, setLineage] = useState(0)
   // The edits sent and not yet seen on the page, oldest first. One landing
   // can be seen after a newer one was sent.
   const sent = useRef<RecipeDraft[]>([])
@@ -62,39 +67,34 @@ export function useRecipeEditor(
       sent.current = []
       setDraft(activeDraft)
       setSelected(null)
+      setLineage((at) => at + 1)
     }
   }
 
   const latest = useRef(draft)
   latest.current = draft
-  const inFlight = useRef(false)
-  const queued = useRef<RecipeDraft | null>(null)
-  const send = (next: RecipeDraft) => {
-    sent.current = [...sent.current, next]
-    const editing = commands.onRecipeEdit(next)
-    if (!editing) return
-    inFlight.current = true
-    void editing.finally(() => {
-      inFlight.current = false
-      const waiting = queued.current
-      queued.current = null
-      if (waiting) send(waiting)
-    })
-  }
+  const page = useRef(activeDraft)
+  page.current = activeDraft
   const edit = (next: RecipeDraft) => {
     setDraft(next)
     latest.current = next
-    if (inFlight.current) queued.current = next
-    else send(next)
+    sent.current = [...sent.current, next]
+    void commands.onRecipeEdit(next)?.then((landed) => {
+      // The newest edit did not land: the draft is the page's recipe again.
+      if (!landed && latest.current === next) {
+        sent.current = []
+        latest.current = page.current
+        setDraft(page.current)
+      }
+    })
   }
 
   const pick = useRecipePickValue()
-  const cancelPick = () => setRecipePick(null)
+  const owner = useRef(lineage)
+  owner.current = lineage
   // A pick belongs to the recipe that asked: it ends with the section, or
-  // when the page no longer shows a recipe.
-  useEffect(() => {
-    if (!draft) setRecipePick(null)
-  }, [draft])
+  // when the page shows another look.
+  useEffect(() => setRecipePick(null), [lineage])
   useEffect(() => () => setRecipePick(null), [])
 
   return {
@@ -115,19 +115,22 @@ export function useRecipeEditor(
       setSelected(null)
     },
     picking: pick !== null,
-    startPick: () =>
+    startPick: (canPick) => {
+      const asked = owner.current
       setRecipePick({
         onPick: (u, v) => {
           setRecipePick(null)
-          const source = commands.onRecipeSample(u, v)
           const current = latest.current
-          if (!source || !current) return
+          if (!current || owner.current !== asked || !canPick()) return
+          const source = commands.onRecipeSample(u, v)
+          if (!source) return
           const next = addRecipePoint(current, source)
           if (next === current) return
           edit(next)
           setSelected(next.points.length - 1)
         },
-      }),
-    cancelPick,
+      })
+    },
+    cancelPick: () => setRecipePick(null),
   }
 }

@@ -190,6 +190,38 @@ test('authors a recipe on a photo: a picked color moved, kept, and read back by 
     expect(value).toBeGreaterThanOrEqual(point.source[channel])
   expect(point.target).not.toEqual(point.source)
 
+  // Cleared and opened again from the library, the recipe reads back from
+  // its stored source.
+  await card.locator('[data-raw-look-action="clear"]').click()
+  await expect(recipe).toHaveCount(0)
+  await page
+    .locator('[data-raw-look-library]')
+    .getByRole('button', { name: 'Brighter point' })
+    .click()
+  await expect(name).toHaveValue('Brighter point')
+  await expect(recipe.locator('[data-raw-look-recipe-point]')).toHaveCount(1)
+
+  // A rename keeps the look and changes its source: it stands changed,
+  // and Keep stores the new name in its place.
+  await name.fill('Renamed point')
+  await name.press('Enter')
+  await expect(card.locator('[data-raw-look-page] strong')).toHaveText(
+    'Renamed point',
+  )
+  await expect(card.locator('[data-raw-look-standing]')).toHaveAttribute(
+    'data-raw-look-standing',
+    'changed',
+  )
+  await card.locator('[data-raw-look-action="keep"]').click()
+  await expect(card.locator('[data-raw-look-standing]')).toHaveAttribute(
+    'data-raw-look-standing',
+    'kept',
+  )
+  expect(await storedLooks(page)).toEqual([kept])
+  const renamed = await exportedLookSha(page, card)
+  expect(renamed.lookSha256).toBe(kept)
+  expect(renamed.document.title).toBe('Renamed point')
+
   // An edit of the kept recipe stands changed, and Keep replaces it.
   const hue = recipe.getByRole('slider', { name: 'Hue' })
   await recipe

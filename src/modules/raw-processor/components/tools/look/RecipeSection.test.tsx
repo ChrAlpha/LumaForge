@@ -30,6 +30,7 @@ function edits() {
   const pending: Array<{
     draft: RecipeDraft
     land: (options?: { late?: boolean }) => Promise<void>
+    refuse: () => Promise<void>
   }> = []
   const onRecipeEdit = vi.fn(
     (draft: RecipeDraft) =>
@@ -40,6 +41,9 @@ function edits() {
           )
         pending.push({
           draft,
+          refuse: async () => {
+            await act(async () => resolve(false))
+          },
           land: async ({ late = false } = {}) => {
             await act(async () => {
               if (!late) show()
@@ -79,7 +83,7 @@ describe('the Recipe section', () => {
     expect(screen.getByText('No points yet.')).toBeTruthy()
     fireEvent.click(action('pick')!)
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Click the photo to add its color. Esc cancels.',
+      'Click the photo, or move the point with the arrow keys and press Enter, to add its color. Esc cancels.',
     )
     // The stage answers the pick with the point under the click.
     act(() => getRecipePick()!.onPick(0.25, 0.75))
@@ -88,6 +92,7 @@ describe('the Recipe section', () => {
     expect(points()).toBe(1)
     expect(onRecipeEdit).toHaveBeenLastCalledWith({
       title: 'New recipe',
+      size: 33,
       points: [{ source: picked, target: picked }],
     })
     await pending[0].land()
@@ -120,7 +125,7 @@ describe('the Recipe section', () => {
     expect(screen.getByText(reason)).toBeTruthy()
   })
 
-  it('resolves one edit at a time, the newest waiting, and keeps the draft when an older edit lands after a newer was sent', async () => {
+  it('keeps the draft when an older edit lands after a newer was sent, and goes back to the page when the newest does not land', async () => {
     const { onRecipeEdit, pending } = renderRecipe({
       activeLook: testRecipeActiveLook({
         points: [{ source: picked, target: picked }],
@@ -129,21 +134,51 @@ describe('the Recipe section', () => {
     fireEvent.click(
       document.querySelector('[data-raw-look-recipe-point="0"] button')!,
     )
-    const lightness = screen.getByRole('slider', { name: 'Lightness' })
-    fireEvent.keyDown(lightness, { key: 'ArrowRight' })
-    fireEvent.keyDown(lightness, { key: 'ArrowRight' })
-    fireEvent.keyDown(lightness, { key: 'End' })
-    // One in flight; the newest of the other two waits.
-    expect(onRecipeEdit).toHaveBeenCalledTimes(1)
-    const newest = lightness.getAttribute('aria-valuenow')
-    await pending[0].land({ late: true })
-    expect(onRecipeEdit).toHaveBeenCalledTimes(2)
-    // The first edit, seen after the newest was sent, does not take the
-    // draft back, nor the point the user is editing.
     const slider = () => screen.getByRole('slider', { name: 'Lightness' })
+    const resting = slider().getAttribute('aria-valuenow')
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
+    fireEvent.keyDown(slider(), { key: 'End' })
+    // Each edit goes to the page; the page resolves them one at a time.
+    expect(onRecipeEdit).toHaveBeenCalledTimes(2)
+    const newest = slider().getAttribute('aria-valuenow')
+    // The first edit is seen after the newest was sent: it does not take
+    // the draft back, nor the point the user is editing.
+    await pending[0].land({ late: true })
     expect(slider()).toHaveAttribute('aria-valuenow', newest)
     await pending[1].land()
     expect(slider()).toHaveAttribute('aria-valuenow', newest)
+
+    // An edit that does not land: the draft is the page's recipe again.
+    fireEvent.keyDown(slider(), { key: 'Home' })
+    await pending[2].refuse()
+    expect(slider()).toHaveAttribute('aria-valuenow', newest)
+    expect(resting).not.toBe(newest)
+  })
+
+  it('ends a pick when the page shows another recipe, or picking turns off', () => {
+    const recipe = testRecipeActiveLook()
+    const { view } = renderRecipe({ activeLook: recipe })
+    fireEvent.click(action('pick')!)
+    act(() => setActiveLook(testRecipeActiveLook({ title: 'Other' })))
+    expect(getRecipePick()).toBeNull()
+
+    act(() => setActiveLook(recipe))
+    fireEvent.click(action('pick')!)
+    expect(getRecipePick()).not.toBeNull()
+    // The photo goes before the click.
+    view.rerender({ activeLook: recipe, hasImage: false })
+    expect(getRecipePick()).toBeNull()
+  })
+
+  it('puts the name back for a blank one, and changes nothing for the same one', () => {
+    const { onRecipeEdit } = renderRecipe()
+    const name = screen.getByDisplayValue('New recipe')
+    fireEvent.change(name, { target: { value: '  ' } })
+    fireEvent.blur(name)
+    expect(name).toHaveValue('New recipe')
+    fireEvent.keyDown(name, { key: 'Enter' })
+    fireEvent.blur(name)
+    expect(onRecipeEdit).not.toHaveBeenCalled()
   })
 
   it('follows the page when another recipe takes it', async () => {

@@ -39,6 +39,8 @@ import {
 } from '../../../services/look/orchestrate-look-load'
 import { computeIntensityChange } from '../../../services/look/orchestrate-params-update'
 import type { RecipeDraft } from '../../../services/look/recipe-draft'
+import { newRecipeDraft } from '../../../services/look/recipe-draft'
+import { createRecipeEditQueue } from '../../../services/look/recipe-edit-queue'
 import type { VerifyOrder } from '../../../services/look/verify-look-file'
 import { verifyFileAgainstKeptLook } from '../../../services/look/verify-look-file'
 import {
@@ -193,18 +195,30 @@ export function useRawLookStage({
   const startRecipe = useCallback(
     () =>
       void tryRecipe(
-        { title: t('raw.look.recipe.newTitle'), points: [] },
+        newRecipeDraft(t('raw.look.recipe.newTitle')),
         true,
         lookCtx,
       ),
     [lookCtx, t],
   )
-  const editRecipe = useCallback(
-    (draft: RecipeDraft) => tryRecipe(draft, false, lookCtx),
+  const recipeEdits = useMemo(
+    () =>
+      createRecipeEditQueue(
+        (draft) => tryRecipe(draft, false, lookCtx),
+        sequenceRef,
+      ),
     [lookCtx],
   )
+  const editRecipe = useCallback(
+    (draft: RecipeDraft) => recipeEdits.edit(draft),
+    [recipeEdits],
+  )
 
-  const keepLook = useCallback(() => void keepActiveLook(lookCtx), [lookCtx])
+  // Keep stores the look as the page shows it: a recipe edit still
+  // resolving lands first.
+  const keepLook = useCallback(() => {
+    void recipeEdits.idle().then(() => keepActiveLook(lookCtx))
+  }, [lookCtx, recipeEdits])
   const openLook = useCallback(
     (lookSha256: string) => openLibraryLook(lookSha256, lookCtx),
     [lookCtx],

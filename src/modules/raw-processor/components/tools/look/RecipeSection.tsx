@@ -1,7 +1,7 @@
 import type { RecipeRgb } from '@lumaforge/luma-color-runtime'
 import { displaySrgbToOklch } from '@lumaforge/luma-color-runtime'
 import { ArrowRight, Pipette, Trash2, X } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { Input } from '~/components/ui/input'
 import { clsxm } from '~/lib/cn'
@@ -14,6 +14,7 @@ import {
 } from '../../../services/look/recipe-draft'
 import type { RawToolCommands } from '../../RawWorkflowContext'
 import { useRawWorkflowContext } from '../../RawWorkflowContext'
+import { handLostFocusTo } from '../../shared/focus-handoff'
 import {
   LOOK_SECTION_ACTION,
   LOOK_SECTION_PAINT,
@@ -28,9 +29,10 @@ function swatch(rgb: RecipeRgb) {
 }
 
 /** Why the stage cannot be picked from now, or null. */
-function usePickReason(points: number): string | null {
+function usePickReason(points: number, disabled: boolean): string | null {
   const { t } = useI18n()
   const { hasImage, transform } = useRawWorkflowContext()
+  if (disabled) return t('raw.look.held')
   if (!hasImage) return t('raw.look.recipe.noPhoto')
   if (transform?.active || transform?.showOverlay)
     return t('raw.look.recipe.transform')
@@ -61,7 +63,22 @@ export function RecipeSection({
   const { draft } = editor
   const [name, setName] = useState(draft?.title ?? '')
   useEffect(() => setName(draft?.title ?? ''), [draft?.title])
-  const reason = usePickReason(draft?.points.length ?? 0)
+  const reason = usePickReason(draft?.points.length ?? 0, disabled)
+  // A pick the stage waits on ends once picking is off, and is asked again
+  // when it answers.
+  const pickable = useRef(reason === null)
+  pickable.current = reason === null
+  const { cancelPick: endPick, picking: waiting } = editor
+  useEffect(() => {
+    if (waiting && reason !== null) endPick()
+  }, [waiting, reason, endPick])
+  // The stage held focus while it waited; it comes back to Pick.
+  const pickRef = useRef<HTMLButtonElement>(null)
+  const wasPicking = useRef(waiting)
+  useLayoutEffect(() => {
+    if (wasPicking.current && !waiting) handLostFocusTo(pickRef.current)
+    wasPicking.current = waiting
+  }, [waiting])
 
   // Escape ends a pick the stage is waiting on.
   const { picking, cancelPick } = editor
@@ -75,6 +92,12 @@ export function RecipeSection({
   }, [picking, cancelPick])
 
   if (!draft) return null
+  // A blank or unchanged name puts the recipe's name back in the field.
+  const commitName = () => {
+    const named = name.trim()
+    if (!named || named === draft.title) setName(draft.title)
+    else editor.rename(named)
+  }
   const selected =
     editor.selected !== null ? draft.points[editor.selected] : undefined
   const target = selected ? recipeTargetOklch(selected) : null
@@ -97,9 +120,9 @@ export function RecipeSection({
           disabled={disabled}
           data-raw-look-recipe-name
           onChange={(event) => setName(event.target.value)}
-          onBlur={() => editor.rename(name)}
+          onBlur={commitName}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') editor.rename(name)
+            if (event.key === 'Enter') commitName()
           }}
           inputClassName="h-8 text-[0.78rem]"
         />
@@ -117,11 +140,12 @@ export function RecipeSection({
           </button>
         ) : (
           <button
+            ref={pickRef}
             type="button"
             data-raw-look-recipe-action="pick"
             disabled={disabled || reason !== null}
             aria-describedby={reason ? reasonId : undefined}
-            onClick={editor.startPick}
+            onClick={() => editor.startPick(() => pickable.current)}
             className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
           >
             <Pipette aria-hidden="true" />
