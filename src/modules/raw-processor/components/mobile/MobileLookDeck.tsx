@@ -1,7 +1,7 @@
 import type { LUTColorProfile } from '@lumaforge/luma-color-runtime'
 import { lookSourceSha256 } from '@lumaforge/render-engine/manifest'
 import { m } from 'motion/react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, RefObject } from 'react'
 import {
   useEffect,
   useId,
@@ -81,6 +81,16 @@ export interface MobileLookControls {
 const EMPTY_RESOURCES: UseOnlineLutSourcesResult['state']['resources'] = []
 const EMPTY_ENTRIES: UseOnlineLutSourcesResult['state']['entries'] = []
 
+/** A file import the Look deck started and has not answered. */
+export interface LookImportArm {
+  /** The applied look's identity when the import began. */
+  readonly baseline: string | null
+  /** The page the import was made over; a landing replaces it. */
+  readonly page: LookPageState | null
+  /** The load settled with its look applied. */
+  landed: boolean
+}
+
 /**
  * The Look tool: looks are tried on the photo. A strip of tiles (Original,
  * the active look, the user's looks, every online look, Import look), the
@@ -97,6 +107,12 @@ export function MobileLookDeck(props: {
    */
   view: MobileLookView
   onViewChange: (view: MobileLookView) => void
+  /**
+   * The import the deck waits on. The chrome keeps it: the deck hides, and
+   * unmounts, while a photo's pipeline is busy, and the look an import lands
+   * makes it busy, so the import outlives the deck that started it.
+   */
+  importArm: RefObject<LookImportArm | null>
   /**
    * A Strength scrub reports on the Adjust channel, so it takes the same
    * focus: the HUD in the topbar band, the dock and topbar receding.
@@ -198,14 +214,7 @@ export function MobileLookDeck(props: {
   // a contract by surprise. The load settles and the page reports its look
   // in either order: the page may follow the settle by a commit when the
   // import lands while a render is under way.
-  const importArm = useRef<{
-    /** The applied look's identity when the import began. */
-    baseline: string | null
-    /** The page the import was made over; a landing replaces it. */
-    page: LookPageState | null
-    /** The load settled with its look applied. */
-    landed: boolean
-  } | null>(null)
+  const { importArm } = props
   const disarmImport = () => {
     importArm.current = null
   }
@@ -230,7 +239,7 @@ export function MobileLookDeck(props: {
     // The same look landed again: nothing to open. Before the settle says
     // so, the settle ends the import instead.
     if (arm.landed) importArm.current = null
-  }, [appliedIdentity, contractStatus, page])
+  }, [appliedIdentity, contractStatus, importArm, page])
 
   useEffect(() => {
     if (!strengthReasonShown) return

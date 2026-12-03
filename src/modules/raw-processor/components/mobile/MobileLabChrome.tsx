@@ -112,6 +112,7 @@ export function MobileLabChrome(props: {
     moreOpen,
     looksSheet,
     lookView,
+    lookImport,
     peeking,
     immersive,
     histogramOpen,
@@ -448,6 +449,7 @@ export function MobileLabChrome(props: {
               onOpenLooks={openLooks}
               lookView={lookView}
               onLookViewChange={setLookView}
+              lookImport={lookImport}
               deckHeight={layout.deckHeight}
               onTabBarHeightChange={setTabBarHeight}
               onDeckNaturalHeightChange={setDeckNaturalHeight}

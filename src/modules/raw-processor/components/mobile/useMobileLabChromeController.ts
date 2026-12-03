@@ -6,6 +6,7 @@ import { IMMERSIVE_STAGGER_MS } from '../../motion'
 import { mobileHistogramShownAtom } from '../../state/histogram.atoms'
 import type { ScrubFieldId } from './AdjustListPanel'
 import type { MobileLookView, MobileMode } from './mobile-stage-layout'
+import type { LookImportArm } from './MobileLookDeck'
 import { useMobilePreviewGestures } from './useMobilePreviewGestures'
 
 export type MobileLabViewMode = 'processed' | 'original' | 'compare'
@@ -54,6 +55,9 @@ export function useMobileLabChromeController({
   const [looksSheet, setLooksSheet] = useState<'overview' | 'look' | null>(null)
   // The Look deck shows its strip or the look contract chosen inline.
   const [lookView, setLookView] = useState<MobileLookView>('strip')
+  // The import the deck waits on outlives the deck, which unmounts while a
+  // photo's pipeline is busy.
+  const lookImport = useRef<LookImportArm | null>(null)
   const [peeking, setPeeking] = useState(false)
   const [immersive, setImmersive] = useState(false)
   // The atom is the state: the histogram runs only while a surface draws
@@ -422,6 +426,7 @@ export function useMobileLabChromeController({
     moreOpen,
     looksSheet,
     lookView,
+    lookImport,
     peeking,
     immersive,
     histogramOpen,
