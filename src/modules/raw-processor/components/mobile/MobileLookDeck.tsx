@@ -66,6 +66,7 @@ export interface MobileLookControls {
   onLookExport: (lookSha256: string) => void
   onLookCompile: RawToolCommands['onLookCompile']
   onCompiledTake: RawToolCommands['onCompiledTake']
+  onCompiledCardWrite: RawToolCommands['onCompiledCardWrite']
   onLookVerify: RawToolCommands['onLookVerify']
   onRecipeStart: RawToolCommands['onRecipeStart']
   onRecipeEdit: RawToolCommands['onRecipeEdit']

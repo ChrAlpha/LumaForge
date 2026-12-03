@@ -345,7 +345,17 @@ image-editor assumptions.
   report a compile made (`reports`, by `report_sha256`) and each artifact
   the user took with its report (`compilations`, indexed by look and by
   artifact); a contract kept over a look with compilations adds the new
-  look beside it instead of replacing it.
+  look beside it instead of replacing it. Version 3 adds, as `lmfg` claims
+  them in its workspace, the LUMIX card names (`card_names`: a canonical
+  name and the one artifact digest that claimed it, never released); a
+  compile that offers a LUMIX file claims its name in
+  `src/modules/raw-processor/services/look/compile-look.ts`, so the file
+  downloads under the name its button shows.
+  `src/lib/looks/card-delivery.ts` writes a LUMIX file to a card root the
+  user picks where the browser has the File System Access API, as
+  `lmfg look compile --out` delivers one: each name the rule gives, under a
+  Web Lock of its own, is free, already the file, or passed to the next,
+  claimed before it is written, never replacing a file, and read back.
   `src/lib/looks/look-compile.ts` compiles a stored look: it rebuilds the
   look from its record and source, runs `compileLook` (an approximate
   artifact is returned for the user to accept) and names the file as its
@@ -360,8 +370,9 @@ image-editor assumptions.
   and the library a page opens on mount and closes on unmount, and says why
   it holds none; while the library cannot open, looks resolve through the
   engine alone. The page's main
-  thread imports no look compiler code: the worker also writes the contract
-  file of an export.
+  thread imports no look compiler code but the import-free LUMIX card-name
+  rule (`@lumaforge/look-compiler/card-names`): the worker also writes the
+  contract file of an export.
   `src/lib/looks/look-library.worker.ts` runs ingest, rebuild and contract
   files off the main thread for `src/lib/looks/look-engine-client.ts`,
   cloning tables rather than transferring them; other tabs relist on the
@@ -423,6 +434,10 @@ image-editor assumptions.
   when available. `packages/look-compiler/src/compile.ts` measures the decoded
   artifact and gates delivery. The compiler reads and writes Camera Raw Look
   XMP through `readAdobeXmp` and `writeAdobeXmp`.
+  `packages/look-compiler/src/card-names.ts` is the LUMIX card-name rule
+  the CLI and the page share (the canonical spelling, the title stem and
+  digest suffix, the card entries that spell a name, and the assign loop),
+  published as the import-free subpath `@lumaforge/look-compiler/card-names`.
   `packages/look-compiler/src/ingest.ts` resolves look sources from bytes
   for every surface: it detects the format (a declared format, the Camera
   Raw prefix, `.json` for a recipe, a cube extension), parses cubes, LUMIX

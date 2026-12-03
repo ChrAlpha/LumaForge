@@ -1,13 +1,19 @@
-import { AlertTriangle, Check, Download, LoaderCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  HardDriveDownload,
+  LoaderCircle,
+} from 'lucide-react'
 import type { Ref } from 'react'
 import { useId, useLayoutEffect, useRef } from 'react'
 
 import { clsxm } from '~/lib/cn'
-import type { Translate } from '~/lib/i18n'
+import type { MessageKey, Translate } from '~/lib/i18n'
 import { useI18n } from '~/lib/i18n'
 
 import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
-import type { LookCompileView } from '../../hooks/useLookCompile'
+import type { CardWriteView, LookCompileView } from '../../hooks/useLookCompile'
 import { useLookCompile } from '../../hooks/useLookCompile'
 import type { LookPageState } from '../../services/look/active-look'
 import type {
@@ -22,6 +28,7 @@ import {
   compileReportFacts,
   PAGE_COMPILE_TARGETS,
 } from '../../services/look/compile-facts'
+import type { CardWriteOutcome } from '../../services/look/compile-look'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { handLostFocusTo } from './focus-handoff'
 import { sentences } from './live-sentences'
@@ -89,9 +96,17 @@ function announcement(
     case 'running':
       return t('raw.look.compile.running')
     case 'compiled':
-      return sentences(t, verdict ?? [])
+      return sentences(
+        t,
+        compile.card ? cardWriteCopy(t, compile.card) : (verdict ?? []),
+      )
     case 'confirming':
-      return t('raw.look.compile.confirmApproximate', { p95: facts?.p95 ?? '' })
+      return t(
+        compile.confirming === 'card'
+          ? 'raw.look.compile.confirmApproximateCard'
+          : 'raw.look.compile.confirmApproximate',
+        { p95: facts?.p95 ?? '' },
+      )
     case 'failed':
       return run?.status === 'failed'
         ? t('raw.look.compile.failed', { message: run.message })
@@ -104,6 +119,39 @@ function announcement(
           : ''
       return sentences(t, [...(verdict ?? []), refusal])
     }
+  }
+}
+
+const CARD_REFUSAL_COPY: Record<
+  Extract<CardWriteOutcome, { kind: 'refused' }>['reason'],
+  MessageKey
+> = {
+  library: 'raw.look.compile.card.refused.library',
+  folder: 'raw.look.compile.card.refused.folder',
+  'read-back': 'raw.look.compile.card.refused.readBack',
+}
+
+/** What a write to a card says: under way, or what it came to; nothing for a dismissed picker. */
+function cardWriteCopy(t: Translate, card: CardWriteView): string[] {
+  if (card.status === 'writing') return [t('raw.look.compile.card.writing')]
+  const { outcome } = card
+  switch (outcome.kind) {
+    case 'cancelled':
+      return []
+    case 'written':
+      return [
+        t(
+          outcome.written
+            ? 'raw.look.compile.card.written'
+            : 'raw.look.compile.card.present',
+          { filename: outcome.filename },
+        ),
+        !outcome.dcim && t('raw.look.compile.card.noDcim'),
+      ].filter((line): line is string => typeof line === 'string')
+    case 'refused':
+      return [t(CARD_REFUSAL_COPY[outcome.reason])]
+    case 'failed':
+      return [t('raw.look.compile.card.failed', { message: outcome.message })]
   }
 }
 
@@ -128,7 +176,10 @@ export function LookCompileSection({
   library: LookLibraryView['status']
   /** Looks cannot change now (an export runs or holds the preview). */
   disabled: boolean
-  commands: Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
+  commands: Pick<
+    RawToolCommands,
+    'onLookCompile' | 'onCompiledTake' | 'onCompiledCardWrite'
+  >
   density: LookSectionDensity
   /** The section's place in the surface's outline: under the card or the sheet's title. */
   headingLevel: 3 | 4
@@ -362,6 +413,7 @@ function CompileResult({
   }
 
   const { outcome } = run
+  const cardLines = compile.card ? cardWriteCopy(t, compile.card) : []
   return (
     <div ref={refs.result} className="grid gap-1.5">
       {facts && (
@@ -412,9 +464,12 @@ function CompileResult({
       ) : step === 'confirming' ? (
         <div className="grid gap-1.5" data-raw-look-compile-confirm>
           <p className={clsxm('m-0', paint.text)}>
-            {t('raw.look.compile.confirmApproximate', {
-              p95: facts?.p95 ?? '',
-            })}
+            {t(
+              compile.confirming === 'card'
+                ? 'raw.look.compile.confirmApproximateCard'
+                : 'raw.look.compile.confirmApproximate',
+              { p95: facts?.p95 ?? '' },
+            )}
           </p>
           <div className="flex flex-wrap gap-1.5">
             <button
@@ -425,8 +480,16 @@ function CompileResult({
               onClick={compile.confirm}
               className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
             >
-              <Download aria-hidden="true" />
-              {t('raw.look.compile.confirm')}
+              {compile.confirming === 'card' ? (
+                <HardDriveDownload aria-hidden="true" />
+              ) : (
+                <Download aria-hidden="true" />
+              )}
+              {t(
+                compile.confirming === 'card'
+                  ? 'raw.look.compile.confirmCard'
+                  : 'raw.look.compile.confirm',
+              )}
             </button>
             <button
               type="button"
@@ -439,30 +502,82 @@ function CompileResult({
           </div>
         </div>
       ) : (
-        <button
-          ref={refs.download}
-          type="button"
-          data-raw-look-compile-action="download"
-          disabled={disabled}
-          onClick={compile.take}
-          className={clsxm(
-            LOOK_SECTION_ACTION,
-            paint.action,
-            'w-fit',
-            outcome.report.verdict === 'approximate'
-              ? paint.quiet
-              : greenAction,
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              ref={refs.download}
+              type="button"
+              data-raw-look-compile-action="download"
+              disabled={disabled}
+              onClick={compile.take}
+              className={clsxm(
+                LOOK_SECTION_ACTION,
+                paint.action,
+                'w-fit',
+                outcome.report.verdict === 'approximate'
+                  ? paint.quiet
+                  : greenAction,
+              )}
+            >
+              <Download aria-hidden="true" />
+              {outcome.report.verdict === 'approximate'
+                ? t('raw.look.compile.downloadApproximate', {
+                    filename: outcome.artifact.filename,
+                  })
+                : t('raw.look.compile.download', {
+                    filename: outcome.artifact.filename,
+                  })}
+            </button>
+            {compile.cardWritable && (
+              <button
+                type="button"
+                data-raw-look-compile-action="card"
+                disabled={disabled || compile.card?.status === 'writing'}
+                onClick={compile.writeToCard}
+                className={clsxm(
+                  LOOK_SECTION_ACTION,
+                  paint.action,
+                  paint.quiet,
+                  'w-fit',
+                )}
+              >
+                <HardDriveDownload aria-hidden="true" />
+                {t('raw.look.compile.card.write')}
+              </button>
+            )}
+          </div>
+          {compile.card && cardLines.length > 0 && (
+            <p
+              className={clsxm(
+                'm-0 inline-flex flex-wrap items-center gap-x-1.5',
+                paint.text,
+              )}
+              data-raw-look-compile-card={
+                compile.card.status === 'writing'
+                  ? 'writing'
+                  : compile.card.outcome.kind === 'refused'
+                    ? compile.card.outcome.reason
+                    : compile.card.outcome.kind
+              }
+            >
+              {compile.card.status === 'writing' && (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                />
+              )}
+              {sentences(t, cardLines)}
+            </p>
           )}
-        >
-          <Download aria-hidden="true" />
-          {outcome.report.verdict === 'approximate'
-            ? t('raw.look.compile.downloadApproximate', {
-                filename: outcome.artifact.filename,
-              })
-            : t('raw.look.compile.download', {
-                filename: outcome.artifact.filename,
-              })}
-        </button>
+          {outcome.artifact.delivery === 'camera-raw-profiles' && (
+            <p
+              className={clsxm('m-0', paint.text)}
+              data-raw-look-compile-install
+            >
+              {t('raw.look.compile.cameraRawInstall')}
+            </p>
+          )}
+        </>
       )}
     </div>
   )

@@ -66,7 +66,7 @@ export function recordedContract(contract: ContractFields) {
 
 /**
  * What the browser look library keeps of compiles: the digests of its
- * reports, and the compilations the user took.
+ * reports, the compilations the user took, and the card names claimed.
  */
 export async function storedCompiles(page: Page): Promise<{
   reports: string[]
@@ -77,9 +77,11 @@ export async function storedCompiles(page: Page): Promise<{
     target_id: string
     filename: string
   }>
+  /** Each LUMIX card name the library claimed, with the artifact that holds it. */
+  cardNames: Record<string, string>
 }> {
   return page.evaluate(async () => {
-    const empty = { reports: [], compilations: [] }
+    const empty = { reports: [], compilations: [], cardNames: {} }
     const databases = await indexedDB.databases()
     if (!databases.some((database) => database.name === 'lumaforge-looks'))
       return empty
@@ -88,15 +90,28 @@ export async function storedCompiles(page: Page): Promise<{
       opening.onerror = () => reject(opening.error)
       opening.onsuccess = () => {
         const db = opening.result
-        const transaction = db.transaction(['reports', 'compilations'])
+        const transaction = db.transaction([
+          'reports',
+          'compilations',
+          'card_names',
+        ])
         const reports = transaction.objectStore('reports').getAllKeys()
         const compilations = transaction.objectStore('compilations').getAll()
+        const names = transaction.objectStore('card_names')
+        const claimed = names.getAllKeys()
+        const holders = names.getAll()
         transaction.onerror = () => reject(transaction.error)
         transaction.oncomplete = () => {
           db.close()
           resolve({
             reports: reports.result.map(String),
             compilations: compilations.result,
+            cardNames: Object.fromEntries(
+              claimed.result.map((name, index) => [
+                String(name),
+                String(holders.result[index]),
+              ]),
+            ),
           })
         }
       }

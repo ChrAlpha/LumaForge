@@ -21,7 +21,11 @@ import {
   confirmedLookContract,
   pendingLookContract,
 } from '../services/look/look-contract.fixture'
-import { testFidelityReport, testLookPage } from '../test-support/builders'
+import {
+  testCompiledArtifact,
+  testFidelityReport,
+  testLookPage,
+} from '../test-support/builders'
 
 // The one guard on the RAW Lab colour grammar (DESIGN.md): Lab Green marks
 // ready / focus / committed, amber explains a colour contract, rose is for
@@ -146,13 +150,10 @@ describe('raw lab accent grammar', () => {
                 verdict,
                 targetId: 'panasonic-lumix-cube',
               }),
-              artifact: {
-                bytes: new Uint8Array(1),
-                sha256: 'b'.repeat(64),
-                filename: 'WARM.CUBE',
-              },
+              artifact: testCompiledArtifact(),
             }),
             onCompiledTake: vi.fn(),
+            onCompiledCardWrite: vi.fn(),
           }}
         />,
       )

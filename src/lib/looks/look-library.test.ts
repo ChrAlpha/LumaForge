@@ -106,7 +106,7 @@ async function writeRaw(
 
 async function rawKeys(
   factory: IDBFactory,
-  store: 'looks' | 'sources' | 'reports' | 'compilations',
+  store: 'looks' | 'sources' | 'reports' | 'compilations' | 'card_names',
 ) {
   const db = await raw(factory)
   const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
@@ -780,7 +780,7 @@ describe('the browser look library', () => {
     db.close()
 
     const looks = await library(factory)
-    expect(LOOK_LIBRARY_VERSION).toBe(2)
+    expect(LOOK_LIBRARY_VERSION).toBe(3)
     expect(await looks.list()).toMatchObject([
       { state: 'ok', lookSha256: record.look_sha256, addedAt: 1 },
     ])
@@ -790,6 +790,50 @@ describe('the browser look library', () => {
     })
     expect(await rawKeys(factory, 'reports')).toEqual([])
     expect(await rawKeys(factory, 'compilations')).toEqual([])
+    expect(await rawKeys(factory, 'card_names')).toEqual([])
+  })
+
+  it('upgrades a version 2 database in place, keeping its compilations, and claims card names as lmfg does', async () => {
+    const factory = new IDBFactory()
+    const v2 = factory.open(LOOK_LIBRARY_DATABASE, 2)
+    v2.onupgradeneeded = () => {
+      for (const store of ['looks', 'sources', 'reports'])
+        v2.result.createObjectStore(store)
+      const compilations = v2.result.createObjectStore('compilations')
+      compilations.createIndex('look', 'look_sha256')
+      compilations.createIndex('artifact', 'artifact_sha256')
+    }
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      v2.onsuccess = () => resolve(v2.result)
+      v2.onerror = () => reject(v2.error)
+    })
+    const key = `${'b'.repeat(64)}:${'a'.repeat(64)}`
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction('compilations', 'readwrite')
+      transaction.objectStore('compilations').put(
+        {
+          artifact_sha256: 'b'.repeat(64),
+          report_sha256: 'a'.repeat(64),
+          look_sha256: 'c'.repeat(64),
+          target_id: 'panasonic-lumix-cube',
+          filename: 'WARM.CUBE',
+          accepted_at: 1,
+        },
+        key,
+      )
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+    })
+    db.close()
+
+    const looks = await library(factory)
+    expect(await rawKeys(factory, 'compilations')).toEqual([key])
+    // A name is the first artifact's to claim, again and again, and never
+    // another's.
+    expect(await looks.claimCardName('WARM.CUBE', 'b'.repeat(64))).toBe(true)
+    expect(await looks.claimCardName('WARM.CUBE', 'b'.repeat(64))).toBe(true)
+    expect(await looks.claimCardName('WARM.CUBE', 'd'.repeat(64))).toBe(false)
+    expect(await rawKeys(factory, 'card_names')).toEqual(['WARM.CUBE'])
   })
 
   it('hands a compile the stored record and bytes, keeps each report once and records the artifacts taken', async () => {

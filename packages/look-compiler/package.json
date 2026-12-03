@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./card-names": {
+      "types": "./dist/card-names.d.ts",
+      "import": "./dist/card-names.js"
     }
   },
   "scripts": {

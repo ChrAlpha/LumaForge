@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { testCompiledArtifact } from '../../test-support/builders'
 import {
   downloadCompiledArtifact,
   downloadLookExport,
@@ -78,11 +79,10 @@ describe('a compiled artifact', () => {
   it('saves its bytes under its delivered name, as bytes', async () => {
     const { links, blobs, env } = environment()
     downloadCompiledArtifact(
-      {
+      testCompiledArtifact({
         bytes: new TextEncoder().encode('TITLE "Warm"'),
-        sha256: 'b'.repeat(64),
         filename: 'WARM.CUBE',
-      },
+      }),
       env,
     )
     expect(links.map((link) => link.download)).toEqual(['WARM.CUBE'])

@@ -5,11 +5,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { LookLibraryView } from '../../hooks/stages/look/useLookLibraryView'
 import type { LookPageState } from '../../services/look/active-look'
 import type {
+  CardWriteOutcome,
   CompileOrder,
   CompileOutcome,
 } from '../../services/look/compile-look'
 import { setColorIntent } from '../../state/workflow.atoms'
-import { testFidelityReport, testLookPage } from '../../test-support/builders'
+import {
+  testCompiledArtifact,
+  testFidelityReport,
+  testLookPage,
+} from '../../test-support/builders'
 import { seedRawToolStore } from '../raw-tool-surface.fixture'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { LookCompileSection } from './LookCompileSection'
@@ -28,14 +33,11 @@ function report(
   return testFidelityReport({ verdict, p50, p95, ...file })
 }
 
-const artifact = {
-  bytes: new Uint8Array(1),
-  sha256: 'b'.repeat(64),
-  filename: 'WARMFADE.CUBE',
-}
+const artifact = testCompiledArtifact()
 
-/** Commands whose compiles the test settles. */
+/** Commands whose compiles and card writes the test settles. */
 function commands() {
+  const cardWrites: Array<(outcome: CardWriteOutcome) => void> = []
   const pending: Array<{
     order: CompileOrder
     signal?: AbortSignal
@@ -50,13 +52,27 @@ function commands() {
         }),
     ),
     onCompiledTake: vi.fn(),
-  } satisfies Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
+    onCompiledCardWrite: vi.fn(
+      () =>
+        new Promise<CardWriteOutcome>((resolve) => {
+          cardWrites.push(resolve)
+        }),
+    ),
+  } satisfies Pick<
+    RawToolCommands,
+    'onLookCompile' | 'onCompiledTake' | 'onCompiledCardWrite'
+  >
   /** Settle the newest compile with the outcome built for its order. */
   const settle = async (build: (order: CompileOrder) => CompileOutcome) => {
     const last = pending.at(-1)!
     await act(async () => last.resolve(build(last.order)))
   }
-  return { value, pending, settle }
+  /** Settle the newest card write. */
+  const settleCard = async (outcome: CardWriteOutcome) => {
+    const last = cardWrites.at(-1)!
+    await act(async () => last(outcome))
+  }
+  return { value, pending, settle, settleCard }
 }
 
 const section = () =>
@@ -224,6 +240,119 @@ describe('the compile section', () => {
     fireEvent.click(action('download')!)
     fireEvent.click(action('confirm')!)
     expect(value.onCompiledTake).toHaveBeenCalledOnce()
+  })
+
+  it('writes a LUMIX file to a card where the browser can, and says what the card holds', async () => {
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    try {
+      const { value, settle, settleCard } = renderSection()
+      fireEvent.click(action('compile')!)
+      await settle((order) => ({
+        kind: 'compiled',
+        report: report('exact'),
+        artifact,
+        order,
+      }))
+      const status = () =>
+        document.querySelector('[data-raw-look-compile-status]')
+      const card = () =>
+        document.querySelector<HTMLElement>('[data-raw-look-compile-card]')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Write to card…' }))
+      expect(value.onCompiledCardWrite).toHaveBeenCalledOnce()
+      expect(value.onCompiledCardWrite).toHaveBeenCalledWith(
+        expect.objectContaining({ artifact }),
+      )
+      expect(card()).toHaveAttribute('data-raw-look-compile-card', 'writing')
+      expect(action('card')).toBeDisabled()
+      await settleCard({
+        kind: 'written',
+        filename: 'WARMFADE.CUBE',
+        written: true,
+        dcim: false,
+      })
+      const written = [
+        "Wrote WARMFADE.CUBE to the card's root.",
+        "That folder has no DCIM folder; the camera reads looks from the card's root.",
+      ].join(' ')
+      expect(card()).toHaveTextContent(written)
+      expect(status()).toHaveTextContent(written)
+
+      // A dismissed picker says nothing; a refusal says why.
+      fireEvent.click(action('card')!)
+      await settleCard({ kind: 'cancelled' })
+      expect(card()).toBeNull()
+      fireEvent.click(action('card')!)
+      await settleCard({ kind: 'refused', reason: 'read-back' })
+      expect(card()).toHaveAttribute('data-raw-look-compile-card', 'read-back')
+      expect(card()).toHaveTextContent(
+        'The card did not keep the file as written. Check the card and write again.',
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('confirms an approximate file before the card takes it', async () => {
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    try {
+      const { value, settle } = renderSection()
+      fireEvent.click(action('compile')!)
+      await settle((order) => ({
+        kind: 'compiled',
+        report: report('approximate', 1.1, 3.2),
+        artifact,
+        order,
+      }))
+      fireEvent.click(action('card')!)
+      expect(value.onCompiledCardWrite).not.toHaveBeenCalled()
+      expect(
+        document.querySelector('[data-raw-look-compile-confirm]'),
+      ).toHaveTextContent(
+        'This file only approximates the look (p95 3.20). Write it to the card anyway?',
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Write anyway' }))
+      expect(value.onCompiledCardWrite).toHaveBeenCalledOnce()
+      expect(value.onCompiledTake).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers no card write without a folder picker, nor for a Camera Raw profile, which says where Camera Raw loads it', async () => {
+    const { settle } = renderSection()
+    fireEvent.click(action('compile')!)
+    await settle((order) => ({
+      kind: 'compiled',
+      report: report('exact'),
+      artifact,
+      order,
+    }))
+    expect(action('card')).toBeNull()
+    expect(document.querySelector('[data-raw-look-compile-install]')).toBeNull()
+
+    vi.stubGlobal('showDirectoryPicker', vi.fn())
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Camera Raw (.xmp)' }))
+      fireEvent.click(action('compile')!)
+      await settle((order) => ({
+        kind: 'compiled',
+        report: report('close'),
+        artifact: testCompiledArtifact({
+          filename: 'Warm Fade.xmp',
+          delivery: 'camera-raw-profiles',
+        }),
+        order,
+      }))
+      expect(action('card')).toBeNull()
+      expect(
+        document.querySelector('[data-raw-look-compile-install]'),
+      ).toHaveTextContent(
+        'Camera Raw loads profiles from its Settings folder: /Library/Application Support/Adobe/CameraRaw/Settings on macOS',
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('offers no file for a refused compile, and says why', async () => {

@@ -178,6 +178,8 @@ function createFixtureCommands(latest: {
     onLookCompile: (order, signal) =>
       latest.current.onLookCompile?.(order, signal),
     onCompiledTake: (outcome) => latest.current.onCompiledTake?.(outcome),
+    onCompiledCardWrite: (outcome) =>
+      latest.current.onCompiledCardWrite?.(outcome),
     onLookVerify: (order, signal) =>
       latest.current.onLookVerify?.(order, signal),
     onRecipeStart: () => latest.current.onRecipeStart?.(),

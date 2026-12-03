@@ -115,7 +115,6 @@ async function deliverArtifact(
     case 'card-root': {
       const { claim, path } = await deliverCompiledCube(
         input.root,
-        delivery.cardFilename,
         record.title,
         artifact,
         directory,

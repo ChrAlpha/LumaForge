@@ -4,6 +4,7 @@ import type {
   FidelityReproduction,
   LookFidelityReport,
   RegisteredCompileTarget,
+  TargetDelivery,
 } from '@lumaforge/look-compiler'
 import {
   ArtifactRecognitionError,
@@ -36,6 +37,13 @@ export interface CompiledArtifact {
   readonly bytes: Uint8Array
   readonly sha256: string
   readonly filename: string
+  /**
+   * Where the target delivers it: a LUMIX card's root, where the library
+   * claims the name for the artifact, or Camera Raw's profiles folder.
+   */
+  readonly delivery: TargetDelivery['kind']
+  /** The stored look's title, which names the file. */
+  readonly title: string
 }
 
 export type LookCompileAnswer =
@@ -118,6 +126,8 @@ export async function compileStoredLook(
       bytes: compiled.artifact.bytes,
       sha256: compiled.artifact.sha256,
       filename,
+      delivery: delivery.kind,
+      title: request.record.title,
     },
   }
 }

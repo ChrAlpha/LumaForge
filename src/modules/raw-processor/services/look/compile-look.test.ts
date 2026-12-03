@@ -1,15 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { CardReadBackError, writeCardFile } from '~/lib/looks/card-delivery'
 import type { LookAccess } from '~/lib/looks/look-access'
 import type { LookCompileAnswer } from '~/lib/looks/look-compile'
 import type { LookLibrary } from '~/lib/looks/look-library'
 
+import { testCompiledArtifact } from '../../test-support/builders'
 import type { CompiledOutcome, CompileOrder } from './compile-look'
 import {
   compileKeptLook,
   sameCompileOrder,
   takeCompiledArtifact,
+  writeCompiledToCard,
 } from './compile-look'
+
+vi.mock('~/lib/looks/card-delivery', async (original) => ({
+  ...(await original<typeof import('~/lib/looks/card-delivery')>()),
+  writeCardFile: vi.fn(),
+}))
 
 const order: CompileOrder = {
   lookSha256: 'a'.repeat(64),
@@ -24,11 +32,11 @@ const source = {
   bytes: new Uint8Array(1),
 } as const
 const report = { report_sha256: 'r'.repeat(64) } as never
-const artifact = {
-  bytes: new Uint8Array([1]),
-  sha256: 'b'.repeat(64),
+const artifact = testCompiledArtifact({
   filename: 'Warm-Fade.xmp',
-}
+  delivery: 'camera-raw-profiles',
+})
+const cardFile = testCompiledArtifact()
 
 function access(library: Partial<LookLibrary> | null): LookAccess {
   return {
@@ -43,6 +51,7 @@ function libraryFake(patch: Partial<LookLibrary> = {}) {
     readLook: vi.fn<LookLibrary['readLook']>(async () => ({ record, source })),
     storeReport: vi.fn<LookLibrary['storeReport']>(async () => {}),
     recordCompilation: vi.fn<LookLibrary['recordCompilation']>(async () => {}),
+    claimCardName: vi.fn<LookLibrary['claimCardName']>(async () => true),
     ...patch,
   }
 }
@@ -148,6 +157,113 @@ describe('compiling a kept look', () => {
     const again = vi.fn()
     await takeCompiledArtifact(outcome, { looks: access(null) }, again)
     expect(again).toHaveBeenCalledOnce()
+  })
+
+  it('offers a LUMIX file under the card name the library claims for it', async () => {
+    const lumix = { ...order, targetId: 'panasonic-lumix-cube' as const }
+    const compile = async (): Promise<LookCompileAnswer> => ({
+      kind: 'compiled',
+      report,
+      artifact: cardFile,
+    })
+    const named = async (library: ReturnType<typeof libraryFake>) => {
+      const outcome = await compileKeptLook(lumix, {
+        looks: access(library),
+        compile,
+      })
+      if (outcome.kind !== 'compiled') throw new Error(outcome.kind)
+      return outcome.artifact.filename
+    }
+
+    const free = libraryFake()
+    expect(await named(free)).toBe('WARMFADE.CUBE')
+    expect(free.claimCardName).toHaveBeenCalledWith(
+      'WARMFADE.CUBE',
+      cardFile.sha256,
+    )
+    // Another artifact of the same title holds the stem.
+    const held = libraryFake({
+      claimCardName: vi.fn(async (filename) => filename !== 'WARMFADE.CUBE'),
+    })
+    expect(await named(held)).toBe('WARMBBBB.CUBE')
+    // A claim the store cannot write leaves the rule's own name.
+    const full = libraryFake({
+      claimCardName: async () => {
+        throw new DOMException('full', 'QuotaExceededError')
+      },
+    })
+    expect(await named(full)).toBe(cardFile.filename)
+    // A Camera Raw profile claims nothing.
+    const profile = libraryFake()
+    await compileKeptLook(order, {
+      looks: access(profile),
+      compile: async () => ({ kind: 'compiled', report, artifact }),
+    })
+    expect(profile.claimCardName).not.toHaveBeenCalled()
+  })
+
+  it('writes to the picked card under the name it claims, records it as taken, and says why not', async () => {
+    const outcome: CompiledOutcome = {
+      kind: 'compiled',
+      report,
+      artifact: cardFile,
+      order: { ...order, targetId: 'panasonic-lumix-cube' },
+    }
+    const root = {} as FileSystemDirectoryHandle
+    const pick = async () => root
+    const library = libraryFake()
+    vi.mocked(writeCardFile).mockImplementation(
+      async (_root, _title, file, claim) => {
+        await claim('WARMBBBB.CUBE', file.sha256)
+        return { filename: 'WARMBBBB.CUBE', written: true, dcim: true }
+      },
+    )
+    expect(
+      await writeCompiledToCard(outcome, { looks: access(library) }, pick),
+    ).toEqual({
+      kind: 'written',
+      filename: 'WARMBBBB.CUBE',
+      written: true,
+      dcim: true,
+    })
+    expect(writeCardFile).toHaveBeenCalledWith(
+      root,
+      'Warm Fade',
+      cardFile,
+      expect.any(Function),
+    )
+    expect(library.claimCardName).toHaveBeenCalledWith(
+      'WARMBBBB.CUBE',
+      cardFile.sha256,
+    )
+    expect(library.recordCompilation).toHaveBeenCalledWith(
+      expect.objectContaining({ filename: 'WARMBBBB.CUBE' }),
+    )
+
+    const refusing = (name: string) => async () => {
+      throw new DOMException(name, name)
+    }
+    const looks = access(library)
+    expect(
+      await writeCompiledToCard(outcome, { looks }, refusing('AbortError')),
+    ).toEqual({ kind: 'cancelled' })
+    expect(
+      await writeCompiledToCard(
+        outcome,
+        { looks },
+        refusing('NotAllowedError'),
+      ),
+    ).toEqual({ kind: 'refused', reason: 'folder' })
+    expect(
+      await writeCompiledToCard(outcome, { looks: access(null) }, pick),
+    ).toEqual({ kind: 'refused', reason: 'library' })
+    vi.mocked(writeCardFile).mockRejectedValueOnce(
+      new CardReadBackError('WARMFADE.CUBE'),
+    )
+    expect(await writeCompiledToCard(outcome, { looks }, pick)).toEqual({
+      kind: 'refused',
+      reason: 'read-back',
+    })
   })
 
   it('tells one order from another by look, strength, target and options', () => {

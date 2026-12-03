@@ -25,6 +25,7 @@ import type {
   LookPageState,
 } from '../services/look/active-look'
 import type {
+  CardWriteOutcome,
   CompiledOutcome,
   CompileOrder,
   CompileOutcome,
@@ -177,6 +178,13 @@ export interface RawToolCommands {
   ) => Promise<CompileOutcome> | undefined
   /** Save a compiled artifact and record it in the library. */
   onCompiledTake: (outcome: CompiledOutcome) => void
+  /**
+   * Write a compiled LUMIX file to a card the user picks; the picker opens
+   * in the call, so call it from the click.
+   */
+  onCompiledCardWrite: (
+    outcome: CompiledOutcome,
+  ) => Promise<CardWriteOutcome> | undefined
   /**
    * Start an empty recipe as the active look; resolves whether it landed,
    * nothing while looks cannot change.

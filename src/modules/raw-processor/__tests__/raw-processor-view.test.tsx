@@ -89,6 +89,7 @@ function rawProcessorViewState(
     exportLook: vi.fn(),
     compileLook: vi.fn(),
     takeCompiled: vi.fn(),
+    writeCompiledToCard: vi.fn(),
     verifyFile: vi.fn(),
     startRecipe: vi.fn(),
     editRecipe: vi.fn(),
