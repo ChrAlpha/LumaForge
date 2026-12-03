@@ -92,7 +92,8 @@ export function recipeTargetOklch(point: RecipeControlPoint): Oklch {
 
 /**
  * Move a point's target to an OKLCH color; one outside sRGB keeps its
- * lightness and hue and takes the largest chroma sRGB holds there.
+ * lightness and hue and takes the largest chroma sRGB holds there, never
+ * less than the target already holds when only its chroma moves.
  */
 export function setRecipeTarget(
   draft: RecipeDraft,
@@ -101,11 +102,13 @@ export function setRecipeTarget(
 ): RecipeDraft {
   return {
     ...draft,
-    points: draft.points.map((point, at) =>
-      at === index
-        ? { ...point, target: rounded(oklchToDisplaySrgb(target)) }
-        : point,
-    ),
+    points: draft.points.map((point, at) => {
+      if (at !== index) return point
+      const current = recipeTargetOklch(point)
+      const held =
+        current.l === target.l && current.h === target.h ? current.c : undefined
+      return { ...point, target: rounded(oklchToDisplaySrgb(target, held)) }
+    }),
   }
 }
 
