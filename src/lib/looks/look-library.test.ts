@@ -886,6 +886,14 @@ describe('the browser look library', () => {
       heldSourceSha256: first.heldSourceSha256,
       replaced: null,
     })
+    // Or into these very bytes: the library already keeps them, so the
+    // replace removes nothing either.
+    expect(
+      await looks.replace(other.record.look_sha256, {
+        bytes: recipe('One'),
+        filename: 'one.json',
+      }),
+    ).toMatchObject({ status: 'same-source', replaced: null })
     expect((await looks.list()).map((entry) => entry.title).sort()).toEqual([
       'One',
       'Other',
@@ -937,15 +945,29 @@ describe('the browser look library', () => {
     expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
       [first.record.look_sha256, changed.record.look_sha256].toSorted(),
     )
-    // A look nothing was compiled from is replaced as before.
+    // Back to the contract of the look the library keeps: the replace
+    // writes no record of its own, so it removes none.
     const again = await looks.replace(changed.record.look_sha256, {
       bytes,
       filename: 'vlog.cube',
       contract: vlogContract('bt709'),
     })
     if (again.kind !== 'look') throw new Error(again.kind)
-    expect(again.replaced).toBe('removed')
-    expect(await rawKeys(factory, 'looks')).toEqual([first.record.look_sha256])
+    expect(again).toMatchObject({ status: 'same-source', replaced: null })
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [first.record.look_sha256, changed.record.look_sha256].toSorted(),
+    )
+    // A look nothing was compiled from is replaced by a new one.
+    const third = await looks.replace(changed.record.look_sha256, {
+      bytes,
+      filename: 'vlog.cube',
+      contract: vlogContract('gamma24'),
+    })
+    if (third.kind !== 'look') throw new Error(third.kind)
+    expect(third.replaced).toBe('removed')
+    expect((await rawKeys(factory, 'looks')).toSorted()).toEqual(
+      [first.record.look_sha256, third.record.look_sha256].toSorted(),
+    )
   })
 
   it('tells other tabs about changes, closes when a newer tab upgrades, and refuses a newer database', async () => {

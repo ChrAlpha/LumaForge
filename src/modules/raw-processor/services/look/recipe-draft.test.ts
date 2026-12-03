@@ -4,7 +4,10 @@ import {
 } from '@lumaforge/luma-color-runtime'
 import { describe, expect, it } from 'vitest'
 
-import { testActiveLook } from '../../test-support/builders'
+import {
+  testActiveLook,
+  testRecipeActiveLook,
+} from '../../test-support/builders'
 import type { RecipeDraft } from './recipe-draft'
 import {
   addRecipePoint,
@@ -33,7 +36,7 @@ describe('an authored recipe', () => {
         params: { controlPoints: draft.points },
       },
     })
-    // A picked color is held as the document writes it.
+    // A picked color is authored to six decimals.
     expect(draft.points[0]).toEqual({
       source: [0.712346, 0.5, 0.25],
       target: [0.712346, 0.5, 0.25],
@@ -67,5 +70,18 @@ describe('an authored recipe', () => {
   it('reads the recipe a recipe look is, and none from a table look', () => {
     expect(recipeDraftOf(testActiveLook())).toBeNull()
     expect(recipeDraftOf(null)).toBeNull()
+  })
+
+  it('keeps the values of a point it does not touch, so a rename writes the same look', () => {
+    const exact = [64 / 255, 128 / 255, 1 / 3] as const
+    const draft = recipeDraftOf(
+      testRecipeActiveLook({ points: [{ source: exact, target: exact }] }),
+    )!
+    const renamed = recipeRequest(renameRecipe(draft, 'Renamed'))
+    const read = parseRecipeDocument(new TextDecoder().decode(renamed.bytes))
+    if (!read.ok) throw new Error(read.issues[0])
+    expect(read.recipe.params.controlPoints).toEqual([
+      { source: exact, target: exact },
+    ])
   })
 })

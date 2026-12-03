@@ -120,6 +120,15 @@ export interface LookLoadContext {
 
 type Unconfirmed = Extract<IngestResult, { kind: 'unconfirmed' }>
 
+/** Whether a request is still the newest the page made: it lands only then. */
+export type LookTurn = () => boolean
+
+/** The next place in the page's request order. */
+function takeTurn(ctx: LookLoadContext): LookTurn {
+  const at = ++ctx.sequence.current
+  return () => at === ctx.sequence.current
+}
+
 function refusalNotification(refusal: IngestRefusal): LookNotification {
   return refusal.code === 'format-unsupported'
     ? { kind: 'unsupported-format' }
@@ -132,8 +141,10 @@ function libraryHoldAfter(
   previous: LibraryHold | null,
 ): LibraryHold | null {
   if (outcome.kind !== 'look' || !('status' in outcome)) return previous
-  // Nothing was written: the look it replaced is still the library's.
-  return outcome.status === 'quota-exceeded'
+  // Nothing was written: the look it replaced is still the library's, and a
+  // look the library keeps from other bytes is another record's.
+  return outcome.status === 'quota-exceeded' ||
+    outcome.status === 'different-source'
     ? previous
     : {
         lookSha256: outcome.record.look_sha256,
@@ -428,19 +439,21 @@ export async function chooseLookContract(
  * edit of the active recipe keeps its strength and the library look it
  * stands for, and lands only while that recipe is still the active look.
  * Only the newest request lands, and none while an export runs or holds the
- * preview. Resolves whether it landed.
+ * preview; `turn` is a place the request took when the user made it.
+ * Resolves whether it landed.
  */
 export async function tryRecipe(
   draft: RecipeDraft,
   fresh: boolean,
   ctx: LookLoadContext,
+  turn?: LookTurn,
 ): Promise<boolean> {
   const edited = fresh ? null : ctx.store.getActiveLook()
   if (!fresh && !recipeDraftOf(edited)) return false
-  const sequence = ++ctx.sequence.current
+  const newest = turn ?? takeTurn(ctx)
   const request = recipeRequest(draft)
   const lands = () =>
-    sequence === ctx.sequence.current &&
+    newest() &&
     ctx.services.canChangeLook() &&
     (fresh ||
       ctx.store.getActiveLook()?.request.bytes === edited?.request.bytes)
@@ -484,17 +497,21 @@ export async function tryRecipe(
  * Keep the active look in the library as it stands: a candidate is added, a
  * library look whose source or contract changed replaces the one it was
  * opened as, in one transaction, unless artifacts were compiled from that
- * one. Keep never writes over another record: when the library already
- * keeps the look from other bytes, nothing is written or removed and the
- * page stays as it was. Keep is the user's write: it stores even when a
+ * one. Keep never writes over or merges into another record: when the
+ * library already keeps the look under a record the page does not stand
+ * for, nothing is written or removed and the page stays as it was. Keep is the user's write: it stores even when a
  * newer request lands on the page first, and the page follows the library
  * through `reconcileActiveLook` when its listing changes. Only the newest
- * request marks the page's look kept.
+ * request marks the page's look kept; `turn` is a place Keep took when the
+ * user asked for it.
  */
-export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
+export async function keepActiveLook(
+  ctx: LookLoadContext,
+  turn?: LookTurn,
+): Promise<boolean> {
   const active = ctx.store.getActiveLook()
   if (!active || active.state.kind !== 'look' || isKept(active)) return false
-  const sequence = ++ctx.sequence.current
+  const newest = turn ?? takeTurn(ctx)
   const kept = active.state.record.look_sha256
   try {
     const library = await ctx.looks.library()
@@ -517,7 +534,15 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
       ctx.services.notify({ kind: 'quota-exceeded' })
       return false
     }
-    if (outcome.status === 'different-source') {
+    // The library keeps this look under another record (from other bytes,
+    // or from these under a record the page does not stand for): Keep
+    // changes neither.
+    if (
+      outcome.status === 'different-source' ||
+      (outcome.status !== 'stored' &&
+        active.libraryId !== null &&
+        active.libraryId !== kept)
+    ) {
       const held = (await library.list()).find(
         (entry) => entry.lookSha256 === kept,
       )
@@ -526,7 +551,7 @@ export async function keepActiveLook(ctx: LookLoadContext): Promise<boolean> {
     }
     const current = ctx.store.getActiveLook()
     if (
-      sequence !== ctx.sequence.current ||
+      !newest() ||
       current?.state.kind !== 'look' ||
       current.state.record.look_sha256 !== kept
     )

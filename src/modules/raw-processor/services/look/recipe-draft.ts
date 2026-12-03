@@ -9,7 +9,6 @@ import {
   oklchToDisplaySrgb,
   RECIPE_RBF_DEFAULT_SIZE,
   RECIPE_RBF_MAX_POINTS,
-  recipeDocumentValue,
   writeRecipeDocument,
 } from '@lumaforge/luma-color-runtime'
 
@@ -19,7 +18,7 @@ import type { ActiveLook } from '../../model/active-look'
 
 /**
  * A recipe as the page authors it: its name, its grid and its control
- * points, held as the document writes them.
+ * points, held as the document writes and reads them.
  */
 export interface RecipeDraft {
   readonly title: string
@@ -35,9 +34,9 @@ export function newRecipeDraft(title: string): RecipeDraft {
 }
 
 /**
- * The recipe the active look is, when it is one, as its document writes it:
- * a source read with more precision than six decimals is held as written,
- * so an edit's own landing is the draft it sent.
+ * The recipe the active look is, when it is one. Its values are the
+ * document's, as read: a point the user does not touch keeps them, and an
+ * edit's own landing reads back as the draft it sent.
  */
 export function recipeDraftOf(active: ActiveLook | null): RecipeDraft | null {
   if (active?.state.kind !== 'look') return null
@@ -46,10 +45,7 @@ export function recipeDraftOf(active: ActiveLook | null): RecipeDraft | null {
   return {
     title: active.title,
     size: operator.size,
-    points: operator.params.controlPoints.map((point) => ({
-      source: rounded(point.source),
-      target: rounded(point.target),
-    })),
+    points: operator.params.controlPoints,
   }
 }
 
@@ -71,12 +67,13 @@ export function recipeRequest(draft: RecipeDraft): IngestRequest {
   }
 }
 
-function rounded(rgb: ArrayLike<number>): RecipeRgb {
-  return [
-    recipeDocumentValue(rgb[0]),
-    recipeDocumentValue(rgb[1]),
-    recipeDocumentValue(rgb[2]),
-  ]
+/**
+ * A color the user authors (a pick, a target set): six decimals, the
+ * precision an 8-bit picture cannot tell apart.
+ */
+function authored(rgb: ArrayLike<number>): RecipeRgb {
+  const at = (value: number) => Math.round(value * 1e6) / 1e6
+  return [at(rgb[0]), at(rgb[1]), at(rgb[2])]
 }
 
 /** A point picked at `source`: its target starts where it is. */
@@ -85,7 +82,7 @@ export function addRecipePoint(
   source: ArrayLike<number>,
 ): RecipeDraft {
   if (draft.points.length >= RECIPE_POINT_LIMIT) return draft
-  const color = rounded(source)
+  const color = authored(source)
   return {
     ...draft,
     points: [...draft.points, { source: color, target: color }],
@@ -123,7 +120,7 @@ export function setRecipeTarget(
     ...draft,
     points: draft.points.map((point, at) =>
       at === index
-        ? { ...point, target: rounded(oklchToDisplaySrgb(target)) }
+        ? { ...point, target: authored(oklchToDisplaySrgb(target)) }
         : point,
     ),
   }

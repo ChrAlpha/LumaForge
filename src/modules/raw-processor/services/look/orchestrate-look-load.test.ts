@@ -45,7 +45,7 @@ import {
   tryRecipe,
 } from './orchestrate-look-load'
 import type { RecipeDraft } from './recipe-draft'
-import { newRecipeDraft, recipeDraftOf } from './recipe-draft'
+import { newRecipeDraft, recipeDraftOf, recipeRequest } from './recipe-draft'
 
 vi.mock('~/lib/profiles/fetch', () => ({
   createBrowserOnlineProfileCache: vi.fn(() => ({})),
@@ -692,6 +692,42 @@ describe('an authored recipe', () => {
     expect(lookPageState(h.active()!).standing).toBe('changed')
     expect(h.active()!.libraryId).toBe(other)
     expect((await h.stored()).sort()).toEqual([first, other].sort())
+    expect((await h.library!.exportLook(first))?.source.filename).toBe(
+      'Warm skin.json',
+    )
+
+    // Or into the very document the first is: still neither changes.
+    await tryRecipe(warm, false, h.ctx)
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect((await h.stored()).sort()).toEqual([first, other].sort())
+  })
+
+  it('stays a candidate when a file brings a look the library keeps from other bytes, and Keep says so', async () => {
+    const h = await harness()
+    await tryRecipe(warm, true, h.ctx)
+    await keepActiveLook(h.ctx)
+    const [first] = await h.stored()
+    const twin = new File(
+      [
+        new TextDecoder().decode(
+          recipeRequest({ ...warm, title: 'Twin' }).bytes,
+        ),
+      ],
+      'Twin.json',
+    )
+    expect(await loadLookFile(twin, h.ctx)).toBe('loaded')
+    expect(h.active()).toMatchObject({ title: 'Twin', libraryId: null })
+    expect(lookPageState(h.active()!).standing).toBe('candidate')
+    expect(await keepActiveLook(h.ctx)).toBe(false)
+    expect(h.ctx.services.notify).toHaveBeenLastCalledWith({
+      kind: 'already-kept',
+      title: 'Warm skin',
+    })
+    expect(await h.stored()).toEqual([first])
     expect((await h.library!.exportLook(first))?.source.filename).toBe(
       'Warm skin.json',
     )

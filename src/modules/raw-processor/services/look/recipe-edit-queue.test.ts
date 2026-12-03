@@ -6,38 +6,42 @@ import { createRecipeEditQueue } from './recipe-edit-queue'
 
 const draft = (title: string): RecipeDraft => ({ title, size: 33, points: [] })
 
-/** A queue over edits and Keeps the test settles, each a look request of its own. */
+/** A queue over edits and Keeps the test lands, and other look requests it makes. */
 function queue() {
   const sequence = { current: 0 }
   const runs: Array<{
     work: string
+    newest: () => boolean
     land: (landed: boolean) => void
   }> = []
-  const request = (work: string) =>
+  const request = (work: string, newest: () => boolean) =>
     new Promise<boolean>((resolve) => {
-      sequence.current++
-      runs.push({ work, land: resolve })
+      runs.push({ work, newest, land: resolve })
     })
   const settling: LookSettling[] = []
   const edits = createRecipeEditQueue(
     {
-      edit: (next) => request(next.title),
-      keep: () => request('keep'),
+      edit: (next, turn) => request(next.title, turn),
+      keep: (turn) => request('keep', turn),
     },
     sequence,
     (now) => settling.push(now),
   )
-  return { edits, runs, sequence, settling }
+  /** Another look request: a load, an open, New recipe, Clear. */
+  const other = () => ++sequence.current
+  return { edits, runs, other, settling }
 }
 
 describe('recipe edits and Keep', () => {
-  it('resolve edits one at a time, the newest waiting in place of an older one', async () => {
+  it('resolve edits one at a time, the newest waiting in place of an older one, none superseding an earlier', async () => {
     const { edits, runs, settling } = queue()
     const first = edits.edit(draft('A1'))
     const second = edits.edit(draft('A2'))
     const third = edits.edit(draft('A3'))
     expect(runs).toHaveLength(1)
     await expect(second).resolves.toBe(false)
+    // The edits after it are the queue's own: the first still lands.
+    expect(runs[0].newest()).toBe(true)
     runs[0].land(true)
     await expect(first).resolves.toBe(true)
     expect(runs[1].work).toBe('A3')
@@ -46,21 +50,22 @@ describe('recipe edits and Keep', () => {
     expect(settling).toEqual(['recipe-edit', 'recipe-edit', null])
   })
 
-  it('drop the waiting edit once another look request comes after the one in flight, or that one does not land', async () => {
-    const { edits, runs, sequence } = queue()
+  it('drop an edit another look request came after, and run one made after it', async () => {
+    const { edits, runs, other } = queue()
     void edits.edit(draft('A1'))
     const waiting = edits.edit(draft('A2'))
-    // Another recipe opens before the first edit lands.
-    sequence.current++
-    runs[0].land(false)
+    // Another recipe opens: both edits of the first are behind it.
+    other()
+    expect(runs[0].newest()).toBe(false)
+    // And the user edits the one that opened while the first edit resolves.
+    const opened = edits.edit(draft('B1'))
     await expect(waiting).resolves.toBe(false)
-    expect(runs).toHaveLength(1)
-
-    void edits.edit(draft('B1'))
-    const after = edits.edit(draft('B2'))
-    runs[1].land(false)
-    await expect(after).resolves.toBe(false)
-    expect(runs).toHaveLength(2)
+    runs[0].land(false)
+    await vi.waitFor(() => expect(runs).toHaveLength(2))
+    expect(runs[1].work).toBe('B1')
+    expect(runs[1].newest()).toBe(true)
+    runs[1].land(true)
+    await expect(opened).resolves.toBe(true)
   })
 
   it('refuse Keep while an edit runs or waits, so Keep stores the recipe the page shows', async () => {
@@ -79,25 +84,35 @@ describe('recipe edits and Keep', () => {
     await expect(kept).resolves.toBe(true)
   })
 
-  it('hold an edit made while Keep stores until it is done, then edit the look as Keep left it', async () => {
-    const { edits, runs, sequence, settling } = queue()
+  it('hold an edit made while Keep stores until it is done, without taking Keep’s place', async () => {
+    const { edits, runs, other, settling } = queue()
     const kept = edits.keep()
     const edit = edits.edit(draft('A1'))
     expect(runs.map((at) => at.work)).toEqual(['keep'])
-    // Keep did not store; the page's look is as it was, and the edit runs.
-    runs[0].land(false)
-    await expect(kept).resolves.toBe(false)
+    expect(runs[0].newest()).toBe(true)
+    runs[0].land(true)
+    await expect(kept).resolves.toBe(true)
     await vi.waitFor(() => expect(runs).toHaveLength(2))
     runs[1].land(true)
     await expect(edit).resolves.toBe(true)
     expect(settling).toEqual(['keep', 'recipe-edit', null])
 
-    // Another look request while Keep stores: the edit made then is dropped.
+    // Another look while Keep stores: an edit made before it is dropped,
     void edits.keep()
-    const dropped = edits.edit(draft('A2'))
-    sequence.current++
-    runs[2].land(true)
-    await expect(dropped).resolves.toBe(false)
+    const before = edits.edit(draft('A2'))
+    other()
+    runs[2].land(false)
+    await expect(before).resolves.toBe(false)
     expect(runs).toHaveLength(3)
+    // and one made after it runs.
+    void edits.keep()
+    other()
+    const after = edits.edit(draft('B1'))
+    expect(runs[3].newest()).toBe(false)
+    runs[3].land(false)
+    await vi.waitFor(() => expect(runs).toHaveLength(5))
+    expect(runs[4].work).toBe('B1')
+    runs[4].land(true)
+    await expect(after).resolves.toBe(true)
   })
 })
