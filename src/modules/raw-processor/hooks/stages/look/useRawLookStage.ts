@@ -4,7 +4,10 @@ import { toast } from 'sonner'
 
 import type { Translate } from '~/lib/i18n'
 import type { LookAccess } from '~/lib/looks/look-access'
-import { compileLookInWorker } from '~/lib/looks/look-compile-client'
+import {
+  compileLookInWorker,
+  verifyFileInWorker,
+} from '~/lib/looks/look-compile-client'
 import type { ResolvedOnlineLUTEntry } from '~/lib/profiles/catalog'
 
 import type {
@@ -34,6 +37,8 @@ import {
   removeLibraryLook,
 } from '../../../services/look/orchestrate-look-load'
 import { computeIntensityChange } from '../../../services/look/orchestrate-params-update'
+import type { VerifyOrder } from '../../../services/look/verify-look-file'
+import { verifyFileAgainstKeptLook } from '../../../services/look/verify-look-file'
 import {
   rawWorkflowStore,
   useActiveLookValue,
@@ -209,6 +214,15 @@ export function useRawLookStage({
       takeCompiledArtifact(outcome, { looks }, downloadCompiledArtifact),
     [looks],
   )
+  const verifyFile = useCallback(
+    (order: VerifyOrder, signal?: AbortSignal) =>
+      verifyFileAgainstKeptLook(
+        order,
+        { looks, verify: verifyFileInWorker },
+        signal,
+      ),
+    [looks],
+  )
 
   // Strength is part of the color intent, written through an updater the
   // store applies synchronously, so a scrub step sees the intent as it is
@@ -249,6 +263,7 @@ export function useRawLookStage({
     exportLook,
     compileLook,
     takeCompiled,
+    verifyFile,
     setIntensity,
     clearLook,
     ...adjustmentActions,

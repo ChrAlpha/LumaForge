@@ -26,6 +26,7 @@ import {
 import { useLookStage } from './ReferenceRenderContext'
 import { HistogramTool } from './shared/HistogramTool'
 import { LookCompileSection } from './shared/LookCompileSection'
+import { LookVerifySection } from './shared/LookVerifySection'
 import { AdjustTool } from './tools/AdjustTool'
 import { CompareTool } from './tools/CompareTool'
 import { DesktopStrengthRow } from './tools/DesktopStrengthRow'
@@ -123,12 +124,20 @@ export function DesktopRawToolSurface() {
               reason={strengthLookReason(availability.strength.reason)}
             />
           </div>
-          {/* Compile bakes the strength set just above. */}
+          {/* Compile bakes the strength set just above; Verify measures a
+              file against the look, whatever the strength. */}
           {props.lookPage && (
-            <div className="mt-3 pt-3 shadow-[inset_0_1px_0_oklch(0.96_0.006_255/0.06)]">
+            <div className="mt-3 grid gap-4 pt-3 shadow-[inset_0_1px_0_oklch(0.96_0.006_255/0.06)]">
               <LookCompileSection
                 page={props.lookPage}
                 library={props.lookLibrary.status}
+                disabled={lookChangeDisabled}
+                commands={commands}
+                density="pointer"
+                headingLevel={4}
+              />
+              <LookVerifySection
+                page={props.lookPage}
                 disabled={lookChangeDisabled}
                 commands={commands}
                 density="pointer"

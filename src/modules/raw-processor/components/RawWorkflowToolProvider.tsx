@@ -245,6 +245,7 @@ function createToolCommands(
     onLookExport: edit((to) => to.workflow.exportLook),
     onLookCompile: edit((to) => to.workflow.compileLook),
     onCompiledTake: edit((to) => to.workflow.takeCompiled),
+    onLookVerify: edit((to) => to.workflow.verifyFile),
     onViewModeChange: forward((to) => to.workflow.setViewMode),
     onCompareSplitChange: forward((to) => to.workflow.setCompareSplit),
     onCompareReset: forward((to) => to.onCompareReset),

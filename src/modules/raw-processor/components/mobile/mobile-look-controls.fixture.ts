@@ -31,6 +31,7 @@ export function mobileLookControlsFixture({
     onLookRemove: vi.fn(),
     onLookExport: vi.fn(),
     onLookCompile: vi.fn(),
+    onLookVerify: vi.fn(),
     onCompiledTake: vi.fn(),
     lookContract: null,
     previewLookReason: null,

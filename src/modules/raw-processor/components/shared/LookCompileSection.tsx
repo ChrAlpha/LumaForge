@@ -24,6 +24,9 @@ import {
 } from '../../services/look/compile-facts'
 import type { RawToolCommands } from '../RawWorkflowContext'
 import { handLostFocusTo } from './focus-handoff'
+import { sentences } from './live-sentences'
+import type { LookSectionDensity, LookSectionPaint } from './look-section-paint'
+import { LOOK_SECTION_ACTION, LOOK_SECTION_PAINT } from './look-section-paint'
 import {
   SEGMENTED_FOCUS_RING,
   SEGMENTED_ITEM_TEXT,
@@ -31,34 +34,6 @@ import {
   SEGMENTED_TRACK,
 } from './segmented-chrome'
 
-// The rail is pointer-dense on the desktop surface; the Looks sheet on a
-// phone keeps 44px targets.
-const DENSITY = {
-  pointer: {
-    title: 'text-[0.72rem] font-semibold text-lf-on-surface/85',
-    text: 'text-[0.72rem] leading-relaxed text-lf-on-surface/72',
-    strong: 'text-lf-on-surface',
-    segment: 'h-8 text-[0.72rem]',
-    segmentActive: 'text-lf-on-surface',
-    action: 'h-8 px-2.5 text-[0.72rem]',
-    quiet:
-      'text-lf-on-surface/85 enabled:hover:bg-[oklch(0.96_0.006_255/0.06)] enabled:hover:text-lf-on-surface',
-  },
-  touch: {
-    title: 'text-[0.82rem] font-semibold text-lf-on-photo-ink/88',
-    text: 'text-[0.78rem] leading-relaxed text-lf-on-photo-ink/72',
-    strong: 'text-lf-on-photo-ink',
-    segment: 'min-h-11 text-[0.76rem]',
-    segmentActive: 'text-lf-on-photo-ink',
-    action: 'min-h-11 px-3 text-[0.82rem]',
-    quiet:
-      'bg-[oklch(0.96_0.006_255/0.05)] text-lf-on-photo-ink/85 enabled:hover:bg-[oklch(0.96_0.006_255/0.08)] enabled:hover:text-lf-on-photo-ink',
-  },
-} as const
-type Paint = (typeof DENSITY)[keyof typeof DENSITY]
-
-const actionBase =
-  'inline-flex items-center gap-1.5 rounded-md font-semibold transition-[background-color,color,translate] duration-[120ms] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-lf-green/80 enabled:active:translate-y-[0.5px] disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:size-3.5'
 // Lab Green marks the one committed step: taking a file the target
 // reproduces exactly or closely.
 const greenAction =
@@ -132,21 +107,6 @@ function announcement(
   }
 }
 
-/** Parts read one after another, each closed as a sentence of the page's language. */
-function sentences(
-  t: Translate,
-  parts: ReadonlyArray<string | null | false>,
-): string {
-  return parts
-    .filter((part): part is string => Boolean(part))
-    .map((part) =>
-      /[.。?？!！…]$/u.test(part)
-        ? part
-        : t('raw.look.compile.sentence', { text: part }),
-    )
-    .join(' ')
-}
-
 /**
  * A look page's Compile section: a kept look compiled for a camera or
  * Camera Raw at the page's strength. The verdict, the pipeline's p50 and
@@ -169,13 +129,13 @@ export function LookCompileSection({
   /** Looks cannot change now (an export runs or holds the preview). */
   disabled: boolean
   commands: Pick<RawToolCommands, 'onLookCompile' | 'onCompiledTake'>
-  density: keyof typeof DENSITY
+  density: LookSectionDensity
   /** The section's place in the surface's outline: under the card or the sheet's title. */
   headingLevel: 3 | 4
 }) {
   const { t } = useI18n()
   const titleId = useId()
-  const paint = DENSITY[density]
+  const paint = LOOK_SECTION_PAINT[density]
   const compile = useLookCompile(page, commands)
   const step = stepOf(compile)
   const facts = reportFactsOf(compile)
@@ -337,7 +297,7 @@ function CompileResult({
   step: Step
   facts: CompileReportFacts | null
   disabled: boolean
-  paint: Paint
+  paint: LookSectionPaint
   refs: Record<
     'compile' | 'cancel' | 'download' | 'confirm',
     Ref<HTMLButtonElement>
@@ -361,7 +321,7 @@ function CompileResult({
           type="button"
           data-raw-look-compile-action="cancel"
           onClick={compile.cancel}
-          className={clsxm(actionBase, paint.action, paint.quiet)}
+          className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
         >
           {t('raw.look.compile.cancel')}
         </button>
@@ -377,7 +337,7 @@ function CompileResult({
       data-raw-look-compile-action="compile"
       disabled={disabled}
       onClick={compile.compile}
-      className={clsxm(actionBase, paint.action, paint.quiet, 'w-fit')}
+      className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet, 'w-fit')}
     >
       {t('raw.look.compile.run')}
     </button>
@@ -458,7 +418,7 @@ function CompileResult({
               data-raw-look-compile-action="confirm"
               disabled={disabled}
               onClick={compile.confirm}
-              className={clsxm(actionBase, paint.action, paint.quiet)}
+              className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
             >
               <Download aria-hidden="true" />
               {t('raw.look.compile.confirm')}
@@ -467,7 +427,7 @@ function CompileResult({
               type="button"
               data-raw-look-compile-action="dismiss"
               onClick={compile.dismissConfirm}
-              className={clsxm(actionBase, paint.action, paint.quiet)}
+              className={clsxm(LOOK_SECTION_ACTION, paint.action, paint.quiet)}
             >
               {t('raw.look.compile.dismiss')}
             </button>
@@ -481,7 +441,7 @@ function CompileResult({
           disabled={disabled}
           onClick={compile.take}
           className={clsxm(
-            actionBase,
+            LOOK_SECTION_ACTION,
             paint.action,
             'w-fit',
             outcome.report.verdict === 'approximate'

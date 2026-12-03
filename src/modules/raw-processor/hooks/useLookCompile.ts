@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 
 import type { RawToolCommands } from '../components/RawWorkflowContext'
 import type { LookPageState } from '../services/look/active-look'
@@ -12,21 +12,9 @@ import type {
   CompileOutcome,
 } from '../services/look/compile-look'
 import { sameCompileOrder } from '../services/look/compile-look'
+import type { MeasurementRun } from './useMeasurementRun'
+import { useMeasurementRun } from './useMeasurementRun'
 import { useRawToolIntensity } from './useRawToolState'
-
-type Run =
-  | { readonly order: CompileOrder; readonly status: 'running' }
-  | {
-      readonly order: CompileOrder
-      readonly status: 'done'
-      readonly outcome: CompileOutcome
-    }
-  /** The compile itself failed (its worker stopped); nothing was measured. */
-  | {
-      readonly order: CompileOrder
-      readonly status: 'failed'
-      readonly message: string
-    }
 
 export interface LookCompileView {
   readonly target: PageCompileTarget
@@ -36,7 +24,7 @@ export interface LookCompileView {
   /** The strength the compile bakes: the look's, as the page shows it. */
   readonly intensity: number
   /** The compile for the look, strength, target and options on the page; null when none ran for them. */
-  readonly run: Run | null
+  readonly run: MeasurementRun<CompileOrder, CompileOutcome> | null
   /** An approximate file waits for this confirmation before it downloads. */
   readonly confirming: boolean
   readonly compile: () => void
@@ -63,9 +51,7 @@ export function useLookCompile(
     'panasonic-lumix-cube',
   )
   const [grid, setGrid] = useState<CameraRawGrid>(32)
-  const [stored, setStored] = useState<Run | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const running = useRef<AbortController | null>(null)
 
   const order: CompileOrder | null =
     page?.standing === 'kept' && page.libraryId
@@ -76,50 +62,15 @@ export function useLookCompile(
           options: compileTargetOptions(target, grid),
         }
       : null
-  const run =
-    stored && order && sameCompileOrder(stored.order, order) ? stored : null
-  const stale = stored !== null && run === null
-
-  useEffect(() => {
-    if (!stale) return
-    running.current?.abort()
-    running.current = null
-    setStored(null)
-    setConfirming(false)
-  }, [stale])
-  useEffect(() => () => running.current?.abort(), [])
+  const { run, start, cancel } = useMeasurementRun<
+    CompileOrder,
+    CompileOutcome
+  >((asked) => order !== null && sameCompileOrder(asked, order))
 
   const compile = () => {
     if (!order) return
-    running.current?.abort()
-    const controller = new AbortController()
-    running.current = controller
     setConfirming(false)
-    const compiling = commands.onLookCompile(order, controller.signal)
-    if (!compiling) return
-    setStored({ order, status: 'running' })
-    compiling.then(
-      (outcome) => {
-        if (controller.signal.aborted) return
-        running.current = null
-        setStored({ order, status: 'done', outcome })
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) return
-        running.current = null
-        setStored({
-          order,
-          status: 'failed',
-          message: error instanceof Error ? error.message : String(error),
-        })
-      },
-    )
-  }
-
-  const cancel = () => {
-    running.current?.abort()
-    running.current = null
-    setStored(null)
+    start(order, (signal) => commands.onLookCompile(order, signal))
   }
 
   const compiled =

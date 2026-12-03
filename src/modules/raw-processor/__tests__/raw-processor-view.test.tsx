@@ -89,6 +89,7 @@ function rawProcessorViewState(
     exportLook: vi.fn(),
     compileLook: vi.fn(),
     takeCompiled: vi.fn(),
+    verifyFile: vi.fn(),
     lookLibrary: { status: 'ready', entries: [] },
     setIntensity: vi.fn(),
     setViewMode: vi.fn(),
