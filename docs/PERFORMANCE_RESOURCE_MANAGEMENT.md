@@ -707,8 +707,9 @@ renders the stage alone.
 A recipe edit resolves on the look library's worker
 (`src/lib/looks/look-library.worker.ts`), the trial path a contract choice
 takes: the worker bakes the recipe's table, about 2 ms per point at 33³.
-The Recipe section keeps one resolve in flight and lets a newer edit replace
-the one waiting, so a slider scrub queues at most one. A pick runs on the
+The look stage keeps one recipe resolve in flight and lets a newer edit
+replace the one waiting, so a slider scrub queues at most one; a waiting edit
+is dropped once another look request comes. A pick runs on the
 main thread over the decoded frame it already holds: a 5x5 patch averaged
 and carried through the graph once, with no bake and no copy of the frame.
 
