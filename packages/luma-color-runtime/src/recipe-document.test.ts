@@ -120,7 +120,7 @@ describe('writeRecipeDocument', () => {
     },
   }
 
-  it('writes members in schema order with six-decimal values, which read back as the recipe so rounded', () => {
+  it('writes members in schema order with each value as written, which reads back exactly', () => {
     const text = writeRecipeDocument(recipe)
     expect(text).toBe(
       `${JSON.stringify(
@@ -129,7 +129,10 @@ describe('writeRecipeDocument', () => {
           title: 'Skin warm',
           size: 33,
           control_points: [
-            { source: [0.712346, 0.52, 0.4], target: [0.75, 0.5, 0.36] },
+            {
+              source: [0.71234567, 0.52, 0.4],
+              target: [0.75, 0.5, 0.36000004],
+            },
           ],
         },
         null,
@@ -138,6 +141,7 @@ describe('writeRecipeDocument', () => {
     )
     const read = parseRecipeDocument(text)
     if (!read.ok) throw new Error(read.issues[0])
+    expect(read.recipe).toEqual(recipe)
     expect(writeRecipeDocument(read.recipe)).toBe(text)
   })
 

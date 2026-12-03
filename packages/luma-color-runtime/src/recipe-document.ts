@@ -116,28 +116,21 @@ export function parseRecipeDocument(
   }
 }
 
-/** A recipe value as a document writes it: six decimals, the precision an 8-bit picture cannot tell apart. */
-export function recipeDocumentValue(value: number): number {
-  return Math.round(value * 1e6) / 1e6
-}
-
 /**
  * The `lumaforge.recipe.v1` text of a recipe: its members in schema order,
- * each value to six decimals, two-space indentation and a final newline.
- * ECMAScript fixes how a number is spelled, so the same recipe writes the
- * same bytes in every engine, and reading them back gives the recipe with
- * its values so rounded.
+ * two-space indentation and a final newline. ECMAScript fixes how a number
+ * is spelled (the shortest text that reads back as the same number), so the
+ * same recipe writes the same bytes in every engine and reads back exactly.
  */
 export function writeRecipeDocument(recipe: RecipeDocument): string {
-  const rgb = (value: readonly number[]) => value.map(recipeDocumentValue)
   return `${JSON.stringify(
     {
       schema: RECIPE_DOCUMENT_SCHEMA,
       title: recipe.title,
       size: recipe.size,
       control_points: recipe.params.controlPoints.map((point) => ({
-        source: rgb(point.source),
-        target: rgb(point.target),
+        source: point.source,
+        target: point.target,
       })),
     },
     null,

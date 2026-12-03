@@ -135,13 +135,13 @@ The format follows Keep a Changelog; versions follow semver. Releases up to
   through the same code.
 
 - `writeRecipeDocument` writes a `lumaforge.recipe.v1` document: members in
-  schema order, values to six decimals (`recipeDocumentValue`), so the same
-  recipe writes the same bytes in every engine and reads back as written.
+  schema order, each value spelled as ECMAScript spells it, so the same
+  recipe writes the same bytes in every engine and reads back exactly.
 
 - `displaySrgbToOklch` and `oklchToDisplaySrgb` convert encoded display sRGB
   to OKLCH (`Oklch`, hue in degrees) and back; a color outside sRGB keeps
   its lightness and hue and takes the largest chroma, up to the one asked,
-  that sRGB holds there, never below a chroma the caller knows fits.
+  that sRGB holds there.
 
 - `UncheckedContractSelection` names the unchecked contract fields that
   `buildStoredContractSelection` and `buildCubeContractSelection` validate.
