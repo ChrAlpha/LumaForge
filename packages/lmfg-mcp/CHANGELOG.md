@@ -3,7 +3,11 @@
 All notable changes to `@lumaforge/lmfg-mcp` are documented here. The format
 follows Keep a Changelog; versions follow semver.
 
-## Unreleased
+## 0.2.0 - 2026-12-05
+
+This release changes tool results 0.1.0 shipped, which a 0.x package releases
+as a minor version. Requires `@lumaforge/lmfg-cli` 0.3.0 and
+`@lumaforge/render-engine` 0.3.0.
 
 ### Breaking
 

@@ -4,7 +4,10 @@ All notable changes to `@lumaforge/luma-native-artifacts` are documented here.
 The format follows Keep a Changelog; versions follow semver. Releases up to
 0.0.3 predate this file.
 
-## Unreleased
+## 0.0.6 - 2026-12-05
+
+The loader adds `nativeDir`. The Release workflow builds the artifacts from
+the same pinned sources as 0.0.5.
 
 ### Added
 

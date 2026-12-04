@@ -4,7 +4,12 @@ All notable changes to `@lumaforge/render-engine` are documented here. The
 format follows Keep a Changelog; versions follow semver. Release 0.1.0
 predates this file.
 
-## Unreleased
+## 0.3.0 - 2026-12-05
+
+This release removes and changes public exports, which a 0.x package releases
+as a minor version. Requires `@lumaforge/luma-color-runtime` 0.3.0,
+`@lumaforge/luma-jpeg-runtime` 0.3.0 and `@lumaforge/luma-raw-runtime` 0.3.0
+as peers.
 
 ### Breaking
 

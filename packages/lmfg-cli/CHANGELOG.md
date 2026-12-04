@@ -3,7 +3,13 @@
 All notable changes to `@lumaforge/lmfg-cli` are documented here. The format
 follows Keep a Changelog; versions follow semver.
 
-## Unreleased
+## 0.3.0 - 2026-12-05
+
+This release changes the protocol of commands 0.2.0 shipped, which a 0.x
+package releases as a minor version. Requires `@lumaforge/luma-color-runtime`
+0.3.0, `@lumaforge/luma-jpeg-runtime` 0.3.0, `@lumaforge/luma-raw-runtime`
+0.3.0, `@lumaforge/render-engine` 0.3.0 and
+`@lumaforge/luma-native-artifacts` 0.0.6.
 
 ### Fixed
 
