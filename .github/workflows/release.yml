@@ -1,0 +1,111 @@
+name: Release
+
+# Releases the public packages from this ref. A run without `publish` does
+# everything but the upload; a run with it uploads each version npm lacks,
+# through npm trusted publishing, so no token is stored here.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Upload to npm. Without it the run packs, installs and checks, and uploads nothing.'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  native:
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm, Node.js and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Build and verify native runtimes
+        uses: ./.github/actions/native-build
+
+      - name: Upload the native runtimes
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-runtimes
+          path: |
+            packages/luma-raw-runtime/dist/native/
+            packages/luma-jpeg-runtime/dist/native/
+          if-no-files-found: error
+
+  release:
+    needs: native
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm, Node.js and dependencies
+        uses: ./.github/actions/setup
+        with:
+          registry-url: https://registry.npmjs.org
+
+      - name: Download the native runtimes
+        uses: actions/download-artifact@v4
+        with:
+          name: native-runtimes
+          path: packages
+
+      # The artifact package carries this build, so nothing below fetches a
+      # published one.
+      - name: Place the native runtimes in the artifact package
+        run: |
+          pnpm --filter @lumaforge/luma-native-artifacts sync
+          pnpm native:artifacts:verify
+          LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare
+
+      - name: Cache public RAW fixtures
+        uses: actions/cache@v4
+        with:
+          path: packages/luma-raw-runtime/fixtures/.cache/public
+          key: ${{ runner.os }}-raw-fixtures-${{ hashFiles('packages/luma-raw-runtime/fixtures/public.lock.json') }}
+
+      - name: Fetch public RAW smoke fixture
+        env:
+          LUMAFORGE_FIXTURE_MIRROR: ${{ vars.LUMAFORGE_FIXTURE_MIRROR }}
+        run: pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-public
+
+      - name: Build packages
+        run: pnpm cli:build
+
+      - name: Test the native runtimes
+        run: |
+          pnpm --filter @lumaforge/luma-raw-runtime test:native-smoke
+          pnpm --filter @lumaforge/luma-jpeg-runtime test:native-smoke
+          pnpm --filter @lumaforge/luma-native-artifacts test
+
+      - name: Test runtime packages, render engine and look compiler
+        run: |
+          pnpm test:runtime
+          pnpm --filter @lumaforge/render-engine test
+          pnpm --filter @lumaforge/look-compiler test
+
+      - name: Test lmfg CLI and MCP server
+        env:
+          LMFG_REQUIRE_FIXTURE: '1'
+        run: pnpm test:cli
+
+      - name: Pack, install and ${{ inputs.publish && 'publish' || 'check' }}
+        run: node scripts/release/release.mjs ${{ inputs.publish && '--publish' || '' }}
+
+      - name: Upload the packed tarballs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-tarballs
+          path: release/
+          if-no-files-found: ignore

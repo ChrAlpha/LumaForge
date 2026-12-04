@@ -6,9 +6,9 @@ import { resolveAppAliases } from './scripts/build/app-aliases.mjs'
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 
-// The repository tooling project: the build, deploy, native-runtime, quality
-// and WebGPU harness scripts, the Vite and ESLint plugins and the browser
-// specs' support modules, in Node.
+// The repository tooling project: the build, deploy, native-runtime, quality,
+// release and WebGPU harness scripts, the Vite and ESLint plugins and the
+// browser specs' support modules, in Node.
 export default defineProject({
   root: ROOT,
   resolve: {

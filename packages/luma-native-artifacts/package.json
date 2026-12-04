@@ -4,6 +4,11 @@
   "version": "0.0.5",
   "description": "Prebuilt browser WebAssembly artifacts for LumaForge RAW and JPEG runtimes.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/luma-native-artifacts"
+  },
   "publishConfig": {
     "access": "public"
   },

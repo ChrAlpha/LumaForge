@@ -629,23 +629,34 @@ that records a geometry is refused (exit 2).
 
 ## Releasing
 
-1. Populate `packages/luma-native-artifacts` (see Install), fetch the public
-   RAW fixture with
-   `pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-public`, then run
-   `pnpm cli:build && LMFG_REQUIRE_FIXTURE=1 pnpm test:cli` (runs the CLI and
-   MCP suites; `LMFG_REQUIRE_FIXTURE=1` fails instead of skipping when the
-   fixture, the native artifacts, or the built packages are missing).
-2. `pnpm --filter @lumaforge/render-engine exec npm pack --dry-run`,
-   `pnpm --filter @lumaforge/lmfg-cli pack:dry-run`, and
-   `pnpm --filter @lumaforge/lmfg-mcp pack:dry-run` — all must succeed.
-3. Publish in dependency order: `@lumaforge/luma-native-artifacts`, then
-   `@lumaforge/luma-color-runtime`, `@lumaforge/luma-jpeg-runtime`, and
-   `@lumaforge/luma-raw-runtime`, then `@lumaforge/render-engine`, then
-   `@lumaforge/lmfg-cli`, then `@lumaforge/lmfg-mcp`. Each `workspace:*`
-   dependency publishes as that package's exact version, so it must be on the
-   registry first; each package's `CHANGELOG.md` names the versions it
-   requires. The `Publish` workflow (`.github/workflows/publish.yml`) defaults
-   to a dry run and publishes the three runtimes, the render engine, the CLI,
-   and the MCP server in that order. It does not publish
-   `@lumaforge/luma-native-artifacts`, and it prepares prebuilt native assets
-   from npm at that package's version, so publish the artifact package first.
+Releases run in CI, never from a workstation: the `Release` workflow
+(`.github/workflows/release.yml`) builds the RAW and JPEG native runtimes
+from their pinned sources, places them in `@lumaforge/luma-native-artifacts`,
+builds and tests every package against them, and then runs
+`scripts/release/release.mjs`, which:
+
+- plans the release: every public package in dependency order, each version
+  npm lacks to be published, and a refusal while any `CHANGELOG.md` has
+  entries under `## Unreleased`, a new version lacks its dated
+  `## <version> - YYYY-MM-DD` heading, or a `package.json` does not name
+  this repository and its directory (npm checks provenance against it);
+- packs each new version (`workspace:*` ranges become exact versions),
+  installs those tarballs with the versions npm already holds in a scratch
+  project, as a consumer gets them, checks that every file each manifest
+  points at is there, and runs the installed `lmfg` on the public RAW
+  fixture and the installed `lmfg-mcp`;
+- with `publish`, uploads each new version from its tested tarball with
+  provenance (`latest`, or `next` for a prerelease) and reads its integrity
+  back from npm; a rerun uploads only what is still missing.
+
+A release goes in this order:
+
+1. On a branch, a release commit sets each changed package's version and
+   turns its `## Unreleased` heading into the dated version heading.
+2. Dispatch `Release` on that branch without `publish`; it must pass.
+3. Dispatch it again with `publish`. npm trusted publishing authorizes the
+   upload, so each package must name this repository's `release.yml` as its
+   trusted publisher on npmjs.com.
+4. Run `Build` on the release commit (its prebuilt jobs fetch the new
+   `@lumaforge/luma-native-artifacts` version, which exists only now), then
+   merge it.

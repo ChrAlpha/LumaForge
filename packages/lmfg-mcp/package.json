@@ -5,6 +5,11 @@
   "private": false,
   "description": "MCP server exposing the lmfg RAW/LUT rendering CLI as tools.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/lmfg-mcp"
+  },
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",

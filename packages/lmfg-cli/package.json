@@ -5,6 +5,11 @@
   "private": false,
   "description": "Agent-friendly, reproducible RAW/LUT rendering CLI for LumaForge.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/lmfg-cli"
+  },
   "exports": {
     ".": {
       "types": "./dist/src/index.d.ts",

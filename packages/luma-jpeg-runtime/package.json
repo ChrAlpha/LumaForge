@@ -6,6 +6,11 @@
     "access": "public"
   },
   "description": "Bounded row-oriented JPEG encoder runtime for LumaForge.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/luma-jpeg-runtime"
+  },
   "sideEffects": [
     "./dist/*.worker.js"
   ],

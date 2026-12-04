@@ -7,6 +7,11 @@
   },
   "description": "Headless render engine for LumaForge — composes luma-color, luma-raw, and luma-jpeg runtimes. Runs in browser and Node.js.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/render-engine"
+  },
   "sideEffects": false,
   "exports": {
     "./export": {

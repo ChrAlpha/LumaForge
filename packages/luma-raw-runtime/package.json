@@ -7,6 +7,11 @@
   },
   "description": "Performance-first browser RAW runtime for LumaForge.",
   "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/luma-raw-runtime"
+  },
   "sideEffects": [
     "./dist/*.wasm",
     "./dist/*.worker.js"

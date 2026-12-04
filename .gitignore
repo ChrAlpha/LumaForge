@@ -20,3 +20,6 @@ stats.html
 tmp/
 test-results/
 playwright-report/
+
+# Tarballs `scripts/release/release.mjs` packs.
+/release/

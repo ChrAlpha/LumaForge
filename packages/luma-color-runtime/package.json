@@ -6,6 +6,11 @@
     "access": "public"
   },
   "description": "Pure TypeScript color transform contract runtime for LumaForge.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrAlpha/LumaForge.git",
+    "directory": "packages/luma-color-runtime"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
