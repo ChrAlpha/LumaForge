@@ -19,7 +19,11 @@ export function validateImageUpload(
     throw new Error('GPU_IMAGE_LAYOUT_INVALID')
 }
 
-/** Bound transient upload memory; WebGPU has no three-channel U16 format. */
+/**
+ * Bound transient upload memory; WebGPU has no three-channel U16 format. A
+ * staged texel is two little-endian words, as every target platform stores
+ * them: red and green, then blue and an opaque alpha.
+ */
 export function uploadRgb16(
   device: GPUDevice,
   texture: GPUTexture,
@@ -30,15 +34,18 @@ export function uploadRgb16(
     Math.max(1, Math.floor((4 * 1024 * 1024) / (input.width * 8))),
   )
   const staging = new Uint16Array(input.width * rows * 4)
+  const words = new Uint32Array(staging.buffer)
+  const samples = input.data
   for (let y = 0; y < input.height; y += rows) {
     const count = Math.min(rows, input.height - y)
-    for (let pixel = 0; pixel < input.width * count; pixel++) {
-      const source = (y * input.width + pixel) * 3
-      const target = pixel * 4
-      staging[target] = input.data[source]
-      staging[target + 1] = input.data[source + 1]
-      staging[target + 2] = input.data[source + 2]
-      staging[target + 3] = 65535
+    const end = input.width * count * 2
+    for (
+      let source = y * input.width * 3, target = 0;
+      target < end;
+      source += 3, target += 2
+    ) {
+      words[target] = samples[source] | (samples[source + 1] << 16)
+      words[target + 1] = samples[source + 2] | 0xFFFF0000
     }
     device.queue.writeTexture(
       { texture, origin: [0, y] },
@@ -75,6 +82,15 @@ export function decodeFloat16(bits: number): number {
   return sign * (1 + fraction / 1024) * 2 ** (exponent - 15)
 }
 
+let float16Table: Float32Array | null = null
+
+/** Every half-precision value by its bits; each is exact in float32. */
+function float16Values(): Float32Array {
+  return (float16Table ??= Float32Array.from({ length: 1 << 16 }, (_, bits) =>
+    decodeFloat16(bits),
+  ))
+}
+
 /** Readback is explicit and asynchronous; never part of an interactive frame. */
 export async function readFloat16Texture(
   device: GPUDevice,
@@ -103,12 +119,11 @@ export async function readFloat16Texture(
     scope.assertActive()
     const mapped = new Uint16Array(buffer.getMappedRange())
     const pixels = new Float32Array(width * height * 4)
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width * 4; x++) {
-        pixels[y * width * 4 + x] = decodeFloat16(
-          mapped[(y * bytesPerRow) / 2 + x],
-        )
-      }
+    const decoded = float16Values()
+    for (let y = 0, to = 0; y < height; y++) {
+      const row = (y * bytesPerRow) / 2
+      for (let x = 0; x < width * 4; x++, to++)
+        pixels[to] = decoded[mapped[row + x]]
     }
     return pixels
   } finally {
