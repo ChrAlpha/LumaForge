@@ -1,10 +1,7 @@
 import type { CubeFormat, Look } from '@lumaforge/luma-color-runtime'
-import {
-  fingerprintLook,
-  lookIdentity,
-} from '@lumaforge/render-engine/manifest'
 
 import { decodeArtifact, measureArtifact } from './compile'
+import { renderLookReference } from './reference'
 import { parseLookFidelityReport } from './report'
 import type { LookFidelityReport } from './report-schema'
 import { checkFidelityReproduction } from './reproduction'
@@ -62,6 +59,10 @@ export async function prepareArtifactVerification(
       const baseline = parsed?.report
       const acceptance = target.accepts(look)
       if (!acceptance.accepted) throw new Error(acceptance.message)
+      const reference = renderLookReference(
+        look,
+        baseline?.reference.intensity ?? 1,
+      )
       // Resampling is a fact about a fit. Reproduce it only for the same
       // artifact, look and target that the recorded fit describes.
       const knownFit =
@@ -69,9 +70,8 @@ export async function prepareArtifactVerification(
         baseline.artifact?.sha256 === decoded.identity.sha256 &&
         baseline.target.id === target.id &&
         baseline.target.version === target.version &&
-        baseline.look_sha256 === fingerprintLook(lookIdentity(look))
-      const report = measureArtifact(look, target, decoded, {
-        intensity: baseline?.reference.intensity ?? 1,
+        baseline.look_sha256 === reference.look_sha256
+      const report = measureArtifact(look, target, decoded, reference, {
         knownFit,
       })
       return {

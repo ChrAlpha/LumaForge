@@ -5,6 +5,7 @@ import { version as engineVersion } from '../../render-engine/package.json'
 import { version as compilerVersion } from '../package.json'
 import { canonicalDigest } from './canonical-digest'
 import type { TargetModelRef } from './fidelity-layer'
+import type { LookReference } from './reference'
 import { renderLookReference } from './reference'
 import type { LookFidelityReport } from './report-schema'
 import { METRIC, reportSchema } from './report-schema'
@@ -48,10 +49,17 @@ function requiredLabels(
 export function measureLookFidelity(
   input: LookFidelityInput,
 ): LookFidelityReport {
-  const { reference, look_sha256, test_set, encodedSrgb } = renderLookReference(
-    input.look,
-    input.intensity,
+  return measureAgainstReference(
+    renderLookReference(input.look, input.intensity),
+    input,
   )
+}
+
+/** Measure candidate layers against the reference rendered for their look and intensity. */
+export function measureAgainstReference(
+  { reference, look_sha256, test_set, encodedSrgb }: LookReference,
+  input: Omit<LookFidelityInput, 'look' | 'intensity'>,
+): LookFidelityReport {
   const encoding = input.encoding && measureBand(encodedSrgb, input.encoding)
   const pipeline = input.pipeline && {
     ...measureBand(encodedSrgb, input.pipeline.encodedSrgb),

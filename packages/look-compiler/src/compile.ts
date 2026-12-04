@@ -3,7 +3,9 @@ import { LOOK_INTENSITY_BOUNDS } from '@lumaforge/luma-color-runtime'
 import { IdentifiedLook, sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import type { ExactEligibility, TargetModelRef } from './fidelity-layer'
-import { measureLookFidelity } from './report'
+import type { LookReference } from './reference'
+import { renderLookReference } from './reference'
+import { measureAgainstReference, measureLookFidelity } from './report'
 import type { CompileTargetId, LookFidelityReport } from './report-schema'
 import type { LookTestSet } from './test-set'
 import { copyLookTestSet } from './test-set'
@@ -177,7 +179,7 @@ export async function decodeArtifact<Params>(
   }
 }
 
-/** Every model pass measures the same decoded bytes and artifact identity. */
+/** Every model pass measures the same decoded bytes and artifact identity against one reference. */
 export function measureArtifact<Params, Mode extends string>(
   look: Look,
   target: CompileTarget<Params, Mode>,
@@ -185,21 +187,20 @@ export function measureArtifact<Params, Mode extends string>(
     params: Params
     identity: NonNullable<LookFidelityReport['artifact']>
   },
-  { intensity, knownFit }: { intensity: number; knownFit: boolean },
+  reference: LookReference,
+  { knownFit }: { knownFit: boolean },
 ): LookFidelityReport {
   const { params, identity: artifact } = decoded
   const { options, eligibility } = target.describe(
     params,
     look,
-    knownFit ? intensity : undefined,
+    knownFit ? reference.reference.intensity : undefined,
   )
   const samples = copyLookTestSet()
   const model = modelForLook(target, look)
   const artifactLabels = target.labels(params, look)
   const reports = target.interpolations.map((mode) =>
-    measureLookFidelity({
-      look,
-      intensity,
+    measureAgainstReference(reference, {
       artifact,
       target: { id: target.id, version: target.version, options },
       exact_eligibility: eligibility,
@@ -279,10 +280,13 @@ export async function compileLook<Params, Mode extends string>(
   signal?.throwIfAborted()
   const bytes = target.encode(params, options.title)
   const decoded = await decodeArtifact(bytes, target.decode)
-  const report = measureArtifact(snapshot, target, decoded, {
-    intensity,
-    knownFit: true,
-  })
+  const report = measureArtifact(
+    snapshot,
+    target,
+    decoded,
+    renderLookReference(snapshot, intensity),
+    { knownFit: true },
+  )
   if (report.verdict === 'refused')
     return {
       report,

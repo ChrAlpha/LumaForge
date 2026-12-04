@@ -12,6 +12,8 @@ import {
 
 import { referenceRows, testSetIdentity } from './test-set'
 
+export type LookReference = ReturnType<typeof renderLookReference>
+
 /** The export graph's continuous encoded SDR signal on the fixed set. Each render owns its band. */
 export function renderLookReference(look: Look, intensity: number) {
   if (
