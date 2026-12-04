@@ -7,6 +7,15 @@ import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 type OpfsStorage = Pick<StorageManager, 'getDirectory'>
 
+/**
+ * A file handle that renames itself within its directory. Every browser the
+ * build targets (Chrome 111, Firefox 114, Safari 16.4) has `move()` on OPFS
+ * files; the DOM types do not declare it yet.
+ */
+type RenamableFileHandle = FileSystemFileHandle & {
+  move: (newName: string) => Promise<void>
+}
+
 export const OPFS_EXPORTS_DIRECTORY = '.lumaforge-exports'
 export const OPFS_ACTIVE_DIRECTORY = 'active'
 const DEFAULT_OPFS_OUTPUT_FILE = 'output.jpg'
@@ -70,12 +79,12 @@ async function removeOpfsEntryIfExists(
 async function writeOpfsFile(
   directory: FileSystemDirectoryHandle,
   name: string,
-  data: Blob | Uint8Array<ArrayBuffer> | string,
+  data: string,
 ) {
   const fileHandle = await directory.getFileHandle(name, { create: true })
   const writable = await fileHandle.createWritable()
   try {
-    await writable.write(data instanceof Blob ? await data.arrayBuffer() : data)
+    await writable.write(data)
     await writable.close()
   } catch (error) {
     try {
@@ -118,9 +127,9 @@ export async function createOpfsOutputWritable(
   await removeOpfsEntryIfExists(exportDirectory, finalizedFileName)
   await removeOpfsEntryIfExists(exportDirectory, outputFileName)
 
-  const fileHandle = await exportDirectory.getFileHandle(tempFileName, {
+  const fileHandle = (await exportDirectory.getFileHandle(tempFileName, {
     create: true,
-  })
+  })) as RenamableFileHandle
   const writable = await fileHandle.createWritable()
   let state: 'open' | 'closed' | 'aborted' = 'open'
 
@@ -140,11 +149,12 @@ export async function createOpfsOutputWritable(
       try {
         await writable.close()
         const tempFile = await fileHandle.getFile()
-        // The publish step already loads the finalized bytes once; hashing
-        // them here records the output identity without a second read.
         const bytes = new Uint8Array(await tempFile.arrayBuffer())
         const sha256 = (options.hash ?? sha256Hex)(bytes)
-        await writeOpfsFile(exportDirectory, outputFileName, bytes)
+        // Publishing renames the closed temp file: its bytes are never
+        // written a second time. The marker follows, so a reader never finds
+        // a marker without its whole output.
+        await fileHandle.move(outputFileName)
         await writeOpfsFile(
           exportDirectory,
           finalizedFileName,
@@ -156,7 +166,6 @@ export async function createOpfsOutputWritable(
             finalizedAt: new Date().toISOString(),
           }),
         )
-        await removeOpfsEntryIfExists(exportDirectory, tempFileName)
         state = 'closed'
         return { byteLength: bytes.byteLength, sha256 }
       } catch (error) {

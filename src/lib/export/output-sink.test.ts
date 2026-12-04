@@ -16,6 +16,8 @@ const TAB_PATH = `/.lumaforge-exports/active/${TAB_DIRECTORY}`
 
 function createMemoryOpfsStorage() {
   const files = new Map<string, Blob>()
+  /** Every path a writable closed onto, in order. */
+  const written: string[] = []
 
   function createBlob(parts: BlobPart[]) {
     const blob = new Blob(parts, { type: 'image/jpeg' })
@@ -75,6 +77,7 @@ function createMemoryOpfsStorage() {
               },
               async close() {
                 files.set(filePath, createBlob(chunks))
+                written.push(filePath)
               },
             } as FileSystemWritableFileStream
           },
@@ -83,7 +86,13 @@ function createMemoryOpfsStorage() {
               files.get(filePath) ?? new File([], name, { type: 'image/jpeg' })
             )
           },
-        } as FileSystemFileHandle
+          async move(newName: string) {
+            const file = files.get(filePath)
+            if (!file) throw new Error(`missing-file:${filePath}`)
+            files.delete(filePath)
+            files.set(`${path}/${newName}`, file)
+          },
+        } as unknown as FileSystemFileHandle
       },
       async removeEntry(name: string) {
         files.delete(`${path}/${name}`)
@@ -96,6 +105,7 @@ function createMemoryOpfsStorage() {
       getDirectory: async () => createDirectory(''),
     } as Pick<StorageManager, 'getDirectory'>,
     files,
+    written,
   }
 }
 
@@ -177,7 +187,7 @@ describe('export output sink', () => {
   })
 
   it('publishes OPFS output only after a finalized temp write', async () => {
-    const { storage, files } = createMemoryOpfsStorage()
+    const { storage, files, written } = createMemoryOpfsStorage()
     const writable = await createOpfsOutputWritable({
       tabDirectory: TAB_DIRECTORY,
       exportId: 'export-opfs-finalized',
@@ -204,6 +214,15 @@ describe('export output sink', () => {
       `${TAB_PATH}/export-opfs-finalized/output.jpg`,
       `${TAB_PATH}/export-opfs-finalized/output.jpg.finalized.json`,
     ])
+    // The temp file is renamed into place, not written a second time, and
+    // the marker is written after it.
+    expect(written).toEqual([
+      `${TAB_PATH}/export-opfs-finalized/output.jpg.tmp`,
+      `${TAB_PATH}/export-opfs-finalized/output.jpg.finalized.json`,
+    ])
+    await expect(
+      files.get(`${TAB_PATH}/export-opfs-finalized/output.jpg`)!.arrayBuffer(),
+    ).resolves.toEqual(new Uint8Array([1, 2, 3]).buffer)
   })
 
   it('removes OPFS temp output after abort without publishing final output', async () => {

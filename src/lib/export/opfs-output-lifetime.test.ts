@@ -86,6 +86,12 @@ function createMemoryOpfs(clock: () => number = () => NOW) {
           },
         } as unknown as File
       },
+      async move(newName: string) {
+        const node = parent.children.get(name)
+        if (node?.kind !== 'file') throw domError('NotFoundError', path)
+        parent.children.delete(name)
+        parent.children.set(newName, node)
+      },
       async createWritable() {
         const chunks: Uint8Array[] = []
         return {
