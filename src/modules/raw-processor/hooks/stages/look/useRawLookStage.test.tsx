@@ -499,18 +499,21 @@ async function renderAuthoring() {
   if (opening.kind !== 'open') throw new Error(opening.kind)
   const library = opening.library
   onTestFinished(() => library.close())
-  const resolves: Array<() => void> = []
-  const keeps: Array<() => void> = []
+  const resolves: Array<() => Promise<unknown>> = []
+  const keeps: Array<() => Promise<unknown>> = []
   const waited =
     <Args extends unknown[], Result>(
-      queue: Array<() => void>,
+      queue: Array<() => Promise<unknown>>,
       run: (...args: Args) => Promise<Result>,
     ) =>
-    async (...args: Args) => {
+    (...args: Args) => {
       const { released, release } = hold()
-      queue.push(release)
-      await released
-      return run(...args)
+      const settled = released.then(() => run(...args))
+      queue.push(() => {
+        release()
+        return settled
+      })
+      return settled
     }
   const looks: LookAccess = {
     engine: { ...engine, ingest: waited(resolves, engine.ingest) },
@@ -540,9 +543,11 @@ async function renderAuthoring() {
     return { stage, editor }
   })
   /** Let the oldest waiting resolve or Keep run, and settle what follows. */
-  const release = async (queue: Array<() => void>) => {
+  const release = async (queue: Array<() => Promise<unknown>>) => {
     await waitFor(() => expect(queue.length).toBeGreaterThan(0))
-    await act(async () => queue.shift()!())
+    await act(async () => {
+      await queue.shift()!()
+    })
   }
   return {
     hook,

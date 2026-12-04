@@ -1496,6 +1496,12 @@ describe('useRawWorkflow', () => {
         const { result, counted } = renderCounted()
         // Sealing hashes the source RAW, whose bytes wait for the gate.
         const source = new File(['raw'], 'frame.ARW')
+        Object.defineProperty(source, 'arrayBuffer', {
+          value: async () => {
+            await gate.promise
+            return new TextEncoder().encode('raw').buffer
+          },
+        })
         Object.defineProperty(source, 'stream', {
           value: () =>
             new ReadableStream<Uint8Array>({
