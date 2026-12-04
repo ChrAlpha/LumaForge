@@ -1,0 +1,61 @@
+name: Build native runtimes
+description: Builds the RAW and JPEG WebAssembly runtimes from their pinned sources with the pinned Emscripten SDK, and verifies them.
+
+runs:
+  using: composite
+  steps:
+    - name: Install native build tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y autoconf automake libtool pkg-config
+
+    # The native sources lock names the same version.
+    - name: Pin Emscripten SDK
+      shell: bash
+      run: |
+        echo "EMSDK_VERSION=5.0.6" >> "$GITHUB_ENV"
+        echo "EMSDK_REF=948c31acd3f369a5da276e33ab2ed57108c165e5" >> "$GITHUB_ENV"
+
+    - name: Cache Emscripten SDK
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/lumaforge-emsdk
+        key: ${{ runner.os }}-${{ runner.arch }}-emsdk-${{ env.EMSDK_VERSION }}-${{ env.EMSDK_REF }}
+
+    - name: Install Emscripten SDK
+      shell: bash
+      run: |
+        if [ ! -d "$HOME/.cache/lumaforge-emsdk/.git" ]; then
+          rm -rf "$HOME/.cache/lumaforge-emsdk"
+          git clone https://github.com/emscripten-core/emsdk.git "$HOME/.cache/lumaforge-emsdk"
+        fi
+        cd "$HOME/.cache/lumaforge-emsdk"
+        git fetch --tags --force origin
+        git reset --hard "$EMSDK_REF"
+        ./emsdk install "$EMSDK_VERSION"
+        ./emsdk activate "$EMSDK_VERSION"
+
+    - name: Native build diagnostics
+      shell: bash
+      run: |
+        . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
+        node --version
+        pnpm --version
+        emcc --version | head -n 1
+        node packages/luma-raw-runtime/native/scripts/fetch-sources.mjs
+        node packages/luma-jpeg-runtime/native/scripts/fetch-sources.mjs
+
+    - name: Build and verify native RAW runtime
+      shell: bash
+      run: |
+        . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
+        pnpm --filter @lumaforge/luma-raw-runtime build:native
+        pnpm --filter @lumaforge/luma-raw-runtime native:verify
+
+    - name: Build and verify native JPEG runtime
+      shell: bash
+      run: |
+        . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
+        pnpm --filter @lumaforge/luma-jpeg-runtime build:native
+        pnpm --filter @lumaforge/luma-jpeg-runtime native:verify

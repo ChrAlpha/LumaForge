@@ -220,6 +220,8 @@ it('selects the jobs that check each kind of change', () => {
     // The cli job derives the landing's renders and facts again.
     ['src/modules/landing/assets/landing-renders.json', ['app', 'cli', 'parity']],
     ['scripts/landing/derive-landing-renders.mjs', ['cli']],
+    // The tooling project of `pnpm test:app` runs the release script's tests.
+    ['scripts/release/release.mjs', ['app']],
     ['packages/luma-raw-runtime/fixtures/public.lock.json', ['app', 'cli', 'runtime']],
     ['docs/README.md', []],
   ]) {

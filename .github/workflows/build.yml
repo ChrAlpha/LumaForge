@@ -56,7 +56,7 @@ jobs:
           }
 
           force_all='^(\.github/workflows/build\.yml|\.node-version|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^\.github/actions/'
-          app_paths='^(src/|tests/browser/|scripts/(build|deploy|native-runtime|quality|webgpu)/|plugins/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|packages/render-engine/|public/|index\.html|deploy\.config\.mjs|playwright\.config\.ts|vite\.config\.ts|vitest.*\.config\.ts|tsconfig.*|eslint.*)'
+          app_paths='^(src/|tests/browser/|scripts/(build|deploy|native-runtime|quality|release|webgpu)/|plugins/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|packages/render-engine/|public/|index\.html|deploy\.config\.mjs|playwright\.config\.ts|vite\.config\.ts|vitest.*\.config\.ts|tsconfig.*|eslint.*)'
           runtime_paths='^(packages/look-compiler/|packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
           webgpu_paths='^(src/lib/webgpu/|packages/look-compiler/src/(targets/adobe-|testing/adobe-xmp-vector\.ts)|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
@@ -265,59 +265,14 @@ jobs:
     if: ${{ needs.changes.outputs.native == 'true' }}
     runs-on: ubuntu-26.04
 
-    env:
-      EMSDK_VERSION: 5.0.6
-      EMSDK_REF: 948c31acd3f369a5da276e33ab2ed57108c165e5
-
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup pnpm, Node.js and dependencies
         uses: ./.github/actions/setup
 
-      - name: Install native build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y autoconf automake libtool pkg-config
-
-      - name: Cache Emscripten SDK
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/lumaforge-emsdk
-          key: ${{ runner.os }}-${{ runner.arch }}-emsdk-${{ env.EMSDK_VERSION }}-${{ env.EMSDK_REF }}
-
-      - name: Install Emscripten SDK
-        run: |
-          if [ ! -d "$HOME/.cache/lumaforge-emsdk/.git" ]; then
-            rm -rf "$HOME/.cache/lumaforge-emsdk"
-            git clone https://github.com/emscripten-core/emsdk.git "$HOME/.cache/lumaforge-emsdk"
-          fi
-          cd "$HOME/.cache/lumaforge-emsdk"
-          git fetch --tags --force origin
-          git reset --hard "$EMSDK_REF"
-          ./emsdk install "$EMSDK_VERSION"
-          ./emsdk activate "$EMSDK_VERSION"
-
-      - name: Native build diagnostics
-        run: |
-          . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
-          node --version
-          pnpm --version
-          emcc --version | head -n 1
-          node packages/luma-raw-runtime/native/scripts/fetch-sources.mjs
-          node packages/luma-jpeg-runtime/native/scripts/fetch-sources.mjs
-
-      - name: Build and verify native RAW runtime
-        run: |
-          . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
-          pnpm --filter @lumaforge/luma-raw-runtime build:native
-          pnpm --filter @lumaforge/luma-raw-runtime native:verify
-
-      - name: Build and verify native JPEG runtime
-        run: |
-          . "$HOME/.cache/lumaforge-emsdk/emsdk_env.sh"
-          pnpm --filter @lumaforge/luma-jpeg-runtime build:native
-          pnpm --filter @lumaforge/luma-jpeg-runtime native:verify
+      - name: Build and verify native runtimes
+        uses: ./.github/actions/native-build
 
       - name: Smoke test CI-built native JPEG runtime
         run: pnpm --filter @lumaforge/luma-jpeg-runtime test:native-smoke

@@ -1,0 +1,317 @@
+// Releases the public workspace packages from what this checkout builds:
+// plans the release, packs every public package, installs the tarballs in a
+// scratch project and runs the CLI and the MCP server from it, and with
+// `--publish` uploads each version npm lacks, in dependency order, from its
+// tested tarball.
+//
+//   node scripts/release/release.mjs            everything but the upload
+//   node scripts/release/release.mjs --publish  uploads what npm lacks
+//
+// Run it after the packages are built and tested (the Release workflow does
+// both). A release refuses while any package has entries under Unreleased:
+// the release commit moves them under dated version headings, so every
+// published version says what it holds and depends on released versions.
+import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import { promisify } from 'node:util'
+
+import {
+  fixtureCachePath,
+  readFixtureLock,
+  selectFixtures,
+} from '../../packages/luma-raw-runtime/fixtures/scripts/fixture-registry.mjs'
+
+const run = promisify(execFile)
+const root = path.resolve(import.meta.dirname, '../..')
+
+/** Every workspace package under `packages/`, with its workspace dependencies. */
+export async function readWorkspacePackages(rootDir = root) {
+  const packagesDir = path.join(rootDir, 'packages')
+  const packages = []
+  for (const entry of await readdir(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const dir = path.join(packagesDir, entry.name)
+    let manifest
+    try {
+      manifest = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'))
+    } catch {
+      continue
+    }
+    packages.push({
+      dir,
+      name: manifest.name,
+      version: manifest.version,
+      private: manifest.private === true,
+      // What a consumer installs; a dev dependency is bundled or unused.
+      dependencies: Object.keys(manifest.dependencies ?? {}).filter((name) =>
+        String(manifest.dependencies[name]).startsWith('workspace:'),
+      ),
+    })
+  }
+  return packages
+}
+
+/** The public packages, each after the workspace packages it depends on. */
+export function releaseOrder(packages) {
+  const byName = new Map(packages.map((entry) => [entry.name, entry]))
+  const order = []
+  const state = new Map()
+  const visit = (entry) => {
+    if (state.get(entry.name) === 'done') return
+    if (state.get(entry.name) === 'visiting')
+      throw new Error(`Workspace dependency cycle through ${entry.name}.`)
+    state.set(entry.name, 'visiting')
+    for (const name of entry.dependencies) visit(byName.get(name))
+    state.set(entry.name, 'done')
+    order.push(entry)
+  }
+  for (const entry of [...packages].sort((a, b) => a.name.localeCompare(b.name)))
+    if (!entry.private) visit(entry)
+  return order.filter((entry) => !entry.private)
+}
+
+/** The lines under a CHANGELOG's `## Unreleased` heading, up to the next one. */
+export function unreleasedEntries(changelog) {
+  const lines = changelog.split('\n')
+  const start = lines.findIndex((line) => line.trim() === '## Unreleased')
+  if (start < 0) return []
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '))
+  return lines
+    .slice(start + 1, end < 0 ? undefined : end)
+    .filter((line) => line.trim() !== '')
+}
+
+export function hasVersionHeading(changelog, version) {
+  const escaped = version.replaceAll('.', '\\.')
+  return new RegExp(`^## ${escaped} - \\d{4}-\\d{2}-\\d{2}$`, 'm').test(changelog)
+}
+
+/** A prerelease goes out as `next`, so `latest` stays on a release. */
+export function distTag(version) {
+  return version.includes('-') ? 'next' : 'latest'
+}
+
+/**
+ * What the release publishes and why it would refuse. `published(name,
+ * version)` answers whether npm holds that version.
+ */
+export async function planRelease(packages, { readChangelog, published }) {
+  const order = releaseOrder(packages)
+  const byName = new Map(packages.map((entry) => [entry.name, entry]))
+  const refusals = []
+  const entries = []
+  for (const entry of order) {
+    const changelog = await readChangelog(entry)
+    const unreleased = unreleasedEntries(changelog)
+    if (unreleased.length > 0)
+      refusals.push(`${entry.name}: its CHANGELOG has entries under Unreleased.`)
+    const publish = !(await published(entry.name, entry.version))
+    if (publish && !hasVersionHeading(changelog, entry.version))
+      refusals.push(
+        `${entry.name} ${entry.version}: its CHANGELOG has no dated heading for this version.`,
+      )
+    for (const name of entry.dependencies)
+      if (byName.get(name).private)
+        refusals.push(`${entry.name}: depends on the private package ${name}.`)
+    entries.push({ ...entry, publish })
+  }
+  return { entries, refusals }
+}
+
+export function integrityOf(bytes) {
+  return `sha512-${createHash('sha512').update(bytes).digest('base64')}`
+}
+
+/**
+ * Uploads each planned version in order. A version whose integrity the
+ * registry already reports as the packed one is there (a rerun after a lost
+ * answer); after every upload, answered or not, the registry must report the
+ * packed integrity.
+ */
+export async function publishEntries(entries, { upload, registryIntegrity, log }) {
+  for (const entry of entries.filter((candidate) => candidate.publish)) {
+    const before = await registryIntegrity(entry.name, entry.version)
+    if (before === entry.integrity) {
+      log(`${entry.name} ${entry.version}: already on npm with the packed bytes.`)
+      continue
+    }
+    if (before !== null)
+      throw new Error(
+        `${entry.name} ${entry.version}: npm holds other bytes for this version.`,
+      )
+    let failure = null
+    try {
+      await upload(entry)
+    } catch (error) {
+      failure = error
+    }
+    const after = await registryIntegrity(entry.name, entry.version)
+    if (after !== entry.integrity)
+      throw new Error(
+        `${entry.name} ${entry.version}: npm reports ${after ?? 'no version'} after the upload, not the packed ${entry.integrity}.`,
+        { cause: failure ?? undefined },
+      )
+    log(`${entry.name} ${entry.version}: published and read back.`)
+  }
+}
+
+/** The integrity npm reports for a version, or null when it has none. */
+async function npmIntegrity(name, version) {
+  try {
+    const { stdout } = await run('npm', ['view', `${name}@${version}`, 'dist.integrity', '--json'])
+    return stdout.trim() ? JSON.parse(stdout) : null
+  } catch (error) {
+    if (/E404|is not in this registry/.test(`${error.stdout}${error.stderr}`)) return null
+    throw error
+  }
+}
+
+async function pack(entry, destination) {
+  await run('pnpm', ['pack', '--pack-destination', destination], { cwd: entry.dir })
+  const filename = `${entry.name.replace('@', '').replace('/', '-')}-${entry.version}.tgz`
+  const tarball = path.join(destination, filename)
+  return { tarball, integrity: integrityOf(await readFile(tarball)) }
+}
+
+/** Starts the installed MCP server and asks it for its tools. */
+async function askMcpServer(bin, cwd) {
+  const child = spawn(process.execPath, [bin], { cwd, stdio: ['pipe', 'pipe', 'inherit'] })
+  const replies = []
+  let buffer = ''
+  const answered = new Promise((resolve, reject) => {
+    child.on('error', reject)
+    child.on('exit', (code) => reject(new Error(`lmfg-mcp exited with ${code}.`)))
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk
+      const lines = buffer.split('\n')
+      buffer = lines.pop()
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const message = JSON.parse(line)
+        replies.push(message)
+        if (message.id === 2) resolve(message)
+      }
+    })
+  })
+  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`)
+  send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'lumaforge-release', version: '0' },
+    },
+  })
+  send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+  send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+  const timer = setTimeout(() => child.kill(), 60_000)
+  try {
+    const tools = await answered
+    if (!replies[0]?.result?.serverInfo) throw new Error('lmfg-mcp did not initialize.')
+    if (!(tools.result?.tools?.length > 0)) throw new Error('lmfg-mcp listed no tools.')
+    return tools.result.tools.length
+  } finally {
+    clearTimeout(timer)
+    child.removeAllListeners('exit')
+    child.kill()
+  }
+}
+
+/** Installs the tarballs in a scratch project and runs what they install. */
+async function installAndRun(entries, log) {
+  const project = await mkdtemp(path.join(tmpdir(), 'lumaforge-release-'))
+  try {
+    await writeFile(
+      path.join(project, 'package.json'),
+      `${JSON.stringify({ name: 'lumaforge-release-check', private: true, type: 'module' })}\n`,
+    )
+    await run('npm', ['install', '--no-audit', '--no-fund', ...entries.map((entry) => entry.tarball)], {
+      cwd: project,
+      maxBuffer: 64 * 1024 * 1024,
+    })
+    // Every package must come from its tarball, never from the registry.
+    const installed = JSON.parse(await readFile(path.join(project, 'package-lock.json'), 'utf8'))
+    for (const entry of entries) {
+      const resolved = installed.packages[`node_modules/${entry.name}`]?.resolved ?? ''
+      if (!resolved.startsWith('file:'))
+        throw new Error(`${entry.name} installed from ${resolved || 'nowhere'}, not its tarball.`)
+    }
+    const modules = path.join(project, 'node_modules', '@lumaforge')
+    const lmfgBin = path.join(modules, 'lmfg-cli', 'bin', 'lmfg.mjs')
+    const workspace = path.join(project, '.lmfg')
+    const lmfg = async (...args) => {
+      const { stdout } = await run(process.execPath, [lmfgBin, '--workspace', workspace, '--quiet', ...args], {
+        cwd: project,
+        maxBuffer: 64 * 1024 * 1024,
+      })
+      const envelope = JSON.parse(stdout)
+      if (!envelope.ok) throw new Error(`lmfg ${args.slice(0, 2).join(' ')}: ${stdout}`)
+      return envelope.result
+    }
+    const fixturesDir = path.join(root, 'packages/luma-raw-runtime/fixtures')
+    const lock = await readFixtureLock(path.join(fixturesDir, 'public.lock.json'))
+    const [fixture] = selectFixtures(lock.fixtures, { purpose: 'ci-smoke' })
+    const source = fixtureCachePath(fixturesDir, fixture)
+    await lmfg('capabilities')
+    await lmfg('inspect', source)
+    const session = await lmfg('session', 'init', '--source', source)
+    await lmfg('--session', session.id, 'render', 'preview', '--max-pixels', '200000')
+    log(`installed lmfg renders ${fixture.file}`)
+    const tools = await askMcpServer(path.join(modules, 'lmfg-mcp', 'bin', 'lmfg-mcp.mjs'), project)
+    log(`installed lmfg-mcp lists ${tools} tools`)
+  } finally {
+    await rm(project, { recursive: true, force: true })
+  }
+}
+
+async function main() {
+  const publishing = process.argv.includes('--publish')
+  const log = (line) => console.log(line)
+  const packages = await readWorkspacePackages()
+  const plan = await planRelease(packages, {
+    readChangelog: (entry) => readFile(path.join(entry.dir, 'CHANGELOG.md'), 'utf8'),
+    published: async (name, version) => (await npmIntegrity(name, version)) !== null,
+  })
+  for (const entry of plan.entries)
+    log(`${entry.name} ${entry.version}: ${entry.publish ? `to publish under ${distTag(entry.version)}` : 'on npm'}`)
+  if (plan.refusals.length > 0) {
+    for (const refusal of plan.refusals) console.error(refusal)
+    throw new Error('The release is refused.')
+  }
+
+  const destination = path.join(root, 'release')
+  await rm(destination, { recursive: true, force: true })
+  await mkdir(destination, { recursive: true })
+  const entries = []
+  for (const entry of plan.entries) entries.push({ ...entry, ...(await pack(entry, destination)) })
+  for (const entry of entries) log(`${path.basename(entry.tarball)} ${entry.integrity}`)
+  await installAndRun(entries, log)
+
+  if (!publishing) {
+    log('Dry run: nothing uploaded.')
+    return
+  }
+  await publishEntries(entries, {
+    log,
+    registryIntegrity: npmIntegrity,
+    upload: (entry) =>
+      run('npm', ['publish', entry.tarball, '--access', 'public', '--provenance', '--tag', distTag(entry.version)], {
+        maxBuffer: 64 * 1024 * 1024,
+      }),
+  })
+}
+
+if (import.meta.main) {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error)
+    process.exitCode = 1
+  }
+}
