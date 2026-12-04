@@ -3,8 +3,8 @@
 # LUT and Export FAQ
 
 This page explains the choices that most often confuse hobbyist RAW users:
-which LUT contract to pick, why export can be unavailable, and what browser
-support to expect.
+which LUT contract to pick, why export can be unavailable, what a compiled
+file's verdict means, and what browser support to expect.
 
 ## What Is A LUT Contract?
 
@@ -19,6 +19,9 @@ The contract tells LumaForge two things:
 
 Without that information, the same LUT can look flat, too contrasty, too
 saturated, or simply wrong.
+
+A Camera Raw `.xmp` profile and a LumaForge `.json` recipe fix their own
+contract, so only a `.cube` LUT asks for one.
 
 ## Which Contract Should I Pick?
 
@@ -118,8 +121,9 @@ adjusted scene without a LUT; with a creative LUT whose output is camera log,
 that LUT's output decoded back to scene light and mixed in at the look
 strength; with a LUT whose output is PQ or HLG, that signal's light on the
 reference display, mixed in the same way, while the SDR JPEG carries the
-same light rolled off as described above. Rec.709 and sRGB outputs have no
-HDR rendition. For log outputs, only the scene-creative role defines one. These restrictions
+same light rolled off as described above. SDR display outputs such as
+Rec.709 and sRGB have no HDR rendition, and every Camera Raw profile and
+recipe has an SDR display output. For log outputs, only the scene-creative role defines one. These restrictions
 apply only to full-resolution HDR export. Turn off the gain map for a
 full-resolution SDR JPEG. An otherwise-ready HQ preview JPEG remains available.
 
@@ -138,11 +142,81 @@ uses a safer setting. That export starts from the beginning. LumaForge does not
 resume a partial file, does not ask you to reselect the source, and never
 exports on its own.
 
+## What Do The Compile Verdicts Mean?
+
+When you compile a kept look, LumaForge decodes the file it wrote and measures
+it against the look's reference render: the look as LumaForge's own export
+renders it, over a fixed, versioned test set of scene colors (grays, a lattice
+of colors, ColorChecker patches at three exposures, and highlights above
+white, with skin, sky and foliage colors marked). Each color's difference is a
+CIEDE2000 (ΔE00) value; p50 is the median and p95 the value 95% of the colors
+stay within. The verdict is the best row whose limits the file meets:
+
+| Verdict     | p50 limit | p95 limit | Grays, p95 limit | Skin, p95 limit | What you get               |
+| ----------- | --------- | --------- | ---------------- | --------------- | -------------------------- |
+| Exact       | 0.25      | 0.5       | 0.5              | 0.5             | The file                   |
+| Close       | 1         | 2         | 1.5              | 2               | The file                   |
+| Approximate | 2.5       | 6         | 4                | 5               | The file, once you confirm |
+
+A file beyond the Approximate limits is Refused: you get the reason and no
+file. Exact also needs every color within 1.5, and a file that keeps the
+look's own table, measured under a model taken from the target's
+specification; any other file within the Exact limits is Close.
+
+## Does The Compiled File Look The Same In The Camera?
+
+LumaForge measures the file through a model of how its target applies it, and
+names the model with the result. For a LUMIX file the model samples the table
+as the camera's V-Log/V-Gamut image reaches it, with both trilinear and
+tetrahedral interpolation, and counts the worse. For Camera Raw, a display look
+is measured as the DNG SDK evaluates a profile's table. Both models come from
+the format's specification (specified). Agreement with a LUMIX body or with
+Camera Raw itself has not been verified.
+
+The file holds the look at the strength you compiled it at, without your
+Adjust edits. In Camera Raw, the profile's Amount slider blends differently
+from LumaForge's strength unless the look is a display look in an sRGB table;
+the result says so when it applies.
+
+## Why Does A Look Measure Worse In Camera Raw?
+
+Camera Raw renders the photo with its own base before a profile's table sees
+it. A display look, one that reads a finished display image (a Rec.709/sRGB
+creative LUT, every recipe, a Camera Raw profile), can be reproduced on that
+image. Any other look, such as a camera-log or scene LUT, is measured under a
+simple model of Camera Raw's base that has not been verified (unverified). It
+can reach Close at best, and most such looks measure Approximate or Refused,
+because highlights above display white are gone before the table sees them.
+
+A look whose input is an HDR signal (PQ or HLG) is refused for both LUMIX and
+Camera Raw.
+
+## How Do I Get A LUMIX File Onto The Card?
+
+A LUMIX camera reads LUT files from the card's root under a name of one to
+eight letters or digits followed by `.CUBE`. LumaForge names the file that way
+from the look's title and claims the name for that file in this browser's
+library, so two different files never share a name: when the name is taken,
+part of it gives way to the start of the file's digest. The download already
+has that name; copy it to the card's root.
+
+In desktop Chromium-family browsers, such as Chrome and Edge, Write to card…
+writes it for you to the folder you pick. It never replaces a file there,
+moves to the next name when another file holds this one, reads the file back
+after writing, and warns when the folder has no DCIM folder, because the
+camera reads looks only from the card's root. Other browsers cannot write to a
+folder you pick, so they offer only the download.
+
 ## Does LumaForge Upload My Photo?
 
 No. The selected RAW file is processed in the browser. The normal workflow does
 not require an account, cloud upload, native helper, license activation, or local
 daemon.
+
+The looks you keep, their original files, and the reports of what you
+compiled from them stay in this browser's storage for this site. An online
+catalog is only downloaded from its address; your photo and your looks are not
+sent anywhere.
 
 A full-resolution JPEG may be written to the browser's private storage for this
 site while you deliver it. LumaForge removes it when you export again, reset,
@@ -162,10 +236,15 @@ and the browser's memory allow it.
 Mobile browsers are useful for experimentation and lighter files, but they are
 not the strongest target for large full-resolution RAW export.
 
+Keeping looks, compiling and verifying need the browser's storage for this
+site. When the browser cannot open it, a look you add lasts for this visit and
+Compile and Verify say they need the look library.
+
 ## Is This A Lightroom Or DaVinci Replacement?
 
 No. LumaForge is intentionally narrower. It is for finishing one RAW photo with a
-look or LUT and exporting a JPEG when the path is safe.
+look or LUT and exporting a JPEG when the path is safe, and for carrying a look
+to a LUMIX camera or Camera Raw with its fidelity measured.
 
 Use a full editor when you need catalogs, batch processing, masking, denoise,
 lens correction, node graphs, or detailed professional grading controls.

@@ -6,15 +6,31 @@ product
 
 ## Users
 
-LumaForge serves photographers, creators, and camera hobbyists who shoot RAW but do not want to live inside a professional grading suite for every photo.
-They usually want a convenient finished JPEG: one file in, a controlled look, a trustworthy comparison, and an export that does not require account setup, application installation, native helpers, license activation, or cloud upload.
+LumaForge serves photographers, creators, and camera hobbyists who shoot RAW and work with looks: camera looks, film recipes, LUTs they bought or made.
+They want to see a look on their own RAW photos, keep the looks they trust, and carry a look to where they shoot and edit, such as a LUMIX camera or Camera Raw.
+They want this without account setup, application installation, native helpers, license activation, or cloud upload, and they want to know how closely a camera or editor file reproduces the look before they rely on it.
 
-Secondary users are technically curious photographers who understand LUTs enough to bring their own `.cube` files, but not enough to want every color-management failure mode exposed as a free-form node graph.
+Secondary users are technically curious photographers and look authors who understand LUTs enough to bring their own `.cube` files or author a recipe, but not enough to want every color-management failure mode exposed as a free-form node graph.
+Agents and scripts reach the same looks through the `lmfg` CLI and the `lmfg-mcp` server.
 
 ## Product Purpose
 
-LumaForge is a browser-local RAW finishing lab.
-Its core promise is simple: make a RAW-to-LUT workflow feel safe, immediate, and portable while keeping the color contract explicit.
+LumaForge is the reference implementation and compiler for photographic looks.
+A look declares its input color domain, its SDR output, and its HDR rendition when its contract supports one.
+It has an identity hash, its provenance, and reference renders.
+
+Four verbs work the same way in the browser app, `lmfg`, and `lmfg-mcp`:
+
+- **Ingest** resolves a `.cube` LUT, a Camera Raw `.xmp` profile, or a LumaForge `.json` recipe into a look with a confirmed color contract.
+- **Apply** renders a RAW through scene-linear color and the look to a full-resolution SDR JPEG, or one that also carries an HDR gain map, recorded in a hashed render manifest.
+  Apply fails closed when the runtime cannot reproduce the declared pipeline.
+- **Compile** emits camera and editor files (a LUMIX `.CUBE`, a Camera Raw `.xmp` profile) and measures their fidelity against the look's reference render.
+  Each target labels or refuses its output by its fidelity thresholds.
+- **Verify** checks a camera or editor file against a look, against the report it was compiled under or measured afresh.
+  `lmfg` also verifies render manifests and replays recorded renders.
+
+The RAW lab (`/raw`) is where a look is applied in the browser: one RAW file, a preview, the look, a compare, and a full-resolution JPEG.
+It also holds the browser's look library, recipe authoring, compile, verify, and the delivery of a compiled file to a camera card.
 
 The product is not trying to replace DaVinci Resolve, Lightroom, Capture One, or a full RAW development cockpit.
 Professional tools are designed to obey the operator, even when gamma, log curve, gamut, and LUT output are mismatched.
@@ -22,9 +38,13 @@ LumaForge narrows the workflow so ordinary users can get a good straight-out res
 
 For camera-log LUTs, the product expectation is scene-referred preview and export: RAW enters a standard scene-linear space, is transformed into the LUT's declared input gamut and transfer, then returns through the declared output contract before final photo output.
 
-Success means a user can open the page on a modern browser, drop a single RAW file, see a useful preview quickly, pick a look from a LUT catalog (whose entries usually carry their own contract) or bring a `.cube` LUT with a declared contract, compare original and processed output, and export a full-resolution JPEG when the source and graph can be reproduced safely.
+Success means a user can open the lab in a modern browser and see the active look on a bundled reference scene before any photo is open.
+They can add a look file or try a catalog entry, confirm its contract, and keep the look in the browser's look library.
+They can drop a single RAW file, see a useful preview quickly, compare original and processed output, and export a full-resolution JPEG when the source and graph can be reproduced safely.
+They can compile a kept look for a LUMIX camera or Camera Raw, see how closely the file reproduces the look before taking it, write a LUMIX file to a card, and later verify a file against the look it came from.
+A look has the same identity in the browser and in `lmfg`, and a file compiled in Chromium has the bytes `lmfg` compiles.
 
-On a phone the same workflow stays photo-first rather than becoming a smaller desktop: the editing tools sit in a bottom dock, compare is a lens on the photo, Export is an action in the top bar, and the More menu offers only actions and facts that are real for the loaded file.
+On a phone the same workflow stays photo-first rather than becoming a smaller desktop: the editing tools sit in a bottom dock, compare is a lens on the photo, Export is an action in the top bar, the looks the user keeps open in a sheet over the photo, and the More menu offers only actions and facts that are real for the loaded file.
 An interrupted export is never resumed or restarted on its own; the next export the user starts simply takes a safer plan.
 
 ## Brand Personality
