@@ -1,7 +1,7 @@
 import type { RawRenderExposure } from '@lumaforge/luma-color-runtime'
 import { RAW_RENDER_EXPOSURE_SOURCES } from '@lumaforge/luma-color-runtime'
 
-import { sha256Hex } from '../manifest/streaming-sha256'
+import { platformSha256Hex, sha256Hex } from '../manifest/streaming-sha256'
 
 // A reference frame is one decoded RGB frame stored losslessly with what it
 // came from: the Uint16 samples the preview executors read, the RAW render
@@ -61,11 +61,13 @@ export type EncodeReferenceFrameInput = Omit<
   'schema' | 'frame_sha256'
 > & { data: Uint16Array }
 
+function sampleBytes(data: Uint16Array) {
+  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+}
+
 /** SHA-256 of the samples as little-endian Uint16 bytes (every target platform is little-endian). */
 export function referenceFrameSha256(data: Uint16Array): string {
-  return sha256Hex(
-    new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-  )
+  return sha256Hex(sampleBytes(data))
 }
 
 export async function encodeReferenceFrame(
@@ -80,7 +82,7 @@ export async function encodeReferenceFrame(
   const header: ReferenceFrameHeader = {
     schema: REFERENCE_FRAME_SCHEMA,
     ...fields,
-    frame_sha256: referenceFrameSha256(data),
+    frame_sha256: await platformSha256Hex(sampleBytes(data)),
   }
   const headerBytes = new TextEncoder().encode(JSON.stringify(header))
   const payload = await transform(
@@ -153,24 +155,33 @@ export async function decodeReferenceFrame(
     )
   }
   const data = fromPlanes(planes, header.width)
-  if (referenceFrameSha256(data) !== header.frame_sha256) {
+  if ((await platformSha256Hex(sampleBytes(data))) !== header.frame_sha256) {
     return refuse('frame-mismatch', 'The samples do not match frame_sha256.')
   }
   return { kind: 'frame', frame: { header, data } }
 }
 
-function predictor(data: Uint16Array, index: number, rowStride: number) {
-  if (index % rowStride >= CHANNELS) return data[index - CHANNELS]
-  return index >= rowStride ? data[index - rowStride] : 0
+function predictor(
+  data: Uint16Array,
+  index: number,
+  rowStart: number,
+  rowStride: number,
+) {
+  if (index - rowStart >= CHANNELS) return data[index - CHANNELS]
+  return rowStart > 0 ? data[index - rowStride] : 0
 }
 
 function toPlanes(data: Uint16Array, width: number): Uint8Array {
   const rowStride = width * CHANNELS
-  const planes = new Uint8Array(data.length * 2)
-  for (let index = 0; index < data.length; index++) {
-    const delta = (data[index] - predictor(data, index, rowStride)) & 0xFFFF
-    planes[index] = delta >> 8
-    planes[data.length + index] = delta & 0xFF
+  const count = data.length
+  const planes = new Uint8Array(count * 2)
+  for (let rowStart = 0; rowStart < count; rowStart += rowStride) {
+    for (let index = rowStart; index < rowStart + rowStride; index++) {
+      const delta =
+        (data[index] - predictor(data, index, rowStart, rowStride)) & 0xFFFF
+      planes[index] = delta >> 8
+      planes[count + index] = delta & 0xFF
+    }
   }
   return planes
 }
@@ -179,9 +190,12 @@ function fromPlanes(planes: Uint8Array, width: number): Uint16Array {
   const rowStride = width * CHANNELS
   const count = planes.length / 2
   const data = new Uint16Array(count)
-  for (let index = 0; index < count; index++) {
-    const delta = (planes[index] << 8) | planes[count + index]
-    data[index] = (predictor(data, index, rowStride) + delta) & 0xFFFF
+  for (let rowStart = 0; rowStart < count; rowStart += rowStride) {
+    for (let index = rowStart; index < rowStart + rowStride; index++) {
+      const delta = (planes[index] << 8) | planes[count + index]
+      data[index] =
+        (predictor(data, index, rowStart, rowStride) + delta) & 0xFFFF
+    }
   }
   return data
 }

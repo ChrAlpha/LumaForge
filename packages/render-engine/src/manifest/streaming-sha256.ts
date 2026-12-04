@@ -4,7 +4,9 @@
 // implementations that need to digest chunked writes without buffering the
 // full output (the OPFS path's whole reason for existing). Node sinks MAY
 // use `node:crypto.createHash('sha256')` directly for native speed; this
-// module is the universal fallback and the v1 reference.
+// module is the universal fallback and the v1 reference. Bytes already whole
+// in memory go through `platformSha256Hex`, which prefers the platform's
+// WebCrypto digest.
 //
 // Algorithm: FIPS PUB 180-4 §6.2 SHA-256.
 // JS arithmetic notes: every word stays a signed int32. Bitwise operators
@@ -267,4 +269,19 @@ export function createStreamingSha256(): StreamingSha256 {
  */
 export function sha256Hex(bytes: Uint8Array): string {
   return new Sha256Impl().update(bytes).digestHex()
+}
+
+/**
+ * SHA-256 of bytes already in memory, as lowercase hex: WebCrypto's native
+ * digest where the platform has it (browsers in secure contexts, Node), this
+ * module's otherwise. `subtle.digest` reads only the bytes the view covers.
+ */
+export async function platformSha256Hex(bytes: Uint8Array): Promise<string> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) return sha256Hex(bytes)
+  const digest = await subtle.digest(
+    'SHA-256',
+    bytes as Uint8Array<ArrayBuffer>,
+  )
+  return bytesToHex(new Uint8Array(digest))
 }

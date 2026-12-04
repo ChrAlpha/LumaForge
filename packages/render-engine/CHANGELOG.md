@@ -183,6 +183,11 @@ predates this file.
   tile instead of per pixel (Node 26, a 24 MP frame turned 3 degrees with
   keystone: 1.34 s before, 0.63 s after; that geometried export 1.24 times
   faster end to end).
+- `encodeReferenceFrame` and `decodeReferenceFrame` run about twice as fast
+  with the same bytes and samples: the predictor walks rows instead of
+  dividing per sample, and the frame digest is WebCrypto's where the
+  platform has it (Node 26, a 1000x600 frame: decode 48 ms before, 24 ms
+  after).
 
 ## 0.2.0 - 2026-10-12
 

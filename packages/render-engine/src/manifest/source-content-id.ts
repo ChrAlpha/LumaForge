@@ -6,10 +6,9 @@
 // produce different sha256 — the fixture test enforces this.
 //
 // Implementation:
-//   - Use `crypto.subtle.digest('SHA-256', bytes)` when available (modern
-//     browsers and Node 18+).
-//   - Fall back to the pure-JS streaming SHA-256 (`./streaming-sha256.ts`)
-//     when WebCrypto is missing.
+//   - `platformSha256Hex`: `crypto.subtle.digest('SHA-256', bytes)` when
+//     available (modern browsers and Node 18+), the pure-JS streaming
+//     SHA-256 (`./streaming-sha256.ts`) when WebCrypto is missing.
 //
 // Inputs:
 //   - Bytes already in memory go through `sourceContentIdFromBytes`.
@@ -25,42 +24,11 @@
 //     FORBIDDEN — metadata can collide across distinct content (file copies
 //     preserve mtime; cameras reuse sequence numbers across cards).
 
-import { createStreamingSha256 } from './streaming-sha256'
+import { platformSha256Hex } from './streaming-sha256'
 
 export interface SourceContentIdResult {
   readonly sha256: string
   readonly byteSize: number
-}
-
-const HEX_TABLE: ReadonlyArray<string> = Array.from({ length: 256 }, (_, i) =>
-  i.toString(16).padStart(2, '0'),
-)
-
-function bytesToHex(bytes: Uint8Array): string {
-  let hex = ''
-  for (let i = 0; i < bytes.length; i += 1) {
-    hex += HEX_TABLE[bytes[i]]
-  }
-  return hex
-}
-
-async function sha256OfBytes(bytes: Uint8Array): Promise<string> {
-  const subtle = globalThis.crypto?.subtle
-  if (subtle) {
-    // `subtle.digest` hashes the bytes described by the view (not the whole
-    // underlying buffer), so passing the Uint8Array directly is correct AND
-    // keeps peak memory at ≈ byte_size. The earlier
-    // defensive copy doubled peak to 2×byte_size without benefit; only
-    // re-copy when the view is a subarray of a larger underlying buffer
-    // AND we need an explicit `ArrayBuffer` to satisfy the BufferSource
-    // typing across TS lib versions.
-    const digest = await subtle.digest(
-      'SHA-256',
-      bytes as unknown as ArrayBuffer,
-    )
-    return bytesToHex(new Uint8Array(digest))
-  }
-  return createStreamingSha256().update(bytes).digestHex()
 }
 
 // ---------------------------------------------------------------------------
@@ -78,6 +46,6 @@ async function sha256OfBytes(bytes: Uint8Array): Promise<string> {
 export async function sourceContentIdFromBytes(
   bytes: Uint8Array,
 ): Promise<SourceContentIdResult> {
-  const sha256 = await sha256OfBytes(bytes)
+  const sha256 = await platformSha256Hex(bytes)
   return { sha256, byteSize: bytes.byteLength }
 }
