@@ -1,14 +1,17 @@
 // Derives the reference frame `/raw` draws looks on while no RAW is open:
 // the quick decode of the locked `reference-frame` fixture at 600k pixels,
-// with the RAW render exposure `lmfg` resolves for it. `lmfg render preview
-// --source <fixture> --max-pixels 600000` renders the same frame.
+// with the RAW render exposure `lmfg` resolves for it, so `lmfg render
+// preview --max-pixels 600000` of a session on the fixture renders the same
+// picture.
 //
 //   node scripts/reference-frame/derive-reference-frame.mjs          writes the asset
 //   node scripts/reference-frame/derive-reference-frame.mjs --check  compares it
 //
 // The check compares the committed asset's decoded header (which carries the
 // samples' SHA-256) with a fresh derivation, not the gzip bytes, which may
-// differ between zlib builds.
+// differ between zlib builds, and then has the built lmfg render the fixture
+// and compares its JPEG with the committed frame's render (built with
+// `pnpm cli:build`).
 import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -28,6 +31,7 @@ import {
   readFixtureLock,
   selectFixtures,
 } from '../../packages/luma-raw-runtime/fixtures/scripts/fixture-registry.mjs'
+import { checkLmfgRenders } from './lmfg-render-parity.mjs'
 
 const REFERENCE_MAX_PIXELS = 600_000
 
@@ -59,7 +63,7 @@ async function readFixture() {
   if (sha256 !== fixture.sha256) {
     throw new Error(`${file} does not have the locked SHA-256.`)
   }
-  return { fixture, bytes }
+  return { fixture, bytes, file }
 }
 
 async function deriveReferenceFrame() {
@@ -123,18 +127,19 @@ async function decoded(bytes, label) {
   if (result.kind !== 'frame') {
     throw new Error(`${label}: ${result.reason}: ${result.message}`)
   }
-  return result.frame.header
+  return result.frame
 }
 
 const check = process.argv.includes('--check')
 const fresh = await deriveReferenceFrame()
-const header = await decoded(fresh, 'derived frame')
+const { header } = await decoded(fresh, 'derived frame')
 const summary = `${header.width}x${header.height}, frame ${header.frame_sha256}`
 if (check) {
-  const committed = await decoded(
+  const frame = await decoded(
     new Uint8Array(await readFile(assetPath)),
     path.relative(root, assetPath),
   )
+  const committed = frame.header
   if (!isDeepStrictEqual(committed, header)) {
     console.error(
       `The committed reference frame differs from a fresh derivation:\n` +
@@ -145,6 +150,14 @@ if (check) {
     process.exit(1)
   }
   console.log(`Reference frame matches its derivation (${summary}).`)
+  const failures = await checkLmfgRenders(frame, (await readFixture()).file)
+  if (failures.length > 0) {
+    console.error(
+      `lmfg renders the fixture otherwise than the reference frame:\n${failures.join('\n')}`,
+    )
+    process.exit(1)
+  }
+  console.log('lmfg render preview of the fixture renders the reference frame.')
 } else {
   await writeFile(assetPath, fresh)
   console.log(

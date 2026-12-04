@@ -184,10 +184,11 @@ it('selects the jobs that check each kind of change', () => {
     'app',
     'cli',
     'native',
+    'parity',
     'runtime',
     'webgpu',
   ])
-  const all = ['app', 'cli', 'native', 'runtime', 'webgpu']
+  const all = ['app', 'cli', 'native', 'parity', 'runtime', 'webgpu']
   for (const [file, expected] of [
     ['.github/actions/setup/action.yml', all],
     ['.github/workflows/build.yml', all],
@@ -200,13 +201,17 @@ it('selects the jobs that check each kind of change', () => {
     ['tsconfig.json', ['app', 'webgpu']],
     ['scripts/build/raw-route-html.test.ts', ['app']],
     ['deploy.config.mjs', ['app']],
-    ['playwright.config.ts', ['app']],
+    ['playwright.config.ts', ['app', 'parity']],
     // Its version names the prebuilt artifacts the app build and lmfg run.
     ['packages/luma-native-artifacts/package.json', ['app', 'cli']],
-    ['packages/look-compiler/src/targets/adobe-xmp.ts', ['cli', 'runtime', 'webgpu']],
-    ['packages/look-compiler/src/report.ts', ['cli', 'runtime']],
+    ['packages/look-compiler/src/targets/adobe-xmp.ts', ['cli', 'parity', 'runtime', 'webgpu']],
+    ['packages/look-compiler/src/report.ts', ['cli', 'parity', 'runtime']],
+    // The parity spec holds what the page keeps and compiles to the built lmfg.
+    ['packages/lmfg-cli/src/cli.ts', ['cli', 'parity']],
+    ['src/lib/looks/look-library.ts', ['app', 'parity']],
+    ['tests/browser/raw-look-parity.spec.ts', ['app', 'parity']],
     // The cli job checks the reference frame against the fixture it decodes.
-    ['src/modules/raw-processor/assets/reference-frame.bin', ['app', 'cli']],
+    ['src/modules/raw-processor/assets/reference-frame.bin', ['app', 'cli', 'parity']],
     ['scripts/reference-frame/derive-reference-frame.mjs', ['cli']],
     ['packages/luma-raw-runtime/fixtures/public.lock.json', ['app', 'cli', 'runtime']],
     ['docs/README.md', []],

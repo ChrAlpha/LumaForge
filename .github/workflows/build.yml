@@ -16,6 +16,7 @@ jobs:
       native: ${{ steps.detect.outputs.native }}
       cli: ${{ steps.detect.outputs.cli }}
       webgpu: ${{ steps.detect.outputs.webgpu }}
+      parity: ${{ steps.detect.outputs.parity }}
 
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +60,7 @@ jobs:
           runtime_paths='^(packages/look-compiler/|packages/luma-(color|jpeg|raw)-runtime/|packages/render-engine/|src/lib/(export|raw|runtime|workers)/|scripts/native-runtime/)'
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
           webgpu_paths='^(src/lib/webgpu/|packages/look-compiler/src/(targets/adobe-|testing/adobe-xmp-vector\.ts)|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
+          parity_paths='^(packages/(look-compiler|lmfg-cli|luma-color-runtime|render-engine)/|src/lib/looks/|src/modules/raw-processor/(services/look/|hooks/useReferenceRender\.ts|assets/reference-frame\.bin)|tests/browser/(raw-look-parity\.spec\.ts|support/)|playwright\.config\.ts)'
           cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/|scripts/reference-frame/|src/modules/raw-processor/assets/reference-frame\.bin)'
 
           app=false
@@ -66,6 +68,7 @@ jobs:
           native=false
           cli=false
           webgpu=false
+          parity=false
 
           if [ "$full_build" = true ] || matches "$force_all"; then
             app=true
@@ -73,12 +76,14 @@ jobs:
             native=true
             cli=true
             webgpu=true
+            parity=true
           else
             if matches "$app_paths"; then app=true; fi
             if matches "$runtime_paths"; then runtime=true; fi
             if matches "$native_paths"; then native=true; fi
             if matches "$cli_paths"; then cli=true; fi
             if matches "$webgpu_paths"; then webgpu=true; fi
+            if matches "$parity_paths"; then parity=true; fi
           fi
 
           {
@@ -87,6 +92,7 @@ jobs:
             echo "native=$native"
             echo "cli=$cli"
             echo "webgpu=$webgpu"
+            echo "parity=$parity"
           } >> "$GITHUB_OUTPUT"
 
   quality:
@@ -422,8 +428,39 @@ jobs:
           pnpm --filter @lumaforge/lmfg-cli pack:dry-run
           pnpm --filter @lumaforge/lmfg-mcp pack:dry-run
 
+  # What the page keeps, compiles and draws, held to the built lmfg on both
+  # browser engines. No RAW: the spec needs no fixture.
+  parity:
+    needs: changes
+    if: ${{ needs.changes.outputs.parity == 'true' }}
+    runs-on: ubuntu-26.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm, Node.js and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Prepare prebuilt native assets
+        run: LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare
+
+      - name: Build lmfg and the packages the spec renders with
+        run: pnpm cli:build
+
+      - name: Install Chromium and WebKit
+        timeout-minutes: 15
+        run: pnpm exec playwright install --with-deps chromium webkit
+
+      # The config's webServer builds and serves the app with the prebuilt
+      # native assets prepared above.
+      - name: Hold the browser to lmfg on Chromium and WebKit
+        timeout-minutes: 30
+        env:
+          LUMAFORGE_NATIVE_RUNTIME_MODE: prebuilt
+        run: pnpm exec playwright test tests/browser/raw-look-parity.spec.ts
+
   build:
-    needs: [changes, quality, app, webgpu, runtime, native, cli]
+    needs: [changes, quality, app, webgpu, runtime, native, cli, parity]
     if: always()
     runs-on: ubuntu-26.04
 
@@ -437,6 +474,7 @@ jobs:
           NATIVE_RESULT: ${{ needs.native.result }}
           CLI_RESULT: ${{ needs.cli.result }}
           WEBGPU_RESULT: ${{ needs.webgpu.result }}
+          PARITY_RESULT: ${{ needs.parity.result }}
         run: |
           set -euo pipefail
 
@@ -445,7 +483,7 @@ jobs:
             exit 1
           fi
 
-          for result in "$APP_RESULT" "$WEBGPU_RESULT" "$RUNTIME_RESULT" "$NATIVE_RESULT" "$CLI_RESULT"; do
+          for result in "$APP_RESULT" "$WEBGPU_RESULT" "$RUNTIME_RESULT" "$NATIVE_RESULT" "$CLI_RESULT" "$PARITY_RESULT"; do
             case "$result" in
               success|skipped) ;;
               *)
