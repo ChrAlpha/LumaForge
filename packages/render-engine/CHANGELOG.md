@@ -177,6 +177,12 @@ predates this file.
   compression runs on 32-bit integer words over whole blocks at a time and
   allocates nothing per block (Node 24, a 64 MiB buffer fed in 64 KiB chunks:
   73 MB/s before, about 250 MB/s after). Digests are unchanged.
+- `resampleGeometryTile` resamples about twice as fast with the same
+  samples: each blend rounds without the data-dependent branch `Math.round`
+  compiles to, and the inverse's column and row terms are formed once per
+  tile instead of per pixel (Node 26, a 24 MP frame turned 3 degrees with
+  keystone: 1.34 s before, 0.63 s after; that geometried export 1.24 times
+  faster end to end).
 
 ## 0.2.0 - 2026-10-12
 

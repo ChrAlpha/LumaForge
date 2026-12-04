@@ -15,7 +15,6 @@ export const EXPORT_GEOMETRY_MATTE = [18, 20, 25] as const
 /** Smallest fraction of the frame a constrained crop may retain. */
 const MIN_RETAINED_SCALE = 0.08
 const CHANNELS_PER_PIXEL = 3
-const UINT16_MAX = 65535
 
 /**
  * The geometry as it crosses a structured-clone boundary: a matrix in
@@ -337,6 +336,19 @@ export type GeometryResampleTarget = {
 }
 
 /**
+ * `Math.round` of a non-negative blend, without its data-dependent branch.
+ *
+ * The bias is the largest double below one half, so 0.49999999999999994,
+ * which adding 0.5 would round up to one, still rounds to zero: for every
+ * value in [0, 2^52) this is exactly `Math.round`. A blend's fraction is
+ * effectively random, and the branch `Math.round` compiles to mispredicts on
+ * it about half the time.
+ */
+function roundBlend(value: number) {
+  return Math.floor(value + 0.49999999999999994)
+}
+
+/**
  * Bilinear-resample one source window into its columns of the output strip.
  *
  * Samples in linear ProPhoto light, before the color graph, so edge pixels are
@@ -350,85 +362,125 @@ export function resampleGeometryTile(input: {
   target: GeometryResampleTarget
 }): void {
   const { planned, source, window, target } = input
+  const { stripRect, tileRect } = target
+  const firstColumn = Math.max(tileRect.x, stripRect.x)
+  const endColumn = Math.min(
+    tileRect.x + tileRect.width,
+    stripRect.x + stripRect.width,
+  )
+  const firstRow = Math.max(tileRect.y, stripRect.y)
+  const endRow = Math.min(
+    tileRect.y + tileRect.height,
+    stripRect.y + stripRect.height,
+  )
+  const columns = endColumn - firstColumn
+  if (columns <= 0 || endRow <= firstRow) return
+
   const start = (1 - planned.scale) / 2
   const [a, b, c, d, e, f, g, h, i] = planned.inverse
+  const sourceWidth = source.width
+  const sourceHeight = source.height
+  const maxSourceX = sourceWidth - 0.5
+  const maxSourceY = sourceHeight - 0.5
+  const samples = window.data
+  const windowX = window.rect.x
+  const windowY = window.rect.y
   const windowStride = window.rect.width * CHANNELS_PER_PIXEL
-  const maxSampleX = window.rect.x + window.rect.width - 1
-  const maxSampleY = window.rect.y + window.rect.height - 1
-  const stripWidth = target.stripRect.width
+  const maxSampleX = windowX + window.rect.width - 1
+  const maxSampleY = windowY + window.rect.height - 1
+  const output = target.data
+  const coverage = target.coverage
+  const stripWidth = stripRect.width
 
-  for (let row = 0; row < target.tileRect.height; row += 1) {
-    const outputY = target.tileRect.y + row
-    const stripRow = outputY - target.stripRect.y
-    if (stripRow < 0 || stripRow >= target.stripRect.height) continue
+  // Each output column contributes the same three products to every row, so
+  // they are formed once per tile. The per-pixel sums below add them in the
+  // order `a * px + b * py + c` does, so every sample lands where it did when
+  // each pixel formed its own products.
+  const xTerm = new Float64Array(columns)
+  const yTerm = new Float64Array(columns)
+  const wTerm = new Float64Array(columns)
+  for (let column = 0; column < columns; column += 1) {
+    const px = outputNormalized(
+      firstColumn + column,
+      planned.outputWidth,
+      start,
+      planned.scale,
+    )
+    xTerm[column] = a * px
+    yTerm[column] = d * px
+    wTerm[column] = g * px
+  }
+
+  for (let outputY = firstRow; outputY < endRow; outputY += 1) {
     const py = outputNormalized(
       outputY,
       planned.outputHeight,
       start,
       planned.scale,
     )
+    const xRow = b * py
+    const yRow = e * py
+    const wRow = h * py
+    const firstPixel =
+      (outputY - stripRect.y) * stripWidth + (firstColumn - stripRect.x)
 
-    for (let column = 0; column < target.tileRect.width; column += 1) {
-      const outputX = target.tileRect.x + column
-      const stripColumn = outputX - target.stripRect.x
-      if (stripColumn < 0 || stripColumn >= stripWidth) continue
-      const px = outputNormalized(
-        outputX,
-        planned.outputWidth,
-        start,
-        planned.scale,
-      )
-      const denominator = g * px + h * py + i
+    for (let column = 0; column < columns; column += 1) {
+      const denominator = wTerm[column] + wRow + i
       if (!Number.isFinite(denominator) || denominator === 0) continue
 
       // Source pixel centres sit at integer + 0.5, matching the preview.
-      const sx = ((a * px + b * py + c) / denominator) * source.width - 0.5
-      const sy = ((d * px + e * py + f) / denominator) * source.height - 0.5
-      if (
-        !Number.isFinite(sx) ||
-        !Number.isFinite(sy) ||
-        sx < -0.5 ||
-        sx > source.width - 0.5 ||
-        sy < -0.5 ||
-        sy > source.height - 0.5
-      ) {
+      const sx = ((xTerm[column] + xRow + c) / denominator) * sourceWidth - 0.5
+      const sy = ((yTerm[column] + yRow + f) / denominator) * sourceHeight - 0.5
+      // Written so NaN and the infinities fall outside too.
+      if (!(sx >= -0.5 && sx <= maxSourceX && sy >= -0.5 && sy <= maxSourceY)) {
         continue
       }
 
       // Clamp into the window actually held. The halo means this only bites at
       // the true source edge, where clamping is the right answer.
-      const boundedX = Math.min(Math.max(sx, window.rect.x), maxSampleX)
-      const boundedY = Math.min(Math.max(sy, window.rect.y), maxSampleY)
+      const boundedX = Math.min(Math.max(sx, windowX), maxSampleX)
+      const boundedY = Math.min(Math.max(sy, windowY), maxSampleY)
       const x0 = Math.floor(boundedX)
       const y0 = Math.floor(boundedY)
-      const x1 = Math.min(maxSampleX, x0 + 1)
-      const y1 = Math.min(maxSampleY, y0 + 1)
       const fx = boundedX - x0
       const fy = boundedY - y0
 
-      const localX0 = (x0 - window.rect.x) * CHANNELS_PER_PIXEL
-      const localX1 = (x1 - window.rect.x) * CHANNELS_PER_PIXEL
-      const localRow0 = (y0 - window.rect.y) * windowStride
-      const localRow1 = (y1 - window.rect.y) * windowStride
+      const column0 = (x0 - windowX) * CHANNELS_PER_PIXEL
+      const column1 = x0 < maxSampleX ? column0 + CHANNELS_PER_PIXEL : column0
+      const row0 = (y0 - windowY) * windowStride
+      const row1 = y0 < maxSampleY ? row0 + windowStride : row0
+      const tap00 = row0 + column0
+      const tap10 = row0 + column1
+      const tap01 = row1 + column0
+      const tap11 = row1 + column1
       const w00 = (1 - fx) * (1 - fy)
       const w10 = fx * (1 - fy)
       const w01 = (1 - fx) * fy
       const w11 = fx * fy
 
-      const destination =
-        (stripRow * stripWidth + stripColumn) * CHANNELS_PER_PIXEL
-      for (let channel = 0; channel < CHANNELS_PER_PIXEL; channel += 1) {
-        const value =
-          (window.data[localRow0 + localX0 + channel] ?? 0) * w00 +
-          (window.data[localRow0 + localX1 + channel] ?? 0) * w10 +
-          (window.data[localRow1 + localX0 + channel] ?? 0) * w01 +
-          (window.data[localRow1 + localX1 + channel] ?? 0) * w11
-        target.data[destination + channel] = Math.max(
-          0,
-          Math.min(UINT16_MAX, Math.round(value)),
-        )
-      }
-      target.coverage[stripRow * stripWidth + stripColumn] = 1
+      // The weights are non-negative and sum to one within rounding, so a
+      // rounded blend stays inside the samples' uint16 range.
+      const pixel = firstPixel + column
+      const destination = pixel * CHANNELS_PER_PIXEL
+      output[destination] = roundBlend(
+        samples[tap00] * w00 +
+          samples[tap10] * w10 +
+          samples[tap01] * w01 +
+          samples[tap11] * w11,
+      )
+      output[destination + 1] = roundBlend(
+        samples[tap00 + 1] * w00 +
+          samples[tap10 + 1] * w10 +
+          samples[tap01 + 1] * w01 +
+          samples[tap11 + 1] * w11,
+      )
+      output[destination + 2] = roundBlend(
+        samples[tap00 + 2] * w00 +
+          samples[tap10 + 2] * w10 +
+          samples[tap01 + 2] * w01 +
+          samples[tap11 + 2] * w11,
+      )
+      coverage[pixel] = 1
     }
   }
 }

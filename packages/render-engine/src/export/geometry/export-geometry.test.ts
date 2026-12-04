@@ -52,6 +52,71 @@ function pixel(
   return [data[index]!, data[index + 1]!, data[index + 2]!]
 }
 
+/**
+ * Each output pixel on its own: map its centre through the inverse, clamp
+ * into the source, blend the four taps and `Math.round` the blend.
+ */
+function referenceResample(
+  planned: ReturnType<typeof planExportGeometry>,
+  source: ReturnType<typeof makeSource>,
+) {
+  const { width, height } = source.rect
+  const start = (1 - planned.scale) / 2
+  const [a, b, c, d, e, f, g, h, i] = planned.inverse
+  const target = makeTarget(planned.outputWidth, planned.outputHeight)
+  for (let y = 0; y < planned.outputHeight; y += 1) {
+    const py = start + ((y + 0.5) / planned.outputHeight) * planned.scale
+    for (let x = 0; x < planned.outputWidth; x += 1) {
+      const px = start + ((x + 0.5) / planned.outputWidth) * planned.scale
+      const denominator = g * px + h * py + i
+      const sx = ((a * px + b * py + c) / denominator) * width - 0.5
+      const sy = ((d * px + e * py + f) / denominator) * height - 0.5
+      if (sx < -0.5 || sx > width - 0.5 || sy < -0.5 || sy > height - 0.5) {
+        continue
+      }
+      const boundedX = Math.min(Math.max(sx, 0), width - 1)
+      const boundedY = Math.min(Math.max(sy, 0), height - 1)
+      const x0 = Math.floor(boundedX)
+      const y0 = Math.floor(boundedY)
+      const x1 = Math.min(width - 1, x0 + 1)
+      const y1 = Math.min(height - 1, y0 + 1)
+      const fx = boundedX - x0
+      const fy = boundedY - y0
+      const taps = [
+        [pixel(source.data, width, x0, y0), (1 - fx) * (1 - fy)],
+        [pixel(source.data, width, x1, y0), fx * (1 - fy)],
+        [pixel(source.data, width, x0, y1), (1 - fx) * fy],
+        [pixel(source.data, width, x1, y1), fx * fy],
+      ] as const
+      const index = y * planned.outputWidth + x
+      for (let channel = 0; channel < 3; channel += 1) {
+        target.data[index * 3 + channel] = Math.round(
+          taps.reduce(
+            (sum, [samples, weight]) => sum + samples[channel]! * weight,
+            0,
+          ),
+        )
+      }
+      target.coverage[index] = 1
+    }
+  }
+  return target
+}
+
+function resampleWhole(
+  planned: ReturnType<typeof planExportGeometry>,
+  source: ReturnType<typeof makeSource>,
+) {
+  const target = makeTarget(planned.outputWidth, planned.outputHeight)
+  resampleGeometryTile({
+    planned,
+    source: { width: source.rect.width, height: source.rect.height },
+    window: source,
+    target,
+  })
+  return target
+}
+
 describe('planExportGeometry', () => {
   it('keeps the source frame when the geometry is identity', () => {
     const planned = planExportGeometry(
@@ -392,6 +457,57 @@ describe('resampleGeometryTile', () => {
           pixel(source.data, size, y, size - 1 - x),
         )
       }
+    }
+  })
+
+  it('rounds a blend that lands halfway up, as Math.round does', () => {
+    const source = makeSource(8, 8)
+    // Half a pixel right: every blend weighs two horizontal taps equally, and
+    // red alternates 1000 and 1001, so its blends land on 1000.5.
+    for (let index = 0; index < source.data.length; index += 3) {
+      source.data[index] = (index / 3) % 2 === 0 ? 1000 : 1001
+    }
+    const planned = planExportGeometry(
+      { matrix: [1, 0, 0.5 / 8, 0, 1, 0, 0, 0, 1], constrainCrop: false },
+      { width: 8, height: 8 },
+    )
+
+    const target = resampleWhole(planned, source)
+
+    expect(pixel(target.data, 8, 3, 0)[0]).toBe(1001)
+    expect(target).toEqual(referenceResample(planned, source))
+  })
+
+  it('blends exactly as each pixel would on its own under rotation and perspective', () => {
+    const width = 61
+    const height = 43
+    const source = makeSource(width, height)
+    for (let index = 0; index < source.data.length; index += 1) {
+      source.data[index] = (index * 40503) % 65536
+    }
+    const turn = (7 * Math.PI) / 180
+    for (const constrainCrop of [true, false]) {
+      const planned = planExportGeometry(
+        {
+          matrix: [
+            Math.cos(turn),
+            -Math.sin(turn),
+            0.06,
+            Math.sin(turn),
+            Math.cos(turn),
+            -0.03,
+            0.08,
+            -0.05,
+            1,
+          ],
+          constrainCrop,
+        },
+        { width, height },
+      )
+
+      expect(resampleWhole(planned, source)).toEqual(
+        referenceResample(planned, source),
+      )
     }
   })
 
