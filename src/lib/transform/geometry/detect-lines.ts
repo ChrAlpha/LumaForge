@@ -14,35 +14,51 @@ interface Peak {
   votes: number
 }
 
+/**
+ * The working-size luminance and its Sobel magnitude. The weak thresholds read
+ * the same lifted luminance, so they share one field.
+ */
+interface GradientField {
+  width: number
+  height: number
+  gray: Float32Array
+  magnitudes: Float32Array
+  maximum: number
+}
+
 function luminance(
   image: AnalysisImage,
   width: number,
   height: number,
   liftShadows: boolean,
 ): Float32Array {
+  const data = image.data
+  const columns = new Int32Array(width)
+  for (let x = 0; x < width; x++) {
+    columns[x] =
+      Math.min(image.width - 1, Math.floor(((x + 0.5) * image.width) / width)) *
+      4
+  }
   const result = new Float32Array(width * height)
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const sx = Math.min(
-        image.width - 1,
-        Math.floor(((x + 0.5) * image.width) / width),
-      )
-      const sy = Math.min(
+    const row =
+      Math.min(
         image.height - 1,
         Math.floor(((y + 0.5) * image.height) / height),
+      ) *
+      image.width *
+      4
+    for (let x = 0; x < width; x++) {
+      const offset = row + columns[x]
+      // Stored as the float32 the lift then reads back.
+      const value = Math.fround(
+        ((data[offset] * 0.2126 +
+          data[offset + 1] * 0.7152 +
+          data[offset + 2] * 0.0722) *
+          data[offset + 3]) /
+          255,
       )
-      const offset = (sy * image.width + sx) * 4
-      result[y * width + x] =
-        ((image.data[offset] * 0.2126 +
-          image.data[offset + 1] * 0.7152 +
-          image.data[offset + 2] * 0.0722) *
-          image.data[offset + 3]) /
-        255
-    }
-  }
-  if (liftShadows) {
-    for (let index = 0; index < result.length; index++) {
-      result[index] = Math.sqrt(result[index] / 255) * 255
+      result[y * width + x] = liftShadows ? Math.sqrt(value / 255) * 255 : value
     }
   }
   const blurred = new Float32Array(result.length)
@@ -66,39 +82,74 @@ function luminance(
   return blurred
 }
 
-function findEdges(
-  gray: Float32Array,
-  width: number,
-  height: number,
-  weak: boolean,
-  wide: boolean,
-): Edge[] {
+function sobelX(gray: Float32Array, p: number, width: number): number {
+  return (
+    gray[p - width + 1] +
+    2 * gray[p + 1] +
+    gray[p + width + 1] -
+    gray[p - width - 1] -
+    2 * gray[p - 1] -
+    gray[p + width - 1]
+  )
+}
+
+function sobelY(gray: Float32Array, p: number, width: number): number {
+  return (
+    gray[p + width - 1] +
+    2 * gray[p + width] +
+    gray[p + width + 1] -
+    gray[p - width - 1] -
+    2 * gray[p - width] -
+    gray[p - width + 1]
+  )
+}
+
+function gradientField(
+  image: AnalysisImage,
+  liftShadows: boolean,
+): GradientField {
+  const scale = Math.min(1, 640 / Math.max(image.width, image.height))
+  const width = Math.max(1, Math.round(image.width * scale))
+  const height = Math.max(1, Math.round(image.height * scale))
+  const gray = luminance(image, width, height, liftShadows)
   const magnitudes = new Float32Array(gray.length)
-  const angles = new Float32Array(gray.length)
   let maximum = 0
   for (let y = 2; y < height - 2; y++) {
     for (let x = 2; x < width - 2; x++) {
       const p = y * width + x
-      const gx =
-        gray[p - width + 1] +
-        2 * gray[p + 1] +
-        gray[p + width + 1] -
-        gray[p - width - 1] -
-        2 * gray[p - 1] -
-        gray[p + width - 1]
-      const gy =
-        gray[p + width - 1] +
-        2 * gray[p + width] +
-        gray[p + width + 1] -
-        gray[p - width - 1] -
-        2 * gray[p - width] -
-        gray[p - width + 1]
-      const magnitude = Math.hypot(gx, gy)
+      const magnitude = Math.hypot(
+        sobelX(gray, p, width),
+        sobelY(gray, p, width),
+      )
       magnitudes[p] = magnitude
-      angles[p] = (Math.atan2(gy, gx) + Math.PI) % Math.PI
       maximum = Math.max(maximum, magnitude)
     }
   }
+  return { width, height, gray, magnitudes, maximum }
+}
+
+/** The gradient's direction in [0, π), kept at float32 like its magnitude. */
+function gradientDirection(gx: number, gy: number): number {
+  return Math.fround((Math.atan2(gy, gx) + Math.PI) % Math.PI)
+}
+
+/**
+ * Whether the gradient's direction lies closer to the x axis than to the y
+ * axis. Away from the diagonal its components say so without atan2: the 1e-5
+ * relative margin keeps the direction over 5e-6 radians from the diagonal,
+ * far beyond its float32 rounding.
+ */
+function acrossColumns(gx: number, gy: number): boolean {
+  const ax = Math.abs(gx)
+  const ay = Math.abs(gy)
+  if (ax > ay * 1.00001) return true
+  if (ay > ax * 1.00001) return false
+  const angle = gradientDirection(gx, gy)
+  return Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle))
+}
+
+function findEdges(field: GradientField, weak: boolean, wide: boolean): Edge[] {
+  const { width, height, gray, magnitudes, maximum } = field
   const threshold = weak
     ? wide
       ? Math.max(12, maximum * 0.035)
@@ -109,9 +160,9 @@ function findEdges(
     for (let x = 3; x < width - 3; x++) {
       const p = y * width + x
       if (magnitudes[p] < threshold) continue
-      const angle = angles[p]
-      const offset =
-        Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? 1 : width
+      const gx = sobelX(gray, p, width)
+      const gy = sobelY(gray, p, width)
+      const offset = acrossColumns(gx, gy) ? 1 : width
       if (
         magnitudes[p] < magnitudes[p - offset] ||
         magnitudes[p] <= magnitudes[p + offset]
@@ -120,7 +171,7 @@ function findEdges(
       edges.push({
         x,
         y,
-        angle,
+        angle: gradientDirection(gx, gy),
         strength: Math.max(weak ? 0.5 : 0, Math.min(2, magnitudes[p] / 128)),
       })
     }
@@ -250,36 +301,93 @@ function duplicate(first: LineSegment, second: LineSegment): boolean {
   return Math.min(start, end) < first.length + 8 && Math.max(start, end) > -8
 }
 
+/** Each pixel's edge, as its index in `edges` plus one; zero where there is none. */
+function edgeGrid(edges: Edge[], width: number, height: number): Int32Array {
+  const grid = new Int32Array(width * height)
+  for (let index = 0; index < edges.length; index++)
+    grid[edges[index].y * width + edges[index].x] = index + 1
+  return grid
+}
+
+const LINE_REACH = 2.2
+
+/**
+ * The edges within reach of the line x·cos + y·sin = rho whose direction runs
+ * along it, ordered along the line (by -x·sin + y·cos, ties in raster order).
+ * The band crosses each row, or each column when the line runs closer to
+ * horizontal, in a span a few pixels long; only the pixels in that span,
+ * widened by one on each side, are tested.
+ */
+function edgesAlongLine(
+  edges: Edge[],
+  grid: Int32Array,
+  width: number,
+  height: number,
+  angle: number,
+  rho: number,
+): Edge[] {
+  const cosine = Math.cos(angle)
+  const sine = Math.sin(angle)
+  const found: number[] = []
+  const visit = (x: number, y: number) => {
+    const entry = grid[y * width + x]
+    if (entry === 0) return
+    const edge = edges[entry - 1]
+    if (
+      Math.abs(edge.x * cosine + edge.y * sine - rho) < LINE_REACH &&
+      Math.abs(Math.cos(edge.angle - angle)) > 0.97
+    )
+      found.push(entry - 1)
+  }
+  if (Math.abs(cosine) >= Math.abs(sine)) {
+    const reach = LINE_REACH / Math.abs(cosine) + 1
+    for (let y = 0; y < height; y++) {
+      const center = (rho - y * sine) / cosine
+      const last = Math.min(width - 1, Math.floor(center + reach))
+      for (let x = Math.max(0, Math.ceil(center - reach)); x <= last; x++)
+        visit(x, y)
+    }
+  } else {
+    const reach = LINE_REACH / Math.abs(sine) + 1
+    for (let x = 0; x < width; x++) {
+      const center = (rho - x * cosine) / sine
+      const last = Math.min(height - 1, Math.floor(center + reach))
+      for (let y = Math.max(0, Math.ceil(center - reach)); y <= last; y++)
+        visit(x, y)
+    }
+  }
+  const keys = new Float64Array(found.length)
+  for (let k = 0; k < found.length; k++) {
+    const edge = edges[found[k]]
+    keys[k] = -edge.x * sine + edge.y * cosine
+  }
+  return Array.from(found.keys())
+    .sort(
+      (left, right) => keys[left] - keys[right] || found[left] - found[right],
+    )
+    .map((k) => edges[found[k]])
+}
+
 function detectAtThreshold(
   image: AnalysisImage,
+  field: GradientField,
   weak: boolean,
   wide = false,
 ): LineSegment[] {
-  const scale = Math.min(1, 640 / Math.max(image.width, image.height))
-  const width = Math.max(1, Math.round(image.width * scale))
-  const height = Math.max(1, Math.round(image.height * scale))
-  const edges = findEdges(
-    luminance(image, width, height, weak),
-    width,
-    height,
-    weak,
-    wide,
-  )
+  const { width, height } = field
+  const edges = findEdges(field, weak, wide)
   const peaks = findPeaks(edges, width, height, weak, wide)
+  const grid = edgeGrid(edges, width, height)
   const segments: LineSegment[] = []
   const minimumLength = Math.max(30, Math.min(width, height) * 0.1)
   for (const peak of peaks) {
-    const angle = (peak.angle * Math.PI) / 180
-    const cosine = Math.cos(angle)
-    const sine = Math.sin(angle)
-    const points = edges.filter(
-      (edge) =>
-        Math.abs(edge.x * cosine + edge.y * sine - peak.rho) < 2.2 &&
-        Math.abs(Math.cos(edge.angle - angle)) > 0.97,
-    )
-    points.sort(
-      (left, right) =>
-        -left.x * sine + left.y * cosine - (-right.x * sine + right.y * cosine),
+    const points = edgesAlongLine(
+      edges,
+      grid,
+      width,
+      height,
+      (peak.angle * Math.PI) / 180,
+      peak.rho,
     )
     let first = 0
     for (let index = 1; index <= points.length; index++) {
@@ -325,15 +433,16 @@ function detectAtThreshold(
 }
 
 export function detectLines(image: AnalysisImage): LineSegment[] {
-  const strong = detectAtThreshold(image, false)
+  const strong = detectAtThreshold(image, gradientField(image, false), false)
   const kinds = ['vertical', 'horizontal'] as const
   const confidence = (lines: LineSegment[], kind: (typeof kinds)[number]) =>
     fitFamily(lines, kind, image.width, image.height)?.confidence ?? 0
   if (kinds.every((kind) => confidence(strong, kind) >= 0.65)) return strong
-  const shadows = detectAtThreshold(image, true)
+  const lifted = gradientField(image, true)
+  const shadows = detectAtThreshold(image, lifted, true)
   const candidates = [strong, shadows]
   if (kinds.every((kind) => confidence(shadows, kind) < 0.3))
-    candidates.push(detectAtThreshold(image, true, true))
+    candidates.push(detectAtThreshold(image, lifted, true, true))
   const selected = strong.filter((line) => line.kind === 'other')
   for (const kind of kinds) {
     const best = candidates.reduce((previous, current) =>
