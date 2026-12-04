@@ -24,9 +24,9 @@ const defaultWorkerFactory = (): BlobSha256WorkerLike =>
 let nextRequestId = 1
 
 /**
- * Streaming SHA-256 of a Blob or File on a worker. Hashing a RAW source on
- * the main thread held it for over a second at the end of every export; the
- * worker reads the same chunks without blocking input or rendering. A File
+ * SHA-256 of a Blob or File on a worker, as `sha256OfBlob` reads it. Hashing
+ * a RAW source on the main thread held it for over a second at the end of
+ * every export; the worker reads it without blocking input or rendering. A File
  * crosses to the worker by reference, not as a copy. Transport failures (no
  * Worker support, worker death) fall back to hashing on the calling thread;
  * a read error rejects either way. Each call has its own worker, terminated

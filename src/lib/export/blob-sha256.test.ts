@@ -44,8 +44,26 @@ function fakeWorker(
 }
 
 describe('sha256OfBlob', () => {
-  it('matches node crypto for the same bytes', async () => {
-    expect(await sha256OfBlob(new Blob([bytes]))).toBe(expected)
+  it('reads a Blob up to 64 MiB once and digests it whole', async () => {
+    const blob = new Blob([bytes])
+    const stream = vi.spyOn(blob, 'stream')
+
+    expect(await sha256OfBlob(blob)).toBe(expected)
+    expect(stream).not.toHaveBeenCalled()
+  })
+
+  it('streams a larger Blob instead of holding it whole', async () => {
+    // A Blob that reports a size past the bound and streams the test bytes.
+    const blob = new Blob([bytes])
+    Object.defineProperty(blob, 'size', { value: 64 * 1024 * 1024 + 1 })
+    const arrayBuffer = vi.spyOn(blob, 'arrayBuffer')
+    const stream = vi
+      .spyOn(blob, 'stream')
+      .mockImplementation(() => new Blob([bytes]).stream())
+
+    expect(await sha256OfBlob(blob)).toBe(expected)
+    expect(stream).toHaveBeenCalledOnce()
+    expect(arrayBuffer).not.toHaveBeenCalled()
   })
 })
 
