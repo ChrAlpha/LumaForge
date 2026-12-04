@@ -155,12 +155,13 @@ function fit(
   const samples = new Uint16Array(divisions ** 3 * 3)
   for (let b = 0; b < divisions; b++) {
     signal?.throwIfAborted()
-    for (let g = 0; g < divisions; g++)
-      for (let r = 0; r < divisions; r++)
-        plane.set(
-          matVec3(toProPhoto, [light[r], light[g], light[b]]),
-          (g * divisions + r) * 3,
-        )
+    for (let g = 0, i = 0; g < divisions; g++)
+      for (let r = 0; r < divisions; r++, i += 3) {
+        const node = matVec3(toProPhoto, [light[r], light[g], light[b]])
+        plane[i] = node[0]
+        plane[i + 1] = node[1]
+        plane[i + 2] = node[2]
+      }
     const row = processor.processFloatRows(plane, 1)
     for (let i = 0; i < row.length; i += 3) {
       const linear = matVec3(fromSrgb, [

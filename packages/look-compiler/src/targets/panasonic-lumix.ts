@@ -85,12 +85,17 @@ function fit(
   const data = new Float32Array(size ** 3 * 3)
   for (let b = 0; b < size; b++) {
     signal?.throwIfAborted()
-    for (let g = 0; g < size; g++)
-      for (let r = 0; r < size; r++)
-        plane.set(
-          matVec3(toProPhoto, [reflection[r], reflection[g], reflection[b]]),
-          (g * size + r) * 3,
-        )
+    for (let g = 0, i = 0; g < size; g++)
+      for (let r = 0; r < size; r++, i += 3) {
+        const node = matVec3(toProPhoto, [
+          reflection[r],
+          reflection[g],
+          reflection[b],
+        ])
+        plane[i] = node[0]
+        plane[i + 1] = node[1]
+        plane[i + 2] = node[2]
+      }
     data.set(processor.processFloatRows(plane, 1), b * plane.length)
   }
   return { size, data }
