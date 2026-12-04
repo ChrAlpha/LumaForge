@@ -4,7 +4,11 @@ All notable changes to `@lumaforge/luma-jpeg-runtime` are documented here.
 The format follows Keep a Changelog; versions follow semver. Releases up to
 0.1.1 predate this file.
 
-## Unreleased
+## 0.3.0 - 2026-12-05
+
+An encoder that produced no bytes rejects with a new code, a break that a 0.x
+package releases as a minor version. Requires `@lumaforge/luma-native-artifacts`
+0.0.6.
 
 ### Breaking
 
