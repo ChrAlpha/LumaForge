@@ -18,10 +18,13 @@ export interface CardWrite {
   readonly dcim: boolean
 }
 
-/** The card did not give back the bytes written under `filename`. */
+/** The file written under `filename` did not read back as written: other bytes, or none. */
 export class CardReadBackError extends Error {
-  constructor(readonly filename: string) {
-    super(`The card did not keep ${filename} as written.`)
+  constructor(
+    readonly filename: string,
+    options?: ErrorOptions,
+  ) {
+    super(`${filename} did not read back as written.`, options)
     this.name = 'CardReadBackError'
   }
 }
@@ -151,8 +154,15 @@ export async function writeCardFile(
       const writable = await handle.createWritable()
       await writable.write(artifact.bytes as BufferSource)
       await writable.close()
-      if (!(await sameBytes(await handle.getFile(), artifact.bytes)))
-        throw new CardReadBackError(filename)
+      // The write stands from here: any failure to read it back as written
+      // names the file, so the user can find it on the card.
+      let kept: boolean
+      try {
+        kept = await sameBytes(await handle.getFile(), artifact.bytes)
+      } catch (error) {
+        throw new CardReadBackError(filename, { cause: error })
+      }
+      if (!kept) throw new CardReadBackError(filename)
       return { filename, written: true, dcim }
     }),
   )

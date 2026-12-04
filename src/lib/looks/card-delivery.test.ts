@@ -15,9 +15,13 @@ type Entry = Uint8Array | 'directory' | 'unreadable'
 function card(
   entries: Record<string, Entry> = {},
   {
-    keeps = true,
+    written: after = 'kept',
     resolves = (name: string) => name,
-  }: { keeps?: boolean; resolves?: (name: string) => string } = {},
+  }: {
+    /** What a written file reads back as: itself, short of its last byte, or gone with the volume. */
+    written?: 'kept' | 'short' | 'gone'
+    resolves?: (name: string) => string
+  } = {},
 ) {
   const held = new Map<string, Entry>(Object.entries(entries))
   const writes: string[] = []
@@ -44,8 +48,8 @@ function card(
           },
           async close() {
             writes.push(name)
-            // A card that drops the last byte.
-            held.set(name, keeps ? written : written.slice(0, -1))
+            if (after !== 'gone')
+              held.set(name, after === 'kept' ? written : written.slice(0, -1))
           },
         }
       },
@@ -202,10 +206,23 @@ describe('writeCardFile', () => {
     ])
   })
 
-  it('fails when the card does not give the bytes back, naming the file', async () => {
-    const { root } = card({}, { keeps: false })
-    const written = writeCardFile(root, 'Warm', artifact, claims().claim, locks)
-    await expect(written).rejects.toBeInstanceOf(CardReadBackError)
-    await expect(written).rejects.toMatchObject({ filename: 'WARM.CUBE' })
+  it('fails when the file does not read back as written, other bytes or none, naming the file', async () => {
+    for (const after of ['short', 'gone'] as const) {
+      const { root } = card(
+        { 'WARM.CUBE': new TextEncoder().encode('other') },
+        { written: after },
+      )
+      const written = writeCardFile(
+        root,
+        'Warm',
+        artifact,
+        claims().claim,
+        locks,
+      )
+      await expect(written).rejects.toBeInstanceOf(CardReadBackError)
+      await expect(written).rejects.toMatchObject({
+        filename: 'WARMABCD.CUBE',
+      })
+    }
   })
 })

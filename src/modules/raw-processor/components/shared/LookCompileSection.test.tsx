@@ -290,7 +290,7 @@ describe('the compile section', () => {
       })
       expect(card()).toHaveAttribute('data-raw-look-compile-card', 'read-back')
       expect(card()).toHaveTextContent(
-        'The card did not keep WARMBBBB.CUBE as written. Check the card and write again.',
+        'WARMBBBB.CUBE did not read back from the card as written. Check the card and write again.',
       )
 
       // A write disables its button, which drops focus (as a browser
