@@ -11,7 +11,8 @@ export function adobeTableGrid({
   divisions,
   samples,
 }: Pick<AdobeRgbTable, 'dimensions' | 'divisions' | 'samples'>): Float32Array {
-  const normalized = Float32Array.from(samples, (value) => value / 65535)
+  const normalized = new Float32Array(samples.length)
+  for (let i = 0; i < samples.length; i++) normalized[i] = samples[i] / 65535
   if (dimensions === 3) return normalized
   const grid = new Float32Array(3 * divisions ** 3)
   let index = 0

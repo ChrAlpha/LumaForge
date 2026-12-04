@@ -4,6 +4,11 @@ import { AdobeRgbTableError, maxAdobeTableBytes } from './adobe-rgbtable'
 // Each little-endian word has its least significant base85 digit first.
 const alphabet =
   "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?`'|()[]{}@%$#"
+const digitCodes = Uint8Array.from(alphabet, (digit) => digit.charCodeAt(0))
+/** Each ASCII code's digit; 255 marks a code outside the alphabet. */
+const digitValues = new Uint8Array(128).fill(255)
+for (let digit = 0; digit < alphabet.length; digit++)
+  digitValues[alphabet.charCodeAt(digit)] = digit
 
 function base85Length(bytes: number): number {
   return bytes + Math.ceil(bytes / 4)
@@ -18,30 +23,77 @@ export const maxTableTextLength = base85Length(maxFrameBytes)
 export function encodeAdobeBase85(bytes: Uint8Array): string {
   const ascii = new Uint8Array(base85Length(bytes.length))
   let written = 0
-  for (let start = 0; start < bytes.length; start += 4) {
-    const count = Math.min(4, bytes.length - start)
+  let start = 0
+  for (; start + 4 <= bytes.length; start += 4) {
+    // Dividing the high half first keeps every quotient and rest in int32.
+    const high = bytes[start + 2] | (bytes[start + 3] << 8)
+    const highQuotient = (high / 85) | 0
+    const rest =
+      (high - highQuotient * 85) * 65536 +
+      (bytes[start] | (bytes[start + 1] << 8))
+    let word = (rest / 85) | 0
+    ascii[written++] = digitCodes[rest - word * 85]
+    word += highQuotient * 65536
+    for (let i = 0; i < 4; i++) {
+      const next = (word / 85) | 0
+      ascii[written++] = digitCodes[word - next * 85]
+      word = next
+    }
+  }
+  if (start < bytes.length) {
+    const count = bytes.length - start
     let word = 0
     for (let i = count - 1; i >= 0; i--) word = word * 256 + bytes[start + i]
     for (let i = 0; i <= count; i++) {
-      ascii[written++] = alphabet.charCodeAt(word % 85)
-      word = Math.floor(word / 85)
+      const next = Math.floor(word / 85)
+      ascii[written++] = digitCodes[word - next * 85]
+      word = next
     }
   }
   return new TextDecoder().decode(ascii)
 }
 
+const encoder = new TextEncoder()
+
 export function decodeAdobeBase85(text: string): Uint8Array<ArrayBuffer> {
-  const digits = text.replace(/[ \t\r\n]/g, '')
-  if (digits.length % 5 === 1)
-    throw new AdobeRgbTableError('invalid-base85-length')
-  const bytes = new Uint8Array(digits.length - Math.ceil(digits.length / 5))
+  // ASCII text encodes byte for byte; any other character is not a digit.
+  // Digits overwrite the codes in place, never ahead of the code read.
+  const digits = new Uint8Array(text.length)
+  const ascii = encoder.encodeInto(text, digits).read === text.length
+  let length = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = ascii ? digits[i] : text.charCodeAt(i)
+    if (code === 32 || code === 9 || code === 13 || code === 10) continue
+    digits[length++] = code < 128 ? digitValues[code] : 255
+  }
+  if (length % 5 === 1) throw new AdobeRgbTableError('invalid-base85-length')
+  const bytes = new Uint8Array(length - Math.ceil(length / 5))
   let written = 0
-  for (let start = 0; start < digits.length; start += 5) {
-    const count = Math.min(5, digits.length - start)
+  let start = 0
+  // Digits are below 85 and an invalid character is 255, so a group's
+  // digits OR above 127 exactly when one of them is invalid.
+  for (; start + 5 <= length; start += 5) {
+    const d0 = digits[start]
+    const d1 = digits[start + 1]
+    const d2 = digits[start + 2]
+    const d3 = digits[start + 3]
+    const d4 = digits[start + 4]
+    if ((d0 | d1 | d2 | d3 | d4) > 127)
+      throw new AdobeRgbTableError('invalid-base85-character')
+    const word = d0 + 85 * (d1 + 85 * (d2 + 85 * (d3 + 85 * d4)))
+    if (word >= 2 ** 32) throw new AdobeRgbTableError('invalid-base85-value')
+    bytes[written++] = word
+    bytes[written++] = word >>> 8
+    bytes[written++] = word >>> 16
+    bytes[written++] = word >>> 24
+  }
+  if (start < length) {
+    const count = length - start
     let word = 0
     for (let i = count - 1; i >= 0; i--) {
-      const digit = alphabet.indexOf(digits[start + i])
-      if (digit < 0) throw new AdobeRgbTableError('invalid-base85-character')
+      const digit = digits[start + i]
+      if (digit === 255)
+        throw new AdobeRgbTableError('invalid-base85-character')
       word = word * 85 + digit
     }
     if (word >= 256 ** (count - 1))
@@ -52,6 +104,23 @@ export function decodeAdobeBase85(text: string): Uint8Array<ArrayBuffer> {
     }
   }
   return bytes
+}
+
+// RFC 1950 §8.2. Over a run of zlib's NMAX (5552) bytes both sums stay
+// below 2^32, so reducing once per run gives the same checksum.
+function adler32(bytes: Uint8Array): number {
+  let a = 1
+  let b = 0
+  for (let start = 0; start < bytes.length; start += 5552) {
+    const end = Math.min(bytes.length, start + 5552)
+    for (let i = start; i < end; i++) {
+      a += bytes[i]
+      b += a
+    }
+    a %= 65521
+    b %= 65521
+  }
+  return b * 65536 + a
 }
 
 // dng_big_table.cpp: EncodeAsBinary prefixes the zlib stream with the LE
@@ -73,13 +142,7 @@ export function encodeAdobeTableText(bytes: Uint8Array): string {
     framed.set(payload, position + 5)
     position += 5 + payload.length
   }
-  let a = 1
-  let b = 0
-  for (const byte of bytes) {
-    a = (a + byte) % 65521
-    b = (b + a) % 65521
-  }
-  view.setUint32(position, b * 65536 + a)
+  view.setUint32(position, adler32(bytes))
   return encodeAdobeBase85(framed)
 }
 

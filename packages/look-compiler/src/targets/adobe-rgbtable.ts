@@ -59,28 +59,48 @@ function checkAmounts(min: number, max: number) {
     throw new AdobeRgbTableError('invalid-amount-bounds')
 }
 
+/** Move one sample to its little-endian wire word, or back when decoding. */
+function transferSample(
+  samples: Uint16Array,
+  index: number,
+  wire: Uint8Array,
+  offset: number,
+  base: number,
+  encode: boolean,
+) {
+  if (encode) {
+    const difference = samples[index] - base
+    wire[offset] = difference
+    wire[offset + 1] = difference >> 8
+  } else samples[index] = (wire[offset] | (wire[offset + 1] << 8)) + base
+}
+
 // dng_big_table.cpp: dng_rgb_table::GetStream and PutStream. The wire runs
 // blue fastest and stores differences modulo 2^16 from each channel's ramp.
-function visitSamples(
+function transferSamples(
   dimensions: number,
   divisions: number,
-  visit: (index: number, ramp: number) => void,
+  samples: Uint16Array,
+  wire: Uint8Array,
+  encode: boolean,
 ) {
   const ramp = Uint16Array.from({ length: divisions }, (_, i) =>
     Math.floor((i * 65535 + (divisions >>> 1)) / (divisions - 1)),
   )
+  let offset = 0
   if (dimensions === 1) {
     for (let i = 0; i < divisions; i++)
-      for (let c = 0; c < 3; c++) visit(3 * i + c, ramp[i])
+      for (let c = 0; c < 3; c++, offset += 2)
+        transferSample(samples, 3 * i + c, wire, offset, ramp[i], encode)
     return
   }
   for (let r = 0; r < divisions; r++)
     for (let g = 0; g < divisions; g++)
-      for (let b = 0; b < divisions; b++) {
+      for (let b = 0; b < divisions; b++, offset += 6) {
         const index = 3 * ((b * divisions + g) * divisions + r)
-        visit(index, ramp[r])
-        visit(index + 1, ramp[g])
-        visit(index + 2, ramp[b])
+        transferSample(samples, index, wire, offset, ramp[r], encode)
+        transferSample(samples, index + 1, wire, offset + 2, ramp[g], encode)
+        transferSample(samples, index + 2, wire, offset + 4, ramp[b], encode)
       }
 }
 
@@ -119,11 +139,13 @@ export function encodeAdobeRgbTable(
   view.setFloat64(metadata + 12, minAmount, true)
   view.setFloat64(metadata + 20, maxAmount, true)
   if (flags) view.setUint32(metadata + metadataBytes, flags, true)
-  let offset = headerBytes
-  visitSamples(dimensions, divisions, (index, ramp) => {
-    view.setUint16(offset, samples[index] - ramp, true)
-    offset += 2
-  })
+  transferSamples(
+    dimensions,
+    divisions,
+    samples,
+    bytes.subarray(headerBytes, metadata),
+    true,
+  )
   return bytes
 }
 
@@ -159,11 +181,13 @@ export function decodeAdobeRgbTable(bytes: Uint8Array): AdobeRgbTable {
   const maxAmount = view.getFloat64(metadata + 20, true)
   checkAmounts(minAmount, maxAmount)
   const samples = new Uint16Array(count)
-  let offset = headerBytes
-  visitSamples(dimensions, divisions, (index, ramp) => {
-    samples[index] = view.getUint16(offset, true) + ramp
-    offset += 2
-  })
+  transferSamples(
+    dimensions,
+    divisions,
+    samples,
+    bytes.subarray(headerBytes, metadata),
+    false,
+  )
   return {
     dimensions: dimensions as 1 | 3,
     divisions,
