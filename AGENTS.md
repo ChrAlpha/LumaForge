@@ -969,14 +969,14 @@ These are owner decisions. They override cleanup advice that says otherwise.
     runs it on one runner.
   - Parity with `lmfg`: `tests/browser/raw-look-parity.spec.ts` runs the
     built `lmfg` (`pnpm cli:build` first; `tests/browser/support/lmfg.ts`
-    refuses a stale build) against what the page keeps, compiles and draws:
+    refuses an lmfg build older than any of its package sources) against
+    what the page keeps, compiles and draws:
     look identities exact on both engines, compiled files the same bytes on
     Chromium, and the page's report accepted by `lmfg look verify` on both
     (reports are measurements: Chromium's V8 and Node's differ in the last
     bits, so their digests differ). The CI `parity` job runs it on Chromium
-    and WebKit when the look compiler, the CLI, the color runtime, the
-    render engine, the browser look library, the look services or the
-    reference render change.
+    and WebKit when the app's sources or build inputs, the look compiler,
+    the CLI, the color runtime or the render engine change.
   - Structure and retired API: `pnpm check:structure` and
     `pnpm check:retired-api` (see Retired public API under Canonical Owners)
     read the whole repository; run them after removing or moving an export.

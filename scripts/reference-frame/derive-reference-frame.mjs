@@ -66,8 +66,7 @@ async function readFixture() {
   return { fixture, bytes, file }
 }
 
-async function deriveReferenceFrame() {
-  const { fixture, bytes } = await readFixture()
+async function deriveReferenceFrame({ fixture, bytes }) {
   const runtime = await createLumaRawRuntimeForNode({
     memoryProfile: 'desktop',
   })
@@ -131,7 +130,8 @@ async function decoded(bytes, label) {
 }
 
 const check = process.argv.includes('--check')
-const fresh = await deriveReferenceFrame()
+const source = await readFixture()
+const fresh = await deriveReferenceFrame(source)
 const { header } = await decoded(fresh, 'derived frame')
 const summary = `${header.width}x${header.height}, frame ${header.frame_sha256}`
 if (check) {
@@ -150,7 +150,7 @@ if (check) {
     process.exit(1)
   }
   console.log(`Reference frame matches its derivation (${summary}).`)
-  const failures = await checkLmfgRenders(frame, (await readFixture()).file)
+  const failures = await checkLmfgRenders(frame, source.file)
   if (failures.length > 0) {
     console.error(
       `lmfg renders the fixture otherwise than the reference frame:\n${failures.join('\n')}`,

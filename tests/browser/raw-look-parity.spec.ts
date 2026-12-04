@@ -3,7 +3,13 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
-import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test'
+import type {
+  Browser,
+  BrowserContext,
+  Download,
+  Page,
+  TestInfo,
+} from '@playwright/test'
 import { expect, test } from '@playwright/test'
 
 import {
@@ -17,8 +23,9 @@ import {
   sha256,
   storedCompiles,
 } from './support/files'
+import { readCanvas } from './support/frames'
 import { prepareLab } from './support/lab'
-import { lmfgResult, requireBuiltLmfg, runLmfg } from './support/lmfg'
+import { lmfgResult, requireBuiltLmfg } from './support/lmfg'
 
 // Parity with lmfg: what the page keeps, compiles and draws is what the
 // built `lmfg` makes of the same look. Identities are exact on every
@@ -39,6 +46,8 @@ const DISPLAY = [
 const curve = (value: number) =>
   value * value * (3 - 2 * value) * 0.8 + value * 0.2
 const encoder = new TextEncoder()
+/** The strength a look from a file lands at (Standard). */
+const STANDARD = 0.7
 
 const contexts: BrowserContext[] = []
 test.afterEach(async () => {
@@ -81,28 +90,22 @@ async function keptLookSha(page: Page) {
 
 /** The look's Export, saved to `directory`: its source and its contract file. */
 async function exportLook(page: Page, directory: string) {
-  const saved: Array<{ name: string; path: string }> = []
-  const collect = (download: import('@playwright/test').Download) => {
-    const name = download.suggestedFilename()
-    const path = join(directory, name)
-    saved.push({ name, path })
-    void download.saveAs(path)
-  }
+  const downloads: Download[] = []
+  const collect = (download: Download) => void downloads.push(download)
   page.on('download', collect)
   await action(page, 'export').click()
-  await expect.poll(() => saved.length).toBe(2)
+  await expect.poll(() => downloads.length).toBe(2)
   page.off('download', collect)
-  // saveAs settles after the event; wait until both files are complete.
-  await expect
-    .poll(async () => {
-      for (const file of saved)
-        if (!(await readFile(file.path).catch(() => null))) return false
-      return true
-    })
-    .toBe(true)
-  const contract = saved.find((file) => file.name.endsWith('.contract.json'))!
-  const source = saved.find((file) => file !== contract)!
-  return { source: source.path, contract: contract.path }
+  const saved = await Promise.all(
+    downloads.map(async (download) => {
+      const path = join(directory, download.suggestedFilename())
+      await download.saveAs(path)
+      return path
+    }),
+  )
+  const contract = saved.find((path) => path.endsWith('.contract.json'))!
+  const source = saved.find((path) => path !== contract)!
+  return { source, contract }
 }
 
 /** Compile the kept look in the page at full strength and take the file. */
@@ -131,10 +134,25 @@ async function compileInPage(page: Page, target: Target, directory: string) {
   )!
   const reportPath = join(directory, `page-${target}-report.json`)
   await writeFile(reportPath, JSON.stringify(report.report))
-  return { path, sha, reportPath }
+  return {
+    path,
+    sha,
+    report: report.report as {
+      target: { id: string }
+      reference: { intensity: number }
+    },
+    reportSha: taken.report_sha256,
+    reportPath,
+  }
 }
 
 type CompileResult = { artifact: { sha256: string } }
+type VerifyResult = {
+  results: Array<{
+    recorded_report_sha256: string | null
+    comparison: { status: string } | null
+  }>
+}
 
 /**
  * Compile `look` (an ID in the workspace or a record path) with lmfg as the
@@ -149,6 +167,9 @@ async function expectCompileParity(
   target: Target,
   page: Awaited<ReturnType<typeof compileInPage>>,
 ) {
+  // The page's file is the compile asked for: this target, at full strength.
+  expect(page.report.target.id).toBe(target)
+  expect(page.report.reference.intensity).toBe(1)
   const cli = await lmfgResult<CompileResult>(workspace, [
     'look',
     'compile',
@@ -162,7 +183,8 @@ async function expectCompileParity(
   ])
   if (testInfo.project.name.includes('chromium'))
     expect(page.sha, `${target} artifact`).toBe(cli.artifact.sha256)
-  const verified = await runLmfg(workspace, [
+  // Verified against the page's own report, not afresh or against lmfg's.
+  const verified = await lmfgResult<VerifyResult>(workspace, [
     'look',
     'verify',
     '--artifact',
@@ -172,20 +194,15 @@ async function expectCompileParity(
     '--report',
     page.reportPath,
   ])
-  expect(verified.ok, JSON.stringify(verified)).toBe(true)
+  expect(verified.results).toHaveLength(1)
+  const [result] = verified.results
+  expect(result.recorded_report_sha256).toBe(page.reportSha)
+  expect(['match', 'borderline']).toContain(result.comparison?.status)
 }
 
-/** The RGBA a reference canvas holds, as a SHA-256. */
+/** The RGBA a reference canvas holds, as a SHA-256 taken in the page. */
 async function canvasSha(page: Page, name: string) {
-  const bytes = await page
-    .getByRole('img', { name, exact: true })
-    .evaluate((canvas: HTMLCanvasElement) =>
-      Array.from(
-        canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
-          .data,
-      ),
-    )
-  return createHash('sha256').update(Uint8Array.from(bytes)).digest('hex')
+  return (await readCanvas(page.getByRole('img', { name, exact: true }))).hash
 }
 
 type LookCompiler = typeof import('../../packages/look-compiler/src/index')
@@ -335,8 +352,12 @@ test('keeps, compiles and draws looks as lmfg does: identities exact, files veri
     ).toContainText(source.name, { timeout: 60_000 })
     const lookSha = await keptLookSha(page)
 
-    // The page's Export, ingested by lmfg, is the same look.
+    // The page's Export is the untouched source, which lmfg ingests with
+    // its contract file to the same look.
     const exported = await exportLook(page, downloads)
+    expect(new Uint8Array(await readFile(exported.source))).toEqual(
+      source.bytes,
+    )
     const ingested = await lmfgResult<{ look_sha256: string }>(workspace, [
       'look',
       'ingest',
@@ -346,15 +367,11 @@ test('keeps, compiles and draws looks as lmfg does: identities exact, files veri
     ])
     expect(ingested.look_sha256, source.name).toBe(lookSha)
 
-    // At full strength, as lmfg compiles by default.
-    const strength = card(page).getByRole('slider', { name: 'Strength' })
-    await strength.focus()
-    await strength.press('End')
-
     if (source.bytes === display) {
-      // The reference stage draws the frame and the look as Node renders
-      // the committed asset.
-      const node = await nodeReferenceRenders(display, 1)
+      // At the default strength a file look lands at, the reference stage
+      // draws the frame and the look as Node renders the committed asset,
+      // and as `pnpm reference-frame:check` holds lmfg to.
+      const node = await nodeReferenceRenders(display, STANDARD)
       await expect
         .poll(() => canvasSha(page, 'Reference scene'), { timeout: 30_000 })
         .toBe(node.without)
@@ -364,6 +381,11 @@ test('keeps, compiles and draws looks as lmfg does: identities exact, files veri
         })
         .toBe(node.with)
     }
+
+    // At full strength, as lmfg compiles by default.
+    const strength = card(page).getByRole('slider', { name: 'Strength' })
+    await strength.focus()
+    await strength.press('End')
 
     for (const target of source.targets)
       await expectCompileParity(
@@ -390,46 +412,55 @@ test('keeps, compiles and draws looks as lmfg does: identities exact, files veri
   await action(page, 'keep').click()
   const catalogSha = await keptLookSha(page)
   const exported = await exportLook(page, downloads)
-  const ingested = await lmfgResult<{ look_sha256: string }>(workspace, [
-    'look',
-    'ingest',
-    exported.source,
-    '--contract',
-    exported.contract,
-  ])
+  // The entry's untouched asset, titled inside by its cube.
+  expect(new Uint8Array(await readFile(exported.source))).toEqual(
+    encoder.encode(createCube('Catalog Fixture')),
+  )
+  const ingested = await lmfgResult<{ look_sha256: string; title: string }>(
+    workspace,
+    ['look', 'ingest', exported.source, '--contract', exported.contract],
+  )
   expect(ingested.look_sha256).toBe(catalogSha)
+  expect(ingested.title).toBe('Catalog Fixture')
   const kept = await page.evaluate(
     (id) =>
-      new Promise<{ record: unknown; source: number[] }>((done, fail) => {
-        const opening = indexedDB.open('lumaforge-looks')
-        opening.onerror = () => fail(opening.error)
-        opening.onsuccess = () => {
-          const db = opening.result
-          const transaction = db.transaction(['looks', 'sources'])
-          const looks = transaction.objectStore('looks').get(id)
-          looks.onsuccess = () => {
-            const { record } = looks.result as {
-              record: { provenance: { source: { asset_sha256: string } } }
-            }
-            const sources = transaction
-              .objectStore('sources')
-              .get(record.provenance.source.asset_sha256)
-            sources.onsuccess = () => {
-              db.close()
-              done({
-                record,
-                source: Array.from(
-                  new Uint8Array(
-                    (sources.result as { bytes: ArrayBuffer }).bytes,
+      new Promise<{ record: { title: string }; source: number[] }>(
+        (done, fail) => {
+          const opening = indexedDB.open('lumaforge-looks')
+          opening.onerror = () => fail(opening.error)
+          opening.onsuccess = () => {
+            const db = opening.result
+            const transaction = db.transaction(['looks', 'sources'])
+            const looks = transaction.objectStore('looks').get(id)
+            looks.onsuccess = () => {
+              const { record } = looks.result as {
+                record: {
+                  title: string
+                  provenance: { source: { asset_sha256: string } }
+                }
+              }
+              const sources = transaction
+                .objectStore('sources')
+                .get(record.provenance.source.asset_sha256)
+              sources.onsuccess = () => {
+                db.close()
+                done({
+                  record,
+                  source: Array.from(
+                    new Uint8Array(
+                      (sources.result as { bytes: ArrayBuffer }).bytes,
+                    ),
                   ),
-                ),
-              })
+                })
+              }
             }
           }
-        }
-      }),
+        },
+      ),
     catalogSha,
   )
+  // The record the page keeps carries the entry's title.
+  expect(kept.record.title).toBe(AUDIT_LOOK_TITLE)
   // A workspace of its own: one holding the re-ingested look compiles under
   // that record, titled by the file.
   const catalogWorkspace = testInfo.outputPath('lmfg-catalog')

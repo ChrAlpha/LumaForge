@@ -40,8 +40,9 @@ function referenceCube() {
 }
 
 async function referenceLook(bytes) {
+  // The built compiler, by URL: a native Windows path is not an import specifier.
   const compiler = await import(
-    path.join(root, 'packages/look-compiler/dist/index.js')
+    new URL('../../packages/look-compiler/dist/index.js', import.meta.url).href
   )
   const parsed = await compiler.parseLookSource(
     {

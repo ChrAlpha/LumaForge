@@ -196,10 +196,12 @@ it('selects the jobs that check each kind of change', () => {
     ['pnpm-lock.yaml', all],
     // The tooling project of `pnpm test:app` runs the harness's unit test.
     ['scripts/webgpu/fixtures.test.mjs', ['app', 'webgpu']],
-    // The WebGPU harness resolves its sources through the app aliases.
-    ['scripts/build/app-aliases.mjs', ['app', 'webgpu']],
-    ['tsconfig.json', ['app', 'webgpu']],
-    ['scripts/build/raw-route-html.test.ts', ['app']],
+    // The WebGPU harness and the page the parity spec drives resolve their
+    // sources through the app aliases.
+    ['scripts/build/app-aliases.mjs', ['app', 'parity', 'webgpu']],
+    ['tsconfig.json', ['app', 'parity', 'webgpu']],
+    ['scripts/build/raw-route-html.test.ts', ['app', 'parity']],
+    ['vite.config.ts', ['app', 'parity']],
     ['deploy.config.mjs', ['app']],
     ['playwright.config.ts', ['app', 'parity']],
     // Its version names the prebuilt artifacts the app build and lmfg run.
@@ -209,6 +211,8 @@ it('selects the jobs that check each kind of change', () => {
     // The parity spec holds what the page keeps and compiles to the built lmfg.
     ['packages/lmfg-cli/src/cli.ts', ['cli', 'parity']],
     ['src/lib/looks/look-library.ts', ['app', 'parity']],
+    ['src/modules/raw-processor/hooks/useLookCompile.ts', ['app', 'parity']],
+    ['src/modules/raw-processor/components/ReferenceRenderStage.tsx', ['app', 'parity']],
     ['tests/browser/raw-look-parity.spec.ts', ['app', 'parity']],
     // The cli job checks the reference frame against the fixture it decodes.
     ['src/modules/raw-processor/assets/reference-frame.bin', ['app', 'cli', 'parity']],
