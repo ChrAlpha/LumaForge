@@ -69,26 +69,16 @@ function graphStep<Kind extends ExportColorGraphStep['kind']>(
   return step
 }
 
-/**
- * The look the WebGPU preview draws, read from the shared preview color
- * policy. A custom LUT draws only when export would run it; otherwise the
- * shader draws no look over the user's adjustments, at any strength.
- * A drawn LUT takes its gamut matrices, transfers,
- * ranges and role from the LUT steps of the export graph that runs it.
- */
-export function resolveGpuPreviewLook(
+/** Whether and how the shader draws one look, apart from its strength. */
+type DrawnLook = Omit<GpuPreviewLook, 'intensity'>
+
+function resolveDrawnLook(
   intent: ColorGraphIntent,
   lut: Look | null,
-): GpuPreviewLook {
+): DrawnLook {
   const plan = resolvePreviewColorPlan({ intent, look: lut })
   const hdrRendition = resolveHdrGainMapSupport(plan.graph).supported
-  if (!plan.look)
-    return {
-      intensity: plan.effectiveIntent.intensity,
-      lut: null,
-      uniforms: NO_LUT_UNIFORMS,
-      hdrRendition,
-    }
+  if (!plan.look) return { lut: null, uniforms: NO_LUT_UNIFORMS, hdrRendition }
   const input = graphStep(plan.graph, 'gamut-to-lut-input')
   const encode = graphStep(plan.graph, 'encode-lut-transfer')
   const output = graphStep(
@@ -97,7 +87,6 @@ export function resolveGpuPreviewLook(
     'lut-hdr-output-to-srgb',
   )
   return {
-    intensity: plan.effectiveIntent.intensity,
     lut: plan.look,
     uniforms: {
       inputToLutGamut: mat3ToColumnMajor(input.matrix),
@@ -110,4 +99,31 @@ export function resolveGpuPreviewLook(
     },
     hdrRendition,
   }
+}
+
+/**
+ * The shared policy decides from a look alone whether and how it is drawn;
+ * validating it reads its whole table. Every slider step asks again, so a
+ * look keeps its verdict. A look the policy refuses is refused on every ask.
+ */
+const drawnLooks = new WeakMap<Look, DrawnLook>()
+
+/**
+ * The look the WebGPU preview draws, read from the shared preview color
+ * policy. A custom LUT draws only when export would run it; otherwise the
+ * shader draws no look over the user's adjustments, at any strength.
+ * A drawn LUT takes its gamut matrices, transfers,
+ * ranges and role from the LUT steps of the export graph that runs it, and
+ * is drawn at the intent's strength.
+ */
+export function resolveGpuPreviewLook(
+  intent: ColorGraphIntent,
+  lut: Look | null,
+): GpuPreviewLook {
+  let drawn = lut && drawnLooks.get(lut)
+  if (!drawn) {
+    drawn = resolveDrawnLook(intent, lut)
+    if (lut) drawnLooks.set(lut, drawn)
+  }
+  return { ...drawn, intensity: drawn.lut ? intent.intensity : 0 }
 }

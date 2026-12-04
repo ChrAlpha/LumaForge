@@ -123,3 +123,37 @@ describe('webGPU LUT uniforms', () => {
     )
   })
 })
+
+describe('webGPU drawn look per look', () => {
+  const INTENTS = [
+    CUSTOM,
+    { ...NEUTRAL_USER_COLOR_INTENT, intensity: 0 },
+    { ...NEUTRAL_USER_COLOR_INTENT, intensity: 1, userSaturation: -40 },
+  ]
+
+  it('draws a look it has drawn before as the policy draws it afresh', () => {
+    const lut = testLook()
+    resolveGpuPreviewLook(CUSTOM, lut)
+    for (const intent of INTENTS) {
+      // A copy of the look has no verdict yet, so the policy runs again.
+      expect(resolveGpuPreviewLook(intent, lut)).toEqual(
+        resolveGpuPreviewLook(intent, { ...lut }),
+      )
+      expect(resolveGpuPreviewLook(intent, lut).intensity).toBe(
+        intent.intensity,
+      )
+    }
+    expect(resolveGpuPreviewLook(CUSTOM, null).intensity).toBe(0)
+  })
+
+  it('refuses a look the policy refuses on every ask', () => {
+    const lut = testLook()
+    const data = new Float32Array(lut.operator.data)
+    data[4] = Number.NaN
+    const refused = { ...lut, operator: { ...lut.operator, data } }
+    for (const intent of INTENTS)
+      expect(() => resolveGpuPreviewLook(intent, refused)).toThrow(
+        'unsupported-pipeline',
+      )
+  })
+})
