@@ -155,57 +155,115 @@ export function renderTransformedPreview(
   const outputToWorld: Matrix3 = [scale, 0, start, 0, scale, start, 0, 0, 1]
   const worldToOutput = invertMatrix(outputToWorld)!
 
+  // Each source pixel is read as one little-endian RGBA word, as every target
+  // platform stores it; a view that does not start on a word is copied once.
+  const pixels =
+    source.data.byteOffset % 4 === 0 ? source.data : source.data.slice()
+  const words = new Uint32Array(
+    pixels.buffer,
+    pixels.byteOffset,
+    pixels.length / 4,
+  )
+  const sourceWidth = source.width
+  const sourceHeight = source.height
+  const lastX = sourceWidth - 1
+  const lastY = sourceHeight - 1
+  const rightEdge = sourceWidth - 0.5
+  const bottomEdge = sourceHeight - 0.5
+  const [matteR, matteG, matteB] = EXPORT_GEOMETRY_MATTE
+  // Output (px, py) samples the source at (a·px + b·py + c) / (g·px + h·py + i)
+  // and (d·px + e·py + f) / (g·px + h·py + i). The products with px are taken
+  // once per column and those with py once per row; every sum adds them in
+  // that order. Without perspective that denominator is exactly one, and so
+  // the division leaves both coordinates as they are.
+  const affine = g === 0 && h === 0 && i === 1
+  const columnA = new Float64Array(width)
+  const columnD = new Float64Array(width)
+  const columnG = new Float64Array(width)
+  for (let x = 0; x < width; x++) {
+    const px = start + ((x + 0.5) / width) * scale
+    columnA[x] = a * px
+    columnD[x] = d * px
+    columnG[x] = g * px
+  }
+
+  let dest = 0
   for (let y = 0; y < height; y++) {
     const py = start + ((y + 0.5) / height) * scale
-    for (let x = 0; x < width; x++) {
-      const px = start + ((x + 0.5) / width) * scale
-      const denominator = g * px + h * py + i
-      const sx = ((a * px + b * py + c) / denominator) * source.width - 0.5
-      const sy = ((d * px + e * py + f) / denominator) * source.height - 0.5
-      const dest = (y * width + x) * 4
+    const rowB = b * py
+    const rowE = e * py
+    const rowH = h * py
+    for (let x = 0; x < width; x++, dest += 4) {
+      let u = columnA[x] + rowB + c
+      let v = columnD[x] + rowE + f
+      if (!affine) {
+        const denominator = columnG[x] + rowH + i
+        u /= denominator
+        v /= denominator
+      }
+      const sx = u * sourceWidth - 0.5
+      const sy = v * sourceHeight - 0.5
       data[dest + 3] = 255
-      if (
-        !Number.isFinite(sx) ||
-        !Number.isFinite(sy) ||
-        sx < -0.5 ||
-        sx > source.width - 0.5 ||
-        sy < -0.5 ||
-        sy > source.height - 0.5
-      ) {
-        data.set(EXPORT_GEOMETRY_MATTE, dest)
+      // Written so that NaN and the infinities fall outside, too.
+      if (!(sx >= -0.5 && sx <= rightEdge && sy >= -0.5 && sy <= bottomEdge)) {
+        data[dest] = matteR
+        data[dest + 1] = matteG
+        data[dest + 2] = matteB
         continue
       }
-      const boundedX = Math.max(0, Math.min(source.width - 1, sx))
-      const boundedY = Math.max(0, Math.min(source.height - 1, sy))
-      const x0 = Math.floor(boundedX)
-      const y0 = Math.floor(boundedY)
-      const x1 = Math.min(source.width - 1, x0 + 1)
-      const y1 = Math.min(source.height - 1, y0 + 1)
+      const boundedX = sx > 0 ? (sx < lastX ? sx : lastX) : 0
+      const boundedY = sy > 0 ? (sy < lastY ? sy : lastY) : 0
+      const x0 = boundedX | 0
+      const y0 = boundedY | 0
+      const x1 = x0 < lastX ? x0 + 1 : lastX
+      const y1 = y0 < lastY ? y0 + 1 : lastY
       const fx = boundedX - x0
       const fy = boundedY - y0
-      const offsets = [
-        (y0 * source.width + x0) * 4,
-        (y0 * source.width + x1) * 4,
-        (y1 * source.width + x0) * 4,
-        (y1 * source.width + x1) * 4,
-      ]
-      const weights = [
-        (1 - fx) * (1 - fy),
-        fx * (1 - fy),
-        (1 - fx) * fy,
-        fx * fy,
-      ]
-      for (let channel = 0; channel < 3; channel++) {
-        let value = 0
-        for (let sample = 0; sample < 4; sample++) {
-          const alpha = source.data[offsets[sample] + 3] / 255
-          value +=
-            weights[sample] *
-            (source.data[offsets[sample] + channel] * alpha +
-              EXPORT_GEOMETRY_MATTE[channel] * (1 - alpha))
-        }
-        data[dest + channel] = value
+      const top = y0 * sourceWidth
+      const bottom = y1 * sourceWidth
+      const p0 = words[top + x0]
+      const p1 = words[top + x1]
+      const p2 = words[bottom + x0]
+      const p3 = words[bottom + x1]
+      const w0 = (1 - fx) * (1 - fy)
+      const w1 = fx * (1 - fy)
+      const w2 = (1 - fx) * fy
+      const w3 = fx * fy
+      if ((p0 & p1 & p2 & p3) >>> 24 === 255) {
+        // An opaque sample composites over the matte to itself.
+        data[dest] =
+          w0 * (p0 & 255) + w1 * (p1 & 255) + w2 * (p2 & 255) + w3 * (p3 & 255)
+        data[dest + 1] =
+          w0 * ((p0 >>> 8) & 255) +
+          w1 * ((p1 >>> 8) & 255) +
+          w2 * ((p2 >>> 8) & 255) +
+          w3 * ((p3 >>> 8) & 255)
+        data[dest + 2] =
+          w0 * ((p0 >>> 16) & 255) +
+          w1 * ((p1 >>> 16) & 255) +
+          w2 * ((p2 >>> 16) & 255) +
+          w3 * ((p3 >>> 16) & 255)
+        continue
       }
+      const t0 = (p0 >>> 24) / 255
+      const t1 = (p1 >>> 24) / 255
+      const t2 = (p2 >>> 24) / 255
+      const t3 = (p3 >>> 24) / 255
+      data[dest] =
+        w0 * ((p0 & 255) * t0 + matteR * (1 - t0)) +
+        w1 * ((p1 & 255) * t1 + matteR * (1 - t1)) +
+        w2 * ((p2 & 255) * t2 + matteR * (1 - t2)) +
+        w3 * ((p3 & 255) * t3 + matteR * (1 - t3))
+      data[dest + 1] =
+        w0 * (((p0 >>> 8) & 255) * t0 + matteG * (1 - t0)) +
+        w1 * (((p1 >>> 8) & 255) * t1 + matteG * (1 - t1)) +
+        w2 * (((p2 >>> 8) & 255) * t2 + matteG * (1 - t2)) +
+        w3 * (((p3 >>> 8) & 255) * t3 + matteG * (1 - t3))
+      data[dest + 2] =
+        w0 * (((p0 >>> 16) & 255) * t0 + matteB * (1 - t0)) +
+        w1 * (((p1 >>> 16) & 255) * t1 + matteB * (1 - t1)) +
+        w2 * (((p2 >>> 16) & 255) * t2 + matteB * (1 - t2)) +
+        w3 * (((p3 >>> 16) & 255) * t3 + matteB * (1 - t3))
     }
   }
   return {
