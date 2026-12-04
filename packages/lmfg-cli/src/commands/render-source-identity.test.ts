@@ -13,8 +13,19 @@ import {
   describeWithFixture,
   FIXTURE_PATH,
 } from '../e2e/fixture'
-import { decodeFrame } from '../services/preview'
+import type { LmfgRuntime } from '../runtime/node-runtime'
+import type { LoadedSource } from '../runtime/source-loader'
+import { decodeFrame, startCapabilityProbe } from '../services/preview'
 import { readJson } from '../workspace/atomic-fs'
+
+/** Decodes on `session` without a RAW worker, as before a build. */
+function decodeOnSession(
+  session: LumaRawDecodeSession,
+  maxPixels: number,
+  signal?: AbortSignal,
+) {
+  return decodeFrame({ session, capability: null, maxPixels, signal })
+}
 
 describe('decoded frame source identity', () => {
   it.each([500_000, 3_000_000])(
@@ -35,7 +46,7 @@ describe('decoded frame source identity', () => {
         decodeBoundedHq: decode,
       } as unknown as LumaRawDecodeSession
       const signal = new AbortController().signal
-      const frame = await decodeFrame(session, maxPixels, signal)
+      const frame = await decodeOnSession(session, maxPixels, signal)
       expect(frame).toMatchObject({
         width: 2,
         height: 3,
@@ -61,13 +72,78 @@ describe('decoded frame source identity', () => {
         }),
         decodeQuick: async () => frame,
       } as unknown as LumaRawDecodeSession
-      await expect(decodeFrame(session, 500_000)).resolves.toMatchObject({
+      await expect(decodeOnSession(session, 500_000)).resolves.toMatchObject({
         ...frame,
         sourceDimensions:
           dimensions.width > 0 ? dimensions : { width: 8280, height: 5520 },
       })
     },
   )
+
+  it('probes on the RAW worker while the session decodes', async () => {
+    let releaseProbe!: () => void
+    const probing = new Promise<void>((resolve) => {
+      releaseProbe = resolve
+    })
+    const probeExportCapability = vi.fn(async () => {
+      await probing
+      return { width: 5520, height: 8280 }
+    })
+    const runtime = {
+      workers: { probeExportCapability },
+    } as unknown as LmfgRuntime
+    const source = { input: {} } as unknown as LoadedSource
+    const options = { maxOutputPixels: 500_000 }
+    const session = {
+      probe: { width: 8280, height: 5520 },
+      probeExportCapability: vi.fn(),
+      decodeQuick: vi.fn(async () => {
+        // The decode runs before the probe settles.
+        releaseProbe()
+        return { data: new Uint16Array(18), width: 2, height: 3 }
+      }),
+    } as unknown as LumaRawDecodeSession
+
+    const capability = startCapabilityProbe(runtime, source, options)
+    const frame = await decodeFrame({
+      session,
+      capability,
+      maxPixels: 500_000,
+    })
+
+    expect(frame.sourceDimensions).toEqual({ width: 5520, height: 8280 })
+    expect(probeExportCapability).toHaveBeenCalledExactlyOnceWith(
+      source.input,
+      options,
+      undefined,
+    )
+    expect(session.probeExportCapability).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed probe before a failed decode', async () => {
+    const probeFailure = new Error('PROBE_FAILED')
+    const session = {
+      probe: {},
+      decodeQuick: async () => {
+        throw new Error('DECODE_FAILED')
+      },
+    } as unknown as LumaRawDecodeSession
+
+    await expect(
+      decodeFrame({
+        session,
+        capability: Promise.reject(probeFailure),
+        maxPixels: 500_000,
+      }),
+    ).rejects.toBe(probeFailure)
+  })
+
+  it('probes on the session without a RAW worker', () => {
+    const runtime = { workers: null } as unknown as LmfgRuntime
+    expect(
+      startCapabilityProbe(runtime, { input: {} } as LoadedSource, {}),
+    ).toBeNull()
+  })
 })
 
 describeWithFixture('oriented source manifest identity', () => {

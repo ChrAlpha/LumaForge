@@ -7,7 +7,6 @@ import { QUICK_PREVIEW_MAX_PIXELS } from '@lumaforge/render-engine/preview'
 import type { Output } from '../protocol/output'
 import type { LmfgRuntime } from '../runtime/node-runtime'
 import type { LoadedSource } from '../runtime/source-loader'
-import { resolveCandidateWorkerScript } from '../runtime/versions'
 import type { ContactSheetOptions, NormalizedPlan } from '../schemas/plan'
 import type {
   CandidateSummary,
@@ -19,7 +18,11 @@ import type { IterationStore } from '../workspace/iteration-store'
 import { toFileUri } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
 import type { ConcurrencyRequest } from './candidate-pool'
-import { renderCandidates, resolveConcurrency } from './candidate-pool'
+import {
+  PREVIEW_ROW_SLICE,
+  resolveConcurrency,
+  startCandidatePool,
+} from './candidate-pool'
 import { buildColorGraph, requireRenderLook } from './color-graph'
 import type { SheetTile } from './contact-sheet'
 import { fitTileSize, writeIterationContactSheet } from './contact-sheet'
@@ -33,7 +36,7 @@ import {
   clampMaxPixels,
   createExposureResolver,
   decodeFrame,
-  PREVIEW_ROW_SLICE,
+  startCapabilityProbe,
 } from './preview'
 import { captureResourceUsage } from './resource'
 
@@ -131,183 +134,197 @@ export async function runIteration(
     total: plan.candidates.length,
   })
 
-  const raw = await input.runtime.raw()
-  const jpeg = await input.runtime.jpeg()
-  const maxPixels = clampMaxPixels(input.options.maxPixels)
-  const session = await raw.openSession(
-    input.source.input,
-    { maxOutputPixels: Math.min(maxPixels, QUICK_PREVIEW_MAX_PIXELS) },
-    input.signal,
-  )
+  // The workers load while the frame decodes.
+  const pool = startCandidatePool({
+    runtime: input.runtime,
+    concurrency: resolveConcurrency({
+      requested: input.options.concurrency,
+      memoryProfile: input.runtime.memoryProfile,
+    }),
+  })
   try {
-    const decodeStart = performance.now()
-    const frame = await decodeFrame(session, maxPixels, input.signal)
-    timings.decode_ms = performance.now() - decodeStart
-    const sourceIdentity = toSourceIdentity(
+    const maxPixels = clampMaxPixels(input.options.maxPixels)
+    const options = {
+      maxOutputPixels: Math.min(maxPixels, QUICK_PREVIEW_MAX_PIXELS),
+    }
+    const capability = startCapabilityProbe(
+      input.runtime,
       input.source,
-      frame.sourceDimensions,
+      options,
+      input.signal,
     )
-
-    const resolveExposure = createExposureResolver({
-      session,
-      frame,
-      maxPixels,
-      timings,
-      signal: input.signal,
-    })
-    const exposures: RawRenderExposure[] = []
-    for (const candidate of plan.candidates)
-      exposures.push(await resolveExposure(candidate.params))
-    // The iteration owns its freshly loaded LUTs. Its candidates can share those
-    // samples while retaining the descriptor of each graph before starting the pool.
-    const renderParams = plan.candidates.map((candidate, index) => {
-      const lut = luts[index]
-      const graph = buildColorGraph(
-        candidate.params,
-        lut?.look ?? null,
-        exposures[index],
+    const raw = await input.runtime.raw()
+    const session = await raw.openSession(
+      input.source.input,
+      options,
+      input.signal,
+    )
+    try {
+      const decodeStart = performance.now()
+      const frame = await decodeFrame({
+        session,
+        capability,
+        maxPixels,
+        signal: input.signal,
+      })
+      timings.decode_ms = performance.now() - decodeStart
+      const sourceIdentity = toSourceIdentity(
+        input.source,
+        frame.sourceDimensions,
       )
-      const descriptor = describeColorGraph(graph)
-      requireRenderLook(descriptor, lut)
-      return {
-        graph,
-        descriptor,
-        quality: percentToQuality(input.options.quality),
-      }
-    })
 
-    const tileSize = fitTileSize(
-      frame.width,
-      frame.height,
-      sheetOptions?.tile_width ?? DEFAULT_TILE_WIDTH,
-    )
-    const tiles: SheetTile[] = []
-    const summaries: CandidateSummary[] = []
-    const renderStart = performance.now()
-    const pool = renderCandidates({
-      frame,
-      tasks: renderParams,
-      tile: tileSize,
-      concurrency: resolveConcurrency({
-        requested: input.options.concurrency,
-        candidates: renderParams.length,
-        memoryProfile: input.runtime.memoryProfile,
-      }),
-      workerScript: resolveCandidateWorkerScript(),
-      createEncoder: (options) => jpeg.createEncoder(options),
-      signal: input.signal,
-    })
-    for await (const result of pool.results) {
-      const candidate = plan.candidates[result.index]
-      const bytes = result.jpeg
-      const { sha256, metrics } = result
-      const tile: SheetTile = {
-        id: candidate.id,
-        rgba: result.tile.rgba,
-        width: result.tile.width,
-        height: result.tile.height,
-      }
-      tiles[result.index] = tile
-      const manifest = buildRenderManifest({
-        kind: 'candidate',
-        source: sourceIdentity,
-        lookSource: luts[result.index]?.record.provenance.source ?? null,
-        descriptor: renderParams[result.index].descriptor,
-        params: candidate.params,
-        exposure: exposures[result.index],
-        policy: {
+      const resolveExposure = createExposureResolver({
+        session,
+        frame,
+        maxPixels,
+        timings,
+        signal: input.signal,
+      })
+      const exposures: RawRenderExposure[] = []
+      for (const candidate of plan.candidates)
+        exposures.push(await resolveExposure(candidate.params))
+      // The iteration owns its freshly loaded LUTs. Its candidates can share those
+      // samples while retaining the descriptor of each graph before starting the pool.
+      const renderParams = plan.candidates.map((candidate, index) => {
+        const lut = luts[index]
+        const graph = buildColorGraph(
+          candidate.params,
+          lut?.look ?? null,
+          exposures[index],
+        )
+        const descriptor = describeColorGraph(graph)
+        requireRenderLook(descriptor, lut)
+        return {
+          graph,
+          descriptor,
+          quality: percentToQuality(input.options.quality),
+        }
+      })
+
+      const tileSize = fitTileSize(
+        frame.width,
+        frame.height,
+        sheetOptions?.tile_width ?? DEFAULT_TILE_WIDTH,
+      )
+      const tiles: SheetTile[] = []
+      const summaries: CandidateSummary[] = []
+      const renderStart = performance.now()
+      const results = pool.render({
+        frame,
+        tasks: renderParams,
+        tile: tileSize,
+        signal: input.signal,
+      })
+      for await (const result of results) {
+        const candidate = plan.candidates[result.index]
+        const bytes = result.jpeg
+        const { sha256 } = result
+        const { metrics } = result.summary
+        const tile: SheetTile = { id: candidate.id, ...result.summary.tile }
+        tiles[result.index] = tile
+        const manifest = buildRenderManifest({
           kind: 'candidate',
-          row_slice: PREVIEW_ROW_SLICE,
-          concurrency: pool.concurrency,
-          max_pixels: maxPixels,
-        },
-        environment: input.environment,
-        output: {
+          source: sourceIdentity,
+          lookSource: luts[result.index]?.record.provenance.source ?? null,
+          descriptor: renderParams[result.index].descriptor,
+          params: candidate.params,
+          exposure: exposures[result.index],
+          policy: {
+            kind: 'candidate',
+            row_slice: PREVIEW_ROW_SLICE,
+            concurrency: pool.concurrency,
+            max_pixels: maxPixels,
+          },
+          environment: input.environment,
+          output: {
+            width: result.width,
+            height: result.height,
+            quality: input.options.quality,
+            filename: 'preview.jpg',
+            sha256,
+          },
+          parentManifestSha256: null,
+        })
+        const paths = await input.iterationStore.writeCandidate(
+          iterationId,
+          candidate.id,
+          {
+            previewJpeg: bytes,
+            manifest,
+            metrics,
+            tile,
+            params: candidate.params,
+          },
+        )
+        const summary: CandidateSummary = {
+          id: candidate.id,
+          index: result.index,
+          tag: candidate.tag,
+          preview_uri: toFileUri(paths.preview),
+          manifest_uri: toFileUri(paths.manifest),
+          manifest_sha256: manifest.manifest_sha256,
+          metrics_uri: toFileUri(paths.metrics),
           width: result.width,
           height: result.height,
-          quality: input.options.quality,
-          filename: 'preview.jpg',
+          byte_size: bytes.byteLength,
           sha256,
-        },
-        parentManifestSha256: null,
-      })
-      const paths = await input.iterationStore.writeCandidate(
-        iterationId,
-        candidate.id,
-        {
-          previewJpeg: bytes,
-          manifest,
-          metrics,
-          tile,
-          params: candidate.params,
-        },
-      )
-      const summary: CandidateSummary = {
-        id: candidate.id,
-        index: result.index,
-        tag: candidate.tag,
-        preview_uri: toFileUri(paths.preview),
-        manifest_uri: toFileUri(paths.manifest),
-        manifest_sha256: manifest.manifest_sha256,
-        metrics_uri: toFileUri(paths.metrics),
-        width: result.width,
-        height: result.height,
-        byte_size: bytes.byteLength,
-        sha256,
+        }
+        summaries[result.index] = summary
+        await emit({
+          event: 'candidate.ready',
+          candidate_id: candidate.id,
+          index: result.index + 1,
+          total: plan.candidates.length,
+          preview_uri: summary.preview_uri,
+          manifest_sha256: manifest.manifest_sha256,
+        })
       }
-      summaries[result.index] = summary
-      await emit({
-        event: 'candidate.ready',
-        candidate_id: candidate.id,
-        index: result.index + 1,
-        total: plan.candidates.length,
-        preview_uri: summary.preview_uri,
-        manifest_sha256: manifest.manifest_sha256,
-      })
-    }
-    timings.render_ms = performance.now() - renderStart
+      timings.render_ms = performance.now() - renderStart
 
-    let contactSheet: IterationResult['contact_sheet'] = null
-    if (sheetOptions) {
-      const sheetStart = performance.now()
-      ;({ summary: contactSheet } = await writeIterationContactSheet({
-        jpegRuntime: jpeg,
-        iterationStore: input.iterationStore,
-        iterationId,
-        tiles,
-        cols: sheetOptions.cols,
-        gap: sheetOptions.gap,
-      }))
-      timings.contact_sheet_ms = performance.now() - sheetStart
-      await emit({
-        event: 'artifact.ready',
-        role: 'contact-sheet',
-        uri: contactSheet.uri,
-        map_uri: contactSheet.map_uri,
-      })
-    }
+      let contactSheet: IterationResult['contact_sheet'] = null
+      if (sheetOptions) {
+        const sheetStart = performance.now()
+        ;({ summary: contactSheet } = await writeIterationContactSheet({
+          jpegRuntime: await input.runtime.jpeg(),
+          iterationStore: input.iterationStore,
+          iterationId,
+          tiles,
+          cols: sheetOptions.cols,
+          gap: sheetOptions.gap,
+        }))
+        timings.contact_sheet_ms = performance.now() - sheetStart
+        await emit({
+          event: 'artifact.ready',
+          role: 'contact-sheet',
+          uri: contactSheet.uri,
+          map_uri: contactSheet.map_uri,
+        })
+      }
 
-    timings.total_ms = performance.now() - total
-    await emit({
-      event: 'iteration.completed',
-      iteration_id: iterationId,
-      candidate_count: summaries.length,
-    })
-    return {
-      session_id: record.id,
-      iteration_id: iterationId,
-      iteration_dir: iterationDir,
-      kind: plan.kind,
-      candidate_count: summaries.length,
-      candidates: summaries,
-      contact_sheet: contactSheet,
-      decode: frame.decode,
-      raw_render_exposure: exposures[0],
-      concurrency: pool.concurrency,
-      timings_ms: timings,
-      resource: captureResourceUsage(),
+      timings.total_ms = performance.now() - total
+      await emit({
+        event: 'iteration.completed',
+        iteration_id: iterationId,
+        candidate_count: summaries.length,
+      })
+      return {
+        session_id: record.id,
+        iteration_id: iterationId,
+        iteration_dir: iterationDir,
+        kind: plan.kind,
+        candidate_count: summaries.length,
+        candidates: summaries,
+        contact_sheet: contactSheet,
+        decode: frame.decode,
+        raw_render_exposure: exposures[0],
+        concurrency: pool.concurrency,
+        timings_ms: timings,
+        resource: captureResourceUsage(),
+      }
+    } finally {
+      session.dispose()
     }
   } finally {
-    session.dispose()
+    await pool.close()
   }
 }

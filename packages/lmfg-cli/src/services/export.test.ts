@@ -400,23 +400,25 @@ describe('runFullResolutionExport exposure', () => {
       'image-statistics',
     ],
   ] as const)(
-    'resolves %s on a session of its own, decoding %i quick frames',
+    'resolves %s decoding %i quick frames on a session of their own',
     async (_label, decodes, params, baselineExposure, source) => {
-      const exposureSession = {
+      const exportSession = {
+        ...makeFakeSession(),
         probe: { baselineExposure },
+      }
+      const exposureSession = {
         decodeQuick: vi.fn(async () => ({
           data: new Uint16Array(4 * 4 * 3).fill(16384),
           width: 4,
           height: 4,
-          metadata: { baselineExposure },
         })),
         dispose: vi.fn(),
       }
-      const exportSession = makeFakeSession()
-      const sessions = [exposureSession, exportSession]
+      const sessions = [exportSession, exposureSession]
+      const openSession = vi.fn(async () => sessions.shift())
       const runtime = {
         memoryProfile: 'desktop',
-        raw: async () => ({ openSession: async () => sessions.shift() }),
+        raw: async () => ({ openSession }),
         dispose: () => undefined,
       } as unknown as LmfgRuntime
       const result = await runFullResolutionExport({
@@ -430,10 +432,12 @@ describe('runFullResolutionExport exposure', () => {
       })
       await result.discard()
 
+      expect(openSession).toHaveBeenCalledTimes(1 + decodes)
       expect(exposureSession.decodeQuick).toHaveBeenCalledTimes(decodes)
-      expect(exposureSession.dispose).toHaveBeenCalledTimes(1)
+      expect(exposureSession.dispose).toHaveBeenCalledTimes(decodes)
       expect(exportSession.dispose).toHaveBeenCalledTimes(1)
       expect(result.exposure.source).toBe(source)
+      expect(result.timings.exposure_ms !== undefined).toBe(decodes > 0)
     },
   )
 })

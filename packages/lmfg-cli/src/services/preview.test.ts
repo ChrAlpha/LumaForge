@@ -39,9 +39,6 @@ describeWithFixture('renderPreview', () => {
       expect(result.rendered.jpeg[1]).toBe(0xD8)
       expect(result.rendered.sha256).toMatch(/^[0-9a-f]{64}$/)
       expect(result.exposure.source).toBe('dng-baseline')
-      expect(result.rendered.rgba.length).toBe(
-        result.frame.width * result.frame.height * 4,
-      )
     } finally {
       runtime.dispose()
     }

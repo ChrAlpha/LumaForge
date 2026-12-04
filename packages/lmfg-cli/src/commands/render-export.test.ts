@@ -23,7 +23,10 @@ import {
 } from '../e2e/fixture'
 import { EXIT_CODES } from '../protocol/exit-codes'
 import { loadSourceFile } from '../runtime/source-loader'
-import { resolveRenderEnvironment } from '../runtime/versions'
+import {
+  resolveRenderEnvironment,
+  resolveWorkerScript,
+} from '../runtime/versions'
 import { parseRenderParams } from '../schemas/params'
 import { ExportResultSchema } from '../schemas/results'
 import {
@@ -60,6 +63,11 @@ vi.mock('@lumaforge/luma-jpeg-runtime/node', async (importOriginal) => {
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return { ...actual, rm: vi.fn(actual.rm) }
+})
+
+vi.mock('../runtime/versions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../runtime/versions')>()
+  return { ...actual, resolveWorkerScript: vi.fn(actual.resolveWorkerScript) }
 })
 
 const actualFs =
@@ -620,6 +628,9 @@ function streamingNativeJpeg() {
 
 describe('candidate export after an engine retry', () => {
   it('publishes the export and reports the temp file the abandoned attempt left', async () => {
+    // The retrying session is injected on this thread, so the export's
+    // runtime starts no worker.
+    vi.mocked(resolveWorkerScript).mockReturnValueOnce(null)
     vi.mocked(createLumaRawRuntimeForNode).mockImplementation(
       async () =>
         ({

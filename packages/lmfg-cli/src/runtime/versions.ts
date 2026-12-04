@@ -54,9 +54,9 @@ function findOwnPackageDir(): string {
 
 export const LMFG_PACKAGE_DIR = findOwnPackageDir()
 
-/** Built candidate worker (`dist/candidate-worker.js`), or `null` before `pnpm cli:build`. */
-export function resolveCandidateWorkerScript(): string | null {
-  const script = join(LMFG_PACKAGE_DIR, 'dist', 'candidate-worker.js')
+/** Built worker thread script (`dist/lmfg-worker.js`), or `null` before `pnpm cli:build`. */
+export function resolveWorkerScript(): string | null {
+  const script = join(LMFG_PACKAGE_DIR, 'dist', 'lmfg-worker.js')
   return existsSync(script) ? script : null
 }
 export const LMFG_VERSION =

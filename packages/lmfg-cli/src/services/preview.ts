@@ -3,8 +3,11 @@ import type {
   RawRenderExposure,
   SupportedExportColorGraphDescriptor,
 } from '@lumaforge/luma-color-runtime'
-import type { LumaJpegNodeRuntime } from '@lumaforge/luma-jpeg-runtime/node'
-import type { LumaRawDecodeSession } from '@lumaforge/luma-raw-runtime'
+import type {
+  LumaRawDecodeSession,
+  LumaRawExportCapability,
+  LumaRawQuickOptions,
+} from '@lumaforge/luma-raw-runtime'
 import type {
   CapturedRenderGraph,
   ColorGraphDescriptor,
@@ -12,9 +15,7 @@ import type {
 } from '@lumaforge/render-engine/manifest'
 import {
   BOUNDED_HQ_PREVIEW_MAX_PIXELS,
-  encodePreviewFrameToJpeg,
   QUICK_PREVIEW_MAX_PIXELS,
-  renderCpuPreviewFrame,
 } from '@lumaforge/render-engine/preview'
 
 import type { LmfgRuntime } from '../runtime/node-runtime'
@@ -25,6 +26,12 @@ import { writeFileAtomic, writeJsonAtomic } from '../workspace/atomic-fs'
 import { formatPreviewId } from '../workspace/ids'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
+import type { CandidatePool } from './candidate-pool'
+import {
+  PREVIEW_ROW_SLICE,
+  resolveConcurrency,
+  startCandidatePool,
+} from './candidate-pool'
 import {
   captureCliRenderGraph,
   exposureNeedsFrame,
@@ -36,10 +43,6 @@ import {
   percentToQuality,
   toSourceIdentity,
 } from './manifest'
-import { sha256Hex } from './sha256'
-
-/** The row band the engine's CPU preview renders a frame in. */
-export const PREVIEW_ROW_SLICE = 32
 
 export type DecodedFrame = {
   data: Uint16Array
@@ -55,26 +58,54 @@ export function clampMaxPixels(maxPixels: number | undefined): number {
   return Math.min(Math.floor(maxPixels), BOUNDED_HQ_PREVIEW_MAX_PIXELS)
 }
 
-export async function decodeFrame(
-  session: LumaRawDecodeSession,
-  maxPixels: number,
+/**
+ * Starts probing the source's export capability, which names its decoded
+ * dimensions, on the RAW worker: sent before this thread opens its own
+ * session, it runs while that session decodes. Null without a RAW worker.
+ */
+export function startCapabilityProbe(
+  runtime: LmfgRuntime,
+  source: LoadedSource,
+  options: LumaRawQuickOptions,
   signal?: AbortSignal,
-): Promise<DecodedFrame> {
-  const sourceDimensions = decodedDimensions(
-    await session.probeExportCapability(signal),
-    session.probe,
-  )
+): Promise<LumaRawExportCapability> | null {
+  const probing =
+    runtime.workers?.probeExportCapability(source.input, options, signal) ??
+    null
+  // Awaited by the decode; a render that fails before it drops the probe.
+  probing?.catch(() => undefined)
+  return probing
+}
+
+/**
+ * Decodes the frame a render reads on `session`, beside the capability
+ * `startCapabilityProbe` started, or the capability probed on `session`
+ * first without one. A failed probe is reported before a failed decode.
+ */
+export async function decodeFrame(input: {
+  session: LumaRawDecodeSession
+  capability: Promise<LumaRawExportCapability> | null
+  maxPixels: number
+  signal?: AbortSignal
+}): Promise<DecodedFrame> {
+  const { session, maxPixels, signal } = input
+  const capability =
+    input.capability ??
+    Promise.resolve(await session.probeExportCapability(signal))
   const decode = maxPixels <= QUICK_PREVIEW_MAX_PIXELS ? 'quick' : 'bounded-hq'
   const options = { maxOutputPixels: maxPixels }
-  const frame =
+  const decoding =
     decode === 'quick'
-      ? await session.decodeQuick(options, signal)
-      : await session.decodeBoundedHq(options, signal)
+      ? session.decodeQuick(options, signal)
+      : session.decodeBoundedHq(options, signal)
+  const [probed, frame] = await Promise.allSettled([capability, decoding])
+  if (probed.status === 'rejected') throw probed.reason
+  if (frame.status === 'rejected') throw frame.reason
   return {
-    data: frame.data,
-    width: frame.width,
-    height: frame.height,
-    sourceDimensions,
+    data: frame.value.data,
+    width: frame.value.width,
+    height: frame.value.height,
+    sourceDimensions: decodedDimensions(probed.value, session.probe),
     decode,
   }
 }
@@ -124,46 +155,30 @@ export function createExposureResolver(input: {
 }
 
 export type RenderedFrame = {
-  rgba: Uint8ClampedArray
-  width: number
-  height: number
   jpeg: Uint8Array
   sha256: string
   timings: { render_ms: number; encode_ms: number }
 }
 
-export async function renderFrameToJpeg(input: {
+/** Renders and encodes one frame on the pool. */
+async function renderFrameToJpeg(input: {
+  pool: CandidatePool
   frame: Pick<DecodedFrame, 'data' | 'width' | 'height'>
   graph: SupportedExportColorGraphDescriptor
-  jpegRuntime: LumaJpegNodeRuntime
   quality: number
+  signal?: AbortSignal
 }): Promise<RenderedFrame> {
-  const renderStart = performance.now()
-  const rgba = renderCpuPreviewFrame({
-    data: input.frame.data,
-    width: input.frame.width,
-    height: input.frame.height,
-    graph: input.graph,
+  const outputs = input.pool.render({
+    frame: input.frame,
+    tasks: [{ graph: input.graph, quality: input.quality }],
+    tile: null,
+    signal: input.signal,
   })
-  const render_ms = performance.now() - renderStart
-  const encodeStart = performance.now()
-  const jpeg = (await encodePreviewFrameToJpeg(
-    (options) => input.jpegRuntime.createEncoder(options),
-    {
-      rgba,
-      width: input.frame.width,
-      height: input.frame.height,
-      quality: input.quality,
-    },
-  )) as Uint8Array
-  return {
-    rgba,
-    width: input.frame.width,
-    height: input.frame.height,
-    jpeg,
-    sha256: sha256Hex(jpeg),
-    timings: { render_ms, encode_ms: performance.now() - encodeStart },
+  let rendered: RenderedFrame | null = null
+  for await (const { jpeg, sha256, timings } of outputs) {
+    rendered = { jpeg, sha256, timings }
   }
+  return rendered!
 }
 
 export type PreviewRenderInput = {
@@ -188,6 +203,8 @@ export type PreviewRenderResult = {
   exposure: RawRenderExposure
   descriptor: ColorGraphDescriptor
   rendered: RenderedFrame
+  /** Worker threads the frame rendered on (1 on this thread). */
+  concurrency: number
   timings: Record<string, number>
 }
 
@@ -196,40 +213,74 @@ export async function renderPreview(
 ): Promise<PreviewRenderResult> {
   const timings: Record<string, number> = {}
   const total = performance.now()
-  const raw = await input.runtime.raw()
-  const maxPixels = clampMaxPixels(input.maxPixels)
-  const session = await raw.openSession(
-    input.source.input,
-    { maxOutputPixels: Math.min(maxPixels, QUICK_PREVIEW_MAX_PIXELS) },
-    input.signal,
-  )
+  const pool = startCandidatePool({
+    runtime: input.runtime,
+    concurrency: resolveConcurrency({
+      requested: 'auto',
+      memoryProfile: input.runtime.memoryProfile,
+    }),
+  })
   try {
-    const decodeStart = performance.now()
-    const frame = await decodeFrame(session, maxPixels, input.signal)
-    timings.decode_ms = performance.now() - decodeStart
-    const exposure =
-      input.exposure ??
-      (await createExposureResolver({
+    const maxPixels = clampMaxPixels(input.maxPixels)
+    const options = {
+      maxOutputPixels: Math.min(maxPixels, QUICK_PREVIEW_MAX_PIXELS),
+    }
+    const capability = startCapabilityProbe(
+      input.runtime,
+      input.source,
+      options,
+      input.signal,
+    )
+    const raw = await input.runtime.raw()
+    const session = await raw.openSession(
+      input.source.input,
+      options,
+      input.signal,
+    )
+    try {
+      const decodeStart = performance.now()
+      const frame = await decodeFrame({
         session,
-        frame,
+        capability,
         maxPixels,
-        timings,
         signal: input.signal,
-      })(input.params))
-    const { graph, descriptor } =
-      input.snapshot ?? captureCliRenderGraph(input.params, input.lut, exposure)
-    const rendered = await renderFrameToJpeg({
-      frame,
-      graph,
-      jpegRuntime: await input.runtime.jpeg(),
-      quality: input.quality,
-    })
-    timings.render_ms = rendered.timings.render_ms
-    timings.encode_ms = rendered.timings.encode_ms
-    timings.total_ms = performance.now() - total
-    return { frame, exposure, descriptor, rendered, timings }
+      })
+      timings.decode_ms = performance.now() - decodeStart
+      const exposure =
+        input.exposure ??
+        (await createExposureResolver({
+          session,
+          frame,
+          maxPixels,
+          timings,
+          signal: input.signal,
+        })(input.params))
+      const { graph, descriptor } =
+        input.snapshot ??
+        captureCliRenderGraph(input.params, input.lut, exposure)
+      const rendered = await renderFrameToJpeg({
+        pool,
+        frame,
+        graph,
+        quality: input.quality,
+        signal: input.signal,
+      })
+      timings.render_ms = rendered.timings.render_ms
+      timings.encode_ms = rendered.timings.encode_ms
+      timings.total_ms = performance.now() - total
+      return {
+        frame,
+        exposure,
+        descriptor,
+        rendered,
+        concurrency: pool.concurrency,
+        timings,
+      }
+    } finally {
+      session.dispose()
+    }
   } finally {
-    session.dispose()
+    await pool.close()
   }
 }
 
@@ -284,7 +335,7 @@ export async function publishPreview(
           ? 'preview-quick'
           : 'preview-bounded-hq',
       row_slice: PREVIEW_ROW_SLICE,
-      concurrency: 1,
+      concurrency: result.concurrency,
       max_pixels: input.maxPixels,
     },
     environment: input.environment,

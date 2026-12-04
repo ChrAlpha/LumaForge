@@ -1074,6 +1074,7 @@ describe('runReplay with a geometry', () => {
     }
     const runtime: LmfgRuntime = {
       memoryProfile: 'desktop',
+      workers: null,
       raw: vi.fn(async () => {
         throw new Error('the RAW runtime must not be used')
       }),
@@ -1130,6 +1131,7 @@ describe('runReplay of a preview or candidate', () => {
     }
     return {
       memoryProfile: 'desktop',
+      workers: null,
       raw: async () =>
         ({ openSession: async () => session }) as unknown as Awaited<
           ReturnType<LmfgRuntime['raw']>
@@ -1274,6 +1276,7 @@ describe('runReplay environment gate', () => {
     const calls: string[] = []
     const runtime: LmfgRuntime = {
       memoryProfile: 'desktop',
+      workers: null,
       raw: () => {
         calls.push('raw')
         return Promise.reject(new Error('decode started'))

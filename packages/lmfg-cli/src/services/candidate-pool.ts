@@ -1,5 +1,4 @@
 import { availableParallelism } from 'node:os'
-import { Worker } from 'node:worker_threads'
 
 import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-runtime'
 import type { PreviewJpegEncoderFactory } from '@lumaforge/render-engine/preview'
@@ -9,8 +8,17 @@ import {
 } from '@lumaforge/render-engine/preview'
 
 import { LmfgError } from '../protocol/errors'
+import type { LmfgRuntime } from '../runtime/node-runtime'
 import type { MemoryProfile } from '../runtime/versions'
-import type { Metrics } from '../schemas/results'
+import type { LmfgWorker } from '../runtime/worker-client'
+import { startLmfgWorker } from '../runtime/worker-client'
+import type {
+  CandidateSummary,
+  FinishedFrame,
+  SharedFrame,
+  TileSize,
+  WorkerJob,
+} from '../runtime/worker-protocol'
 import { downsampleRgba } from './contact-sheet'
 import { computeImageMetrics } from './metrics'
 import { sha256Hex } from './sha256'
@@ -18,43 +26,48 @@ import { sha256Hex } from './sha256'
 export const MAX_CONCURRENCY = 64
 const AUTO_CONCURRENCY_CAP = 8
 
+/** The row band the engine's CPU preview renders a frame in. */
+export const PREVIEW_ROW_SLICE = 32
+
 export type CandidateTask = {
   graph: SupportedExportColorGraphDescriptor
   quality: number
 }
 
-export type CandidateOutput = {
+type SummaryFor<Tile extends TileSize | null> = Tile extends TileSize
+  ? CandidateSummary
+  : null
+
+export type CandidateOutput<Tile extends TileSize | null = TileSize> = {
   index: number
   width: number
   height: number
   jpeg: Uint8Array
   sha256: string
-  metrics: Metrics
-  tile: { rgba: Uint8ClampedArray; width: number; height: number }
+  /** Metrics and the sheet tile; null when the render asked for no tile. */
+  summary: SummaryFor<Tile>
+  timings: { render_ms: number; encode_ms: number }
 }
 
-export type SharedFrame = {
-  buffer: SharedArrayBuffer
-  width: number
-  height: number
+export type RenderCandidatesInput<Tile extends TileSize | null> = {
+  frame: { data: Uint16Array; width: number; height: number }
+  tasks: readonly CandidateTask[]
+  /** The tile each candidate is summarized at; null renders no summary. */
+  tile: Tile
+  signal?: AbortSignal
 }
 
-/** A render the pool asks a candidate worker for; the pool terminates idle workers. */
-export type CandidateWorkerRequest = {
-  index: number
-  graph: SupportedExportColorGraphDescriptor
-  quality: number
-}
-
-/** Messages a candidate worker posts back. */
-export type CandidateWorkerResponse =
-  | { type: 'ready' }
-  | ({ type: 'done' } & CandidateOutput)
-  | { type: 'error'; index: number | null; message: string; stack?: string }
-
-export type CandidateWorkerData = {
-  frame: SharedFrame
-  tile: { width: number; height: number }
+/**
+ * Renders candidates of one decoded frame. The worker threads start with the
+ * pool, so they load while the frame decodes; `close` ends them.
+ */
+export type CandidatePool = {
+  /** Worker threads rendering (1 when candidates render on this thread). */
+  readonly concurrency: number
+  render: <Tile extends TileSize | null>(
+    input: RenderCandidatesInput<Tile>,
+  ) => AsyncIterable<CandidateOutput<Tile>>
+  close: () => Promise<void>
 }
 
 export type ConcurrencyRequest = number | 'auto'
@@ -76,24 +89,23 @@ export function parseConcurrency(value: string): ConcurrencyRequest {
 }
 
 /**
- * Pool size actually used for a run. `auto` keeps one core free, caps at
- * eight (JPEG encode and color math stop scaling well past that on a shared
- * frame), never exceeds the candidate count, and stays single-threaded on
- * the low-memory profile unless a number was given explicitly.
+ * Worker threads a render uses. `auto` keeps one core free, caps at eight
+ * (JPEG encode and color math stop scaling well past that on a shared
+ * frame), and stays on this thread on the low-memory profile unless a number
+ * was given explicitly. Every candidate splits into row bands across the
+ * workers, so one candidate keeps them all busy.
  */
 export function resolveConcurrency(input: {
   requested: ConcurrencyRequest
-  candidates: number
   memoryProfile: MemoryProfile
   parallelism?: number
 }): number {
-  const candidates = Math.max(1, input.candidates)
   if (input.requested === 'auto') {
     if (input.memoryProfile === 'low-memory') return 1
     const cores = input.parallelism ?? availableParallelism()
-    return Math.max(1, Math.min(cores - 1, AUTO_CONCURRENCY_CAP, candidates))
+    return Math.max(1, Math.min(cores - 1, AUTO_CONCURRENCY_CAP))
   }
-  return Math.max(1, Math.min(input.requested, candidates))
+  return Math.max(1, input.requested)
 }
 
 export function shareFrame(frame: {
@@ -106,115 +118,183 @@ export function shareFrame(frame: {
   return { buffer, width: frame.width, height: frame.height }
 }
 
-/** The per-candidate work every executor (inline or worker) performs identically. */
-export function finishCandidate(input: {
-  index: number
+/**
+ * Splits a frame into one band of rows per worker, each a whole number of
+ * the engine's row bands, so every band renders exactly as the serial
+ * render renders those rows.
+ */
+export function planBands(
+  height: number,
+  workers: number,
+): Array<{ start: number; end: number }> {
+  const rows =
+    Math.ceil(height / workers / PREVIEW_ROW_SLICE) * PREVIEW_ROW_SLICE
+  const bands: Array<{ start: number; end: number }> = []
+  for (let start = 0; start < height; start += rows) {
+    bands.push({ start, end: Math.min(height, start + rows) })
+  }
+  return bands
+}
+
+/** Renders one band of a shared frame into the frame's shared RGBA. */
+export function renderBand(job: Extract<WorkerJob, { kind: 'band' }>): void {
+  const { frame, start, end } = job
+  const samplesPerRow = frame.width * 3
+  const rgba = renderCpuPreviewFrame({
+    data: new Uint16Array(
+      frame.buffer,
+      start * samplesPerRow * Uint16Array.BYTES_PER_ELEMENT,
+      (end - start) * samplesPerRow,
+    ),
+    width: frame.width,
+    height: end - start,
+    graph: job.graph,
+  })
+  new Uint8ClampedArray(job.rgba).set(rgba, start * frame.width * 4)
+}
+
+/** Encodes a rendered frame and, given a tile, its metrics and sheet tile. */
+export async function finishFrame(input: {
+  rgba: Uint8ClampedArray
   width: number
   height: number
-  rgba: Uint8ClampedArray
-  jpeg: Uint8Array
-  tile: { width: number; height: number }
-}): CandidateOutput {
+  quality: number
+  tile: TileSize | null
+  createEncoder: PreviewJpegEncoderFactory
+}): Promise<FinishedFrame> {
+  const { rgba, width, height, tile } = input
+  const start = performance.now()
+  const jpeg = (await encodePreviewFrameToJpeg(input.createEncoder, {
+    rgba,
+    width,
+    height,
+    quality: input.quality,
+  })) as Uint8Array
+  const encode_ms = performance.now() - start
   return {
-    index: input.index,
-    width: input.width,
-    height: input.height,
-    jpeg: input.jpeg,
-    sha256: sha256Hex(input.jpeg),
-    metrics: computeImageMetrics(input.rgba, input.width, input.height),
-    tile: {
-      rgba: downsampleRgba(
-        input.rgba,
-        input.width,
-        input.height,
-        input.tile.width,
-        input.tile.height,
-      ),
-      width: input.tile.width,
-      height: input.tile.height,
+    jpeg,
+    sha256: sha256Hex(jpeg),
+    summary: tile && {
+      metrics: computeImageMetrics(rgba, width, height),
+      tile: {
+        rgba: downsampleRgba(rgba, width, height, tile.width, tile.height),
+        width: tile.width,
+        height: tile.height,
+      },
+    },
+    encode_ms,
+  }
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error('CANDIDATE_RENDER_ABORTED')
+  }
+}
+
+/** Starts the pool a render's resolved concurrency asks for. */
+export function startCandidatePool(input: {
+  runtime: LmfgRuntime
+  concurrency: number
+}): CandidatePool {
+  const script = input.runtime.workers?.script
+  if (!script || input.concurrency <= 1) {
+    return {
+      concurrency: 1,
+      render: (render) => renderInline(input.runtime, render),
+      close: async () => undefined,
+    }
+  }
+  const workers: LmfgWorker[] = []
+  for (let started = 0; started < input.concurrency; started += 1) {
+    workers.push(startLmfgWorker(script))
+  }
+  return {
+    concurrency: workers.length,
+    render: (render) => renderOnWorkers(workers, render),
+    async close() {
+      await Promise.all(workers.map((worker) => worker.terminate()))
     },
   }
 }
 
-export type RenderCandidatesInput = {
-  frame: { data: Uint16Array; width: number; height: number }
-  tasks: readonly CandidateTask[]
-  tile: { width: number; height: number }
-  concurrency: number
-  /** Absolute path of the built worker script; `null` forces the inline path. */
-  workerScript: string | null
-  createEncoder: PreviewJpegEncoderFactory
-  signal?: AbortSignal
-}
-
-export type RenderCandidatesRun = {
-  /** Pool size actually used (1 when the inline path ran). */
-  concurrency: number
-  results: AsyncIterable<CandidateOutput>
-}
-
-export function renderCandidates(
-  input: RenderCandidatesInput,
-): RenderCandidatesRun {
-  const concurrency = Math.max(
-    1,
-    Math.min(input.concurrency, input.tasks.length),
-  )
-  if (concurrency === 1 || !input.workerScript) {
-    return { concurrency: 1, results: renderInline(input) }
-  }
-  return {
-    concurrency,
-    results: renderWithWorkers(input, concurrency, input.workerScript),
-  }
-}
-
-// The same render and encode the worker runs, one candidate at a time.
-async function* renderInline(
-  input: RenderCandidatesInput,
-): AsyncGenerator<CandidateOutput> {
+// The same render and finish the workers run, one candidate at a time.
+async function* renderInline<Tile extends TileSize | null>(
+  runtime: LmfgRuntime,
+  input: RenderCandidatesInput<Tile>,
+): AsyncGenerator<CandidateOutput<Tile>> {
   const { data, width, height } = input.frame
-  const throwIfAborted = () => {
-    if (input.signal?.aborted) {
-      throw input.signal.reason ?? new Error('CANDIDATE_RENDER_ABORTED')
-    }
-  }
   for (const [index, task] of input.tasks.entries()) {
-    throwIfAborted()
+    throwIfAborted(input.signal)
+    const renderStart = performance.now()
     const rgba = renderCpuPreviewFrame({
       data,
       width,
       height,
       graph: task.graph,
     })
-    const jpeg = (await encodePreviewFrameToJpeg(input.createEncoder, {
+    const render_ms = performance.now() - renderStart
+    const jpeg = await runtime.jpeg()
+    const finished = await finishFrame({
       rgba,
       width,
       height,
       quality: task.quality,
-    })) as Uint8Array
-    yield finishCandidate({
+      tile: input.tile,
+      createEncoder: (options) => jpeg.createEncoder(options),
+    })
+    yield {
       index,
       width,
       height,
-      rgba,
-      jpeg,
-      tile: input.tile,
-    })
+      jpeg: finished.jpeg,
+      sha256: finished.sha256,
+      summary: finished.summary as SummaryFor<Tile>,
+      timings: { render_ms, encode_ms: finished.encode_ms },
+    }
   }
-  throwIfAborted()
+  throwIfAborted(input.signal)
 }
 
-async function* renderWithWorkers(
-  input: RenderCandidatesInput,
-  concurrency: number,
-  workerScript: string,
-): AsyncGenerator<CandidateOutput> {
+function candidateFailure(index: number, error: unknown): LmfgError {
+  if (error instanceof LmfgError) return error
+  return new LmfgError('render.failed', {
+    message: `Candidate ${index + 1} failed: ${error instanceof Error ? error.message : String(error)}`,
+    details:
+      error instanceof Error && error.stack
+        ? { stack: error.stack }
+        : undefined,
+    cause: error,
+  })
+}
+
+type CandidateRender = {
+  rgba: SharedArrayBuffer
+  bandsLeft: number
+  startedAt: number
+  render_ms: number
+}
+
+/**
+ * Every candidate's bands go to the free workers in candidate order, and a
+ * candidate whose bands are all rendered is finished before any further
+ * band starts, so candidates complete close to their order and only a few
+ * hold a rendered frame at once. Outputs arrive as they complete.
+ */
+async function* renderOnWorkers<Tile extends TileSize | null>(
+  workers: readonly LmfgWorker[],
+  input: RenderCandidatesInput<Tile>,
+): AsyncGenerator<CandidateOutput<Tile>> {
   const frame = shareFrame(input.frame)
-  const workerData: CandidateWorkerData = { frame, tile: input.tile }
-  const workers: Worker[] = []
-  const queue: CandidateOutput[] = []
-  let nextIndex = 0
+  const { width, height } = frame
+  const bands = planBands(height, workers.length)
+  const queuedBands = input.tasks.flatMap((_, index) =>
+    bands.map((band) => ({ index, band })),
+  )
+  const renders = new Map<number, CandidateRender>()
+  const rendered: number[] = []
+  const finished: Array<CandidateOutput<Tile>> = []
+  const idle = [...workers]
   let completed = 0
   let failure: unknown = null
   let wake: (() => void) | null = null
@@ -224,105 +304,120 @@ async function* renderWithWorkers(
     wake = null
     resolve?.()
   }
-  const waitForEvent = () =>
-    new Promise<void>((resolve) => {
-      wake = resolve
-    })
-
   const fail = (error: unknown) => {
     failure ??= error
     notify()
   }
 
-  const dispatch = (worker: Worker) => {
-    if (failure || nextIndex >= input.tasks.length) return
-    const index = nextIndex
-    nextIndex += 1
-    const task = input.tasks[index]
-    const message: CandidateWorkerRequest = {
-      index,
-      graph: task.graph,
-      quality: task.quality,
+  const dispatch = () => {
+    while (idle.length > 0) {
+      if (failure) return
+      const index = rendered.shift()
+      if (index !== undefined) {
+        finish(idle.pop()!, index)
+        continue
+      }
+      const queued = queuedBands.shift()
+      if (!queued) return
+      renderBandOn(idle.pop()!, queued.index, queued.band)
     }
-    worker.postMessage(message)
+  }
+  const release = (worker: LmfgWorker) => {
+    idle.push(worker)
+    dispatch()
+  }
+
+  function renderBandOn(
+    worker: LmfgWorker,
+    index: number,
+    band: { start: number; end: number },
+  ) {
+    let render = renders.get(index)
+    if (!render) {
+      render = {
+        rgba: new SharedArrayBuffer(width * height * 4),
+        bandsLeft: bands.length,
+        startedAt: performance.now(),
+        render_ms: 0,
+      }
+      renders.set(index, render)
+    }
+    const state = render
+    worker
+      .run({
+        kind: 'band',
+        frame,
+        graph: input.tasks[index].graph,
+        start: band.start,
+        end: band.end,
+        rgba: state.rgba,
+      })
+      .then(
+        () => {
+          state.bandsLeft -= 1
+          if (state.bandsLeft === 0) {
+            state.render_ms = performance.now() - state.startedAt
+            rendered.push(index)
+          }
+          release(worker)
+        },
+        (error: unknown) => fail(candidateFailure(index, error)),
+      )
+  }
+
+  function finish(worker: LmfgWorker, index: number) {
+    const state = renders.get(index)!
+    renders.delete(index)
+    worker
+      .run({
+        kind: 'finish',
+        rgba: state.rgba,
+        width,
+        height,
+        quality: input.tasks[index].quality,
+        tile: input.tile,
+      })
+      .then(
+        (output) => {
+          finished.push({
+            index,
+            width,
+            height,
+            jpeg: output.jpeg,
+            sha256: output.sha256,
+            summary: output.summary as SummaryFor<Tile>,
+            timings: {
+              render_ms: state.render_ms,
+              encode_ms: output.encode_ms,
+            },
+          })
+          completed += 1
+          notify()
+          release(worker)
+        },
+        (error: unknown) => fail(candidateFailure(index, error)),
+      )
   }
 
   const onAbort = () => {
     fail(input.signal?.reason ?? new Error('CANDIDATE_RENDER_ABORTED'))
   }
   input.signal?.addEventListener('abort', onAbort, { once: true })
-
-  const terminateAll = async () => {
-    input.signal?.removeEventListener('abort', onAbort)
-    await Promise.allSettled(workers.map((worker) => worker.terminate()))
-  }
-
   try {
     if (input.signal?.aborted) onAbort()
-    for (let i = 0; i < concurrency; i += 1) {
-      if (failure) break
-      const worker = new Worker(workerScript, { workerData })
-      workers.push(worker)
-      worker.on('message', (response: CandidateWorkerResponse) => {
-        if (response.type === 'ready') {
-          dispatch(worker)
-          notify()
-          return
-        }
-        if (response.type === 'error') {
-          fail(
-            new LmfgError('render.failed', {
-              message:
-                response.index === null
-                  ? `Candidate worker failed: ${response.message}`
-                  : `Candidate ${response.index + 1} failed: ${response.message}`,
-              details: response.stack ? { stack: response.stack } : undefined,
-            }),
-          )
-          return
-        }
-        const { type: _done, ...output } = response
-        completed += 1
-        queue.push(output)
-        dispatch(worker)
-        notify()
-      })
-      worker.on('error', (error: unknown) => {
-        fail(
-          new LmfgError('render.failed', {
-            message: `Candidate worker crashed: ${error instanceof Error ? error.message : String(error)}`,
-            cause: error,
-          }),
-        )
-      })
-      worker.on('messageerror', (error: unknown) => {
-        fail(
-          new LmfgError('render.failed', {
-            message: `Candidate worker message could not be deserialized: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-        )
-      })
-      worker.on('exit', (code) => {
-        if (code !== 0 && !failure && completed < input.tasks.length) {
-          fail(
-            new LmfgError('render.failed', {
-              message: `Candidate worker exited with code ${code}.`,
-            }),
-          )
-        }
-      })
-    }
-
+    dispatch()
     for (;;) {
       if (failure) throw failure
-      if (queue.length > 0) {
-        yield queue.shift()!
+      if (finished.length > 0) {
+        yield finished.shift()!
         continue
       }
       if (completed >= input.tasks.length) break
-      await waitForEvent()
+      await new Promise<void>((resolve) => {
+        wake = resolve
+      })
     }
   } finally {
-    await terminateAll()
+    input.signal?.removeEventListener('abort', onAbort)
   }
 }

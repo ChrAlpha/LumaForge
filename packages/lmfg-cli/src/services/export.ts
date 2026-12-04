@@ -5,6 +5,7 @@ import {
   resolveLutHdrGainMapSupport,
 } from '@lumaforge/luma-color-runtime'
 import type { LumaRawExportCapability } from '@lumaforge/luma-raw-runtime'
+import type { LumaRawNodeRuntime } from '@lumaforge/luma-raw-runtime/node'
 import type {
   ExportGeometry,
   FullResolutionExportProgress,
@@ -203,6 +204,37 @@ export type ExportRunResult = {
   cleanupFailures: readonly CleanupFailure[]
 }
 
+/**
+ * The raw-render exposure an export resolves from its params. Automatic
+ * exposure without a DNG baseline reads the quick frame of a session of its
+ * own: a quick decode must never share the session used for processed-window
+ * export (LibRaw state is not repeatable across the two paths). That decode
+ * is timed as `exposure_ms`.
+ */
+async function resolveExportExposure(
+  raw: LumaRawNodeRuntime,
+  input: Pick<ExportRunInput, 'params' | 'source' | 'signal'>,
+  baselineExposure: number | undefined,
+  timings: Record<string, number>,
+): Promise<RawRenderExposure> {
+  if (!exposureNeedsFrame(input.params, baselineExposure)) {
+    return resolveExposure(input.params, { baselineExposure, frame: null })
+  }
+  const start = performance.now()
+  const exposureSession = await raw.openSession(
+    input.source.input,
+    { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
+    input.signal,
+  )
+  try {
+    const frame = await exposureSession.decodeQuick(undefined, input.signal)
+    return resolveExposure(input.params, { baselineExposure, frame })
+  } finally {
+    exposureSession.dispose()
+    timings.exposure_ms = performance.now() - start
+  }
+}
+
 export async function runFullResolutionExport(
   input: ExportRunInput,
 ): Promise<ExportRunResult> {
@@ -211,38 +243,34 @@ export async function runFullResolutionExport(
   const hdrGainMap = input.hdr === true
   if (hdrGainMap) requireHdrRendition(input.lut)
   const raw = await input.runtime.raw()
-  // Resolve the raw-render exposure on a throwaway session first: a quick
-  // decode must never share the session used for processed-window export
-  // (LibRaw state is not repeatable across the two paths). The quick frame is
-  // decoded only when the exposure reads image statistics.
-  let exposure = input.exposure
-  if (!exposure) {
-    const exposureStart = performance.now()
-    const exposureSession = await raw.openSession(
-      input.source.input,
-      { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
-      input.signal,
-    )
-    try {
-      const { baselineExposure } = exposureSession.probe
-      const frame = exposureNeedsFrame(input.params, baselineExposure)
-        ? await exposureSession.decodeQuick(undefined, input.signal)
-        : null
-      exposure = resolveExposure(input.params, { baselineExposure, frame })
-    } finally {
-      exposureSession.dispose()
-    }
-    timings.exposure_ms = performance.now() - exposureStart
-  }
-  const session = await raw.openSession(
+  // On a RAW worker the export session reads each strip's window ahead of
+  // the strip this thread colors.
+  const exportRaw = input.runtime.workers
+    ? await input.runtime.workers.raw()
+    : raw
+  const session = await exportRaw.openSession(
     input.source.input,
     { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
     input.signal,
   )
   try {
-    const capability = requireExportCapability(
-      await session.probeExportCapability(input.signal),
-    )
+    // The capability is probed while the exposure resolves; on a RAW worker
+    // the two run at once. An exposure failure is reported first.
+    const probing = session.probeExportCapability(input.signal)
+    const [resolved, probed] = await Promise.allSettled([
+      input.exposure ??
+        resolveExportExposure(
+          raw,
+          input,
+          session.probe.baselineExposure,
+          timings,
+        ),
+      probing,
+    ])
+    if (resolved.status === 'rejected') throw resolved.reason
+    if (probed.status === 'rejected') throw probed.reason
+    const exposure = resolved.value
+    const capability = requireExportCapability(probed.value)
     const frame = planExportFrame(capability, input.geometry)
     input.verifyFrame?.(frame)
     const { graph, descriptor } =

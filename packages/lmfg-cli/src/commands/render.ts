@@ -6,8 +6,8 @@ import { LmfgError } from '../protocol/errors'
 import { assertTierAvailable } from '../runtime/capability'
 import { loadSourceFile } from '../runtime/source-loader'
 import {
-  resolveCandidateWorkerScript,
   resolveRenderEnvironment,
+  resolveWorkerScript,
 } from '../runtime/versions'
 import type { RenderParams } from '../schemas/params'
 import type { NormalizedPlan } from '../schemas/plan'
@@ -246,10 +246,9 @@ function registerIteration(
               })),
               max_pixels: clampMaxPixels(options.maxPixels),
               quality: options.quality,
-              concurrency: resolveCandidateWorkerScript()
+              concurrency: resolveWorkerScript()
                 ? resolveConcurrency({
                     requested: parseConcurrency(options.concurrency),
-                    candidates: plan.candidates.length,
                     memoryProfile: ctx.options.memoryProfile,
                   })
                 : 1,

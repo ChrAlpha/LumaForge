@@ -400,10 +400,12 @@ identities and reproduces the statistics within 0.02 ΔE00. It reports
 `render candidate` and `render sweep` decode the RAW once and render every
 candidate on `node:worker_threads` (`--concurrency auto` keeps one core free
 and caps at 8; `--memory-profile low-memory` stays serial unless a number is
-given). Each worker owns its own JPEG runtime and reads the decoded frame from
-shared memory, so outputs are byte-identical to a serial run: the candidate
-`sha256`, manifest fingerprints, and metrics do not change with concurrency,
-only `policy.concurrency` and the wall time do. On a 16-core machine a
+given); `render preview` renders its frame the same way at `auto`. The
+workers start while the frame decodes. They split each candidate into row
+bands read from the decoded frame in shared memory, and one of them encodes
+the candidate with its own JPEG runtime, so outputs are byte-identical to a
+serial run: the candidate `sha256`, manifest fingerprints, and metrics do not
+change with concurrency, only `policy.concurrency` and the wall time do. On a 16-core machine a
 64-candidate sweep drops from about 36 s to about 6 s.
 
 `render export` streams JPEG chunks straight into `<name>.jpg.<pid>.<rand>.tmp`,
