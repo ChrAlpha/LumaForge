@@ -188,6 +188,10 @@ predates this file.
   dividing per sample, and the frame digest is WebCrypto's where the
   platform has it (Node 26, a 1000x600 frame: decode 48 ms before, 24 ms
   after).
+- `composeContactSheet` fills its background a word at a time and copies
+  each tile row in one move (a 4x3 sheet of 512x341 tiles: 12 ms before,
+  2.5 ms after), and `renderCpuPreviewFrame` writes each RGBA pixel as one
+  word. Their pixels are unchanged.
 
 ## 0.2.0 - 2026-10-12
 

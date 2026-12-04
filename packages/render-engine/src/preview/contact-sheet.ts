@@ -57,14 +57,17 @@ export function composeContactSheet(
   const sheetWidth = cols * tileWidth + (cols - 1) * gap
   const sheetHeight = rows * tileHeight + (rows - 1) * gap
   const rgba = new Uint8ClampedArray(sheetWidth * sheetHeight * 4)
-  // Pre-fill background (opaque)
-  for (let p = 0; p < sheetWidth * sheetHeight; p += 1) {
-    const d = p * 4
-    rgba[d + 0] = bg[0]
-    rgba[d + 1] = bg[1]
-    rgba[d + 2] = bg[2]
-    rgba[d + 3] = 255
-  }
+  // Pre-fill background (opaque): the first pixel takes the clamped fill,
+  // then every pixel copies its four bytes as one word.
+  rgba[0] = bg[0]
+  rgba[1] = bg[1]
+  rgba[2] = bg[2]
+  rgba[3] = 255
+  const words = new Uint32Array(rgba.buffer)
+  words.fill(words[0])
+  // A byte view, so each tile row is one memory copy rather than a
+  // per-element conversion between the two array kinds.
+  const sheet = new Uint8Array(rgba.buffer)
 
   const cellCount = cols * rows
   const tileCount = Math.min(tiles.length, cellCount)
@@ -80,29 +83,30 @@ export function composeContactSheet(
     const row = Math.floor(i / cols)
     const dstX = col * (tileWidth + gap)
     const dstY = row * (tileHeight + gap)
-    blitTile(rgba, sheetWidth, dstX, dstY, tile)
+    blitTile(sheet, sheetWidth, dstX, dstY, tile)
   }
 
   return { width: sheetWidth, height: sheetHeight, rgba }
 }
 
 function blitTile(
-  dst: Uint8ClampedArray,
-  dstWidth: number,
+  sheet: Uint8Array,
+  sheetWidth: number,
   dstX: number,
   dstY: number,
   tile: ContactSheetTile,
 ): void {
+  const source = new Uint8Array(
+    tile.rgba.buffer,
+    tile.rgba.byteOffset,
+    tile.rgba.byteLength,
+  )
+  const rowBytes = tile.width * 4
   for (let y = 0; y < tile.height; y += 1) {
-    const srcRowOffset = y * tile.width * 4
-    const dstRowOffset = ((dstY + y) * dstWidth + dstX) * 4
-    for (let x = 0; x < tile.width; x += 1) {
-      const s = srcRowOffset + x * 4
-      const d = dstRowOffset + x * 4
-      dst[d + 0] = tile.rgba[s + 0]
-      dst[d + 1] = tile.rgba[s + 1]
-      dst[d + 2] = tile.rgba[s + 2]
-      dst[d + 3] = tile.rgba[s + 3]
-    }
+    const srcRowOffset = y * rowBytes
+    sheet.set(
+      source.subarray(srcRowOffset, srcRowOffset + rowBytes),
+      ((dstY + y) * sheetWidth + dstX) * 4,
+    )
   }
 }

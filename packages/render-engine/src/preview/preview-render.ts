@@ -39,6 +39,10 @@ export function renderCpuPreviewFrame({
     ? createHdrPreviewRowBandProcessor({ ...rowBand, view: hdrView })
     : createRowBandProcessor(rowBand)
 
+  // One little-endian RGBA word per pixel (every target platform is
+  // little-endian).
+  const pixels = new Uint32Array(rgba.buffer)
+
   for (let row = 0; row < height; row += proc.rowBandRows) {
     const rowCount = Math.min(proc.rowBandRows, height - row)
     const srcOffset = row * width * 3
@@ -47,12 +51,9 @@ export function renderCpuPreviewFrame({
     const pixelCount = rowCount * width
     const dstPixelOffset = row * width
     for (let p = 0; p < pixelCount; p += 1) {
-      const d = (dstPixelOffset + p) * 4
       const s = p * 3
-      rgba[d + 0] = rgb[s + 0]
-      rgba[d + 1] = rgb[s + 1]
-      rgba[d + 2] = rgb[s + 2]
-      rgba[d + 3] = 255
+      pixels[dstPixelOffset + p] =
+        0xFF000000 | (rgb[s + 2] << 16) | (rgb[s + 1] << 8) | rgb[s]
     }
   }
 
