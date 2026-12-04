@@ -353,7 +353,7 @@ function LookTileGroup(props: { label: string; children: ReactNode }) {
         data-mobile-look-group-label
         className="flex w-3.5 shrink-0 items-center justify-center overflow-hidden"
       >
-        <span className="max-h-[60px] rotate-180 truncate text-[0.56rem] font-semibold tracking-wide text-lf-on-photo-ink/44 [writing-mode:vertical-rl]">
+        <span className="max-h-[60px] rotate-180 truncate text-[0.56rem] font-semibold tracking-wide text-lf-on-photo-ink/44 [text-orientation:sideways] [writing-mode:vertical-rl]">
           {props.label}
         </span>
       </span>
