@@ -123,6 +123,20 @@ async function openPage(page: Page, title: string) {
     .getByRole('button', { name: `Open the page of ${title}` })
     .click()
   await expect(sheet(page)).toHaveAttribute('data-mobile-looks-view', 'look')
+  // A solid plate: neither the photo nor the deck under it shows through.
+  const surface = await sheet(page).evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      image: style.backgroundImage,
+      backdrop:
+        style.backdropFilter ||
+        style.getPropertyValue('-webkit-backdrop-filter') ||
+        'none',
+    }
+  })
+  expect(surface.image).toContain('gradient')
+  expect(surface.image).not.toMatch(/\/\s*0?\.\d/)
+  expect(surface.backdrop).toBe('none')
 }
 
 /**
