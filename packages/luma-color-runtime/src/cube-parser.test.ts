@@ -440,6 +440,11 @@ describe('parseCubeLUT numeric rows', () => {
     '+inf 0 0',
     '0.1 0.2 0.3 0.4',
     '0 0 0 trailing',
+    '. 0 0',
+    '+. 0 0',
+    '1e 0 0',
+    '1e+ 0 0',
+    '0.5 0.5 0.5.',
   ])(
     'refuses a malformed row (%s) in place and after a complete table',
     (row) => {
@@ -458,6 +463,95 @@ describe('parseCubeLUT numeric rows', () => {
       )
     },
   )
+})
+
+describe('parseCubeLUT sample reading', () => {
+  function seeded(seed: number) {
+    return () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+  }
+
+  // Every decimal form the grammar allows, up to 20 significant digits and
+  // exponents beyond ±22, between separators and line ends of every kind.
+  function decimal(next: () => number): string {
+    const pick = <T>(choices: readonly T[]) =>
+      choices[Math.floor(next() * choices.length)]
+    const digits = (count: number) => {
+      let text = ''
+      for (let index = 0; index < count; index++)
+        text += Math.floor(next() * 10)
+      return text
+    }
+    const significant = 1 + Math.floor(next() * 20)
+    const point = Math.floor(next() * (significant + 1))
+    const body = `${pick(['', '0', '000'])}${digits(significant)}`
+    const integer = body.slice(0, body.length - significant + point)
+    const fraction = body.slice(body.length - significant + point)
+    const mantissa = pick([
+      `${integer || '0'}.${fraction}`,
+      `${integer}.${fraction}${pick(['', '0', '00000'])}`,
+      fraction ? `.${fraction}` : `${integer}.`,
+      `${integer}${fraction}`,
+    ])
+    const exponent = pick([
+      '',
+      '',
+      `e${Math.floor(next() * 31) - 15}`,
+      `E+${Math.floor(next() * 10)}`,
+      `e-${Math.floor(next() * 30)}`,
+    ])
+    return `${pick(['', '', '+', '-'])}${mantissa}${exponent}`
+  }
+
+  // A double halfway between two float32 values, as its shortest decimal:
+  // float32 rounding breaks the tie to even only when the reader reaches
+  // that double exactly, so a reader one double away rounds it the other way.
+  function halfway(next: () => number): string {
+    const octave = 2 ** (Math.floor(next() * 72) - 22)
+    const step = octave / 2 ** 23
+    const value = octave + Math.floor(next() * 2 ** 23) * step + step / 2
+    const sign = next() < 0.5 ? '' : '-'
+    return `${sign}${next() < 0.5 ? String(value) : value.toExponential()}`
+  }
+
+  it('reads every sample as Number rounds it to float32, rows in place', () => {
+    const next = seeded(5)
+    const sample = () => (next() < 0.5 ? decimal(next) : halfway(next))
+    const samples: string[] = []
+    const rows = Array.from({ length: 17 ** 3 }, () => {
+      const row = [sample(), sample(), sample()]
+      samples.push(...row)
+      const separator = () =>
+        ['  ', '\t', ' \t', '\u00A0', '\f', ' '][Math.floor(next() * 6)]
+      return `${next() < 0.1 ? '\t' : ''}${row[0]}${separator()}${row[1]}${separator()}${row[2]}${next() < 0.05 ? ' # note' : ''}${next() < 0.1 ? ' ' : ''}`
+    })
+    const lines = cubeText({ rows }).split('\n')
+    const lut = parseCubeLUT(
+      lines
+        .map((line, index) =>
+          index < lines.length - 1 && next() < 0.3 ? `${line}\r` : line,
+        )
+        .join('\n'),
+    )
+    const differing = samples.filter(
+      (sample, index) =>
+        !Object.is(lut.data[index], Math.fround(Number(sample))),
+    )
+    expect(differing).toEqual([])
+  })
+
+  it('reports the table’s shape before a sample it cannot hold', () => {
+    const rows = identityRows(17).slice(1)
+    rows[5] = '1e39 0 0'
+    expect(() => parseCubeLUT(cubeText({ rows }))).toThrow(
+      'expected 4913 entries, got 4912',
+    )
+    expect(() => parseCubeLUT(cubeText({ rows: [...rows, '0 0 0'] }))).toThrow(
+      'Invalid data at line 8: 1e39 0 0',
+    )
+  })
 })
 
 describe('parseCubeLUT decimal precision', () => {

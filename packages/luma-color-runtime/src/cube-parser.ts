@@ -133,17 +133,96 @@ function stripCubeExtension(name: string): string {
   return name.replace(/\.cube$/i, '')
 }
 
+const TAB = 0x09
+const LF = 0x0A
+const CR = 0x0D
+const SPACE = 0x20
+const PLUS = 0x2B
+const MINUS = 0x2D
+const DOT = 0x2E
+const ZERO = 0x30
+const NINE = 0x39
+const UPPER_E = 0x45
+const LOWER_E = 0x65
+// Every power of ten an IEEE double holds exactly.
+const EXACT_POWERS_OF_TEN = [
+  1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14,
+  1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
+]
+
+/**
+ * Read the line from `start` into `row` if it is three plain decimals
+ * separated and surrounded by spaces or tabs alone, and return where it
+ * ends (its LF, or the end of the text); return -1 for any other line, a
+ * row or not, and leave it to the general reader. A plain decimal's digits
+ * are a safe integer and its decimal exponent is within ±22, so both are
+ * exact doubles and one multiplication or division rounds it as `Number`
+ * does. (The digits only grow, so a sum that ever lost one ends above the
+ * safe integers.)
+ */
+function readPlainRow(text: string, start: number, row: Float64Array): number {
+  let at = start
+  let code = text.charCodeAt(at)
+  for (let channel = 0; channel < 3; channel++) {
+    const separator = at
+    while (code === SPACE || code === TAB) code = text.charCodeAt(++at)
+    if (channel > 0 && at === separator) return -1
+    const negative = code === MINUS
+    if (negative || code === PLUS) code = text.charCodeAt(++at)
+    const integer = at
+    let mantissa = 0
+    while (code >= ZERO && code <= NINE) {
+      mantissa = mantissa * 10 + (code - ZERO)
+      code = text.charCodeAt(++at)
+    }
+    const integerDigits = at - integer
+    // Each digit after the point lowers the exponent by one.
+    let exponent = 0
+    if (code === DOT) {
+      code = text.charCodeAt(++at)
+      while (code >= ZERO && code <= NINE) {
+        mantissa = mantissa * 10 + (code - ZERO)
+        exponent--
+        code = text.charCodeAt(++at)
+      }
+    }
+    if (integerDigits === 0 && exponent === 0) return -1
+    if (code === UPPER_E || code === LOWER_E) {
+      code = text.charCodeAt(++at)
+      const negativePower = code === MINUS
+      if (negativePower || code === PLUS) code = text.charCodeAt(++at)
+      if (code < ZERO || code > NINE) return -1
+      let power = 0
+      while (code >= ZERO && code <= NINE) {
+        power = power * 10 + (code - ZERO)
+        code = text.charCodeAt(++at)
+      }
+      exponent += negativePower ? -power : power
+    }
+    if (mantissa > Number.MAX_SAFE_INTEGER || exponent < -22 || exponent > 22)
+      return -1
+    const magnitude =
+      exponent < 0
+        ? mantissa / EXACT_POWERS_OF_TEN[-exponent]
+        : mantissa * EXACT_POWERS_OF_TEN[exponent]
+    row[channel] = negative ? -magnitude : magnitude
+  }
+  while (code === SPACE || code === TAB) code = text.charCodeAt(++at)
+  if (code === CR) code = text.charCodeAt(++at)
+  else if (at === text.length) return at
+  return code === LF ? at : -1
+}
+
 export function parseCubeLUT(
   content: string,
   options: ParseCubeOptions = {},
 ): ParsedLUT {
-  const lines = content.split(/\r?\n/)
   const format = options.recordedFormat ?? options.format
   const photoStyle =
     options.recordedFormat === 'cube'
       ? undefined
       : /lumixphotostyle/i.test(content)
-        ? lumixPhotoStyle(lines, format)
+        ? lumixPhotoStyle(content.split(/\r?\n/), format)
         : format === 'lumix-cube'
           ? 'VLOG'
           : undefined
@@ -152,15 +231,48 @@ export function parseCubeLUT(
   let size: LUTGridSize | 0 = 0
   let domainMin: [number, number, number] = [0, 0, 0]
   let domainMax: [number, number, number] = [1, 1, 1]
-  const declarationLines = new Map<string, number>()
+  // Each table directive declared, and its line as an error names it.
+  const declarations = new Map<string, string>()
   let dataStarted = false
   let inputRange: [number, number] | undefined
   const comments: string[] = []
-  const dataLineIndices: number[] = []
+  let data = new Float32Array(0)
+  let entries = 0
+  // The rows the plain reader leaves, read once the table's shape holds.
+  const generalRows: { entry: number; lineIndex: number; statement: string }[] =
+    []
+  const row = new Float64Array(3)
 
-  for (const [lineIndex, rawLine] of lines.entries()) {
-    const line = rawLine.trim()
+  // A line ends at LF, and a CR right before it is not part of it.
+  for (
+    let lineIndex = 0, lineStart = 0, lineEnd = 0;
+    lineStart <= content.length;
+    lineIndex++, lineStart = lineEnd + 1
+  ) {
+    lineEnd = readPlainRow(content, lineStart, row)
+    if (lineEnd !== -1) {
+      dataStarted = true
+      if (declarations.has('LUT_1D_SIZE')) continue
+      if (!size)
+        throw new Error(
+          `Invalid .cube file: LUT_3D_SIZE not found before data at line ${lineIndex + 1}: ${content.slice(lineStart, lineEnd).trim()}`,
+        )
+      if (entries < data.length / 3) {
+        data[entries * 3] = row[0]
+        data[entries * 3 + 1] = row[1]
+        data[entries * 3 + 2] = row[2]
+      }
+      entries++
+      continue
+    }
 
+    const newline = content.indexOf('\n', lineStart)
+    lineEnd = newline === -1 ? content.length : newline
+    const textEnd =
+      newline > lineStart && content.charCodeAt(newline - 1) === CR
+        ? newline - 1
+        : lineEnd
+    const line = content.slice(lineStart, textEnd).trim()
     if (!line) continue
     if (line.startsWith('#')) {
       const comment = line.replace(/^#+\s?/, '').trim()
@@ -181,14 +293,13 @@ export function parseCubeLUT(
     if (!keyword || NONFINITE_KEYWORD_RE.test(keyword)) {
       dataStarted = true
       // Shapers are unsupported, but their rows still end the header.
-      if (declarationLines.has('LUT_1D_SIZE')) continue
+      if (declarations.has('LUT_1D_SIZE')) continue
       if (!CUBE_DATA_LINE_RE.test(statement)) throw invalidData(lineIndex, line)
       if (!size)
         throw new Error(
           `Invalid .cube file: LUT_3D_SIZE not found before data at line ${lineIndex + 1}: ${line}`,
         )
-      dataLineIndices.push(lineIndex)
-      lines[lineIndex] = statement
+      generalRows.push({ entry: entries++, lineIndex, statement })
       continue
     }
 
@@ -197,10 +308,10 @@ export function parseCubeLUT(
       throw new Error(
         `${keyword} follows RGB data at line ${lineIndex + 1}: ${line}`,
       )
-    if (declarationLines.has(keyword))
+    if (declarations.has(keyword))
       throw new Error(`Repeated ${keyword} at line ${lineIndex + 1}: ${line}`)
-    declarationLines.set(keyword, lineIndex)
-    if (declarationLines.has('LUT_1D_SIZE')) continue
+    declarations.set(keyword, `line ${lineIndex + 1}: ${line}`)
+    if (declarations.has('LUT_1D_SIZE')) continue
     const [name, ...tokens] = statement.split(/\s+/)
     if (name !== keyword) throw invalidData(lineIndex, line)
     if (keyword === 'LUT_3D_SIZE') {
@@ -213,6 +324,7 @@ export function parseCubeLUT(
           `Unsupported LUT size at line ${lineIndex + 1}: ${line}. Supported sizes: ${photoStyle ? '2–33' : SUPPORTED_LUT_SIZES.join(', ')}.`,
         )
       size = declared
+      data = new Float32Array(lutTableSampleCount(size))
     } else {
       const isRange = keyword === 'LUT_3D_INPUT_RANGE'
       if (
@@ -229,10 +341,10 @@ export function parseCubeLUT(
     }
   }
 
-  const shaperLine = declarationLines.get('LUT_1D_SIZE')
-  if (shaperLine !== undefined) {
+  const shaper = declarations.get('LUT_1D_SIZE')
+  if (shaper !== undefined) {
     throw new Error(
-      `Unsupported .cube file: 1D shaper LUTs (LUT_1D_SIZE) are not supported at line ${shaperLine + 1}: ${lines[shaperLine].trim()}`,
+      `Unsupported .cube file: 1D shaper LUTs (LUT_1D_SIZE) are not supported at ${shaper}`,
     )
   }
   if (size === 0) {
@@ -243,8 +355,7 @@ export function parseCubeLUT(
   if (inputRange) {
     const [rangeMin, rangeMax] = inputRange
     if (
-      (declarationLines.has('DOMAIN_MIN') ||
-        declarationLines.has('DOMAIN_MAX')) &&
+      (declarations.has('DOMAIN_MIN') || declarations.has('DOMAIN_MAX')) &&
       (domainMin.some((value) => value !== rangeMin) ||
         domainMax.some((value) => value !== rangeMax))
     ) {
@@ -256,26 +367,21 @@ export function parseCubeLUT(
     domainMax = [rangeMax, rangeMax, rangeMax]
   }
 
-  const sampleCount = lutTableSampleCount(size)
-  const expectedEntries = sampleCount / 3
-  if (dataLineIndices.length !== expectedEntries) {
+  const expectedEntries = data.length / 3
+  if (entries !== expectedEntries) {
     throw new Error(
-      `Invalid .cube file: expected ${expectedEntries} entries, got ${dataLineIndices.length}`,
+      `Invalid .cube file: expected ${expectedEntries} entries, got ${entries}`,
     )
   }
 
-  const data = new Float32Array(sampleCount)
-
-  for (let i = 0; i < expectedEntries; i++) {
-    const lineIndex = dataLineIndices[i]
-    const line = lines[lineIndex]
-    const tokens = line.split(/\s+/)
+  for (const { entry, lineIndex, statement } of generalRows) {
+    const tokens = statement.split(/\s+/)
     for (let channel = 0; channel < 3; channel++) {
       const sample = Math.fround(
-        parseCubeNumber(tokens[channel], lineIndex, line),
+        parseCubeNumber(tokens[channel], lineIndex, statement),
       )
-      if (!Number.isFinite(sample)) throw invalidData(lineIndex, line)
-      data[i * 3 + channel] = sample
+      if (!Number.isFinite(sample)) throw invalidData(lineIndex, statement)
+      data[entry * 3 + channel] = sample
     }
   }
 
