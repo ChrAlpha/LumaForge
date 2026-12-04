@@ -21,7 +21,7 @@ import type {
   UncheckedContractSelection,
 } from '@lumaforge/luma-color-runtime'
 import type { LookRecord, LookSource } from '@lumaforge/render-engine/manifest'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { sourceContentIdFromBytes } from '@lumaforge/render-engine/manifest'
 
 import { contractChoiceKey } from '~/lib/lut/profile-resolution'
 
@@ -120,7 +120,7 @@ export function createLookEngine(): LookEngine {
       prefix: request.bytes,
     })
     if (!format.ok) return format
-    const sha256 = sha256Hex(request.bytes)
+    const { sha256 } = await sourceContentIdFromBytes(request.bytes)
     const key = `${sha256}:${format.value}:${request.filename}`
     const cached = parses.get(key)
     if (cached) {
@@ -201,13 +201,10 @@ export function createLookEngine(): LookEngine {
       return { kind: 'refused', refusal: resolved.refusal }
     },
     async rebuild(record, source) {
+      const { sha256 } = await sourceContentIdFromBytes(source.bytes)
       const rebuilt = await rebuildLook(
         record,
-        {
-          filename: source.filename,
-          sha256: sha256Hex(source.bytes),
-          bytes: source.bytes,
-        },
+        { filename: source.filename, sha256, bytes: source.bytes },
         { format: source.format },
       )
       if (!rebuilt.ok) return { kind: 'refused', refusal: rebuilt.refusal }
