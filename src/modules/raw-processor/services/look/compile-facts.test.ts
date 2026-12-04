@@ -92,4 +92,50 @@ describe('what a report says about its file', () => {
       ).notes,
     ).toEqual([])
   })
+
+  it('names what kept an approximate or refused file from the next verdict, a class the overall figures pass included', () => {
+    // Overall p95 1.79 passes Close, but skin tones miss Approximate's 5.
+    const refused = testFidelityReport({
+      verdict: 'refused',
+      p50: 0.4,
+      p95: 1.79,
+    })
+    const skin = refused.pipeline!.classes.skin
+    const measured = {
+      ...refused,
+      pipeline: {
+        ...refused.pipeline!,
+        classes: {
+          ...refused.pipeline!.classes,
+          skin: { ...skin, p95: 5.4, p99: 5.4, max: 5.4 },
+        },
+      },
+    } as LookFidelityReport
+    expect(compileReportFacts(measured, order).notes).toEqual([
+      {
+        key: 'raw.look.compile.shortfall.skinP95',
+        values: { value: '5.40', limit: '5.00' },
+      },
+    ])
+    // Approximate: the gates Close asks for.
+    expect(
+      compileReportFacts(
+        testFidelityReport({ verdict: 'approximate', p50: 0.6, p95: 2.4 }),
+        order,
+      ).notes,
+    ).toEqual([
+      {
+        key: 'raw.look.compile.shortfall.overallP95',
+        values: { value: '2.40', limit: '2.00' },
+      },
+      {
+        key: 'raw.look.compile.shortfall.grayP95',
+        values: { value: '2.40', limit: '1.50' },
+      },
+      {
+        key: 'raw.look.compile.shortfall.skinP95',
+        values: { value: '2.40', limit: '2.00' },
+      },
+    ])
+  })
 })

@@ -8,6 +8,7 @@ import type { LibraryEntry } from '~/lib/looks/look-library'
 import type { LookLibraryView } from '../../../hooks/stages/look/useLookLibraryView'
 import type { UseOnlineLutSourcesResult } from '../../../hooks/useOnlineLutSources'
 import type { LookPageState } from '../../../services/look/active-look'
+import { sharedTitleIdentities } from '../../../services/look/look-page-facts'
 import { LookDropzone } from '../../Dropzone'
 import { OnlineLutSourceControls } from '../lut/OnlineLutSourceControls'
 
@@ -50,6 +51,9 @@ export const LookLibrary = memo(
     const { t } = useI18n()
     const candidate = page && page.standing === 'candidate' ? page : null
     const activeId = page?.libraryId ?? null
+    const identities = sharedTitleIdentities(
+      library.status === 'ready' ? library.entries : [],
+    )
 
     return (
       <section
@@ -93,6 +97,7 @@ export const LookLibrary = memo(
             <ul className="m-0 grid list-none gap-0.5 p-0">
               {library.entries.map((entry) => {
                 const title = entryTitle(entry, t)
+                const identity = identities.get(entry.lookSha256)
                 const active = entry.lookSha256 === activeId
                 return (
                   <li
@@ -115,6 +120,16 @@ export const LookLibrary = memo(
                         onClick={() => onOpen(entry.lookSha256)}
                       >
                         <span className="min-w-0 flex-1 truncate">{title}</span>
+                        {/* A space, so the row's name reads title then identity. */}
+                        {identity && ' '}
+                        {identity && (
+                          <span
+                            className="shrink-0 font-mono text-[0.66rem] text-lf-on-surface/50"
+                            data-raw-look-entry-identity
+                          >
+                            {identity}
+                          </span>
+                        )}
                       </button>
                     ) : (
                       <span

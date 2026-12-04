@@ -53,9 +53,14 @@ export type LensHintPlacement = 'side' | 'below'
 /**
  * A hint sits beside the lens while the photo leaves it room to the left,
  * and flips below the lens on a photo too narrow for that. Before the photo
- * is measured it keeps the side.
+ * is measured it keeps the side. Over the reference scene it goes below:
+ * the scene's caption holds the lens's row.
  */
-export function getLensHintPlacement(photoWidth: number): LensHintPlacement {
+export function getLensHintPlacement(
+  photoWidth: number,
+  subject: 'photo' | 'scene',
+): LensHintPlacement {
+  if (subject === 'scene') return 'below'
   if (!(photoWidth > 0)) return 'side'
   return photoWidth - LENS_HINT_SIDE_RESERVE_PX >= LENS_HINT_MIN_SIDE_WIDTH_PX
     ? 'side'

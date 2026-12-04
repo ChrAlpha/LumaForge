@@ -13,6 +13,8 @@ export default defineConfig({
         'card-names': fileURLToPath(
           new URL('./src/card-names.ts', import.meta.url),
         ),
+        // The verdict gates alone, for a page that explains a verdict.
+        verdict: fileURLToPath(new URL('./src/verdict.ts', import.meta.url)),
       },
       formats: ['es'],
     },

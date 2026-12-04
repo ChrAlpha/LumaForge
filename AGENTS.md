@@ -375,9 +375,11 @@ image-editor assumptions.
   and the library a page opens on mount and closes on unmount, and says why
   it holds none; while the library cannot open, looks resolve through the
   engine alone. The page's main
-  thread imports no look compiler code but the import-free LUMIX card-name
-  rule (`@lumaforge/look-compiler/card-names`): the worker also writes the
-  contract file of an export.
+  thread imports no look compiler code but two import-free modules, the
+  LUMIX card-name rule (`@lumaforge/look-compiler/card-names`) and the
+  verdict gates (`@lumaforge/look-compiler/verdict`, whose
+  `fidelityShortfalls` names what kept a report from the next verdict): the
+  worker also writes the contract file of an export.
   `src/lib/looks/look-library.worker.ts` runs ingest, rebuild and contract
   files off the main thread for `src/lib/looks/look-engine-client.ts`,
   cloning tables rather than transferring them; other tabs relist on the
@@ -443,6 +445,10 @@ image-editor assumptions.
   the CLI and the page share (the canonical spelling, the title stem and
   digest suffix, the card entries that spell a name, and the assign loop),
   published as the import-free subpath `@lumaforge/look-compiler/card-names`.
+  `packages/look-compiler/src/verdict.ts` holds the verdict gates, the
+  verdict a report's layers earn and the shortfalls that kept it from the
+  next one, published as the import-free subpath
+  `@lumaforge/look-compiler/verdict`.
   `packages/look-compiler/src/ingest.ts` resolves look sources from bytes
   for every surface: it detects the format (a declared format, the Camera
   Raw prefix, `.json` for a recipe, a cube extension), parses cubes, LUMIX

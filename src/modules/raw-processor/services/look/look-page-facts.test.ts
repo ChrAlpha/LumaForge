@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LookPageState } from './active-look'
-import { lookPageFacts } from './look-page-facts'
+import { lookPageFacts, sharedTitleIdentities } from './look-page-facts'
 
 const filePage: LookPageState = {
   title: 'Warm Fade',
@@ -101,5 +101,27 @@ describe('lookPageFacts', () => {
       value: { key: 'raw.look.pending' },
     })
     expect(facts.some((fact) => fact.id === 'renditions')).toBe(false)
+  })
+})
+
+describe('sharedTitleIdentities', () => {
+  it('names the short identity of each row whose title another row has, and of no other', () => {
+    const a = 'a'.repeat(64)
+    const b = 'b'.repeat(64)
+    const c = 'c'.repeat(64)
+    expect(
+      sharedTitleIdentities([
+        { lookSha256: a, title: 'Warm' },
+        { lookSha256: b, title: 'Warm' },
+        { lookSha256: c, title: 'Cool' },
+        { lookSha256: 'd'.repeat(64), title: null },
+        { lookSha256: 'e'.repeat(64), title: null },
+      ]),
+    ).toEqual(
+      new Map([
+        [a, 'a'.repeat(12)],
+        [b, 'b'.repeat(12)],
+      ]),
+    )
   })
 })

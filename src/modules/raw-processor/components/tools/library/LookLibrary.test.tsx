@@ -72,6 +72,22 @@ describe('the look library', () => {
     expect(commands.onOpen).toHaveBeenCalledWith('a'.repeat(64))
   })
 
+  it('tells same-title looks apart by the identity their pages show', () => {
+    const commands = renderLibrary({
+      status: 'ready',
+      entries: [
+        okEntry('a'.repeat(64), 'Warm'),
+        okEntry('b'.repeat(64), 'Warm'),
+        okEntry('c'.repeat(64), 'Cool'),
+      ],
+    })
+    fireEvent.click(
+      screen.getByRole('button', { name: `Warm ${'b'.repeat(12)}` }),
+    )
+    expect(commands.onOpen).toHaveBeenCalledWith('b'.repeat(64))
+    expect(screen.getByRole('button', { name: 'Cool' })).toBeTruthy()
+  })
+
   it('shows a candidate on the page as not kept', () => {
     renderLibrary(
       { status: 'ready', entries: [] },
