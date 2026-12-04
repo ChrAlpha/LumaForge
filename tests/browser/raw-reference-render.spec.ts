@@ -442,7 +442,7 @@ for (const surface of ['desktop', 'mobile'] as const) {
     // The line spans the stage, so it never wraps at half its width.
     const widths = await unavailable.evaluate((line) => ({
       line: line.getBoundingClientRect().width,
-      stage: (line.offsetParent as HTMLElement).getBoundingClientRect().width,
+      stage: (line as HTMLElement).offsetParent!.getBoundingClientRect().width,
     }))
     expect(widths.line).toBeGreaterThan(widths.stage * 0.9)
     await expect(track(lab)).toHaveCount(0)
