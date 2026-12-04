@@ -133,7 +133,7 @@ camera or to Camera Raw.
   browser. On any screen it can show the parts above SDR white or the picture
   stopped down to fit SDR.
 - Compile a kept look for a LUMIX camera (`.CUBE`) or for Camera Raw (`.xmp`,
-  with a 32³ or 64³ table) at the strength you set; Adjust edits are not in
+  with a table grid limit of 32³ or 64³) at the strength you set; Adjust edits are not in
   the file. Before you take the file, the result shows its verdict (Exact,
   Close, Approximate or Refused) and its ΔE00 p50 and p95 against the look's
   reference render. An approximate file asks you to confirm first, and a
@@ -198,10 +198,14 @@ export until the final JPEG can be reproduced by the authoritative worker path.
 A compile turns a kept look into a file a camera or an editor applies:
 
 - LUMIX (`.CUBE`): an SDR LUT for a Panasonic LUMIX camera's LUT library. At
-  full strength, a look whose table already maps V-Log/V-Gamut to sRGB keeps
-  its own nodes; other looks are baked through the SDR export graph at 33³.
-- Camera Raw (`.xmp`): a Camera Raw Look profile with one RGB table, 32³ or
-  64³. A table over 32³ needs Camera Raw 18.7 or later.
+  full strength, a look whose table already maps full-range V-Log/V-Gamut to
+  full-range sRGB over the unit domain, on a grid a camera takes (2 to 33
+  points), keeps its own nodes; other looks are baked through the SDR export
+  graph at 33³.
+- Camera Raw (`.xmp`): a Camera Raw Look profile with one RGB table. The grid
+  you choose, 32³ or 64³, is a limit: at full strength a look whose table fits
+  it and a Camera Raw table space keeps its own grid; other looks are
+  computed at the limit. A table over 32³ needs Camera Raw 18.7 or later.
 
 A look whose input is an HDR signal (PQ or HLG) is refused by both targets.
 

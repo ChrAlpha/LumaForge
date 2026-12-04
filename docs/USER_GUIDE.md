@@ -71,7 +71,8 @@ arrive with the contract their catalog entry declares, so you do not have to
 choose one. If an entry's contract cannot be read, LumaForge reports an issue
 for it when you pick it, and you choose that LUT's contract as for your own
 file. To use another catalog, paste its URL into Online LUT source URL under
-Catalogs and choose Add LUT source; only https sources load.
+Catalogs and choose Add LUT source; sources load over https (http only from
+localhost, for local development).
 
 For your own `.cube` LUT, add the file and choose the input and output contract
 if LumaForge asks for it. The contract tells the app what kind of image the LUT
@@ -147,7 +148,7 @@ as a catalog source under Looks on a computer, or the Look strip or Looks
 sheet on a phone. The Look strip is on a phone's first screen, so there its
 catalogs load as the lab opens. A shared `?luts=` link loads the catalog it
 names right away. A catalog that fails to load waits until you choose Retry or
-Refresh.
+refresh it with its Refresh button.
 
 While an export runs or holds the preview, looks cannot change: the library,
 the catalogs, the contract, these actions, Compile and Verify are disabled,
@@ -304,7 +305,8 @@ Before any download, the result shows:
   later, or that Camera Raw's Amount slider blends differently from this
   page's strength.
 
-For an exact or close file, Download takes it under its file name. An
+For an exact or close file, the Download button, which names the file, takes
+it. An
 approximate file asks first and names its p95; Download anyway takes it. A
 refused compile says why and gives no file. Changing the look, the strength,
 the target or the grid drops the result.
