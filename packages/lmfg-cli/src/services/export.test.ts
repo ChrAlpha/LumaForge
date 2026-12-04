@@ -388,6 +388,56 @@ function runWithSession(
   })
 }
 
+describe('runFullResolutionExport exposure', () => {
+  it.each([
+    ['an explicit EV', 0, { raw_render_exposure: 0.5 }, undefined, 'user'],
+    ['a DNG baseline exposure', 0, {}, -0.25, 'dng-baseline'],
+    [
+      'automatic exposure without a baseline',
+      1,
+      {},
+      undefined,
+      'image-statistics',
+    ],
+  ] as const)(
+    'resolves %s on a session of its own, decoding %i quick frames',
+    async (_label, decodes, params, baselineExposure, source) => {
+      const exposureSession = {
+        probe: { baselineExposure },
+        decodeQuick: vi.fn(async () => ({
+          data: new Uint16Array(4 * 4 * 3).fill(16384),
+          width: 4,
+          height: 4,
+          metadata: { baselineExposure },
+        })),
+        dispose: vi.fn(),
+      }
+      const exportSession = makeFakeSession()
+      const sessions = [exposureSession, exportSession]
+      const runtime = {
+        memoryProfile: 'desktop',
+        raw: async () => ({ openSession: async () => sessions.shift() }),
+        dispose: () => undefined,
+      } as unknown as LmfgRuntime
+      const result = await runFullResolutionExport({
+        runtime,
+        source: { input: {} } as unknown as LoadedSource,
+        params: parseRenderParams(params),
+        lut: null,
+        exposure: null,
+        quality: 90,
+        outputPath: join(dir, 'exports', 'final.jpg'),
+      })
+      await result.discard()
+
+      expect(exposureSession.decodeQuick).toHaveBeenCalledTimes(decodes)
+      expect(exposureSession.dispose).toHaveBeenCalledTimes(1)
+      expect(exportSession.dispose).toHaveBeenCalledTimes(1)
+      expect(result.exposure.source).toBe(source)
+    },
+  )
+})
+
 describe('runFullResolutionExport publication', () => {
   it('returns an unpublished JPEG', async () => {
     const session = makeFakeSession()

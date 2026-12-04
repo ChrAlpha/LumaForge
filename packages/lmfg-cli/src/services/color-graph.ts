@@ -33,6 +33,20 @@ export type ExposureSourceFrame = {
   height: number
 }
 
+/**
+ * Whether resolving the exposure of `params` reads image statistics: an
+ * explicit EV (zero included) and a DNG baseline exposure both win over
+ * them, so only automatic exposure without a baseline needs a frame.
+ */
+export function exposureNeedsFrame(
+  params: RenderParams,
+  baselineExposure: number | undefined,
+): boolean {
+  return (
+    params.raw_render_exposure === 'auto' && !Number.isFinite(baselineExposure)
+  )
+}
+
 export function resolveExposure(
   params: RenderParams,
   source: {

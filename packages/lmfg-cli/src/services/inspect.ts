@@ -11,7 +11,8 @@ import { parseRenderParams } from '../schemas/params'
 import type { InspectResult } from '../schemas/results'
 import { writeFileAtomic } from '../workspace/atomic-fs'
 import { toFileUri } from '../workspace/paths'
-import { resolveExposure } from './color-graph'
+import type { ExposureSourceFrame } from './color-graph'
+import { exposureNeedsFrame, resolveExposure } from './color-graph'
 
 export type InspectInput = {
   runtime: LmfgRuntime
@@ -87,15 +88,19 @@ export async function inspectSource(
     const capability = await session.probeExportCapability(input.signal)
     timings.export_capability_ms = performance.now() - capabilityStart
 
-    const decodeStart = performance.now()
-    const frame = await session.decodeQuick(
-      { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
-      input.signal,
-    )
-    timings.quick_decode_ms = performance.now() - decodeStart
-    const exposure = resolveExposure(parseRenderParams({}), {
+    const params = parseRenderParams({})
+    let frame: ExposureSourceFrame | null = null
+    if (exposureNeedsFrame(params, probe.baselineExposure)) {
+      const decodeStart = performance.now()
+      frame = await session.decodeQuick(
+        { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
+        input.signal,
+      )
+      timings.quick_decode_ms = performance.now() - decodeStart
+    }
+    const exposure = resolveExposure(params, {
       baselineExposure: probe.baselineExposure,
-      frame: { data: frame.data, width: frame.width, height: frame.height },
+      frame,
     })
 
     let embeddedUri: string | null = null

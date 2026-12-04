@@ -38,7 +38,11 @@ import type { ExportResult, SessionRecord } from '../schemas/results'
 import { writeJsonAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import { captureCliRenderGraph, resolveExposure } from './color-graph'
+import {
+  captureCliRenderGraph,
+  exposureNeedsFrame,
+  resolveExposure,
+} from './color-graph'
 import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
@@ -207,9 +211,10 @@ export async function runFullResolutionExport(
   const hdrGainMap = input.hdr === true
   if (hdrGainMap) requireHdrRendition(input.lut)
   const raw = await input.runtime.raw()
-  // Resolve the raw-render exposure from a throwaway quick decode first: a
-  // quick decode must never share the session used for processed-window
-  // export (LibRaw state is not repeatable across the two paths).
+  // Resolve the raw-render exposure on a throwaway session first: a quick
+  // decode must never share the session used for processed-window export
+  // (LibRaw state is not repeatable across the two paths). The quick frame is
+  // decoded only when the exposure reads image statistics.
   let exposure = input.exposure
   if (!exposure) {
     const exposureStart = performance.now()
@@ -218,16 +223,15 @@ export async function runFullResolutionExport(
       { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
       input.signal,
     )
-    let frame
     try {
-      frame = await exposureSession.decodeQuick(undefined, input.signal)
+      const { baselineExposure } = exposureSession.probe
+      const frame = exposureNeedsFrame(input.params, baselineExposure)
+        ? await exposureSession.decodeQuick(undefined, input.signal)
+        : null
+      exposure = resolveExposure(input.params, { baselineExposure, frame })
     } finally {
       exposureSession.dispose()
     }
-    exposure = resolveExposure(input.params, {
-      baselineExposure: frame.metadata.baselineExposure,
-      frame,
-    })
     timings.exposure_ms = performance.now() - exposureStart
   }
   const session = await raw.openSession(

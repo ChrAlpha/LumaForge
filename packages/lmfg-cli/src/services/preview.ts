@@ -26,7 +26,11 @@ import { writeFileAtomic, writeJsonAtomic } from '../workspace/atomic-fs'
 import { formatPreviewId } from '../workspace/ids'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
-import { captureCliRenderGraph, resolveExposure } from './color-graph'
+import {
+  captureCliRenderGraph,
+  exposureNeedsFrame,
+  resolveExposure,
+} from './color-graph'
 import { decodedDimensions } from './inspect'
 import {
   buildRenderManifest,
@@ -111,12 +115,7 @@ export function createExposureResolver(input: {
     return resolveExposure(params, { baselineExposure, frame })
   }
   return async (params) => {
-    // An explicit EV and a DNG baseline exposure both win over image
-    // statistics, so neither needs a frame.
-    if (
-      params.raw_render_exposure !== 'auto' ||
-      Number.isFinite(baselineExposure)
-    ) {
+    if (!exposureNeedsFrame(params, baselineExposure)) {
       return resolveExposure(params, { baselineExposure, frame: null })
     }
     auto ??= measureAuto(params)
