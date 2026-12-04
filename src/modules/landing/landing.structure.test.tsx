@@ -9,7 +9,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '~/lib/i18n'
 import { Component } from '~/pages/(main)/index.sync'
 
-import { countMoreFormats } from './content'
+import {
+  COMPILED_TARGETS,
+  countMoreFormats,
+  LANDING_LOOK,
+  REFERENCE_FRAME,
+  REFERENCE_RENDERS,
+} from './content'
 
 const ROOT = resolve(__dirname, '..', '..', '..')
 
@@ -58,123 +64,119 @@ describe('landing semantic structure', () => {
     vi.unstubAllGlobals()
   })
 
-  it('uses a real local WebP for the photographic comparison', () => {
+  it('compares the reference frame rendered without and with the landing look', () => {
     renderLanding()
 
-    const figure = screen
-      .getAllByRole('figure')
-      .find((candidate) =>
-        candidate.querySelector('img[src="/landing-raw-finish.webp"]'),
-      )
-    expect(figure).toBeDefined()
-    const compareImages = figure!.querySelectorAll('img')
-
-    expect(compareImages).toHaveLength(2)
-    for (const image of compareImages) {
-      expect(image).toHaveAttribute('src', '/landing-raw-finish.webp')
-      expect(image.getAttribute('src')).not.toMatch(/^https?:\/\//)
+    const slider = screen.getByRole('slider', {
+      name: `Compare the reference scene without and with ${LANDING_LOOK.title}`,
+    })
+    const figure = slider.closest('figure')
+    expect(figure).not.toBeNull()
+    const images = [...figure!.querySelectorAll('img')]
+    expect(images.map((image) => image.getAttribute('src'))).toEqual([
+      REFERENCE_RENDERS.without,
+      REFERENCE_RENDERS.with,
+    ])
+    for (const image of images) {
+      expect(image).toHaveAttribute('width', String(REFERENCE_FRAME.width))
+      expect(image).toHaveAttribute('height', String(REFERENCE_FRAME.height))
     }
-    expectLocalWebp('landing-raw-finish.webp')
+    expect(
+      figure!.querySelector('.lf-compare-tag.lf-tag-left'),
+    ).toHaveTextContent('Without the look')
+    expect(
+      figure!.querySelector('.lf-compare-tag.lf-tag-right'),
+    ).toHaveTextContent(LANDING_LOOK.title)
 
     const caption = figure!.querySelector('figcaption')
-    expect(caption).toHaveTextContent('SGL00940.ARW · 9504 × 6336')
-    expect(caption).toHaveTextContent('Illustrative compare of two treatments')
+    expect(caption).toHaveTextContent(
+      `Reference scene · ${REFERENCE_FRAME.device} · CC0 · raw.pixls.us`,
+    )
+    expect(caption).toHaveTextContent(
+      `${REFERENCE_FRAME.width} × ${REFERENCE_FRAME.height}, rendered at full strength`,
+    )
   })
 
-  it('shows a real browser workspace as product evidence on every viewport', () => {
+  it('names the four verbs in order, each with its artifact', () => {
+    renderLanding()
+
+    const section = screen
+      .getByRole('heading', { level: 2, name: 'Four verbs, one engine.' })
+      .closest('section')
+    const list = section!.querySelector('ol.lf-verb-list')
+    expect(list).not.toBeNull()
+    const verbs = [...list!.children] as HTMLElement[]
+    expect(verbs.map((verb) => verb.dataset.verb)).toEqual([
+      'ingest',
+      'apply',
+      'compile',
+      'verify',
+    ])
+    verbs.forEach((verb, index) => {
+      expect(verb.querySelector('.lf-step-index')).toHaveTextContent(
+        String(index + 1).padStart(2, '0'),
+      )
+    })
+    expect(
+      within(section as HTMLElement)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Ingest', 'Apply', 'Compile', 'Verify'])
+  })
+
+  it('shows the landing look as the library keeps it, with its recipe to take', () => {
     const { container } = renderLanding()
 
-    const image = screen.getByRole('img', {
-      name: /actual lumaforge raw lab session showing a split comparison/i,
+    const sheet = container.querySelector(
+      '[data-verb="ingest"] .lf-look-sheet',
+    ) as HTMLElement
+    expect(sheet).toHaveTextContent(LANDING_LOOK.title)
+    expect(sheet).toHaveTextContent(
+      `${LANDING_LOOK.source.filename}, a recipe of ${LANDING_LOOK.controlPoints.length} control points`,
+    )
+    expect(sheet).toHaveTextContent(`Input${LANDING_LOOK.input}`)
+    expect(sheet).toHaveTextContent(`Output${LANDING_LOOK.output}`)
+    expect(sheet).toHaveTextContent('RenditionsSDR')
+    const identity = within(sheet).getByTitle(LANDING_LOOK.lookSha256)
+    expect(identity).toHaveTextContent(LANDING_LOOK.lookSha256.slice(0, 12))
+
+    const points = sheet.querySelector('.lf-recipe-points')
+    expect(points).toHaveAttribute('aria-hidden', 'true')
+    expect(points!.querySelectorAll('li')).toHaveLength(
+      LANDING_LOOK.controlPoints.length,
+    )
+    expect(
+      within(sheet).getByRole('link', { name: 'Download the recipe' }),
+    ).toHaveAttribute('download', LANDING_LOOK.source.filename)
+  })
+
+  it('shows the lab that applies a look, with the formats it opens', () => {
+    const { container } = renderLanding()
+
+    const apply = container.querySelector('[data-verb="apply"]') as HTMLElement
+    // The phone crop shows the processed half and the look card only, and a
+    // preview is not an exported JPEG.
+    const image = within(apply).getByRole('img', {
+      name: `The LumaForge RAW lab in Chromium with a DNG open and ${LANDING_LOOK.title} applied: the preview of the photo with the look, and the look card with its recipe.`,
     })
-    expect(image).toHaveAttribute('src', '/landing-workspace-evidence.webp')
+    expect(image).toHaveAttribute('src', '/landing-lab.webp')
     expect(image).toHaveAttribute('loading', 'lazy')
     expect(image).toHaveAttribute('width', '1440')
     expect(image).toHaveAttribute('height', '900')
-
-    const picture = image.closest('picture')
-    expect(picture).not.toBeNull()
-    const source = picture!.querySelector('source')
-    expect(source).toHaveAttribute(
-      'srcset',
-      '/landing-workspace-evidence-mobile.webp',
-    )
+    const source = image.closest('picture')!.querySelector('source')
+    expect(source).toHaveAttribute('srcset', '/landing-lab-mobile.webp')
     expect(source).toHaveAttribute('media', '(max-width: 640px)')
-    expectLocalWebp('landing-workspace-evidence.webp')
-    expectLocalWebp('landing-workspace-evidence-mobile.webp')
+    expectLocalWebp('landing-lab.webp')
+    expectLocalWebp('landing-lab-mobile.webp')
 
-    const section = screen
-      .getByRole('heading', {
-        level: 2,
-        name: 'The same controls feed preview and export.',
-      })
-      .closest('section')
-    expect(section).not.toBeNull()
-    expect(
-      within(section as HTMLElement).getByText(/frame-anchored compare/i),
-    ).toBeInTheDocument()
-    expect(
-      within(section as HTMLElement).getByText(/actual browser session/i),
-    ).toBeInTheDocument()
-    expect(within(section as HTMLElement).queryByRole('list')).toBeNull()
-    expect(container.querySelector('.lf-section-label')).toBeNull()
-
-    const copy = section!.querySelector('.lf-evidence-copy')
-    expect(Array.from(copy!.children, (child) => child.tagName)).toEqual([
-      'H2',
-      'P',
-    ])
-  })
-
-  it('names the real supported formats instead of a feature grid', () => {
-    const { container } = renderLanding()
-
-    const formats = screen.getByText(
+    const formats = within(apply).getByText(
       new RegExp(`and ${countMoreFormats()} more RAW formats`),
     )
     expect(formats).toHaveTextContent('.ARW')
     expect(formats).toHaveTextContent('No account, no install, no upload.')
-    expect(formats.closest('.lf-hero')).not.toBeNull()
-
-    expect(container.querySelector('.lf-hero ul')).toBeNull()
-    expect(container.querySelector('.lf-hero-feature-rail')).toBeNull()
   })
 
-  it('presents the complete five-step finishing workflow', () => {
-    renderLanding()
-
-    const workflowTitle = screen.getByRole('heading', {
-      level: 2,
-      name: 'One file. The whole decision path.',
-    })
-    const workflow = workflowTitle.closest('section')
-    expect(workflow).not.toBeNull()
-
-    const list = within(workflow as HTMLElement).getByRole('list')
-    expect(list.tagName).toBe('OL')
-
-    const items = within(list).getAllByRole('listitem')
-    expect(items).toHaveLength(5)
-    expect(items[0]).toHaveTextContent('01')
-    expect(items[0]).toHaveTextContent('Open the RAW')
-    expect(items[0]).toHaveTextContent('embedded preview')
-    expect(items[1]).toHaveTextContent(
-      'exposure, contrast, highlights, shadows',
-    )
-    expect(items[2]).toHaveTextContent(
-      'temperature, tint, saturation, vibrance',
-    )
-    expect(items[2]).toHaveTextContent('eight-band HSL')
-    expect(items[2]).toHaveTextContent('.cube')
-    expect(items[3]).toHaveTextContent('RGB or luminance histograms')
-    expect(items[3]).toHaveTextContent('compare the original')
-    expect(items[4]).toHaveTextContent('05')
-    expect(items[4]).toHaveTextContent('Export with proof')
-    expect(items[4]).toHaveTextContent('full-resolution JPEG')
-    expect(items[4]).toHaveTextContent('resolved color graph')
-  })
-
-  it('renders the color contract as an ordered seven-step rail', () => {
+  it('renders the apply graph as an ordered seven-step rail', () => {
     renderLanding()
 
     const rail = screen.getByRole('list', {
@@ -184,12 +186,12 @@ describe('landing semantic structure', () => {
 
     const expectedSteps = [
       ['RAW technical development', 'stage'],
-      ['Color balance', 'stage'],
-      ['Exposure and regional tone', 'stage'],
-      ['Saturation and vibrance', 'stage'],
-      ['Eight-band HSL', 'stage'],
-      ['Optional declared LUT', 'optional'],
-      ['sRGB JPEG', 'output'],
+      ['Scene-linear color', 'stage'],
+      ['Your tone and color edits', 'stage'],
+      ["The look's declared input", 'look'],
+      ['The look', 'look'],
+      ["The look's declared output", 'look'],
+      ['Full-resolution JPEG', 'output'],
     ]
     const items = within(rail).getAllByRole('listitem')
 
@@ -202,27 +204,85 @@ describe('landing semantic structure', () => {
     })
   })
 
-  it('states three processing guarantees as a ledger', () => {
+  it('states each compile verdict, its statistics and what held it back', () => {
+    const { container } = renderLanding()
+
+    const rows = [
+      ...container.querySelectorAll(
+        '[data-verb="compile"] .lf-target-list > li',
+      ),
+    ] as HTMLElement[]
+    expect(rows).toHaveLength(COMPILED_TARGETS.length)
+    const labels = {
+      'panasonic-lumix-cube': 'LUMIX (.CUBE)',
+      'adobe-rgbtable-xmp': 'Camera Raw (.xmp)',
+    }
+    const verdicts = {
+      exact: 'Exact',
+      close: 'Close',
+      approximate: 'Approximate',
+      refused: 'Refused',
+    }
+    COMPILED_TARGETS.forEach((target, index) => {
+      const row = rows[index]
+      expect(row).toHaveAttribute('data-compile-verdict', target.verdict)
+      expect(row).toHaveTextContent(labels[target.id])
+      expect(row).toHaveTextContent(target.filename)
+      expect(row).toHaveTextContent(verdicts[target.verdict])
+      expect(row).toHaveTextContent(
+        `ΔE00 p50 ${target.p50.toFixed(2)} · p95 ${target.p95.toFixed(2)}`,
+      )
+      expect(row.querySelectorAll('.lf-target-note')).toHaveLength(
+        target.shortfalls.length,
+      )
+      for (const { value, limit } of target.shortfalls)
+        expect(row).toHaveTextContent(
+          `${value.toFixed(2)}, over the ${limit.toFixed(2)} the next verdict allows`,
+        )
+    })
+    expect(
+      COMPILED_TARGETS.find(({ verdict }) => verdict === 'approximate')
+        ?.shortfalls.length,
+    ).toBeGreaterThan(0)
+  })
+
+  it('states that each file reproduces its report, and parity with lmfg', () => {
+    const { container } = renderLanding()
+
+    const verify = container.querySelector(
+      '[data-verb="verify"]',
+    ) as HTMLElement
+    const rows = [
+      ...verify.querySelectorAll('.lf-target-list > li'),
+    ] as HTMLElement[]
+    expect(rows).toHaveLength(COMPILED_TARGETS.length)
+    COMPILED_TARGETS.forEach((target, index) => {
+      expect(rows[index]).toHaveTextContent(target.filename)
+      expect(rows[index]).toHaveTextContent('Reproduces its compile report')
+    })
+    expect(verify).toHaveTextContent(
+      'a file compiled in Chromium has the bytes lmfg compiles',
+    )
+  })
+
+  it('states three guarantees as a ledger', () => {
     renderLanding()
 
     const ledger = screen.getByRole('region', {
       name: 'LumaForge processing guarantees',
     })
-    const rows = [...ledger.querySelectorAll('dl > div')]
     const terms = [...ledger.querySelectorAll('dt')]
     const definitions = [...ledger.querySelectorAll('dd')]
 
-    expect(rows).toHaveLength(3)
-    expect(terms).toHaveLength(3)
-    expect(definitions).toHaveLength(3)
+    expect(ledger.querySelectorAll('dl > div')).toHaveLength(3)
     expect(terms.map((term) => term.textContent)).toEqual([
-      'Local RAW handling',
+      'Local by default',
+      'Fail closed',
       'Preview is not export',
-      'Fail closed by design',
     ])
-    expect(definitions[0]).toHaveTextContent('not an upload queue')
-    expect(definitions[1]).toHaveTextContent('Full-resolution export')
-    expect(definitions[2]).toHaveTextContent('export stops')
+    expect(definitions[0]).toHaveTextContent('stay on this device')
+    expect(definitions[1]).toHaveTextContent('export stops')
+    expect(definitions[2]).toHaveTextContent('full-resolution export')
     expect(within(ledger).queryByRole('heading')).toBeNull()
   })
 
@@ -240,14 +300,14 @@ describe('landing semantic structure', () => {
     renderLanding()
 
     const slider = screen.getByRole('slider', {
-      name: /illustrative muted and color treatment/,
+      name: `Compare the reference scene without and with ${LANDING_LOOK.title}`,
     })
     expect(slider).toHaveAttribute('aria-valuemin', '2')
     expect(slider).toHaveAttribute('aria-valuemax', '98')
     expect(slider).toHaveAttribute('aria-valuenow', '50')
     expect(slider).toHaveAttribute(
       'aria-valuetext',
-      '50% Muted treatment, 50% Color treatment',
+      `50% Without the look, 50% ${LANDING_LOOK.title}`,
     )
 
     const handle = slider.querySelector('.lf-compare-handle')
@@ -261,7 +321,7 @@ describe('landing semantic structure', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '2')
     expect(slider).toHaveAttribute(
       'aria-valuetext',
-      '2% Muted treatment, 98% Color treatment',
+      `2% Without the look, 98% ${LANDING_LOOK.title}`,
     )
     // Right and Up step towards the end, 2% at a time, and Home is a floor.
     await user.keyboard('{ArrowLeft}')
@@ -275,7 +335,7 @@ describe('landing semantic structure', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '98')
     expect(slider).toHaveAttribute(
       'aria-valuetext',
-      '98% Muted treatment, 2% Color treatment',
+      `98% Without the look, 2% ${LANDING_LOOK.title}`,
     )
     // Left and Down step back, and End is a ceiling.
     await user.keyboard('{ArrowRight}')

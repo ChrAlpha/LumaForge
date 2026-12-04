@@ -80,8 +80,14 @@ image-editor assumptions.
 - `src/pages/(main)/index.sync.tsx` is the thin `/` route entry. The landing
   itself lives in `src/modules/landing`: `LandingPage`, section components,
   the `PhotoCompare` slider and its sweep hook,
-  `src/modules/landing/content.ts` (typed key lists and the real
-  supported-format count), module CSS, and colocated tests.
+  `src/modules/landing/content.ts` (typed key lists, the real
+  supported-format count, and the landing look's facts), module CSS, and
+  colocated tests. The landing look is a recipe that
+  `scripts/landing/derive-landing-renders.mjs` (`pnpm landing:derive`)
+  renders on the reference frame and compiles into
+  `src/modules/landing/assets`; the CI `cli` job derives them again
+  (`pnpm landing:check`), so a change that moves a render, an identity or
+  a compile statistic re-derives them.
 - `src/providers/root-providers.tsx` owns `LazyMotion`, Jotai, i18n, error
   boundary, viewport width, settings sync, and toasts. Preserve provider order
   unless a concrete bug requires changing it.

@@ -36,7 +36,7 @@ describe('landing page i18n', () => {
     document.documentElement.lang = 'en'
   })
 
-  it('renders representative Chinese hero and workflow copy', () => {
+  it('renders representative Chinese hero and verb copy', () => {
     renderLanding()
 
     expect(document.documentElement).toHaveAttribute('lang', 'zh-CN')
@@ -44,12 +44,12 @@ describe('landing page i18n', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: '完成一张 RAW，不必搬进调色工作站。',
+        name: '看清风格，量准每一份副本。',
       }),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        '先看见相机文件，再调整影调、颜色与 HSL，检查直方图、对比原片；管线可复现时才导出全分辨率 JPEG。LUT 可用，但不是必需。RAW 留在你的设备上。',
+        'LumaForge 从 RAW 的场景线性色彩出发渲染风格，赋予它身份，再把它编译给 LUMIX 相机或 Camera Raw，并用 ΔE00 量出差异。这一切都在你的浏览器里完成。',
       ),
     ).toBeInTheDocument()
     expect(
@@ -60,17 +60,17 @@ describe('landing page i18n', () => {
       ),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', {
-        level: 2,
-        name: '一张文件，走完整条判断路径。',
-      }),
+      screen.getByRole('heading', { level: 2, name: '四个动作，同一个引擎。' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
-        '调整色温、色调、饱和度、自然饱和度与八色 HSL；想要特定风格时，再带上已声明契约的 `.cube` LUT。',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByText('两种处理的示意对比')).toBeInTheDocument()
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['导入', '应用', '编译', '校验'])
+    // The look page's words for the same facts.
+    expect(screen.getByText('未套用风格')).toBeInTheDocument()
+    expect(screen.getAllByText('近似').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('复现了编译报告')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'GPL-3.0 开源' })).toHaveAttribute(
       'target',
       '_blank',
@@ -80,7 +80,7 @@ describe('landing page i18n', () => {
     expectRawLabLinks('打开 RAW Lab', 1)
   })
 
-  it('switches to representative English hero and workflow copy', async () => {
+  it('switches to representative English hero and verb copy', async () => {
     const user = userEvent.setup()
     renderLanding()
 
@@ -91,12 +91,12 @@ describe('landing page i18n', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'Finish the RAW, without the editing cockpit.',
+        name: 'See the look. Measure every copy.',
       }),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Preview the camera file, shape tone and color, inspect the histogram, compare the original, then export a full-resolution JPEG when the pipeline can be reproduced. A LUT is optional. The RAW stays on your device.',
+        'LumaForge renders a look on your RAW from scene-linear color, gives it an identity, and compiles it for a LUMIX camera or Camera Raw with the difference measured in ΔE00. It all runs in your browser.',
       ),
     ).toBeInTheDocument()
     expect(
@@ -109,14 +109,14 @@ describe('landing page i18n', () => {
     expect(
       screen.getByRole('heading', {
         level: 2,
-        name: 'One file. The whole decision path.',
+        name: 'Four verbs, one engine.',
       }),
     ).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Adjust temperature, tint, saturation, vibrance, and eight-band HSL. Bring a declared `.cube` LUT only when you want one.',
-      ),
-    ).toBeInTheDocument()
+      screen
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Ingest', 'Apply', 'Compile', 'Verify'])
     expect(
       screen.getByRole('link', { name: 'Open source under GPL-3.0' }),
     ).toHaveAttribute('target', '_blank')

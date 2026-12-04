@@ -1,0 +1,108 @@
+{
+  "look": {
+    "title": "Ember Split",
+    "lookSha256": "44edd911c7cfc0cff476fedcaa6f51c3e5861bd1f21c010fb6a615fd3b692e23",
+    "source": {
+      "filename": "ember-split.json",
+      "format": "recipe",
+      "sha256": "4ec406090b3d76f924f58e7e01f560ba465a526cea55f6025b155a492514ae6c"
+    },
+    "input": "sRGB / Rec.709 primaries / sRGB",
+    "output": "sRGB / Rec.709 primaries / sRGB",
+    "hdrRendition": false,
+    "controlPoints": [
+      {
+        "source": [
+          0.22,
+          0.24,
+          0.3
+        ],
+        "target": [
+          0.16,
+          0.24,
+          0.34
+        ]
+      },
+      {
+        "source": [
+          0.4,
+          0.42,
+          0.48
+        ],
+        "target": [
+          0.33,
+          0.43,
+          0.53
+        ]
+      },
+      {
+        "source": [
+          0.7,
+          0.46,
+          0.3
+        ],
+        "target": [
+          0.86,
+          0.5,
+          0.23
+        ]
+      },
+      {
+        "source": [
+          0.08,
+          0.08,
+          0.09
+        ],
+        "target": [
+          0.1,
+          0.09,
+          0.075
+        ]
+      }
+    ]
+  },
+  "frame": {
+    "width": 892,
+    "height": 672,
+    "device": "Google Pixel 8 Pro",
+    "url": "https://raw.pixls.us/data/Google/Pixel%208%20Pro/PXL_20240415_103400204.RAW-02.ORIGINAL.dng"
+  },
+  "renders": {
+    "without": "reference-without.jpg",
+    "with": "reference-with.jpg",
+    "intensity": 1
+  },
+  "targets": [
+    {
+      "id": "panasonic-lumix-cube",
+      "filename": "EMBERSPL.CUBE",
+      "verdict": "approximate",
+      "p50": 0.36,
+      "p95": 1.65,
+      "model": "spec",
+      "shortfalls": [
+        {
+          "gate": "gray.p95",
+          "value": 3.07,
+          "limit": 1.5
+        },
+        {
+          "gate": "skin.p95",
+          "value": 2.26,
+          "limit": 2
+        }
+      ],
+      "reproduction": "match"
+    },
+    {
+      "id": "adobe-rgbtable-xmp",
+      "filename": "Ember-Split.xmp",
+      "verdict": "close",
+      "p50": 0,
+      "p95": 0.1,
+      "model": "spec",
+      "shortfalls": [],
+      "reproduction": "match"
+    }
+  ]
+}

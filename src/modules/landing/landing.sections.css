@@ -1,8 +1,6 @@
 /* Sections below the hero, plus every breakpoint for the landing. */
 
-.lf-workflow,
-.lf-evidence,
-.lf-contract,
+.lf-verbs,
 .lf-ledger,
 .lf-final {
   padding: clamp(64px, 8vw, 112px) 0;
@@ -11,21 +9,17 @@
   border-top: 1px solid var(--lf-border);
 }
 
-.lf-section-intro h2,
-.lf-evidence h2,
-.lf-contract h2 {
+.lf-section-intro h2 {
   max-width: 26ch;
   margin: 0;
-  font-size: clamp(1.65rem, 2.7vw, 2.55rem);
-  font-weight: 740;
-  letter-spacing: -0.025em;
-  line-height: 1.12;
+  font-size: clamp(2.35rem, 5vw, 3.4rem);
+  font-weight: 830;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
   text-wrap: balance;
 }
 
 .lf-section-intro > p:last-child,
-.lf-evidence-copy > p,
-.lf-contract-copy > p,
 .lf-final > div > p:last-child {
   max-width: 60ch;
   margin: 18px 0 0;
@@ -35,42 +29,46 @@
   text-wrap: pretty;
 }
 
-/* Workflow ------------------------------------------------------------ */
-
-.lf-workflow {
-  display: grid;
-  grid-template-columns: minmax(260px, 0.68fr) minmax(520px, 1.32fr);
-  gap: clamp(56px, 8vw, 128px);
-  background: var(--lf-bg-raised);
+.lf-digest {
+  color: var(--lf-text-secondary);
+  font-family: var(--lf-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
-.lf-section-intro {
-  align-self: start;
+/* Verbs --------------------------------------------------------------- */
+
+.lf-verbs {
+  background: var(--lf-bg);
 }
 
-.lf-workflow-list,
-.lf-contract-rail {
+.lf-verb-list,
+.lf-contract-rail,
+.lf-target-list,
+.lf-recipe-points {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.lf-workflow-list {
+.lf-verb-list {
+  margin-top: clamp(40px, 6vw, 72px);
+}
+
+.lf-verb {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.2fr);
+  column-gap: clamp(40px, 7vw, 112px);
+  row-gap: clamp(32px, 4vw, 56px);
+  align-items: start;
+  padding: clamp(40px, 5vw, 72px) 0;
   border-top: 1px solid var(--lf-border-strong);
 }
 
-.lf-workflow-list li {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  gap: 18px;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--lf-border-strong);
-}
-
-.lf-workflow-list li > div {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.42fr) minmax(240px, 1fr);
-  gap: 28px;
+.lf-verb > * {
+  min-width: 0;
 }
 
 .lf-step-index,
@@ -82,65 +80,160 @@
   font-variant-numeric: tabular-nums;
 }
 
-.lf-step-index {
-  padding-top: 5px;
+.lf-verb-copy h3 {
+  margin: 12px 0 0;
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  font-weight: 820;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
-.lf-workflow-list h3 {
-  margin: 0;
-  font-size: 1.08rem;
-  font-weight: 700;
-  line-height: 1.3;
-}
-
-.lf-workflow-list p {
-  margin: 0;
+.lf-verb-copy > p {
+  max-width: 46ch;
+  margin: 20px 0 0;
   color: var(--lf-text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.65;
+  font-size: 1rem;
+  line-height: 1.7;
   text-wrap: pretty;
 }
 
-/* Evidence ------------------------------------------------------------ */
-
-.lf-evidence {
-  background: var(--lf-bg-sunk);
+/* The extension list has no break opportunity before each period. */
+.lf-verb-copy > .lf-verb-note {
+  overflow-wrap: anywhere;
+  padding-top: 16px;
+  border-top: 1px solid var(--lf-border);
+  color: var(--lf-text-muted);
+  font-size: 0.82rem;
+  line-height: 1.6;
 }
 
-.lf-evidence-copy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.78fr);
-  gap: clamp(48px, 8vw, 128px);
-  align-items: end;
+/* Ingest: the look as the library keeps it. */
+
+.lf-look-sheet {
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 8px;
+  padding: clamp(20px, 2.4vw, 28px);
+  background: var(--lf-bg-raised);
 }
 
-.lf-evidence-copy > p {
+.lf-look-sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.lf-look-title {
   margin: 0;
+  font-size: 1.46rem;
+  font-weight: 760;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
 }
 
-.lf-evidence-figure {
-  margin: clamp(40px, 6vw, 64px) 0 0;
+.lf-recipe-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 18px;
+}
+
+.lf-recipe-points li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lf-text-muted);
+}
+
+.lf-recipe-points li > span {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+}
+
+.lf-look-sheet dl {
+  margin: 20px 0 0;
+}
+
+.lf-look-sheet dl > div {
+  display: grid;
+  grid-template-columns: minmax(112px, 0.32fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--lf-border);
+}
+
+.lf-look-sheet dt {
+  color: var(--lf-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lf-look-sheet dd {
+  margin: 0;
+  color: var(--lf-text);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Apply: the graph a render runs, and the lab that runs it. */
+
+.lf-contract-rail {
+  border-top: 1px solid var(--lf-border-strong);
+}
+
+.lf-contract-rail li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.lf-contract-rail li[data-contract-role='look'] > span {
+  color: var(--lf-rose);
+}
+
+.lf-contract-rail li[data-contract-role='output'] > span {
+  color: var(--lf-green-edge);
+}
+
+.lf-contract-rail p {
+  margin: 0;
+  color: var(--lf-text);
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.lf-lab-figure {
+  grid-column: 1 / -1;
+  margin: 0;
   overflow: hidden;
   border: 1px solid var(--lf-border-strong);
   border-radius: 8px;
-  background: var(--lf-bg);
+  background: var(--lf-bg-sunk);
   box-shadow: 0 28px 72px var(--lf-shadow);
 }
 
-.lf-evidence-image-wrap {
+.lf-lab-image-wrap {
   display: block;
   aspect-ratio: 16 / 10;
   overflow: hidden;
 }
 
-.lf-evidence-figure img {
+.lf-lab-figure img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.lf-evidence-figure figcaption {
+.lf-lab-figure figcaption {
   display: flex;
   min-height: 46px;
   align-items: center;
@@ -154,63 +247,73 @@
   line-height: 1.4;
 }
 
-/* Contract rail ------------------------------------------------------- */
+/* Compile and verify: one ruled row per file. */
 
-.lf-contract {
-  background: var(--lf-bg);
-}
-
-.lf-contract-copy {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.78fr);
-  gap: clamp(48px, 8vw, 128px);
-  align-items: end;
-}
-
-.lf-contract-copy > p {
-  margin: 0;
-}
-
-.lf-contract-rail {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0 clamp(14px, 1.8vw, 30px);
-  margin-top: clamp(40px, 6vw, 64px);
+.lf-target-list {
   border-top: 1px solid var(--lf-border-strong);
 }
 
-.lf-contract-rail li {
-  position: relative;
-  padding: 16px 0 4px;
+.lf-target-list li {
+  display: grid;
+  gap: 8px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--lf-border);
 }
 
-.lf-contract-rail li::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 0;
-  width: 22px;
-  height: 2px;
-  background: var(--lf-amber);
+.lf-target-list p {
+  margin: 0;
 }
 
-.lf-contract-rail li[data-contract-role='optional']::before {
-  height: 0;
-  border-top: 2px dashed var(--lf-amber);
-  background: transparent;
+.lf-target-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
 }
 
-.lf-contract-rail li[data-contract-role='output']::before {
-  background: var(--lf-green);
+.lf-target-name strong {
+  font-size: 1.08rem;
+  font-weight: 720;
+  line-height: 1.3;
 }
 
-.lf-contract-rail p {
-  margin: 8px 0 0;
-  color: var(--lf-text);
+.lf-target-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  color: var(--lf-text-secondary);
   font-size: 0.9rem;
-  font-weight: 650;
-  line-height: 1.35;
-  text-wrap: balance;
+  line-height: 1.5;
+}
+
+.lf-target-verdict strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--lf-text);
+  font-weight: 700;
+}
+
+.lf-target-verdict .lucide-check {
+  color: var(--lf-green-edge);
+}
+
+.lf-stats {
+  font-variant-numeric: tabular-nums;
+}
+
+.lf-target-note,
+.lf-verify-parity {
+  color: var(--lf-text-secondary);
+  font-size: 0.86rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.lf-verify-parity {
+  max-width: 60ch;
+  margin: 22px 0 0;
 }
 
 /* Guarantee ledger ---------------------------------------------------- */
@@ -282,15 +385,6 @@
     grid-template-columns: minmax(0, 0.9fr) minmax(430px, 1.1fr);
     column-gap: 42px;
   }
-
-  .lf-workflow-list li > div {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .lf-contract-rail p {
-    font-size: 0.82rem;
-  }
 }
 
 @media (max-width: 960px) {
@@ -311,47 +405,10 @@
     max-width: 13ch;
   }
 
-  .lf-workflow {
-    grid-template-columns: 1fr;
-    gap: 44px;
-  }
-
-  .lf-evidence-copy,
-  .lf-contract-copy,
+  .lf-verb,
   .lf-final {
     grid-template-columns: 1fr;
     align-items: start;
-  }
-
-  .lf-evidence-copy,
-  .lf-contract-copy {
-    gap: 18px;
-  }
-
-  .lf-contract-rail {
-    grid-template-columns: 1fr;
-    gap: 0;
-  }
-
-  .lf-contract-rail li {
-    display: grid;
-    grid-template-columns: 52px 1fr;
-    gap: 16px;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--lf-border);
-  }
-
-  .lf-contract-rail li::before {
-    display: none;
-  }
-
-  .lf-contract-rail li:last-child {
-    border-bottom: 0;
-  }
-
-  .lf-contract-rail p {
-    margin: 0;
-    font-size: 0.9rem;
   }
 
   .lf-ledger dl > div {
@@ -362,7 +419,7 @@
 }
 
 @media (max-width: 640px) {
-  .lf-evidence-image-wrap {
+  .lf-lab-image-wrap {
     aspect-ratio: 4 / 5;
   }
 }
@@ -397,32 +454,24 @@
     flex: 1;
   }
 
-  .lf-hero-formats {
-    margin-top: 26px;
-  }
-
-  /* 4:3 keeps the split legible while the headline still enters the first
-     viewport under the photograph. */
-  .lf-photo-stage {
-    aspect-ratio: 4 / 3;
-  }
-
   .lf-photo-caption {
     padding: 8px 12px;
   }
 
-  .lf-workflow,
-  .lf-evidence,
-  .lf-contract,
+  .lf-verbs,
   .lf-ledger,
   .lf-final {
     padding-top: 56px;
     padding-bottom: 56px;
   }
 
-  .lf-workflow-list li {
-    grid-template-columns: 42px minmax(0, 1fr);
-    gap: 10px;
+  .lf-verb {
+    padding: 40px 0;
+  }
+
+  .lf-look-sheet dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
 
   .lf-final {
@@ -475,7 +524,7 @@
   }
 
   .lf-photo-caption,
-  .lf-evidence-figure figcaption {
+  .lf-lab-figure figcaption {
     flex-direction: column;
     align-items: flex-start;
     gap: 4px;

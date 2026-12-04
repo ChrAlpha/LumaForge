@@ -34,16 +34,16 @@ interface ResolvedSeoMetadata {
 const DEFAULT_OG_IMAGE = '/og-image.png'
 
 const DEFAULT_OG_IMAGE_ALT =
-  'LumaForge social preview card showing a local RAW photograph before and after tone and color finishing.'
+  'LumaForge social preview card showing a reference scene without and with the Ember Split look.'
 
 export const SITE_NAME = 'LumaForge'
 export const DEFAULT_SITE_URL = 'https://luma.ichr.me'
 export const DEFAULT_DEPLOY_ENV: DeployEnvironment = 'production'
 
 export const HOME_ROUTE_SEO: RouteSeoMetadata = {
-  title: 'LumaForge | Browser-Local RAW Photo Lab',
+  title: 'LumaForge | Reference and Compiler for Photographic Looks',
   description:
-    'Open one camera RAW locally, shape tone and color, inspect the histogram, compare the result, and export a full-resolution JPEG when the pipeline is reproducible.',
+    'Keep a look with its color contract, apply it to a camera RAW in your browser, and compile it for a LUMIX camera or Camera Raw with its fidelity measured.',
   canonicalPath: '/',
   robots: 'index, follow',
 }
@@ -160,11 +160,11 @@ function createStructuredData(
             'Reproducible full-resolution JPEG export',
           ]
         : [
-            'Progressive browser-local RAW preview',
-            'Tone, color, HSL, histogram, and compare workflow',
-            'Optional LUT contract validation',
-            'Fail-closed full-resolution JPEG export',
-            'RAW file remains on the device',
+            'Look ingest from .cube LUTs, Camera Raw profiles, and recipes with a confirmed color contract',
+            'Browser-local RAW apply with fail-closed full-resolution JPEG export',
+            'LUMIX and Camera Raw compile with CIEDE2000 fidelity measured against the reference render',
+            'Verification of compiled files against their reports',
+            'RAW files and looks remain on the device',
           ],
   }
 }

@@ -53,9 +53,13 @@ const LUMAFORGE_OG_IMAGE_FONT_SOURCE = resolve(
   ROOT,
   './src/assets/fonts/GeistVF.woff2',
 )
-const LUMAFORGE_OG_IMAGE_HERO_SOURCE = resolve(
+const LUMAFORGE_OG_IMAGE_WITHOUT_LOOK_SOURCE = resolve(
   ROOT,
-  './public/landing-raw-finish.webp',
+  './src/modules/landing/assets/reference-without.jpg',
+)
+const LUMAFORGE_OG_IMAGE_WITH_LOOK_SOURCE = resolve(
+  ROOT,
+  './src/modules/landing/assets/reference-with.jpg',
 )
 const LUMAFORGE_OG_IMAGE_LOGO_SOURCE = resolve(ROOT, './public/favicon.png')
 const CROSS_ORIGIN_ISOLATION_HEADERS = deployConfig.crossOriginIsolationHeaders
@@ -130,9 +134,13 @@ function staticSeoArtifactsPlugin(): Plugin {
       const seoOptions = resolveSeoRuntimeOptions()
       const ogImage = await renderLumaForgeOgImage({
         fontData: readFileSync(LUMAFORGE_OG_IMAGE_FONT_SOURCE),
-        heroImageSrc: toDataUrl(
-          'image/webp',
-          readFileSync(LUMAFORGE_OG_IMAGE_HERO_SOURCE),
+        withoutLookSrc: toDataUrl(
+          'image/jpeg',
+          readFileSync(LUMAFORGE_OG_IMAGE_WITHOUT_LOOK_SOURCE),
+        ),
+        withLookSrc: toDataUrl(
+          'image/jpeg',
+          readFileSync(LUMAFORGE_OG_IMAGE_WITH_LOOK_SOURCE),
         ),
         logoSrc: toDataUrl(
           'image/png',

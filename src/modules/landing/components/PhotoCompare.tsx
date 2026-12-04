@@ -16,28 +16,38 @@ function clampPosition(value: number) {
   return Math.max(COMPARE_MIN_POSITION, Math.min(COMPARE_MAX_POSITION, value))
 }
 
+/**
+ * A before/after slider over two renders of the same frame: the before
+ * render on the left of the split, the after render on the right.
+ */
 export function PhotoCompare({
-  src,
+  beforeSrc,
+  afterSrc,
+  width,
+  height,
   label,
-  neutralTag,
-  finishedTag,
+  beforeTag,
+  afterTag,
   valueText,
   sweep = true,
 }: {
-  src: string
+  beforeSrc: string
+  afterSrc: string
+  width: number
+  height: number
   label: string
-  neutralTag: string
-  finishedTag: string
-  valueText: (neutralPercent: number, finishedPercent: number) => string
+  beforeTag: string
+  afterTag: string
+  valueText: (beforePercent: number, afterPercent: number) => string
   sweep?: boolean
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const finishedImageRef = useRef<HTMLImageElement>(null)
+  const afterImageRef = useRef<HTMLImageElement>(null)
   const activePointerId = useRef<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const { position, setPosition, cancelSweep } = useComparePosition({
     sweep,
-    imageRef: finishedImageRef,
+    imageRef: afterImageRef,
   })
 
   const updatePosition = useCallback(
@@ -103,10 +113,10 @@ export function PhotoCompare({
     [cancelSweep, setPosition],
   )
 
-  const neutralPercent = Math.round(position * 100)
-  const finishedPercent = 100 - neutralPercent
+  const beforePercent = Math.round(position * 100)
+  const afterPercent = 100 - beforePercent
   const style: CompareStyle = {
-    '--lf-compare-position': `${neutralPercent}%`,
+    '--lf-compare-position': `${beforePercent}%`,
   }
 
   return (
@@ -118,8 +128,8 @@ export function PhotoCompare({
       aria-label={label}
       aria-valuemin={Math.round(COMPARE_MIN_POSITION * 100)}
       aria-valuemax={Math.round(COMPARE_MAX_POSITION * 100)}
-      aria-valuenow={neutralPercent}
-      aria-valuetext={valueText(neutralPercent, finishedPercent)}
+      aria-valuenow={beforePercent}
+      aria-valuetext={valueText(beforePercent, afterPercent)}
       data-dragging={dragging ? 'true' : undefined}
       style={style}
       onPointerDown={handlePointerDown}
@@ -130,16 +140,20 @@ export function PhotoCompare({
     >
       <div className="lf-compare-visual" aria-hidden="true">
         <img
-          className="lf-compare-photo lf-compare-photo-neutral"
-          src={src}
+          className="lf-compare-photo"
+          src={beforeSrc}
+          width={width}
+          height={height}
           alt=""
           draggable={false}
         />
-        <div className="lf-compare-finished-clip">
+        <div className="lf-compare-after-clip">
           <img
-            ref={finishedImageRef}
-            className="lf-compare-photo lf-compare-photo-finished"
-            src={src}
+            ref={afterImageRef}
+            className="lf-compare-photo"
+            src={afterSrc}
+            width={width}
+            height={height}
             alt=""
             draggable={false}
           />
@@ -150,8 +164,8 @@ export function PhotoCompare({
           </span>
         </div>
       </div>
-      <span className="lf-compare-tag lf-tag-left">{neutralTag}</span>
-      <span className="lf-compare-tag lf-tag-right">{finishedTag}</span>
+      <span className="lf-compare-tag lf-tag-left">{beforeTag}</span>
+      <span className="lf-compare-tag lf-tag-right">{afterTag}</span>
     </div>
   )
 }

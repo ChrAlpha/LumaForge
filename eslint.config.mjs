@@ -11,6 +11,8 @@ export default defineConfig(
       '.vscode/**',
       'dist/**',
       'docs/**',
+      // Written byte for byte by `pnpm landing:derive`.
+      'src/modules/landing/assets/**',
     ],
     lessOpinionated: true,
     preferESM: false,

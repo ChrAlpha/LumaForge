@@ -2,12 +2,16 @@ import type { CSSProperties, ReactNode } from 'react'
 import { createElement } from 'react'
 import { render } from 'takumi-js'
 
+import renders from '../../modules/landing/assets/landing-renders.json'
+
 export const LUMAFORGE_OG_IMAGE_WIDTH = 1200
 export const LUMAFORGE_OG_IMAGE_HEIGHT = 630
 
 interface LumaForgeOgImageAssets {
   fontData: Uint8Array
-  heroImageSrc: string
+  /** The landing's reference frame without its look and with it. */
+  withoutLookSrc: string
+  withLookSrc: string
   logoSrc: string
 }
 
@@ -132,7 +136,7 @@ function eyebrow() {
         textTransform: 'uppercase',
       },
     },
-    'Browser-local RAW finishing',
+    'A reference and compiler for photographic looks',
   )
 }
 
@@ -153,11 +157,9 @@ function headline() {
         letterSpacing: '-0.035em',
       },
     },
-    headlineLine('A complete'),
-    headlineLine('RAW finish.'),
-    headlineLine('Tone. Color.'),
-    headlineLine('Compare.'),
-    headlineLine('Export.'),
+    headlineLine('See the look.'),
+    headlineLine('Measure'),
+    headlineLine('every copy.'),
   )
 }
 
@@ -178,7 +180,7 @@ function statusLine() {
     e(
       'div',
       { style: { marginLeft: 9 } },
-      'Local RAW · reproducible export only',
+      'Local · fail closed · fidelity measured',
     ),
   )
 }
@@ -200,7 +202,7 @@ function chipStyle(extra?: CSSProperties): CSSProperties {
   }
 }
 
-function rawTag() {
+function withoutTag() {
   return e(
     'div',
     { style: chipStyle({ position: 'absolute', top: 28, left: 28 }) },
@@ -213,15 +215,15 @@ function rawTag() {
         boxShadow: `0 0 8px ${colors.amber}`,
       },
     }),
-    e('div', { style: { marginLeft: 8 } }, 'Muted treatment'),
+    e('div', { style: { marginLeft: 8 } }, 'Without the look'),
   )
 }
 
-function finishedTag() {
+function withTag() {
   return e(
     'div',
     { style: chipStyle({ position: 'absolute', top: 28, right: 28 }) },
-    'Color treatment',
+    renders.look.title,
   )
 }
 
@@ -237,7 +239,11 @@ function contractChip() {
       }),
     },
     checkIcon(),
-    e('div', { style: { marginLeft: 8 } }, 'Tone · Color · HSL'),
+    e(
+      'div',
+      { style: { marginLeft: 8, fontFeatureSettings: '"tnum" 1' } },
+      `Look ${renders.look.lookSha256.slice(0, 12)}`,
+    ),
   )
 }
 
@@ -263,7 +269,7 @@ function filePill() {
       },
     },
     imageUpIcon(),
-    e('div', { style: { marginLeft: 10 } }, 'SGL00940.ARW'),
+    e('div', { style: { marginLeft: 10 } }, renders.frame.device),
     e('div', {
       style: {
         width: 1,
@@ -272,11 +278,15 @@ function filePill() {
         backgroundColor: 'oklch(0.9 0.01 255 / 0.16)',
       },
     }),
-    e('div', { style: { marginLeft: 10, color: colors.textMuted } }, '82.8 MB'),
+    e(
+      'div',
+      { style: { marginLeft: 10, color: colors.textMuted } },
+      `${renders.frame.width} × ${renders.frame.height}`,
+    ),
   )
 }
 
-function rightPane(heroImageSrc: string) {
+function rightPane(withoutLookSrc: string, withLookSrc: string) {
   const fullImageStyle: CSSProperties = {
     position: 'absolute',
     inset: 0,
@@ -296,13 +306,10 @@ function rightPane(heroImageSrc: string) {
       },
     },
     e('img', {
-      src: heroImageSrc,
+      src: withoutLookSrc,
       width: 670,
       height: 630,
-      style: {
-        ...fullImageStyle,
-        filter: 'saturate(0.50) contrast(0.90) brightness(0.84)',
-      },
+      style: fullImageStyle,
     }),
     e(
       'div',
@@ -317,7 +324,7 @@ function rightPane(heroImageSrc: string) {
         },
       },
       e('img', {
-        src: heroImageSrc,
+        src: withLookSrc,
         width: 670,
         height: 630,
         style: {
@@ -327,7 +334,6 @@ function rightPane(heroImageSrc: string) {
           width: 670,
           height: 630,
           objectFit: 'cover',
-          filter: 'saturate(1.04) contrast(1.04) brightness(1.01)',
         },
       }),
     ),
@@ -361,14 +367,18 @@ function rightPane(heroImageSrc: string) {
       },
       compareHandleIcon(),
     ),
-    rawTag(),
-    finishedTag(),
+    withoutTag(),
+    withTag(),
     contractChip(),
     filePill(),
   )
 }
 
-function ogImageElement({ heroImageSrc, logoSrc }: LumaForgeOgImageAssets) {
+function ogImageElement({
+  withoutLookSrc,
+  withLookSrc,
+  logoSrc,
+}: LumaForgeOgImageAssets) {
   return e(
     'div',
     {
@@ -401,7 +411,7 @@ function ogImageElement({ heroImageSrc, logoSrc }: LumaForgeOgImageAssets) {
       e('div', null, eyebrow(), headline()),
       statusLine(),
     ),
-    rightPane(heroImageSrc),
+    rightPane(withoutLookSrc, withLookSrc),
   )
 }
 

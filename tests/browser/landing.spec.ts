@@ -53,7 +53,7 @@ async function waitForCompareRest(page: Page) {
     .toBe(COMPARE_REST)
 }
 
-test('presents the complete RAW workflow without browser errors', async ({
+test('presents the four verbs without browser errors', async ({
   page,
 }, testInfo) => {
   const browserErrors = captureBrowserErrors(page)
@@ -63,7 +63,7 @@ test('presents the complete RAW workflow without browser errors', async ({
   await expect(main.getByRole('heading', { level: 1 })).toBeVisible()
 
   const namedSections = main.locator(':scope > section')
-  expect(await namedSections.count()).toBeGreaterThanOrEqual(5)
+  expect(await namedSections.count()).toBe(4)
   expect(
     await namedSections.evaluateAll((sections) =>
       sections.every(
@@ -74,10 +74,8 @@ test('presents the complete RAW workflow without browser errors', async ({
     ),
   ).toBe(true)
 
-  const workflow = page.getByRole('region', {
-    name: /one file.*whole decision path/i,
-  })
-  await expect(workflow.getByRole('listitem')).toHaveCount(5)
+  const verbs = page.getByRole('region', { name: /four verbs, one engine/i })
+  await expect(verbs.locator('.lf-verb-list > li')).toHaveCount(4)
 
   const pipeline = page.getByRole('list', {
     name: /color pipeline from raw development to jpeg/i,
@@ -89,23 +87,25 @@ test('presents the complete RAW workflow without browser errors', async ({
     /\.ARW, \.NEF, \.CR3/,
     /\d+ more RAW formats/,
     /no account, no install, no upload/i,
-    /exposure/i,
-    /temperature/i,
-    /eight-band hsl/i,
-    /histogram/i,
-    /compare/i,
+    /ingest/i,
+    /apply/i,
+    /compile/i,
+    /verify/i,
+    /LUMIX/,
+    /Camera Raw/,
+    /ΔE00 p50 \d\.\d\d · p95 \d\.\d\d/,
     /full-resolution jpeg/i,
-    /local raw handling/i,
+    /local by default/i,
   ]) {
     expect(landingCopy).toMatch(feature)
   }
 
-  const localWebp = main.locator('img[src$=".webp"]')
-  expect(await localWebp.count()).toBeGreaterThan(0)
+  const renders = main.locator('.lf-hero-figure img')
+  await expect(renders).toHaveCount(2)
   await expect
     .poll(() =>
-      localWebp
-        .first()
+      renders
+        .last()
         .evaluate(
           (image) =>
             image instanceof HTMLImageElement &&
@@ -115,7 +115,7 @@ test('presents the complete RAW workflow without browser errors', async ({
     )
     .toBe(true)
 
-  const imageSource = await localWebp.first().evaluate((image) => {
+  const imageSource = await renders.last().evaluate((image) => {
     if (!(image instanceof HTMLImageElement)) {
       throw new TypeError(`Expected an <img>, found <${image.localName}>`)
     }
@@ -127,19 +127,19 @@ test('presents the complete RAW workflow without browser errors', async ({
     }
   })
   expect(imageSource.origin).toBe(imageSource.pageOrigin)
-  expect(imageSource.pathname).toMatch(/\.webp$/i)
+  expect(imageSource.pathname).toMatch(/\/reference-with[^/]*\.jpg$/i)
 
-  const workspaceEvidence = page.getByRole('img', {
-    name: /actual lumaforge raw lab session/i,
+  const lab = page.getByRole('img', {
+    name: /lumaforge raw lab in chromium/i,
   })
-  await workspaceEvidence.scrollIntoViewIfNeeded()
-  const expectedEvidence =
+  await lab.scrollIntoViewIfNeeded()
+  const expectedLab =
     testInfo.project.name === 'webkit-ios-safe'
       ? { height: 900, loaded: true, width: 720 }
       : { height: 900, loaded: true, width: 1440 }
   await expect
     .poll(() =>
-      workspaceEvidence.evaluate((image) =>
+      lab.evaluate((image) =>
         image instanceof HTMLImageElement
           ? {
               height: image.naturalHeight,
@@ -149,9 +149,9 @@ test('presents the complete RAW workflow without browser errors', async ({
           : { element: image.localName },
       ),
     )
-    .toEqual(expectedEvidence)
+    .toEqual(expectedLab)
   expect(
-    await workspaceEvidence.evaluate(
+    await lab.evaluate(
       (image) =>
         image instanceof HTMLImageElement &&
         new URL(image.currentSrc).pathname.endsWith('.webp'),
@@ -163,8 +163,9 @@ test('presents the complete RAW workflow without browser errors', async ({
     'oklch(0.075 0.006 255)',
   )
 
+  // Every link that stays on the site opens the lab; the recipe downloads.
   const productCtas = page.locator(
-    'nav a:not([target="_blank"]):not([href="/"]), main a:not([target="_blank"])',
+    'nav a:not([target="_blank"]):not([href="/"]), main a:not([target="_blank"]):not([download])',
   )
   expect(await productCtas.count()).toBeGreaterThanOrEqual(3)
   for (let index = 0; index < (await productCtas.count()); index += 1) {
@@ -185,9 +186,7 @@ test('presents the complete RAW workflow without browser errors', async ({
   ).toEqual([])
 })
 
-test('color contract rail preserves responsive stage semantics', async ({
-  page,
-}, testInfo) => {
+test('apply rail marks the look steps and the output', async ({ page }) => {
   await openEnglishLanding(page)
 
   const rail = page.getByRole('list', {
@@ -195,51 +194,44 @@ test('color contract rail preserves responsive stage semantics', async ({
   })
   const layout = await rail.evaluate((element) => {
     const items = [...element.children] as HTMLElement[]
-    const tick = (index: number) => getComputedStyle(items[index], '::before')
-
+    const index = (item: HTMLElement) =>
+      getComputedStyle(item.querySelector('span')!).color
     return {
-      columns: getComputedStyle(element)
-        .gridTemplateColumns.split(/\s+/)
-        .filter(Boolean).length,
-      first: {
-        backgroundColor: tick(0).backgroundColor,
-        display: tick(0).display,
-        height: tick(0).height,
-        width: tick(0).width,
-      },
-      optional: {
-        backgroundImage: tick(5).backgroundImage,
-        borderTopStyle: tick(5).borderTopStyle,
-      },
-      output: {
-        backgroundColor: tick(6).backgroundColor,
-      },
+      roles: items.map((item) => item.dataset.contractRole),
+      stacked: items.every(
+        (item, i) =>
+          i === 0 ||
+          item.getBoundingClientRect().top >
+            items[i - 1].getBoundingClientRect().top,
+      ),
+      stage: index(items[0]),
+      look: index(items[3]),
+      output: index(items[6]),
     }
   })
 
-  if (testInfo.project.name === 'chromium-desktop') {
-    expect(layout.columns).toBe(7)
-    expect(layout.first.display).not.toBe('none')
-    expect(layout.first.height).toBe('2px')
-    expect(layout.first.width).toBe('22px')
-    expect(layout.optional.backgroundImage).toBe('none')
-    expect(layout.optional.borderTopStyle).toBe('dashed')
-    expect(layout.output.backgroundColor).not.toBe(layout.first.backgroundColor)
-  } else {
-    expect(layout.columns).toBe(1)
-    expect(layout.first.display).toBe('none')
-  }
+  expect(layout.roles).toEqual([
+    'stage',
+    'stage',
+    'stage',
+    'look',
+    'look',
+    'look',
+    'output',
+  ])
+  expect(layout.stacked).toBe(true)
+  expect(new Set([layout.stage, layout.look, layout.output]).size).toBe(3)
 })
 
-test('compare reveals the finish once after the photograph loads', async ({
+test('compare reveals the look once after its render loads', async ({
   page,
 }) => {
-  // Hold the photograph back so the armed state is observable before the sweep.
+  // Hold the render back so the armed state is observable before the sweep.
   let releaseImage: (() => void) | null = null
   const held = new Promise<void>((resolve) => {
     releaseImage = resolve
   })
-  await page.route('**/landing-raw-finish.webp', async (route) => {
+  await page.route('**/reference-with-*.jpg', async (route) => {
     await held
     await route.continue()
   })
@@ -319,17 +311,10 @@ test('locale choice survives a reload', async ({ page }) => {
   })
   await localeToggle.click()
   await expect(
-    page.getByRole('heading', {
-      level: 1,
-      name: /完成一张 raw/i,
-    }),
+    page.getByRole('heading', { level: 1, name: /看清风格/ }),
   ).toBeVisible()
   const titlePhrases = page.locator('.lf-hero-title-phrases > span')
-  await expect(titlePhrases).toHaveText([
-    '完成一张 RAW，',
-    '不必搬进',
-    '调色工作站。',
-  ])
+  await expect(titlePhrases).toHaveText(['看清风格，', '量准每一份副本。'])
   expect(
     await titlePhrases.evaluateAll((phrases) =>
       phrases.every(
@@ -350,10 +335,7 @@ test('locale choice survives a reload', async ({ page }) => {
 
   await page.reload()
   await expect(
-    page.getByRole('heading', {
-      level: 1,
-      name: /完成一张 raw/i,
-    }),
+    page.getByRole('heading', { level: 1, name: /看清风格/ }),
   ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Switch to English' }),
@@ -361,7 +343,7 @@ test('locale choice survives a reload', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
 })
 
-test('intermediate desktop keeps the workflow editorial gutter', async ({
+test('intermediate desktop keeps the verbs inside the editorial gutter', async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -371,7 +353,7 @@ test('intermediate desktop keeps the workflow editorial gutter', async ({
   await page.setViewportSize({ width: 920, height: 900 })
   await openEnglishLanding(page)
 
-  const layout = await page.locator('.lf-workflow-list').evaluate((list) => {
+  const layout = await page.locator('.lf-verb-list').evaluate((list) => {
     const bounds = list.getBoundingClientRect()
 
     return {
@@ -425,11 +407,40 @@ test('mobile first viewport opens on the photograph', async ({
 
   await page.getByRole('button', { name: 'Switch to Chinese' }).click()
   await expect(
-    page.getByRole('heading', { level: 1, name: /完成一张 raw/i }),
+    page.getByRole('heading', { level: 1, name: /看清风格/ }),
   ).toBeVisible()
   await expect
     .poll(async () => (await readGeometry()).visibleHeight)
     .toBeGreaterThanOrEqual(240)
+})
+
+test('phone keeps every verb inside the viewport in both locales', async ({
+  page,
+}, testInfo) => {
+  // Chromium breaks the Chinese format list less readily than WebKit.
+  if (testInfo.project.name === 'chromium-desktop')
+    await page.setViewportSize({ width: 393, height: 852 })
+  await openEnglishLanding(page)
+
+  // Each verb's copy, rail and artifact stays inside the verb's column.
+  const overflow = () =>
+    page
+      .locator('.lf-verb > *')
+      .evaluateAll((parts) =>
+        parts
+          .filter(
+            (part) =>
+              part.getBoundingClientRect().right >
+              part.parentElement!.getBoundingClientRect().right + 0.5,
+          )
+          .map((part) => part.className || part.tagName),
+      )
+  expect(await overflow()).toEqual([])
+  await page.getByRole('button', { name: 'Switch to Chinese' }).click()
+  await expect(
+    page.getByRole('heading', { level: 2, name: '四个动作，同一个引擎。' }),
+  ).toBeVisible()
+  expect(await overflow()).toEqual([])
 })
 
 test.describe('reduced motion', () => {
@@ -453,7 +464,7 @@ test.describe('reduced motion', () => {
     await action.hover()
     await expect(action).toHaveCSS('transform', 'none')
     await expect(
-      page.getByRole('heading', { name: /open the raw lab.*finish/i }),
+      page.getByRole('heading', { name: /bring a look.*see what it does/i }),
     ).toBeVisible()
   })
 })

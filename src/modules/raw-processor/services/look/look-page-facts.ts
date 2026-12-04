@@ -27,7 +27,7 @@ export interface LookPageFact {
 }
 
 /** The short form of a digest a person compares by eye. */
-function shortDigest(sha256: string): string {
+export function shortDigest(sha256: string): string {
   return sha256.slice(0, 12)
 }
 

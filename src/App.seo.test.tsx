@@ -69,14 +69,16 @@ describe('route SEO metadata', () => {
     renderRoute('/')
 
     await waitFor(() => {
-      expect(document.title).toBe('LumaForge | Browser-Local RAW Photo Lab')
+      expect(document.title).toBe(
+        'LumaForge | Reference and Compiler for Photographic Looks',
+      )
     })
 
     expect(getMetaContent('meta[name="description"]')).toBe(
-      'Open one camera RAW locally, shape tone and color, inspect the histogram, compare the result, and export a full-resolution JPEG when the pipeline is reproducible.',
+      'Keep a look with its color contract, apply it to a camera RAW in your browser, and compile it for a LUMIX camera or Camera Raw with its fidelity measured.',
     )
     expect(getMetaContent('meta[property="og:title"]')).toBe(
-      'LumaForge | Browser-Local RAW Photo Lab',
+      'LumaForge | Reference and Compiler for Photographic Looks',
     )
     expect(getMetaContent('meta[property="og:image"]')).toBe(
       'https://luma.ichr.me/og-image.png',
@@ -87,7 +89,7 @@ describe('route SEO metadata', () => {
     expect(getCanonicalHref()).toBe('https://luma.ichr.me/')
     expect(getTitleNodes()).toHaveLength(1)
     expect(getTitleNodes()[0]?.textContent).toBe(
-      'LumaForge | Browser-Local RAW Photo Lab',
+      'LumaForge | Reference and Compiler for Photographic Looks',
     )
   })
 
@@ -125,10 +127,10 @@ describe('route SEO metadata', () => {
 
   it('preserves the title node when replacing managed SEO tags on hydration', () => {
     document.head.innerHTML = `
-      <title data-lf-seo="true">LumaForge | Browser-Local RAW Photo Lab</title>
+      <title data-lf-seo="true">LumaForge | Reference and Compiler for Photographic Looks</title>
       <meta
         name="description"
-        content="Open one camera RAW locally, shape tone and color, inspect the histogram, compare the result, and export a full-resolution JPEG when the pipeline is reproducible."
+        content="Keep a look with its color contract, apply it to a camera RAW in your browser, and compile it for a LUMIX camera or Camera Raw with its fidelity measured."
         data-lf-seo="true"
       />
     `
@@ -138,10 +140,12 @@ describe('route SEO metadata', () => {
       deployEnv: 'production',
     })
 
-    expect(document.title).toBe('LumaForge | Browser-Local RAW Photo Lab')
+    expect(document.title).toBe(
+      'LumaForge | Reference and Compiler for Photographic Looks',
+    )
     expect(getTitleNodes()).toHaveLength(1)
     expect(getTitleNodes()[0]?.textContent).toBe(
-      'LumaForge | Browser-Local RAW Photo Lab',
+      'LumaForge | Reference and Compiler for Photographic Looks',
     )
   })
 })

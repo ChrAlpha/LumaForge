@@ -13,21 +13,19 @@ import {
 
 describe('lumaForge OG image', () => {
   it('renders a PNG social image from the page source component', async () => {
-    const [fontData, heroImageData, logoData] = await Promise.all([
+    const dataUrl = (type: string, data: Uint8Array) =>
+      `data:${type};base64,${Buffer.from(data).toString('base64')}`
+    const [fontData, withoutLook, withLook, logo] = await Promise.all([
       readFile('src/assets/fonts/GeistVF.woff2'),
-      readFile('public/landing-raw-finish.webp'),
+      readFile('src/modules/landing/assets/reference-without.jpg'),
+      readFile('src/modules/landing/assets/reference-with.jpg'),
       readFile('public/favicon.png'),
     ])
-    const heroImageSrc = `data:image/webp;base64,${Buffer.from(
-      heroImageData,
-    ).toString('base64')}`
-    const logoSrc = `data:image/png;base64,${Buffer.from(logoData).toString(
-      'base64',
-    )}`
     const image = await renderLumaForgeOgImage({
       fontData,
-      heroImageSrc,
-      logoSrc,
+      withoutLookSrc: dataUrl('image/jpeg', withoutLook),
+      withLookSrc: dataUrl('image/jpeg', withLook),
+      logoSrc: dataUrl('image/png', logo),
     })
 
     expect(LUMAFORGE_OG_IMAGE_WIDTH).toBe(1200)

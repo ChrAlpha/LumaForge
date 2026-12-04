@@ -61,7 +61,7 @@ jobs:
           native_paths='^(packages/luma-(jpeg|raw)-runtime/native/|scripts/native-runtime/)'
           webgpu_paths='^(src/lib/webgpu/|packages/look-compiler/src/(targets/adobe-|testing/adobe-xmp-vector\.ts)|packages/luma-color-runtime/|packages/render-engine/src/preview/|scripts/webgpu/|scripts/build/app-aliases\.mjs|tsconfig\.json)'
           parity_paths='^(src/|packages/(look-compiler|lmfg-cli|luma-color-runtime|render-engine)/|tests/browser/(raw-look-parity\.spec\.ts|support/)|scripts/build/|playwright\.config\.ts|vite\.config\.ts|tsconfig.*)'
-          cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/|scripts/reference-frame/|src/modules/raw-processor/assets/reference-frame\.bin)'
+          cli_paths='^(packages/look-compiler/|packages/lmfg-cli/|packages/lmfg-mcp/|packages/render-engine/|packages/luma-(color|jpeg|raw)-runtime/|packages/luma-native-artifacts/|scripts/native-runtime/|scripts/reference-frame/|scripts/landing/|src/modules/raw-processor/assets/reference-frame\.bin|src/modules/landing/assets/)'
 
           app=false
           runtime=false
@@ -178,7 +178,7 @@ jobs:
         timeout-minutes: 10
         env:
           LUMAFORGE_NATIVE_RUNTIME_MODE: prebuilt
-        run: pnpm exec playwright test tests/browser/landing.spec.ts --project=chromium-desktop --grep 'presents the complete RAW workflow'
+        run: pnpm exec playwright test tests/browser/landing.spec.ts --project=chromium-desktop --grep 'presents the four verbs'
 
       - name: Smoke the empty RAW Lab shell in Chromium
         timeout-minutes: 10
@@ -402,6 +402,12 @@ jobs:
       - name: Check the reference frame against its fixture
         if: ${{ matrix.os == 'ubuntu-26.04' && matrix.test-node-version == '' }}
         run: pnpm reference-frame:check
+
+      # The landing shows its look rendered on the reference frame and
+      # compiled by these packages; one runner derives them again.
+      - name: Check the landing renders against the engine
+        if: ${{ matrix.os == 'ubuntu-26.04' && matrix.test-node-version == '' }}
+        run: pnpm landing:check
 
       - name: Use the minimum Node.js version for package tests
         if: ${{ matrix.test-node-version != '' }}

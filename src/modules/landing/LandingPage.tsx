@@ -7,11 +7,9 @@ import { LandingFooter } from './components/LandingFooter'
 import { LandingHero } from './components/LandingHero'
 import { LandingNav } from './components/LandingNav'
 import {
-  EvidenceSection,
   FinalSection,
   LedgerSection,
-  PipelineSection,
-  WorkflowSection,
+  VerbsSection,
 } from './components/LandingSections'
 
 /**
@@ -28,9 +26,7 @@ export function LandingPage() {
       <LandingNav />
       <main id="landing-main">
         <LandingHero />
-        <WorkflowSection />
-        <EvidenceSection />
-        <PipelineSection />
+        <VerbsSection />
         <LedgerSection />
         <FinalSection />
       </main>

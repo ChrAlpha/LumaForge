@@ -5,11 +5,11 @@ export const COMPARE_MIN_POSITION = 0.02
 export const COMPARE_MAX_POSITION = 0.98
 export const COMPARE_REST_POSITION = 0.5
 
-/** Muted share of the frame when the page first paints with the sweep armed. */
+/** The before render's share of the frame when the page first paints with the sweep armed. */
 export const COMPARE_SWEEP_FROM = 0.86
 const SWEEP_DELAY_MS = 240
 const SWEEP_DURATION_MS = 1100
-/** If the finished image has not loaded by then, rest at the centre instead. */
+/** If the after render has not loaded by then, rest at the centre instead. */
 const SWEEP_LOAD_TIMEOUT_MS = 4000
 
 function easeOutExpo(t: number) {
@@ -27,9 +27,9 @@ function sweepAllowed() {
 /**
  * Owns the split position of the landing compare.
  *
- * With motion allowed, the first paint shows the muted treatment over most of
- * the frame and, once the finished image has loaded, the finish wipes in to
- * the centre once. Any pointer or keyboard input cancels the sweep and the
+ * With motion allowed, the first paint shows the before render over most of
+ * the frame and, once the after render has loaded, it wipes in to the centre
+ * once. Any pointer or keyboard input cancels the sweep and the
  * control answers to the user immediately. Under reduced motion, or when
  * `matchMedia` is unavailable (jsdom), the split simply rests at the centre.
  */

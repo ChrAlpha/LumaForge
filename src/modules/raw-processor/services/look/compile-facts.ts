@@ -45,7 +45,7 @@ export const COMPILE_VERDICT_COPY: Record<FidelityVerdict, MessageKey> = {
   refused: 'raw.look.compile.verdict.refused',
 }
 
-const MODEL_COPY: Record<
+export const MODEL_COPY: Record<
   NonNullable<LookFidelityReport['pipeline']>['model']['validation'],
   MessageKey
 > = {
@@ -68,7 +68,7 @@ export interface CompileNote {
 }
 
 // Each gate a verdict is held to, as the page names what it measures.
-const SHORTFALL_COPY: Record<FidelityGateKey, MessageKey> = {
+export const SHORTFALL_COPY: Record<FidelityGateKey, MessageKey> = {
   'overall.p50': 'raw.look.compile.shortfall.overallP50',
   'overall.p95': 'raw.look.compile.shortfall.overallP95',
   'overall.max': 'raw.look.compile.shortfall.overallMax',

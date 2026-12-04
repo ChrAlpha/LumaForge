@@ -4,16 +4,18 @@ import { Link } from 'react-router'
 import { useI18n } from '~/lib/i18n'
 
 import {
-  COMPARE_PHOTO_SRC,
-  countMoreFormats,
-  HERO_FILE,
   HERO_TITLE_PHRASES,
+  LANDING_LOOK,
+  REFERENCE_FRAME,
+  REFERENCE_RENDERS,
   SOURCE_URL,
 } from '../content'
 import { PhotoCompare } from './PhotoCompare'
 
 export function LandingHero() {
   const { locale, t } = useI18n()
+  const withoutTag = t('raw.reference.withoutLook')
+  const withTag = LANDING_LOOK.title
 
   return (
     <section className="lf-hero" aria-labelledby="lf-hero-title">
@@ -46,28 +48,41 @@ export function LandingHero() {
             <ArrowUpRight aria-hidden="true" size={15} strokeWidth={1.9} />
           </a>
         </div>
-        <p className="lf-hero-formats">
-          {t('landing.formats', { more: countMoreFormats() })}
-        </p>
       </div>
 
       <figure className="lf-hero-figure">
-        <div className="lf-photo-stage">
+        <div
+          className="lf-photo-stage"
+          style={{
+            aspectRatio: `${REFERENCE_FRAME.width} / ${REFERENCE_FRAME.height}`,
+          }}
+        >
           <PhotoCompare
-            src={COMPARE_PHOTO_SRC}
-            label={t('landing.heroImageAlt')}
-            neutralTag={t('landing.rawPreviewTag')}
-            finishedTag={t('landing.finishedJpegTag')}
-            valueText={(neutralPercent, finishedPercent) =>
-              `${neutralPercent}% ${t('landing.rawPreviewTag')}, ${finishedPercent}% ${t('landing.finishedJpegTag')}`
+            beforeSrc={REFERENCE_RENDERS.without}
+            afterSrc={REFERENCE_RENDERS.with}
+            width={REFERENCE_FRAME.width}
+            height={REFERENCE_FRAME.height}
+            label={t('raw.reference.sliderAria', { name: LANDING_LOOK.title })}
+            beforeTag={withoutTag}
+            afterTag={withTag}
+            valueText={(beforePercent, afterPercent) =>
+              `${beforePercent}% ${withoutTag}, ${afterPercent}% ${withTag}`
             }
           />
         </div>
         <figcaption className="lf-photo-caption">
-          <span className="lf-photo-facts">
-            {HERO_FILE.name} · {HERO_FILE.width} × {HERO_FILE.height}
+          <span>
+            {t('raw.reference.caption', {
+              device: REFERENCE_FRAME.device,
+              host: new URL(REFERENCE_FRAME.url).host,
+            })}
           </span>
-          <span>{t('landing.compareCaption')}</span>
+          <span>
+            {t('landing.compare.caption', {
+              width: REFERENCE_FRAME.width,
+              height: REFERENCE_FRAME.height,
+            })}
+          </span>
         </figcaption>
       </figure>
     </section>

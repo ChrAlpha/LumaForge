@@ -217,6 +217,9 @@ it('selects the jobs that check each kind of change', () => {
     // The cli job checks the reference frame against the fixture it decodes.
     ['src/modules/raw-processor/assets/reference-frame.bin', ['app', 'cli', 'parity']],
     ['scripts/reference-frame/derive-reference-frame.mjs', ['cli']],
+    // The cli job derives the landing's renders and facts again.
+    ['src/modules/landing/assets/landing-renders.json', ['app', 'cli', 'parity']],
+    ['scripts/landing/derive-landing-renders.mjs', ['cli']],
     ['packages/luma-raw-runtime/fixtures/public.lock.json', ['app', 'cli', 'runtime']],
     ['docs/README.md', []],
   ]) {
