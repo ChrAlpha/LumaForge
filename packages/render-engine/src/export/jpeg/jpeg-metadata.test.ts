@@ -101,7 +101,7 @@ describe('preserveJpegMetadataBytes', () => {
 describe('sha256OfJpegWithMetadata', () => {
   const metadata = { make: 'Fujifilm', model: 'GFX100RF', iso: 200 }
 
-  it('matches the hash of the materialized metadata-injected bytes', () => {
+  it('matches the hash of the metadata-injected bytes', async () => {
     const jpeg = minimalJpeg()
     const plan = planJpegMetadataInjection({
       header: jpeg,
@@ -113,18 +113,22 @@ describe('sha256OfJpegWithMetadata', () => {
     expect(plan).not.toBeNull()
     expect(plan?.insertionOffset).toBe(2)
 
-    const delivered = preserveJpegMetadataBytes({
-      jpeg,
-      metadata,
-      width: 4,
-      height: 2,
-    })
-    expect(sha256OfJpegWithMetadata(jpeg, plan)).toBe(
-      createHash('sha256').update(delivered).digest('hex'),
-    )
+    const delivered = createHash('sha256')
+      .update(jpeg.subarray(0, 2))
+      .update(plan!.segment)
+      .update(jpeg.subarray(2))
+      .digest('hex')
+    expect(await sha256OfJpegWithMetadata(jpeg, plan)).toBe(delivered)
+    expect(
+      createHash('sha256')
+        .update(
+          preserveJpegMetadataBytes({ jpeg, metadata, width: 4, height: 2 }),
+        )
+        .digest('hex'),
+    ).toBe(delivered)
   })
 
-  it('falls back to the raw hash when the stream is not a JPEG', () => {
+  it('falls back to the raw hash when the stream is not a JPEG', async () => {
     const notJpeg = new Uint8Array([1, 2, 3, 4])
     expect(
       planJpegMetadataInjection({
@@ -135,7 +139,7 @@ describe('sha256OfJpegWithMetadata', () => {
         height: 2,
       }),
     ).toBeNull()
-    expect(sha256OfJpegWithMetadata(notJpeg, null)).toBe(
+    expect(await sha256OfJpegWithMetadata(notJpeg, null)).toBe(
       createHash('sha256').update(notJpeg).digest('hex'),
     )
   })

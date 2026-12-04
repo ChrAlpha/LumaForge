@@ -547,11 +547,11 @@ describe('full-resolution export worker delivered JPEG metadata', () => {
         chunks.push(new Uint8Array(chunk))
       }),
       close: vi.fn(
-        async (options?: { hash?: (bytes: Uint8Array) => string }) => {
+        async (options?: { hash?: (bytes: Uint8Array) => Promise<string> }) => {
           const bytes = written()
           return {
             byteLength: bytes.length,
-            sha256: options?.hash?.(bytes) ?? '',
+            sha256: (await options?.hash?.(bytes)) ?? '',
           }
         },
       ),

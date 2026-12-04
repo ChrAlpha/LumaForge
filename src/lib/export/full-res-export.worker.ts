@@ -209,7 +209,7 @@ function createOpfsJpegRowSink(input: {
             // EXIF (and a gain map's index) on delivery, so the recorded hash
             // must describe that layout.
             const finalized = await writable.close({
-              hash: (bytes) => {
+              hash: async (bytes) => {
                 const plan = planJpegMetadataInjection({
                   header: bytes.subarray(
                     0,

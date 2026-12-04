@@ -3,7 +3,7 @@ import type {
   JpegExportMetadata,
   JpegGainMapLayout,
 } from '@lumaforge/render-engine/export'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
+import { sha256OfJpegWithMetadata } from '@lumaforge/render-engine/export'
 
 type OpfsStorage = Pick<StorageManager, 'getDirectory'>
 
@@ -110,7 +110,7 @@ export type OpfsFinalizeOptions = {
    * the published file; producers that inject metadata lazily on delivery
    * hash the delivered layout instead.
    */
-  hash?: (bytes: Uint8Array) => string
+  hash?: (bytes: Uint8Array) => Promise<string>
 }
 
 export async function createOpfsOutputWritable(
@@ -150,7 +150,9 @@ export async function createOpfsOutputWritable(
         await writable.close()
         const tempFile = await fileHandle.getFile()
         const bytes = new Uint8Array(await tempFile.arrayBuffer())
-        const sha256 = (options.hash ?? sha256Hex)(bytes)
+        const sha256 = await (
+          options.hash ?? ((stored) => sha256OfJpegWithMetadata(stored, null))
+        )(bytes)
         // Publishing renames the closed temp file: its bytes are never
         // written a second time. The marker follows, so a reader never finds
         // a marker without its whole output.

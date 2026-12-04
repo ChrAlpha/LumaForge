@@ -8,6 +8,10 @@ predates this file.
 
 ### Breaking
 
+- `sha256OfJpegWithMetadata` returns a `Promise<string>`: it digests the
+  delivered bytes with WebCrypto where the platform has it, assembling them
+  for the digest, which takes them whole (Node 26, a 24 MiB JPEG with its
+  EXIF plan: 100 ms before, 28 ms after). The digest is unchanged.
 - Render manifest v2 replaces `lut` with `look`. A rendered look carries
   `look_sha256` and its file or catalog source. `createRenderManifest` takes
   `lookSource` and the pre-render `descriptor` from `captureRenderGraph` in

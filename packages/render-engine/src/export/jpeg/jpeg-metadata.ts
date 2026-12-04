@@ -1,4 +1,4 @@
-import { createStreamingSha256 } from '../../manifest/streaming-sha256'
+import { platformSha256Hex } from '../../manifest/streaming-sha256'
 import type { JpegGainMapLayout } from './gain-map-container'
 import { createGainMapPrimarySegments } from './gain-map-container'
 
@@ -430,9 +430,9 @@ function findJpegMetadataInsertionOffset(bytes: Uint8Array, fullSize: number) {
 
 /**
  * Where and what to insert so a JPEG carries the export metadata. The plan is
- * derived from the leading marker segments only, so producers can compute the
- * identity of the delivered bytes (`sha256OfJpegWithMetadata`) without
- * materializing a second copy of the file.
+ * derived from the leading marker segments only, so a producer can store the
+ * JPEG without the metadata and still name the bytes it delivers
+ * (`sha256OfJpegWithMetadata`).
  *
  * A gain-map export inserts its primary's ICC, ISO 21496-1 version, and MPF
  * segments in the same block, after the EXIF segment. Its plan always exists:
@@ -480,20 +480,31 @@ export function planJpegMetadataInjection({
   return { insertionOffset, segment: exif }
 }
 
-/** SHA-256 of `jpeg` as it will be delivered once `plan` is applied. */
-export function sha256OfJpegWithMetadata(
+/** `jpeg` with `plan` applied: the bytes the export delivers. */
+function applyJpegMetadataPlan(
+  jpeg: Uint8Array,
+  plan: JpegMetadataInjectionPlan,
+): Uint8Array {
+  const result = new Uint8Array(jpeg.length + plan.segment.length)
+  result.set(jpeg.subarray(0, plan.insertionOffset), 0)
+  result.set(plan.segment, plan.insertionOffset)
+  result.set(
+    jpeg.subarray(plan.insertionOffset),
+    plan.insertionOffset + plan.segment.length,
+  )
+  return result
+}
+
+/**
+ * SHA-256 of `jpeg` as it will be delivered once `plan` is applied, by the
+ * platform's digest where it has one. That digest takes the bytes whole, so
+ * the delivered bytes are assembled for it and dropped once it returns.
+ */
+export async function sha256OfJpegWithMetadata(
   jpeg: Uint8Array,
   plan: JpegMetadataInjectionPlan | null,
-): string {
-  const hasher = createStreamingSha256()
-  if (!plan) {
-    hasher.update(jpeg)
-    return hasher.digestHex()
-  }
-  hasher.update(jpeg.subarray(0, plan.insertionOffset))
-  hasher.update(plan.segment)
-  hasher.update(jpeg.subarray(plan.insertionOffset))
-  return hasher.digestHex()
+): Promise<string> {
+  return platformSha256Hex(plan ? applyJpegMetadataPlan(jpeg, plan) : jpeg)
 }
 
 export async function preserveJpegMetadata({
@@ -551,16 +562,7 @@ export function preserveJpegMetadataBytes({
     height,
     gainMap,
   })
-  if (!plan) return jpeg
-
-  const result = new Uint8Array(jpeg.length + plan.segment.length)
-  result.set(jpeg.subarray(0, plan.insertionOffset), 0)
-  result.set(plan.segment, plan.insertionOffset)
-  result.set(
-    jpeg.subarray(plan.insertionOffset),
-    plan.insertionOffset + plan.segment.length,
-  )
-  return result
+  return plan ? applyJpegMetadataPlan(jpeg, plan) : jpeg
 }
 
 /** Leading bytes that can hold every APP0 segment a JPEG encoder emits. */
