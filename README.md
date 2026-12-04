@@ -204,8 +204,9 @@ A compile turns a kept look into a file a camera or an editor applies:
   graph at 33³.
 - Camera Raw (`.xmp`): a Camera Raw Look profile with one RGB table. The grid
   you choose, 32³ or 64³, is a limit: at full strength a look whose table fits
-  it and a Camera Raw table space keeps its own grid; other looks are
-  computed at the limit. A table over 32³ needs Camera Raw 18.7 or later.
+  it, maps a Camera Raw table space, spans the unit domain and keeps every
+  sample between 0 and 1 keeps its own grid; other looks are computed at the
+  limit. A table over 32³ needs Camera Raw 18.7 or later.
 
 A look whose input is an HDR signal (PQ or HLG) is refused by both targets.
 
