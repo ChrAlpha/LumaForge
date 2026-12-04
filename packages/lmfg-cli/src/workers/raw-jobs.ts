@@ -20,7 +20,7 @@ type RawJob = Extract<WorkerJob, { kind: `raw.${string}` }>
 export type JobOutcome = {
   result: unknown
   transfer?: ArrayBuffer[]
-  after?: () => Promise<void> | undefined
+  after?: () => Promise<void>
 }
 
 type HostedSession = {
@@ -114,7 +114,6 @@ export function createRawJobHost(
       transfer: transferOf(window),
       after: next
         ? () => {
-            if (!sessions.has(entry.session.sessionId)) return undefined
             const ahead = entry.session.readProcessedWindow(next)
             entry.ahead = { key: windowKey(next), window: ahead }
             // A read ahead fails for the request that asks for it, if any.
