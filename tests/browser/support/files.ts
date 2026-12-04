@@ -69,7 +69,8 @@ export function recordedContract(contract: ContractFields) {
  * reports, the compilations the user took, and the card names claimed.
  */
 export async function storedCompiles(page: Page): Promise<{
-  reports: string[]
+  /** Each report kept, by its digest. */
+  reports: Array<{ report_sha256: string; report: unknown }>
   compilations: Array<{
     artifact_sha256: string
     report_sha256: string
@@ -95,7 +96,9 @@ export async function storedCompiles(page: Page): Promise<{
           'compilations',
           'card_names',
         ])
-        const reports = transaction.objectStore('reports').getAllKeys()
+        const reports = transaction.objectStore('reports')
+        const reportKeys = reports.getAllKeys()
+        const reportValues = reports.getAll()
         const compilations = transaction.objectStore('compilations').getAll()
         const names = transaction.objectStore('card_names')
         const claimed = names.getAllKeys()
@@ -104,7 +107,11 @@ export async function storedCompiles(page: Page): Promise<{
         transaction.oncomplete = () => {
           db.close()
           resolve({
-            reports: reports.result.map(String),
+            reports: reportKeys.result.map((key, index) => ({
+              report_sha256: String(key),
+              report: (reportValues.result[index] as { report: unknown })
+                .report,
+            })),
             compilations: compilations.result,
             cardNames: Object.fromEntries(
               claimed.result.map((name, index) => [

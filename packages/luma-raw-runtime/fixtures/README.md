@@ -30,13 +30,13 @@ missing, unless `LMFG_REQUIRE_FIXTURE=1` turns that into a failure;
 The `reference-frame` fixture is the RAW the `/raw` reference frame
 (`src/modules/raw-processor/assets/reference-frame.bin`) is decoded from.
 Fetch it before deriving or checking that frame. The derivation reads the
-built packages and the prebuilt native runtime, so prepare and build them
-first:
+built packages and the prebuilt native runtime, and the check also renders
+the fixture with the built `lmfg`, so prepare and build them first:
 
 ```bash
 pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-reference
 LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare
-pnpm cli:build:deps
+pnpm cli:build
 pnpm reference-frame:check
 ```
 

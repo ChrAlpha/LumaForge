@@ -207,8 +207,10 @@ image-editor assumptions.
   decode of the locked `reference-frame` RAW fixture at 600k pixels with the
   exposure `lmfg` resolves for it, so
   `lmfg render preview --max-pixels 600000` of that fixture renders the same
-  picture; `scripts/reference-frame/derive-reference-frame.mjs` derives it
-  (`pnpm reference-frame:derive`).
+  picture (`pnpm reference-frame:check` holds lmfg's JPEG to the frame's
+  render, and `tests/browser/raw-look-parity.spec.ts` holds the page's
+  canvases to it); `scripts/reference-frame/derive-reference-frame.mjs`
+  derives it (`pnpm reference-frame:derive`).
 - `src/modules/raw-processor/components/RawWorkflowToolProvider.tsx` is the
   bridge from workflow state/actions to tool surfaces. Surfaces read the
   adjustments, the workflow stage, and its progress as store slices from
@@ -958,10 +960,23 @@ These are owner decisions. They override cleanup advice that says otherwise.
     (`pnpm --filter @lumaforge/luma-raw-runtime fixtures:fetch-reference`)
     through the built packages and the prebuilt runtime, so run
     `LUMAFORGE_NATIVE_RUNTIME_MODE=prebuilt pnpm native:prepare` and
-    `pnpm cli:build:deps` first, and compares the
-    committed asset's header and samples with it; the CI
-    `cli` job runs it on one runner when the asset, its codec or derivation,
-    the fixture lock or the native artifacts change.
+    `pnpm cli:build` first, and compares the committed asset's header and
+    samples with it; then the built `lmfg` renders the fixture
+    (`render preview --max-pixels 600000`, without a look and with one at
+    the page's default strength) and its JPEG must equal the committed
+    frame rendered and encoded the same way
+    (`scripts/reference-frame/lmfg-render-parity.mjs`). The CI `cli` job
+    runs it on one runner.
+  - Parity with `lmfg`: `tests/browser/raw-look-parity.spec.ts` runs the
+    built `lmfg` (`pnpm cli:build` first; `tests/browser/support/lmfg.ts`
+    refuses an lmfg build older than any of its package sources) against
+    what the page keeps, compiles and draws:
+    look identities exact on both engines, compiled files the same bytes on
+    Chromium, and the page's report accepted by `lmfg look verify` on both
+    (reports are measurements: Chromium's V8 and Node's differ in the last
+    bits, so their digests differ). The CI `parity` job runs it on Chromium
+    and WebKit when the app's sources or build inputs, the look compiler,
+    the CLI, the color runtime or the render engine change.
   - Structure and retired API: `pnpm check:structure` and
     `pnpm check:retired-api` (see Retired public API under Canonical Owners)
     read the whole repository; run them after removing or moving an export.

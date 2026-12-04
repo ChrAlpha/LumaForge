@@ -1,11 +1,7 @@
 import { Buffer } from 'node:buffer'
-import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import process from 'node:process'
-import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 
 import type { RenderManifest } from '@lumaforge/render-engine/manifest'
 import type { Page, TestInfo } from '@playwright/test'
@@ -46,6 +42,7 @@ import {
   waitForLoaded,
   waitForTransform,
 } from './support/lab'
+import { requireBuiltLmfg, runLmfg } from './support/lmfg'
 import { readTrace, release, setTrace } from './support/trace'
 
 // Transform on both preview executors: the overlay the Transform worker
@@ -1280,55 +1277,11 @@ test('Transform keeps the RAW viewport fixed and lets replacement drops reach th
   await expect(overlay).toHaveCount(0)
 })
 
-const LMFG_BIN = fileURLToPath(
-  new URL('../../packages/lmfg-cli/bin/lmfg.mjs', import.meta.url),
-)
-const LMFG_DIST = fileURLToPath(
-  new URL('../../packages/lmfg-cli/dist/index.js', import.meta.url),
-)
-/** The sources `pnpm cli:build` builds into the lmfg the replay runs. */
-const LMFG_SOURCES = [
-  'lmfg-cli',
-  'render-engine',
-  'luma-color-runtime',
-  'luma-raw-runtime',
-  'luma-jpeg-runtime',
-].map((name) =>
-  fileURLToPath(new URL(`../../packages/${name}/src`, import.meta.url)),
-)
-const execFileAsync = promisify(execFile)
-
-/** The newest source file `pnpm cli:build` builds the replay's lmfg from. */
-async function newestLmfgSource() {
-  let newest = { path: '', mtimeMs: 0 }
-  for (const root of LMFG_SOURCES) {
-    for (const entry of await readdir(root, { recursive: true })) {
-      if (!/\.ts$/.test(entry) || /\.test\.ts$/.test(entry)) continue
-      const path = join(root, entry)
-      const { mtimeMs } = await stat(path)
-      if (mtimeMs > newest.mtimeMs) newest = { path, mtimeMs }
-    }
-  }
-  return newest
+type ReplayResult = {
+  reproduced: boolean
+  actual_sha256: string
+  output: { path: string; sha256: string }
 }
-
-type ReplayEnvelope =
-  | {
-      ok: true
-      result: {
-        reproduced: boolean
-        actual_sha256: string
-        output: { path: string; sha256: string }
-      }
-    }
-  | {
-      ok: false
-      error: {
-        code: string
-        message: string
-        details?: Record<string, unknown>
-      }
-    }
 
 /**
  * Runs `lmfg render replay` on a browser manifest against the same RAW, in a
@@ -1340,50 +1293,25 @@ async function replayWithLmfg(
   manifest: RenderManifest,
   rawPath: string,
 ) {
-  expect(
-    existsSync(LMFG_DIST),
-    'The lmfg CLI is not built. Run pnpm cli:build before this browser validation.',
-  ).toBe(true)
-  // A replay on a stale build would refuse for reasons the browser export
-  // never had.
-  const built = (await stat(LMFG_DIST)).mtimeMs
-  const newest = await newestLmfgSource()
-  expect(
-    newest.mtimeMs,
-    `The lmfg CLI build is older than ${newest.path}. Run pnpm cli:build before this browser validation.`,
-  ).toBeLessThanOrEqual(built)
+  await requireBuiltLmfg()
   const workspace = testInfo.outputPath('lmfg')
   await mkdir(workspace, { recursive: true })
   const name = 'browser-export'
-  let stdout: string
-  try {
-    ;({ stdout } = await execFileAsync(
-      process.execPath,
-      [
-        LMFG_BIN,
-        '--workspace',
-        workspace,
-        '--quiet',
-        '--memory-profile',
-        manifest.environment.native_artifacts.variant,
-        'render',
-        'replay',
-        '--manifest',
-        manifestPath,
-        '--source',
-        rawPath,
-        '--name',
-        name,
-      ],
-      { maxBuffer: 16 * 1024 * 1024 },
-    ))
-  } catch (error) {
-    stdout = (error as { stdout?: string }).stdout ?? ''
-    if (!stdout) throw error
-  }
+  const envelope = await runLmfg<ReplayResult>(workspace, [
+    '--memory-profile',
+    manifest.environment.native_artifacts.variant,
+    'render',
+    'replay',
+    '--manifest',
+    manifestPath,
+    '--source',
+    rawPath,
+    '--name',
+    name,
+  ])
   const directory = join(workspace, 'replays', name)
   return {
-    envelope: JSON.parse(stdout) as ReplayEnvelope,
+    envelope,
     published: {
       jpeg: join(directory, 'output.jpg'),
       manifest: join(directory, 'manifest.json'),
