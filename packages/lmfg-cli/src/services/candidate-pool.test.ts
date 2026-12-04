@@ -14,6 +14,8 @@ import {
 } from 'vitest'
 
 import type { LmfgRuntime } from '../runtime/node-runtime'
+import type { LmfgWorker } from '../runtime/worker-client'
+import { startLmfgWorker } from '../runtime/worker-client'
 import type { WorkerReply, WorkerRequest } from '../runtime/worker-protocol'
 import type { CandidatePool } from './candidate-pool'
 import {
@@ -24,6 +26,12 @@ import {
   shareFrame,
   startCandidatePool,
 } from './candidate-pool'
+
+vi.mock('../runtime/worker-client', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../runtime/worker-client')>()
+  return { ...actual, startLmfgWorker: vi.fn(actual.startLmfgWorker) }
+})
 
 /**
  * A stand-in worker that speaks the worker protocol without WASM. A band
@@ -279,6 +287,28 @@ describe('startCandidatePool', () => {
   it('renders on this thread without a worker script or at concurrency 1', () => {
     expect(startPool(4, null as never).concurrency).toBe(1)
     expect(startPool(1).concurrency).toBe(1)
+  })
+
+  it('ends the workers it started when a later one cannot start', () => {
+    const started = {
+      run: vi.fn(),
+      terminate: vi.fn(async () => undefined),
+    } satisfies LmfgWorker
+    const failure = Object.assign(new Error('Worker initialization failure'), {
+      code: 'ERR_WORKER_INIT_FAILED',
+    })
+    vi.mocked(startLmfgWorker)
+      .mockClear()
+      .mockReturnValueOnce(started)
+      .mockImplementationOnce(() => {
+        throw failure
+      })
+
+    expect(() =>
+      startCandidatePool({ runtime: runtimeFor(workerScript), concurrency: 3 }),
+    ).toThrow(failure)
+    expect(startLmfgWorker).toHaveBeenCalledTimes(2)
+    expect(started.terminate).toHaveBeenCalledOnce()
   })
 
   it('surfaces a candidate failure as render.failed', async () => {

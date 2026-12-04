@@ -219,8 +219,14 @@ export function startCandidatePool(input: {
     }
   }
   const workers: LmfgWorker[] = []
-  for (let started = 0; started < input.concurrency; started += 1) {
-    workers.push(startLmfgWorker(script))
+  try {
+    for (let started = 0; started < input.concurrency; started += 1) {
+      workers.push(startLmfgWorker(script))
+    }
+  } catch (error) {
+    // A thread that cannot start ends the ones already running.
+    for (const worker of workers) void worker.terminate()
+    throw error
   }
   return {
     concurrency: workers.length,
