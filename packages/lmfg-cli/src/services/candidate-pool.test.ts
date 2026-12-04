@@ -18,6 +18,7 @@ import type { WorkerReply, WorkerRequest } from '../runtime/worker-protocol'
 import type { CandidatePool } from './candidate-pool'
 import {
   parseConcurrency,
+  planBandCounts,
   planBands,
   resolveConcurrency,
   shareFrame,
@@ -172,7 +173,7 @@ function collect(
       signal,
     })
     for await (const result of results) {
-      // The first and last rows came from different bands.
+      // The first and last rows were both rendered.
       expect([...result.jpeg.subarray(2, 5)]).toEqual([
         result.index + 1,
         result.index + 1,
@@ -220,8 +221,18 @@ describe('shareFrame', () => {
   })
 })
 
+describe('planBandCounts', () => {
+  it('renders whole rounds whole and splits the rest across the workers', () => {
+    expect(planBandCounts(1, 8)).toEqual([8])
+    expect(planBandCounts(2, 8)).toEqual([4, 4])
+    expect(planBandCounts(8, 8)).toEqual(Array.from({ length: 8 }).fill(1))
+    expect(planBandCounts(9, 8)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 8])
+    expect(planBandCounts(11, 4)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2])
+  })
+})
+
 describe('planBands', () => {
-  it('cuts one band per worker in whole engine row bands', () => {
+  it('cuts the bands in whole engine row bands', () => {
     expect(planBands(96, 3)).toEqual([
       { start: 0, end: 32 },
       { start: 32, end: 64 },
@@ -246,8 +257,9 @@ describe('startCandidatePool', () => {
     }))
 
     expect((await collect(pool, tasks)).sort()).toEqual([0, 1, 2, 3])
-    const bands = observed.jobs.filter((job) => job.kind === 'band')
-    expect(bands).toHaveLength(tasks.length * 3)
+    // Three candidates fill a round whole; the fourth splits across all three.
+    const bandCounts = [1, 1, 1, 3]
+    expect(observed.jobs.filter((job) => job.kind === 'band')).toHaveLength(6)
     for (const [index, job] of observed.jobs.entries()) {
       if (job.kind !== 'finish') continue
       const tag = new Uint8ClampedArray(job.rgba)[0]! - 1
@@ -256,7 +268,7 @@ describe('startCandidatePool', () => {
           other.kind === 'band' &&
           (other.graph as unknown as { tag: number }).tag === tag,
       )
-      expect(candidateBands).toHaveLength(3)
+      expect(candidateBands).toHaveLength(bandCounts[tag]!)
       expect(
         candidateBands.every((band) => observed.jobs.indexOf(band) < index),
       ).toBe(true)

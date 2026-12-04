@@ -119,16 +119,29 @@ export function shareFrame(frame: {
 }
 
 /**
- * Splits a frame into one band of rows per worker, each a whole number of
+ * How many bands each candidate renders in. Candidates that fill whole
+ * rounds of the workers render whole, each encoded by the worker that
+ * rendered it; the ones left over split so their round keeps every worker
+ * busy too.
+ */
+export function planBandCounts(candidates: number, workers: number): number[] {
+  const leftover = candidates % workers
+  const whole = candidates - leftover
+  return Array.from({ length: candidates }, (_, index) =>
+    index < whole ? 1 : Math.ceil(workers / leftover),
+  )
+}
+
+/**
+ * Splits a frame into `count` bands of rows or fewer, each a whole number of
  * the engine's row bands, so every band renders exactly as the serial
  * render renders those rows.
  */
 export function planBands(
   height: number,
-  workers: number,
+  count: number,
 ): Array<{ start: number; end: number }> {
-  const rows =
-    Math.ceil(height / workers / PREVIEW_ROW_SLICE) * PREVIEW_ROW_SLICE
+  const rows = Math.ceil(height / count / PREVIEW_ROW_SLICE) * PREVIEW_ROW_SLICE
   const bands: Array<{ start: number; end: number }> = []
   for (let start = 0; start < height; start += rows) {
     bands.push({ start, end: Math.min(height, start + rows) })
@@ -278,8 +291,8 @@ type CandidateRender = {
 /**
  * Every candidate's bands go to the free workers in candidate order, and a
  * candidate whose bands are all rendered is finished before any further
- * band starts, so candidates complete close to their order and only a few
- * hold a rendered frame at once. Outputs arrive as they complete.
+ * band starts, so candidates complete close to their order and few hold a
+ * rendered frame at once. Outputs arrive as they complete.
  */
 async function* renderOnWorkers<Tile extends TileSize | null>(
   workers: readonly LmfgWorker[],
@@ -287,8 +300,10 @@ async function* renderOnWorkers<Tile extends TileSize | null>(
 ): AsyncGenerator<CandidateOutput<Tile>> {
   const frame = shareFrame(input.frame)
   const { width, height } = frame
-  const bands = planBands(height, workers.length)
-  const queuedBands = input.tasks.flatMap((_, index) =>
+  const bandsOf = planBandCounts(input.tasks.length, workers.length).map(
+    (count) => planBands(height, count),
+  )
+  const queuedBands = bandsOf.flatMap((bands, index) =>
     bands.map((band) => ({ index, band })),
   )
   const renders = new Map<number, CandidateRender>()
@@ -336,7 +351,7 @@ async function* renderOnWorkers<Tile extends TileSize | null>(
     if (!render) {
       render = {
         rgba: new SharedArrayBuffer(width * height * 4),
-        bandsLeft: bands.length,
+        bandsLeft: bandsOf[index].length,
         startedAt: performance.now(),
         render_ms: 0,
       }
