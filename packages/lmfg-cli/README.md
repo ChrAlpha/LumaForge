@@ -408,6 +408,18 @@ serial run: the candidate `sha256`, manifest fingerprints, and metrics do not
 change with concurrency, only `policy.concurrency` and the wall time do. On a 16-core machine a
 64-candidate sweep drops from about 36 s to about 6 s.
 
+`render export` and `render replay` spread the strips of a full-resolution
+export over RAW worker threads at the same `auto`. Each worker opens a
+session of the RAW, reads each of its strips' processed windows, and runs
+the color graph over them with the engine's own strip code, while the main
+thread encodes the JPEG in strip order. A window decodes its crop afresh
+whichever session reads it, so the file is byte-identical to a one-session
+export: only `policy.concurrency` and the wall time change. Each worker holds
+a RAW session of its own, about 130 MB at 12 MP; `--memory-profile
+low-memory` reads every strip on one. On a 16-thread machine a 12 MP export
+takes about 1.1 s instead of 1.5 s, and 1.4 s instead of 2.9 s with a 33³
+LUT.
+
 `render export` streams JPEG chunks straight into `<name>.jpg.<pid>.<rand>.tmp`,
 inserts the EXIF segment and computes the SHA-256 on the way, validates the
 temp file (SOI to EOI), and renames it into place only after the export

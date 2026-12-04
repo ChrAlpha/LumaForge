@@ -27,8 +27,13 @@ export { normalizePreferredStripRows } from './strip-scheduler'
 
 // Full-res export engine + JPEG row writer/sink + perf metrics
 export {
+  createExportStripPreparer,
+  type ExportStripPlan,
+  type ExportStripPreparer,
+  type ExportStripPreparers,
   FullResExportResourceFailure,
   type FullResolutionExportProgress,
+  type PreparedExportStrip,
   runFullResolutionJpegExport,
   type RunFullResolutionJpegExportInput,
 } from './full-res-export'

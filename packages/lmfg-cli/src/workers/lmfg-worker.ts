@@ -1,7 +1,8 @@
 // An lmfg worker thread. It renders row bands of shared frames, encodes and
-// summarizes rendered frames, and hosts the sessions of a RAW runtime, one
-// job at a time. Each job runs the code the main thread runs without
-// workers, so outputs stay byte-identical whichever thread produced them.
+// summarizes rendered frames, and hosts the sessions of a RAW runtime, whose
+// export strips it reads and colors, one job at a time. Each job runs the
+// code the main thread runs without workers, so outputs stay byte-identical
+// whichever thread produced them.
 
 import { parentPort } from 'node:worker_threads'
 

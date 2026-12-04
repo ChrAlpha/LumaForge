@@ -12,6 +12,7 @@ import { assertGainMapJpeg } from '@lumaforge/render-engine/export'
 import { sealRenderManifest } from '@lumaforge/render-engine/manifest'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
+import { resolveConcurrency } from '../services/candidate-pool'
 import { createTempDir } from '../test-support/files'
 import {
   createCliHarness,
@@ -22,6 +23,12 @@ import {
 
 let cwd: string
 let cli: ReturnType<typeof createCliHarness>
+
+/** The RAW workers an export reads on: `auto` on the default desktop profile. */
+const EXPORT_WORKERS = resolveConcurrency({
+  requested: 'auto',
+  memoryProfile: 'desktop',
+})
 let sessionId = ''
 let server: Server
 let serverBase = ''
@@ -802,7 +809,7 @@ describeWithFixture('lmfg agent loop', () => {
     expect(exportManifest.policy).toStrictEqual({
       kind: 'export-full',
       row_slice: 512,
-      concurrency: 1,
+      concurrency: EXPORT_WORKERS,
     })
     expect(exportManifest.output).toMatchObject({
       format: 'jpeg',
@@ -840,7 +847,7 @@ describeWithFixture('lmfg agent loop', () => {
     expect(rowsManifest.policy).toStrictEqual({
       kind: 'export-full',
       row_slice: 5000,
-      concurrency: 1,
+      concurrency: EXPORT_WORKERS,
     })
     expect(rowsManifest.output).toMatchObject({
       quality: 90,

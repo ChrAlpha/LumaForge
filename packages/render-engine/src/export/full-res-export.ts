@@ -12,6 +12,7 @@ import type {
   LumaRawExportCapability,
   LumaRawProcessedWindow,
   LumaRawProcessedWindowRequest,
+  LumaRawWindowRect,
 } from '@lumaforge/luma-raw-runtime'
 
 import { assessProcessedExport } from './exportability'
@@ -44,7 +45,6 @@ import {
   processedWindowToRgb16Rows,
   processedWindowToSourceWindow,
 } from './processed-window-transform'
-import type { ExportStrip } from './strip-scheduler'
 import {
   normalizePreferredStripRows,
   planExportStrips,
@@ -57,13 +57,69 @@ export type FullResolutionExportProgress = {
   progress: number
 }
 
+type ReadProcessedWindow = (
+  request: LumaRawProcessedWindowRequest,
+  signal?: AbortSignal,
+) => Promise<LumaRawProcessedWindow>
+
+/**
+ * What every strip of one export attempt is prepared from. It holds only
+ * data, so a worker thread that reads a session of its own can prepare
+ * strips from it as this thread does.
+ */
+export type ExportStripPlan = {
+  /** The decoded source frame the processed windows are read from. */
+  readonly source: { readonly width: number; readonly height: number }
+  readonly graph: SupportedExportColorGraphDescriptor
+  /** The planned geometry, or null when the export delivers the decoded frame. */
+  readonly geometry: PlannedExportGeometry | null
+  /** Each strip carries the gain map rows of an HDR export as well. */
+  readonly gainMap: boolean
+  readonly stripRows: number
+}
+
+/** One strip's rows, ready for the JPEG writers. */
+export type PreparedExportStrip = {
+  index: number
+  rows: Array<{
+    bytes: Uint8Array
+    /** The gain map rows of a gain-map export, matching `bytes`. */
+    gainMap: Uint8Array | null
+    rowCount: number
+  }>
+  metrics: {
+    rows: number
+    rawReadMs: number
+    colorMs: number
+    totalMs: number
+  }
+}
+
+/**
+ * Prepares the strip covering `output`, a full-width band of the output
+ * frame, one strip at a time: it reuses its buffers across strips.
+ */
+export type ExportStripPreparer = (
+  output: LumaRawWindowRect,
+  index: number,
+) => Promise<PreparedExportStrip>
+
+/**
+ * Preparers that run somewhere other than the export's thread. `create`
+ * makes one for an attempt's plan, and it must prepare each strip as
+ * `createExportStripPreparer` does for that plan. The export prepares
+ * `count` strips at once, each on a preparer of its own: an attempt calls
+ * `create` at most `count` times and gives each preparer one strip at a
+ * time. After a resource failure it retries on one.
+ */
+export type ExportStripPreparers = {
+  count: number
+  create: (plan: ExportStripPlan, signal: AbortSignal) => ExportStripPreparer
+}
+
 export type RunFullResolutionJpegExportInput = {
   capability: LumaRawExportCapability
   graph: ExportColorGraphDescriptor
-  readProcessedWindow: (
-    request: LumaRawProcessedWindowRequest,
-    signal?: AbortSignal,
-  ) => Promise<LumaRawProcessedWindow>
   signal?: AbortSignal
   onProgress?: (progress: FullResolutionExportProgress) => void
   metricContext?: {
@@ -73,7 +129,6 @@ export type RunFullResolutionJpegExportInput = {
   }
   onMetric?: (metric: ExportPerfMetric) => void
   preferredRows?: number
-  concurrency?: number
   quality?: number
   jpegSink?: JpegRowSink
   writerFactory?: () => JpegRowWriter
@@ -91,7 +146,17 @@ export type RunFullResolutionJpegExportInput = {
    * the primary sink when it closes.
    */
   hdrGainMap?: { sink?: JpegRowSink }
-}
+} & (
+  | {
+      readProcessedWindow: ReadProcessedWindow
+      /**
+       * Strips this thread prepares at once (at most 3): one strip's window
+       * read overlaps another's color work.
+       */
+      concurrency?: number
+    }
+  | { stripPreparers: ExportStripPreparers }
+)
 
 export class FullResExportResourceFailure extends Error {
   readonly nextRows: number
@@ -100,22 +165,6 @@ export class FullResExportResourceFailure extends Error {
     super('FULL_RES_EXPORT_RESOURCE_FAILURE')
     this.name = 'FullResExportResourceFailure'
     this.nextRows = nextRows
-  }
-}
-
-type PreparedStrip = {
-  index: number
-  rows: Array<{
-    bytes: Uint8Array
-    /** The gain map rows of a gain-map export, matching `bytes`. */
-    gainMap: Uint8Array | null
-    rowCount: number
-  }>
-  metrics: {
-    rows: number
-    rawReadMs: number
-    colorMs: number
-    totalMs: number
   }
 }
 
@@ -318,34 +367,29 @@ function looksLikeResourceExhaustion(error: unknown) {
  * and one tile window, not by how far the geometry drags a row across the frame.
  */
 function createGeometryStripPreparer(
-  input: RunFullResolutionJpegExportInput,
-  stripRows: number,
-  graph: SupportedExportColorGraphDescriptor,
+  plan: ExportStripPlan,
   planned: PlannedExportGeometry,
+  readProcessedWindow: ReadProcessedWindow,
   signal: AbortSignal,
-) {
+): ExportStripPreparer {
+  const { source, stripRows } = plan
   const outputWidth = planned.outputWidth
   const rowBandProcessor = createStripColorStage({
     width: outputWidth,
     rowBandRows: Math.min(64, stripRows),
-    graph,
-    gainMap: Boolean(input.hdrGainMap),
+    graph: plan.graph,
+    gainMap: plan.gainMap,
   })
   const stripData = new Uint16Array(outputWidth * stripRows * 3)
   const coverage = new Uint8Array(outputWidth * stripRows)
-  const source = {
-    width: input.capability.width,
-    height: input.capability.height,
-  }
 
   return async function prepareStrip(
-    strip: ExportStrip,
+    stripRect: LumaRawWindowRect,
     index: number,
-  ): Promise<PreparedStrip> {
+  ): Promise<PreparedExportStrip> {
     throwIfAborted(signal)
 
     const stripStart = nowMs()
-    const stripRect = strip.output
     const stripSamples = outputWidth * stripRect.height * 3
     const stripPixels = outputWidth * stripRect.height
     // Uncovered pixels must read as uncovered, not as the previous strip's.
@@ -377,7 +421,7 @@ function createGeometryStripPreparer(
       if (!sourceRect) continue
 
       const rawStart = nowMs()
-      const processedWindow = await input.readProcessedWindow(
+      const processedWindow = await readProcessedWindow(
         { outputRect: sourceRect, halo: NO_HALO },
         signal,
       )
@@ -395,7 +439,7 @@ function createGeometryStripPreparer(
       colorMs += nowMs() - resampleStart
     }
 
-    const rows: PreparedStrip['rows'] = []
+    const rows: PreparedExportStrip['rows'] = []
     for (
       let row = 0;
       row < stripRect.height;
@@ -452,20 +496,18 @@ function createGeometryStripPreparer(
 }
 
 function createStripPreparer(
-  input: RunFullResolutionJpegExportInput,
-  stripRows: number,
-  graph: SupportedExportColorGraphDescriptor,
+  plan: ExportStripPlan,
+  readProcessedWindow: ReadProcessedWindow,
   signal: AbortSignal,
-) {
+): ExportStripPreparer {
+  const { width } = plan.source
   const rowBandProcessor = createStripColorStage({
-    width: input.capability.width,
-    rowBandRows: Math.min(64, stripRows),
-    graph,
-    gainMap: Boolean(input.hdrGainMap),
+    width,
+    rowBandRows: Math.min(64, plan.stripRows),
+    graph: plan.graph,
+    gainMap: plan.gainMap,
   })
-  const rgb16Band = new Uint16Array(
-    input.capability.width * rowBandProcessor.rowBandRows * 3,
-  )
+  const rgb16Band = new Uint16Array(width * rowBandProcessor.rowBandRows * 3)
   const rgb16BandViews = new Map<number, Uint16Array>()
 
   function getRgb16BandSource(sampleCount: number) {
@@ -479,16 +521,16 @@ function createStripPreparer(
   }
 
   return async function prepareStrip(
-    strip: ExportStrip,
+    output: LumaRawWindowRect,
     index: number,
-  ): Promise<PreparedStrip> {
+  ): Promise<PreparedExportStrip> {
     throwIfAborted(signal)
 
     const stripStart = nowMs()
     const rawStart = nowMs()
-    const processedWindow = await input.readProcessedWindow(
+    const processedWindow = await readProcessedWindow(
       {
-        outputRect: strip.output,
+        outputRect: output,
         halo: { left: 2, top: 2, right: 2, bottom: 2 },
       },
       signal,
@@ -498,9 +540,9 @@ function createStripPreparer(
     throwIfAborted(signal)
 
     const colorStart = nowMs()
-    const tile = processedWindowToRgb16Rows(processedWindow, strip.output)
+    const tile = processedWindowToRgb16Rows(processedWindow, output)
     let colorMs = nowMs() - colorStart
-    const rows: PreparedStrip['rows'] = []
+    const rows: PreparedExportStrip['rows'] = []
 
     for (let row = 0; row < tile.height; row += rowBandProcessor.rowBandRows) {
       throwIfAborted(signal)
@@ -531,6 +573,26 @@ function createStripPreparer(
       },
     }
   }
+}
+
+/**
+ * Prepares the strips of an export attempt: reads each strip's processed
+ * windows, resamples them under the plan's geometry, and runs the color
+ * graph, as the export does on its own thread.
+ */
+export function createExportStripPreparer(
+  plan: ExportStripPlan,
+  readProcessedWindow: ReadProcessedWindow,
+  signal: AbortSignal,
+): ExportStripPreparer {
+  return plan.geometry
+    ? createGeometryStripPreparer(
+        plan,
+        plan.geometry,
+        readProcessedWindow,
+        signal,
+      )
+    : createStripPreparer(plan, readProcessedWindow, signal)
 }
 
 export async function runFullResolutionJpegExport(
@@ -578,7 +640,15 @@ export async function runFullResolutionJpegExport(
   if (planned) {
     stripRows = Math.min(stripRows, GEOMETRY_MAX_STRIP_ROWS)
   }
-  let concurrency = normalizeExportConcurrency(input.concurrency, 'balanced')
+  const preparers: ExportStripPreparers =
+    'stripPreparers' in input
+      ? input.stripPreparers
+      : {
+          count: normalizeExportConcurrency(input.concurrency, 'balanced'),
+          create: (plan, signal) =>
+            createExportStripPreparer(plan, input.readProcessedWindow, signal),
+        }
+  let concurrency = preparers.count
   let retries = 0
 
   while (true) {
@@ -599,24 +669,19 @@ export async function runFullResolutionJpegExport(
     const attemptAbortScope = createAttemptAbortScope(input.signal)
 
     try {
+      const plan: ExportStripPlan = {
+        source: {
+          width: input.capability.width,
+          height: input.capability.height,
+        },
+        graph,
+        geometry: planned,
+        gainMap: Boolean(input.hdrGainMap),
+        stripRows,
+      }
       const makePreparer = () =>
-        planned
-          ? createGeometryStripPreparer(
-              input,
-              stripRows,
-              graph,
-              planned,
-              attemptAbortScope.signal,
-            )
-          : createStripPreparer(
-              input,
-              stripRows,
-              graph,
-              attemptAbortScope.signal,
-            )
-      const availablePreparers: Array<ReturnType<typeof makePreparer>> = [
-        makePreparer(),
-      ]
+        preparers.create(plan, attemptAbortScope.signal)
+      const availablePreparers: ExportStripPreparer[] = [makePreparer()]
       writer = createWriter(input, outputSize)
       gainMapWriter = createGainMapWriter(input, outputSize)
       let completedStrips = 0
@@ -628,7 +693,7 @@ export async function runFullResolutionJpegExport(
           const preparer = availablePreparers.pop() ?? makePreparer()
 
           try {
-            return await preparer(strip, index)
+            return await preparer(strip.output, index)
           } finally {
             availablePreparers.push(preparer)
           }

@@ -4,10 +4,16 @@ import {
   exposureMultiplierFromEv,
   resolveLutHdrGainMapSupport,
 } from '@lumaforge/luma-color-runtime'
-import type { LumaRawExportCapability } from '@lumaforge/luma-raw-runtime'
+import type {
+  LumaRawExportCapability,
+  LumaRawProbe,
+  LumaRawProcessedWindow,
+  LumaRawProcessedWindowRequest,
+} from '@lumaforge/luma-raw-runtime'
 import type { LumaRawNodeRuntime } from '@lumaforge/luma-raw-runtime/node'
 import type {
   ExportGeometry,
+  ExportStripPreparers,
   FullResolutionExportProgress,
 } from '@lumaforge/render-engine/export'
 import {
@@ -33,12 +39,15 @@ import {
   withCleanupFailures,
 } from '../protocol/errors'
 import type { LmfgRuntime } from '../runtime/node-runtime'
+import type { RawWorker } from '../runtime/raw-worker'
+import { startRawWorker } from '../runtime/raw-worker'
 import type { LoadedSource } from '../runtime/source-loader'
 import type { RenderParams } from '../schemas/params'
 import type { ExportResult, SessionRecord } from '../schemas/results'
 import { writeJsonAtomic } from '../workspace/atomic-fs'
 import { toFileUri, workspacePaths } from '../workspace/paths'
 import type { SessionStore } from '../workspace/session-store'
+import { resolveConcurrency } from './candidate-pool'
 import {
   captureCliRenderGraph,
   exposureNeedsFrame,
@@ -57,6 +66,7 @@ import type { ResourceUsage } from './resource'
 import { captureResourceUsage } from './resource'
 
 const DEFAULT_EXPORT_STRIP_ROWS = 512
+const EXPORT_SESSION_OPTIONS = { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS }
 
 /** The RAW render exposure a verified manifest records, as the graph applies it. */
 export function exposureFromManifest(
@@ -187,7 +197,11 @@ export type ExportRunResult = {
   exposure: RawRenderExposure
   /** The JPEG carries the HDR gain map. */
   hdrGainMap: boolean
-  /** The strip height and concurrency the export ran with. */
+  /**
+   * The strip height and concurrency the export asked for. The engine may
+   * clamp the strip height, and a retry after a resource failure runs
+   * shorter strips one at a time.
+   */
   policy: PolicyChoice
   strips: number
   timings: Record<string, number>
@@ -235,6 +249,115 @@ async function resolveExportExposure(
   }
 }
 
+/** The sessions an export reads its source on, and how its strips are prepared. */
+type ExportReader = {
+  /** The source as its sessions read it: metadata and DNG baseline exposure. */
+  probe: LumaRawProbe
+  /** The capability, which every session of the source shares. */
+  probeExportCapability: (
+    signal?: AbortSignal,
+  ) => Promise<LumaRawExportCapability>
+  /** Strips prepared at once. */
+  concurrency: number
+  strips:
+    | {
+        readProcessedWindow: (
+          request: LumaRawProcessedWindowRequest,
+          signal?: AbortSignal,
+        ) => Promise<LumaRawProcessedWindow>
+        concurrency: number
+      }
+    | { stripPreparers: ExportStripPreparers }
+  dispose: () => void
+}
+
+/**
+ * Opens the sessions an export reads. With worker threads to spare (the
+ * candidate rule: `auto` keeps a core free, caps at eight, and stays on one
+ * thread on the low-memory profile), each RAW worker opens a session of its
+ * own and reads and colors whole strips there, so the strips decode at once
+ * and only the JPEG encode stays on this thread. A window does not depend on
+ * which session read it: each read decodes its crop afresh. Otherwise one
+ * session reads every window, on the RAW worker when there is one, ahead of
+ * the strip this thread colors.
+ */
+async function openExportReader(
+  input: Pick<ExportRunInput, 'runtime' | 'source' | 'signal'>,
+  raw: LumaRawNodeRuntime,
+): Promise<ExportReader> {
+  const { runtime, source, signal } = input
+  const count = runtime.workers
+    ? resolveConcurrency({
+        requested: 'auto',
+        memoryProfile: runtime.memoryProfile,
+      })
+    : 1
+  if (!runtime.workers || count === 1) {
+    const exportRaw = runtime.workers ? await runtime.workers.raw() : raw
+    const session = await exportRaw.openSession(
+      source.input,
+      EXPORT_SESSION_OPTIONS,
+      signal,
+    )
+    return {
+      probe: session.probe,
+      probeExportCapability: (probeSignal) =>
+        session.probeExportCapability(probeSignal),
+      concurrency: 1,
+      strips: {
+        readProcessedWindow: session.readProcessedWindow,
+        concurrency: 1,
+      },
+      dispose: () => session.dispose(),
+    }
+  }
+
+  const { script } = runtime.workers
+  const workers: RawWorker[] = []
+  const dispose = () => {
+    for (const worker of workers) worker.terminate()
+  }
+  try {
+    for (let started = 0; started < count; started += 1) {
+      workers.push(
+        startRawWorker({ script, memoryProfile: runtime.memoryProfile }),
+      )
+    }
+    const sessions = await Promise.all(
+      workers.map((worker) =>
+        worker.runtime.openSession(
+          source.input,
+          EXPORT_SESSION_OPTIONS,
+          signal,
+        ),
+      ),
+    )
+    let next = 0
+    return {
+      probe: sessions[0].probe,
+      probeExportCapability: (probeSignal) =>
+        sessions[0].probeExportCapability(probeSignal),
+      concurrency: count,
+      strips: {
+        stripPreparers: {
+          count,
+          // An attempt makes at most `count` preparers in a row, so each
+          // lands on a worker of its own.
+          create: (plan, stripSignal) => {
+            const k = next % count
+            next += 1
+            return workers[k].prepareStrips(sessions[k], plan, stripSignal)
+          },
+        },
+      },
+      dispose,
+    }
+  } catch (error) {
+    dispose()
+    throw error
+  }
+}
+
 export async function runFullResolutionExport(
   input: ExportRunInput,
 ): Promise<ExportRunResult> {
@@ -243,26 +366,17 @@ export async function runFullResolutionExport(
   const hdrGainMap = input.hdr === true
   if (hdrGainMap) requireHdrRendition(input.lut)
   const raw = await input.runtime.raw()
-  // On a RAW worker the export session reads each strip's window ahead of
-  // the strip this thread colors.
-  const exportRaw = input.runtime.workers
-    ? await input.runtime.workers.raw()
-    : raw
-  const session = await exportRaw.openSession(
-    input.source.input,
-    { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS },
-    input.signal,
-  )
+  const reader = await openExportReader(input, raw)
   try {
-    // The capability is probed while the exposure resolves; on a RAW worker
+    // The capability is probed while the exposure resolves; on RAW workers
     // the two run at once. An exposure failure is reported first.
-    const probing = session.probeExportCapability(input.signal)
+    const probing = reader.probeExportCapability(input.signal)
     const [resolved, probed] = await Promise.allSettled([
       input.exposure ??
         resolveExportExposure(
           raw,
           input,
-          session.probe.baselineExposure,
+          reader.probe.baselineExposure,
           timings,
         ),
       probing,
@@ -279,23 +393,22 @@ export async function runFullResolutionExport(
     const policy: PolicyChoice = {
       kind: 'export-full',
       row_slice: input.preferredRows ?? DEFAULT_EXPORT_STRIP_ROWS,
-      concurrency: 1,
+      concurrency: reader.concurrency,
     }
     let strips = 0
     const exportStart = performance.now()
     const sink = createFileJpegRowSink({
       path: input.outputPath,
-      metadata: session.probe,
+      metadata: reader.probe,
       gainMap: hdrGainMap,
     })
     try {
       await runFullResolutionJpegExport({
         capability,
         graph,
-        readProcessedWindow: session.readProcessedWindow,
+        ...reader.strips,
         quality: percentToQuality(input.quality),
         preferredRows: policy.row_slice,
-        concurrency: policy.concurrency,
         ...(input.geometry ? { geometry: input.geometry } : {}),
         ...(hdrGainMap
           ? { hdrGainMap: { sink: createMemoryJpegRowSink() } }
@@ -344,7 +457,7 @@ export async function runFullResolutionExport(
       throw withCleanupFailures(error, failures)
     }
   } finally {
-    session.dispose()
+    reader.dispose()
   }
 }
 

@@ -171,6 +171,16 @@ predates this file.
   only on an export manifest and only with exactly those values. The
   manifest version stays 1; `output.color_space` stays the primary's `srgb`.
 
+- `createExportStripPreparer` prepares the strips of an export attempt from
+  an `ExportStripPlan` (source frame, graph, planned geometry, gain map,
+  strip height), as `runFullResolutionJpegExport` does on its own thread.
+  The plan is plain data, so a worker thread with a RAW session of its own
+  can prepare strips from it. `runFullResolutionJpegExport` takes
+  `stripPreparers` (`count` and `create`) in place of `readProcessedWindow`
+  to prepare `count` strips at once on such preparers, and writes the same
+  bytes. `PreparedExportStrip`, `ExportStripPreparer` and
+  `ExportStripPreparers` are exported with it.
+
 ### Changed
 
 - `createStreamingSha256` and `sha256Hex` hash about three times faster: the

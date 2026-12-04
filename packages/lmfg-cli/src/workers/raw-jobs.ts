@@ -7,6 +7,8 @@ import type {
   LumaRawSessionInfo,
 } from '@lumaforge/luma-raw-runtime'
 import type { LumaRawNodeRuntime } from '@lumaforge/luma-raw-runtime/node'
+import type { ExportStripPreparer } from '@lumaforge/render-engine/export'
+import { createExportStripPreparer } from '@lumaforge/render-engine/export'
 
 import type { MemoryProfile } from '../runtime/versions'
 import type { WorkerJob } from '../runtime/worker-protocol'
@@ -28,7 +30,15 @@ type HostedSession = {
   capability: LumaRawExportCapability | null
   /** The strip read ahead of the last full-width strip this session read. */
   ahead: { key: string; window: Promise<LumaRawProcessedWindow> } | null
+  /** The engine's strip preparer for the session's latest export plan. */
+  strips: ExportStripPreparer | null
 }
+
+/**
+ * A strip a worker starts runs to the end: the thread asking for it drops a
+ * strip it no longer wants.
+ */
+const NEVER_ABORTED = new AbortController().signal
 
 function windowKey({ outputRect: r, halo: h }: LumaRawProcessedWindowRequest) {
   return `${r.x},${r.y},${r.width},${r.height}/${h.left},${h.top},${h.right},${h.bottom}`
@@ -140,6 +150,7 @@ export function createRawJobHost(
           session,
           capability: null,
           ahead: null,
+          strips: null,
         })
         const info: LumaRawSessionInfo = {
           sessionId: session.sessionId,
@@ -179,6 +190,30 @@ export function createRawJobHost(
         sessions.delete(job.sessionId)
         entry?.session.dispose()
         return { result: null }
+      }
+      case 'raw.strips': {
+        const entry = hosted(job.sessionId)
+        entry.strips = createExportStripPreparer(
+          job.plan,
+          (request) => entry.session.readProcessedWindow(request),
+          NEVER_ABORTED,
+        )
+        return { result: null }
+      }
+      case 'raw.strip': {
+        const { strips } = hosted(job.sessionId)
+        if (!strips) {
+          throw new Error(`RAW worker session ${job.sessionId} has no plan.`)
+        }
+        const prepared = await strips(job.output, job.index)
+        return {
+          result: prepared,
+          transfer: prepared.rows.flatMap(({ bytes, gainMap }) =>
+            (gainMap ? [bytes, gainMap] : [bytes]).map(
+              (rows) => rows.buffer as ArrayBuffer,
+            ),
+          ),
+        }
       }
     }
   }

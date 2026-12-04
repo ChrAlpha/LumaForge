@@ -2,6 +2,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { readdir, readFile, rm } from 'node:fs/promises'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 
 import { createLumaJpegRuntimeForNode } from '@lumaforge/luma-jpeg-runtime/node'
@@ -26,6 +27,8 @@ import {
 import { LmfgError, toLmfgError } from '../protocol/errors'
 import type { LmfgRuntime } from '../runtime/node-runtime'
 import { createLmfgRuntime } from '../runtime/node-runtime'
+import type { RawWorker } from '../runtime/raw-worker'
+import { startRawWorker } from '../runtime/raw-worker'
 import type { LoadedSource } from '../runtime/source-loader'
 import { loadSourceFile } from '../runtime/source-loader'
 import { parseRenderParams } from '../schemas/params'
@@ -43,6 +46,19 @@ vi.mock('@lumaforge/luma-jpeg-runtime/node', async (importOriginal) => {
   return {
     ...actual,
     createLumaJpegRuntimeForNode: vi.fn(actual.createLumaJpegRuntimeForNode),
+  }
+})
+
+vi.mock('../runtime/raw-worker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../runtime/raw-worker')>()
+  return { ...actual, startRawWorker: vi.fn(actual.startRawWorker) }
+})
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>()
+  return {
+    ...actual,
+    availableParallelism: vi.fn(actual.availableParallelism),
   }
 })
 
@@ -387,6 +403,89 @@ function runWithSession(
     ...extra,
   })
 }
+
+describeWithFixture('runFullResolutionExport on RAW workers', () => {
+  it.each([false, true])(
+    'writes the bytes one session writes (HDR %s)',
+    async (hdr) => {
+      const runtime = createLmfgRuntime({ memoryProfile: 'desktop' })
+      try {
+        expect(runtime.workers, 'pnpm cli:build builds the worker').not.toBe(
+          null,
+        )
+        const source = await loadSourceFile(FIXTURE_PATH, '/')
+        const exportOn = async (cores: number) => {
+          // `auto` keeps one of the cores free.
+          vi.mocked(availableParallelism).mockReturnValueOnce(cores)
+          const result = await runFullResolutionExport({
+            runtime,
+            source,
+            params: parseRenderParams({ exposure_ev: 0.3, contrast: 12 }),
+            lut: null,
+            exposure: null,
+            quality: 90,
+            outputPath: join(dir, 'exports', `on-${cores}.jpg`),
+            hdr,
+          })
+          await result.discard()
+          return result
+        }
+
+        const oneSession = await exportOn(2)
+        const workers = await exportOn(5)
+
+        expect(oneSession.policy.concurrency).toBe(1)
+        expect(workers.policy.concurrency).toBe(4)
+        expect(workers.hdrGainMap).toBe(hdr)
+        expect(workers.byteLength).toBe(oneSession.byteLength)
+        expect(workers.sha256).toBe(oneSession.sha256)
+      } finally {
+        runtime.dispose()
+      }
+    },
+  )
+})
+
+describe('runFullResolutionExport RAW worker start', () => {
+  it('ends the workers it started when a later one cannot start', async () => {
+    const started = { terminate: vi.fn() } as unknown as RawWorker
+    const failure = Object.assign(new Error('Worker initialization failure'), {
+      code: 'ERR_WORKER_INIT_FAILED',
+    })
+    // `auto` on four cores asks for three workers; the second cannot start.
+    vi.mocked(availableParallelism).mockReturnValueOnce(4)
+    vi.mocked(startRawWorker)
+      .mockReturnValueOnce(started)
+      .mockImplementationOnce(() => {
+        throw failure
+      })
+    const runtime = {
+      memoryProfile: 'desktop',
+      workers: {
+        script: 'lmfg-worker.js',
+        raw: vi.fn(),
+        probeExportCapability: vi.fn(),
+      },
+      raw: async () => ({}),
+      jpeg: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as LmfgRuntime
+
+    await expect(
+      runFullResolutionExport({
+        runtime,
+        source: { input: { data: new Uint8Array(0) } } as LoadedSource,
+        params: parseRenderParams({}),
+        lut: null,
+        exposure: { ev: 0, multiplier: 1, source: 'identity' },
+        quality: 90,
+        outputPath: join(dir, 'exports', 'final.jpg'),
+      }),
+    ).rejects.toBe(failure)
+    expect(startRawWorker).toHaveBeenCalledTimes(2)
+    expect(started.terminate).toHaveBeenCalledOnce()
+  })
+})
 
 describe('runFullResolutionExport exposure', () => {
   it.each([

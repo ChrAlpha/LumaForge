@@ -8,6 +8,10 @@ import type {
   LumaRawNodeRuntime,
   LumaRawNodeSourceInput,
 } from '@lumaforge/luma-raw-runtime/node'
+import type {
+  ExportStripPlan,
+  ExportStripPreparer,
+} from '@lumaforge/render-engine/export'
 
 import type { MemoryProfile } from './versions'
 import { startLmfgWorker } from './worker-client'
@@ -41,6 +45,17 @@ export type RawWorker = {
     options: LumaRawQuickOptions,
     signal?: AbortSignal,
   ) => Promise<LumaRawExportCapability>
+  /**
+   * The engine's strip preparer for an export attempt, on a session of this
+   * thread's runtime: each strip is read and colored there, as
+   * `createExportStripPreparer` does on the export's own thread. The signal
+   * is checked when a strip starts.
+   */
+  prepareStrips: (
+    session: LumaRawDecodeSession,
+    plan: ExportStripPlan,
+    signal: AbortSignal,
+  ) => ExportStripPreparer
   terminate: () => void
 }
 
@@ -118,6 +133,16 @@ export function startRawWorker(input: {
         size: source.size,
         options,
       })
+    },
+    prepareStrips({ sessionId }, plan, signal) {
+      const planned = worker.run({ kind: 'raw.strips', sessionId, plan })
+      // A plan that fails rejects the strips that need it.
+      planned.catch(() => undefined)
+      return async (output, index) => {
+        ensureNotAborted(signal)
+        await planned
+        return worker.run({ kind: 'raw.strip', sessionId, output, index })
+      }
     },
     terminate: () => runtime.dispose(),
   }

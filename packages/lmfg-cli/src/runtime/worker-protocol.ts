@@ -6,8 +6,13 @@ import type {
   LumaRawQuickOptions,
   LumaRawRuntimeInfo,
   LumaRawSessionInfo,
+  LumaRawWindowRect,
 } from '@lumaforge/luma-raw-runtime'
 import { LumaRawRuntimeError } from '@lumaforge/luma-raw-runtime'
+import type {
+  ExportStripPlan,
+  PreparedExportStrip,
+} from '@lumaforge/render-engine/export'
 
 import type { Metrics } from '../schemas/results'
 import type { MemoryProfile } from './versions'
@@ -76,6 +81,19 @@ export type WorkerJob =
       args: unknown[]
     }
   | { kind: 'raw.close'; sessionId: string }
+  | {
+      /** Prepare an export attempt's strips from `plan` on a session. */
+      kind: 'raw.strips'
+      sessionId: string
+      plan: ExportStripPlan
+    }
+  | {
+      /** Read and color the strip at `output` under the session's latest plan. */
+      kind: 'raw.strip'
+      sessionId: string
+      output: LumaRawWindowRect
+      index: number
+    }
 
 export type FinishedFrame = {
   jpeg: Uint8Array
@@ -92,6 +110,8 @@ export type WorkerResults = {
   'raw.probe': LumaRawExportCapability
   'raw.call': unknown
   'raw.close': null
+  'raw.strips': null
+  'raw.strip': PreparedExportStrip
 }
 
 export type WorkerJobKind = WorkerJob['kind']
