@@ -404,9 +404,9 @@ function runWithSession(
   })
 }
 
-describeWithFixture('runFullResolutionExport on RAW workers', () => {
+describeWithFixture('runFullResolutionExport on worker threads', () => {
   it.each([false, true])(
-    'writes the bytes one session writes (HDR %s)',
+    'writes the bytes this thread writes alone (HDR %s)',
     async (hdr) => {
       const runtime = createLmfgRuntime({ memoryProfile: 'desktop' })
       try {
@@ -414,35 +414,41 @@ describeWithFixture('runFullResolutionExport on RAW workers', () => {
           null,
         )
         const source = await loadSourceFile(FIXTURE_PATH, '/')
-        const exportOn = async (cores: number) => {
+        const exportOn = async (on: LmfgRuntime, cores: number | null) => {
           // `auto` keeps one of the cores free.
-          vi.mocked(availableParallelism).mockReturnValueOnce(cores)
+          if (cores !== null)
+            vi.mocked(availableParallelism).mockReturnValueOnce(cores)
           const result = await runFullResolutionExport({
-            runtime,
+            runtime: on,
             source,
             params: parseRenderParams({ exposure_ev: 0.3, contrast: 12 }),
             lut: null,
             exposure: null,
             quality: 90,
-            outputPath: join(dir, 'exports', `on-${cores}.jpg`),
+            outputPath: join(dir, 'exports', `on-${cores ?? 'this'}.jpg`),
             hdr,
           })
           await result.discard()
           return result
         }
 
-        const oneSession = await exportOn(2)
-        const workers = await exportOn(5)
+        const alone = await exportOn({ ...runtime, workers: null }, null)
+        const oneSession = await exportOn(runtime, 2)
+        const workers = await exportOn(runtime, 5)
 
+        expect(alone.policy.concurrency).toBe(1)
         expect(oneSession.policy.concurrency).toBe(1)
         expect(workers.policy.concurrency).toBe(4)
         expect(workers.hdrGainMap).toBe(hdr)
-        expect(workers.byteLength).toBe(oneSession.byteLength)
-        expect(workers.sha256).toBe(oneSession.sha256)
+        for (const threaded of [oneSession, workers]) {
+          expect(threaded.byteLength).toBe(alone.byteLength)
+          expect(threaded.sha256).toBe(alone.sha256)
+        }
       } finally {
         runtime.dispose()
       }
     },
+    120_000,
   )
 })
 

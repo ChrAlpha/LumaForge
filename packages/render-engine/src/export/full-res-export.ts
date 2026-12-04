@@ -143,7 +143,9 @@ export type RunFullResolutionJpegExportInput = {
    * the primary image, plus the gain map to the graph's HDR rendition. A
    * graph without one (a LUT look) is refused before any read. The gain map
    * is encoded through `sink` (the WASM encoder by default) and handed to
-   * the primary sink when it closes.
+   * the primary sink when it closes. Each chunk's gain map rows are written
+   * beside its primary rows, so a sink that encodes on another thread works
+   * while the primary encodes.
    */
   hdrGainMap?: { sink?: JpegRowSink }
 } & (
@@ -268,6 +270,28 @@ function createGainMapWriter(
     quality: HDR_GAIN_MAP_JPEG_QUALITY_PERCENT / 100,
     sink: input.hdrGainMap.sink ?? createWasmJpegRowSink(),
   })
+}
+
+/**
+ * Writes one chunk's primary and gain map rows at once, the gain map first:
+ * a gain map sink that encodes on a thread of its own works while the
+ * primary encodes. Both writes settle before a failure is thrown, the
+ * primary's first, so the attempt never aborts a writer mid-write.
+ */
+async function writePrimaryAndGainMap(
+  writer: JpegRowWriter,
+  gainMapWriter: JpegRowWriter,
+  rowChunk: PreparedExportStrip['rows'][number],
+) {
+  if (!rowChunk.gainMap) throw new Error('HDR_GAIN_MAP_ROWS_MISSING')
+  const gainMap = gainMapWriter.writeRows(rowChunk.gainMap, rowChunk.rowCount)
+  const primary = writer.writeRows(rowChunk.bytes, rowChunk.rowCount)
+  const [primaryWrite, gainMapWrite] = await Promise.allSettled([
+    primary,
+    gainMap,
+  ])
+  if (primaryWrite.status === 'rejected') throw primaryWrite.reason
+  if (gainMapWrite.status === 'rejected') throw gainMapWrite.reason
 }
 
 async function outputBytes(output: ExportOutputResult) {
@@ -704,11 +728,10 @@ export async function runFullResolutionJpegExport(
           let jpegWriteMs = 0
           for (const rowChunk of prepared.rows) {
             const jpegStart = nowMs()
-            await writer!.writeRows(rowChunk.bytes, rowChunk.rowCount)
             if (gainMapWriter) {
-              if (!rowChunk.gainMap)
-                throw new Error('HDR_GAIN_MAP_ROWS_MISSING')
-              await gainMapWriter.writeRows(rowChunk.gainMap, rowChunk.rowCount)
+              await writePrimaryAndGainMap(writer!, gainMapWriter, rowChunk)
+            } else {
+              await writer!.writeRows(rowChunk.bytes, rowChunk.rowCount)
             }
             jpegWriteMs += nowMs() - jpegStart
           }

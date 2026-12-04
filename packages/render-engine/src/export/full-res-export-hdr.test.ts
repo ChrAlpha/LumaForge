@@ -167,6 +167,79 @@ describe('runFullResolutionJpegExport with a gain map', () => {
     ).rejects.toThrow('FULL_RES_EXPORT_GAIN_MAP_SINK_UNSUPPORTED')
   })
 
+  it('encodes each chunk of the gain map while its primary rows encode', async () => {
+    const size = 70
+    let pendingGainMapWrites = 0
+    const gainMapPendingAtPrimary: number[] = []
+    const gainMap = collectingGainMapSink()
+    const sink: JpegRowSink = {
+      createSession(input) {
+        const session = gainMap.sink.createSession(input)
+        return {
+          ...session,
+          async writeRows(bytes, rowCount) {
+            pendingGainMapWrites += 1
+            // A thread of its own answers after this one moves on.
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            await session.writeRows(bytes, rowCount)
+            pendingGainMapWrites -= 1
+          },
+        }
+      },
+    }
+    const hdr = collectingWriter()
+    hdr.writer.writeRows.mockImplementation(async (bytes: Uint8Array) => {
+      gainMapPendingAtPrimary.push(pendingGainMapWrites)
+      hdr.rows.push(new Uint8Array(bytes))
+    })
+
+    await runFullResolutionJpegExport({
+      ...exportInput(size, graph),
+      writerFactory: () => hdr.writer,
+      hdrGainMap: { sink },
+    })
+
+    expect(gainMapPendingAtPrimary.length).toBeGreaterThan(1)
+    expect(gainMapPendingAtPrimary.every((pending) => pending === 1)).toBe(true)
+    expect(concatByteRows(gainMap.rows)).toHaveLength(
+      concatByteRows(hdr.rows).length,
+    )
+  })
+
+  it('lets the primary write settle before a gain map failure aborts it', async () => {
+    const events: string[] = []
+    const gainMapFailure = new Error('GAIN_MAP_WRITE_FAILED')
+    const gainMap = collectingGainMapSink()
+    const sink: JpegRowSink = {
+      createSession(input) {
+        return {
+          ...gainMap.sink.createSession(input),
+          writeRows: async () => {
+            throw gainMapFailure
+          },
+        }
+      },
+    }
+    const hdr = collectingWriter()
+    hdr.writer.writeRows.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      events.push('primary written')
+    })
+    hdr.writer.abort.mockImplementation(async () => {
+      events.push('primary aborted')
+    })
+
+    await expect(
+      runFullResolutionJpegExport({
+        ...exportInput(8, graph),
+        writerFactory: () => hdr.writer,
+        hdrGainMap: { sink },
+      }),
+    ).rejects.toBe(gainMapFailure)
+    expect(events).toEqual(['primary written', 'primary aborted'])
+    expect(gainMap.aborts).toHaveBeenCalledTimes(1)
+  })
+
   it('aborts the gain map writer when the export fails', async () => {
     const gainMap = collectingGainMapSink()
     const input = exportInput(8, graph)

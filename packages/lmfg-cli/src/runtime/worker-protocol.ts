@@ -94,6 +94,16 @@ export type WorkerJob =
       output: LumaRawWindowRect
       index: number
     }
+  | {
+      /** Open a JPEG session, which encodes the rows sent to it. */
+      kind: 'jpeg.open'
+      width: number
+      height: number
+      quality: number
+    }
+  | { kind: 'jpeg.rows'; session: number; rows: Uint8Array; rowCount: number }
+  | { kind: 'jpeg.close'; session: number }
+  | { kind: 'jpeg.abort'; session: number }
 
 export type FinishedFrame = {
   jpeg: Uint8Array
@@ -112,6 +122,10 @@ export type WorkerResults = {
   'raw.close': null
   'raw.strips': null
   'raw.strip': PreparedExportStrip
+  'jpeg.open': number
+  'jpeg.rows': null
+  'jpeg.close': Uint8Array
+  'jpeg.abort': null
 }
 
 export type WorkerJobKind = WorkerJob['kind']

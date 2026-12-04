@@ -15,6 +15,7 @@ import type {
   ExportGeometry,
   ExportStripPreparers,
   FullResolutionExportProgress,
+  JpegRowSink,
 } from '@lumaforge/render-engine/export'
 import {
   assessProcessedExport,
@@ -42,6 +43,7 @@ import type { LmfgRuntime } from '../runtime/node-runtime'
 import type { RawWorker } from '../runtime/raw-worker'
 import { startRawWorker } from '../runtime/raw-worker'
 import type { LoadedSource } from '../runtime/source-loader'
+import { startLmfgWorker } from '../runtime/worker-client'
 import type { RenderParams } from '../schemas/params'
 import type { ExportResult, SessionRecord } from '../schemas/results'
 import { writeJsonAtomic } from '../workspace/atomic-fs'
@@ -56,6 +58,7 @@ import {
 import {
   createFileJpegRowSink,
   createMemoryJpegRowSink,
+  createWorkerJpegRowSink,
 } from './jpeg-file-sink'
 import {
   buildRenderManifest,
@@ -358,6 +361,25 @@ async function openExportReader(
   }
 }
 
+/**
+ * The sink a gain-map export encodes its gain map through: a worker thread of
+ * its own when there are worker threads, where it encodes beside the primary
+ * this thread encodes, and this thread otherwise.
+ */
+function startGainMapSink(runtime: LmfgRuntime): {
+  sink: JpegRowSink
+  dispose: () => void
+} {
+  if (!runtime.workers) {
+    return { sink: createMemoryJpegRowSink(), dispose: () => undefined }
+  }
+  const worker = startLmfgWorker(runtime.workers.script)
+  return {
+    sink: createWorkerJpegRowSink(worker),
+    dispose: () => void worker.terminate(),
+  }
+}
+
 export async function runFullResolutionExport(
   input: ExportRunInput,
 ): Promise<ExportRunResult> {
@@ -367,7 +389,9 @@ export async function runFullResolutionExport(
   if (hdrGainMap) requireHdrRendition(input.lut)
   const raw = await input.runtime.raw()
   const reader = await openExportReader(input, raw)
+  let gainMapSink: ReturnType<typeof startGainMapSink> | null = null
   try {
+    if (hdrGainMap) gainMapSink = startGainMapSink(input.runtime)
     // The capability is probed while the exposure resolves; on RAW workers
     // the two run at once. An exposure failure is reported first.
     const probing = reader.probeExportCapability(input.signal)
@@ -410,9 +434,7 @@ export async function runFullResolutionExport(
         quality: percentToQuality(input.quality),
         preferredRows: policy.row_slice,
         ...(input.geometry ? { geometry: input.geometry } : {}),
-        ...(hdrGainMap
-          ? { hdrGainMap: { sink: createMemoryJpegRowSink() } }
-          : {}),
+        ...(gainMapSink ? { hdrGainMap: { sink: gainMapSink.sink } } : {}),
         jpegSink: sink,
         signal: input.signal,
         onProgress: (progress) => {
@@ -458,6 +480,7 @@ export async function runFullResolutionExport(
     }
   } finally {
     reader.dispose()
+    gainMapSink?.dispose()
   }
 }
 

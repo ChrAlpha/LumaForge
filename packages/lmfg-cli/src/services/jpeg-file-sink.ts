@@ -3,8 +3,10 @@ import { basename } from 'node:path'
 import type { LumaJpegNodeRuntime } from '@lumaforge/luma-jpeg-runtime/node'
 import { createLumaJpegRuntimeForNode } from '@lumaforge/luma-jpeg-runtime/node'
 import type {
+  BytesOutputResult,
   JpegExportMetadata,
   JpegRowSink,
+  JpegRowSinkSession,
 } from '@lumaforge/render-engine/export'
 import { createBytesOutputResult } from '@lumaforge/render-engine/export'
 
@@ -14,6 +16,7 @@ import {
   cleanupFailuresOf,
   withCleanupFailures,
 } from '../protocol/errors'
+import type { LmfgWorker } from '../runtime/worker-client'
 import type { StreamedJpegFile } from './jpeg-file-writer'
 import { createStreamingJpegFileWriter } from './jpeg-file-writer'
 
@@ -142,13 +145,23 @@ export function createFileJpegRowSink(input: {
   }
 }
 
+/** A row sink whose sessions close to the JPEG's bytes. */
+type MemoryJpegRowSink = {
+  createSession: (...input: Parameters<JpegRowSink['createSession']>) => Omit<
+    JpegRowSinkSession,
+    'close'
+  > & {
+    close: () => Promise<BytesOutputResult>
+  }
+}
+
 /**
  * Row sink that keeps one small JPEG in memory: the gain map image of a
  * gain-map export, which the engine hands to the file sink on close.
  */
 export function createMemoryJpegRowSink(
   createRuntime: typeof createLumaJpegRuntimeForNode = createLumaJpegRuntimeForNode,
-): JpegRowSink {
+): MemoryJpegRowSink {
   return {
     createSession({ width, height, quality }) {
       let runtime: LumaJpegNodeRuntime | null = null
@@ -190,6 +203,48 @@ export function createMemoryJpegRowSink(
           return createBytesOutputResult({ filename: 'gain-map.jpg', bytes })
         },
         abort: abortSession,
+      }
+    },
+  }
+}
+
+/**
+ * The memory sink with each session on `worker`, which runs the memory
+ * sink's own sessions: the rows encode there while this thread works, and
+ * the JPEG comes back on close. A session takes the buffer of rows that span
+ * it whole and copies other rows.
+ */
+export function createWorkerJpegRowSink(worker: LmfgWorker): JpegRowSink {
+  return {
+    createSession({ width, height, quality }) {
+      const opened = worker.run({ kind: 'jpeg.open', width, height, quality })
+      // A session that cannot open rejects the calls that need it.
+      opened.catch(() => undefined)
+      return {
+        async writeRows(rows, rowCount) {
+          const session = await opened
+          const owned =
+            rows.buffer instanceof ArrayBuffer &&
+            rows.byteOffset === 0 &&
+            rows.byteLength === rows.buffer.byteLength
+              ? rows
+              : rows.slice()
+          await worker.run(
+            { kind: 'jpeg.rows', session, rows: owned, rowCount },
+            [owned.buffer as ArrayBuffer],
+          )
+        },
+        async close() {
+          const session = await opened
+          const bytes = await worker.run({ kind: 'jpeg.close', session })
+          return createBytesOutputResult({ filename: 'gain-map.jpg', bytes })
+        },
+        async abort() {
+          // A session that never opened has nothing to release.
+          const session = await opened.catch(() => null)
+          if (session !== null)
+            await worker.run({ kind: 'jpeg.abort', session })
+        },
       }
     },
   }

@@ -1,6 +1,7 @@
 // An lmfg worker thread. It renders row bands of shared frames, encodes and
-// summarizes rendered frames, and hosts the sessions of a RAW runtime, whose
-// export strips it reads and colors, one job at a time. Each job runs the
+// summarizes rendered frames, hosts the sessions of a RAW runtime, whose
+// export strips it reads and colors, and encodes the JPEG sessions it is
+// sent rows for (an export's gain map), one job at a time. Each job runs the
 // code the main thread runs without workers, so outputs stay byte-identical
 // whichever thread produced them.
 
@@ -17,6 +18,7 @@ import type {
 } from '../runtime/worker-protocol'
 import { serializeError } from '../runtime/worker-protocol'
 import { finishFrame, renderBand } from '../services/candidate-pool'
+import { createJpegJobHost } from './jpeg-jobs'
 import type { JobOutcome } from './raw-jobs'
 import { createRawJobHost } from './raw-jobs'
 
@@ -29,6 +31,7 @@ let jpeg: Promise<LumaJpegNodeRuntime> | null = null
 const runRawJob = createRawJobHost((memoryProfile) =>
   createLumaRawRuntimeForNode({ memoryProfile }),
 )
+const runJpegJob = createJpegJobHost()
 
 async function runJob(job: WorkerJob): Promise<JobOutcome> {
   switch (job.kind) {
@@ -51,6 +54,11 @@ async function runJob(job: WorkerJob): Promise<JobOutcome> {
         transfer.push(finished.summary.tile.rgba.buffer as ArrayBuffer)
       return { result: finished, transfer }
     }
+    case 'jpeg.open':
+    case 'jpeg.rows':
+    case 'jpeg.close':
+    case 'jpeg.abort':
+      return runJpegJob(job)
     default:
       return runRawJob(job)
   }

@@ -211,6 +211,14 @@ predates this file.
   each tile row in one move (a 4x3 sheet of 512x341 tiles: 12 ms before,
   2.5 ms after), and `renderCpuPreviewFrame` writes each RGBA pixel as one
   word. Their pixels are unchanged.
+- `runFullResolutionJpegExport` writes each chunk's gain map rows beside its
+  primary rows, the gain map's first, and waits for both, so a gain map sink
+  that encodes on another thread works while the primary encodes: the
+  browser's WASM sinks each encode on a worker of their own, and `lmfg`
+  encodes its gain map on a worker thread. Both writes settle before a
+  failure aborts the writers. The bytes are unchanged (Node 26, 16
+  threads, a 12 MP `lmfg render export --hdr`: export 0.98 s before, 0.85 s
+  after).
 
 ## 0.2.0 - 2026-10-12
 
