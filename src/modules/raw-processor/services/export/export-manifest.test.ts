@@ -427,7 +427,11 @@ describe('buildManifestForExportResult current record', () => {
     const answered = testActiveLook({ table, source: LOOK_SOURCE })
     if (answered.state.kind !== 'look') throw new Error('Expected a look')
     const { record } = answered.state
-    const scans = vi.spyOn(Float32Array.prototype, Symbol.iterator)
+    // A table digest reads the table's bytes through one view of its buffer.
+    const typedArray = Object.getPrototypeOf(Float32Array.prototype) as {
+      byteOffset: number
+    }
+    const scans = vi.spyOn(typedArray, 'byteOffset', 'get')
     const tableScans = () =>
       scans.mock.contexts.filter(
         (view) =>

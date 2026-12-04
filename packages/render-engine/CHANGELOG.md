@@ -198,6 +198,11 @@ predates this file.
   dividing per sample, and the frame digest is WebCrypto's where the
   platform has it (Node 26, a 1000x600 frame: decode 48 ms before, 24 ms
   after).
+- `lookIdentity`, and so `describeColorGraph`, `captureRenderGraph` and
+  `IdentifiedLook`, digests a table look's samples straight from the
+  table's own bytes on a little-endian host instead of re-encoding each
+  float32 first. The digest is unchanged (Node 26, a 65³ table: 20.1 ms
+  before, 13.3 ms after; 33³: 2.9 ms before, 1.8 ms after).
 - `composeContactSheet` fills its background a word at a time and copies
   each tile row in one move (a 4x3 sheet of 512x341 tiles: 12 ms before,
   2.5 ms after), and `renderCpuPreviewFrame` writes each RGBA pixel as one

@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
+
 import {
   createTableLook,
   generateIdentityLUT,
@@ -45,6 +47,36 @@ const cases = [
       'b46e7b8badc3932f74ab8e83c714d667aaaf1990688d12f0f1c9d8a34756262e',
   },
 ] as const
+
+it('digests a table view by its float32-le samples, signed zero and subnormals included', () => {
+  const created = createTableLook(generateIdentityLUT(2), {
+    role: 'display-look',
+    inputProfile: 'display-srgb',
+  })
+  if (!created.ok) throw new Error(created.issues[0].message)
+  const specials = [-0, 1e-45, -1.1754942e-38, 3.4028235e38, -1, 0.1, 0]
+  // A view into a larger buffer, as a caller's table may be.
+  const data = new Float32Array(2 ** 3 * 3 + 5).subarray(5)
+  for (let i = 0; i < data.length; i += 1) {
+    data[i] = specials[i % specials.length]!
+  }
+  const encoded = new DataView(new ArrayBuffer(data.length * 4))
+  for (let i = 0; i < data.length; i += 1) {
+    encoded.setFloat32(i * 4, data[i]!, true)
+  }
+
+  const record = lookIdentity({
+    ...created.look,
+    operator: { ...created.look.operator, data },
+  })
+
+  expect(record.operator).toMatchObject({
+    data_length: 24,
+    data_sha256: createHash('sha256')
+      .update(new Uint8Array(encoded.buffer))
+      .digest('hex'),
+  })
+})
 
 it.each(cases)(
   'reconstructs the $name golden from its descriptor',

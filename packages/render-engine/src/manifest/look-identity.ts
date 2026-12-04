@@ -36,8 +36,20 @@ export interface LookIdentityRecord {
   readonly operator: LookIdentityOperator
 }
 
-/** Hash the LUT in float32-le order with a bounded encoding buffer. */
+/** A Float32Array's own bytes are its float32-le encoding on this host. */
+const LITTLE_ENDIAN = new Uint8Array(Float32Array.of(1).buffer)[3] === 0x3F
+
+/**
+ * Hash the LUT in float32-le order: its own bytes on a little-endian host,
+ * which hold each finite sample exactly as the encoder writes it, and a
+ * bounded encoding buffer elsewhere.
+ */
 function lutTableSha256(data: Float32Array): string {
+  if (LITTLE_ENDIAN) {
+    return sha256Hex(
+      new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+    )
+  }
   const hash = createStreamingSha256()
   const bytes = new Uint8Array(Math.min(data.byteLength, 16 * 1024))
   const view = new DataView(bytes.buffer)
