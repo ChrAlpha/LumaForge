@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { linearProPhotoToOklab } from './oklab'
 import {
-  applyUserSaturationTo,
+  applyUserSaturationRow,
   normalizeSaturationParams,
   USER_SATURATION_MAX,
   USER_SATURATION_MIN,
@@ -65,7 +65,7 @@ function applyAndRead(
   vibrance: number,
 ): { r: number; g: number; b: number } {
   const buf = new Float32Array([r, g, b])
-  applyUserSaturationTo(buf, 0, saturation, vibrance)
+  applyUserSaturationRow(buf, 3, saturation, vibrance)
   return { r: buf[0], g: buf[1], b: buf[2] }
 }
 
@@ -83,13 +83,13 @@ function oklabHueDeg(r: number, g: number, b: number): number {
   return (Math.atan2(lab[2], lab[1]) * 180) / Math.PI
 }
 
-describe('applyUserSaturationTo', () => {
+describe('applyUserSaturationRow', () => {
   it('identity: S=0 V=0 returns exact input', () => {
     const buf = new Float32Array([0.3, 0.18, 0.05])
     const r0 = buf[0]
     const g0 = buf[1]
     const b0 = buf[2]
-    applyUserSaturationTo(buf, 0, 0, 0)
+    applyUserSaturationRow(buf, 3, 0, 0)
     expect(buf[0]).toBe(r0)
     expect(buf[1]).toBe(g0)
     expect(buf[2]).toBe(b0)

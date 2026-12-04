@@ -6,6 +6,15 @@ export function mix(a: number, b: number, t: number) {
   return a + (b - a) * t
 }
 
+/**
+ * `Math.round` for a value in [0, 2^52) or NaN, without its branch: adding
+ * the double just below one half rounds into the next integer exactly when
+ * the value's fraction is at least one half.
+ */
+export function roundNonNegative(value: number) {
+  return Math.floor(value + 0.49999999999999994)
+}
+
 export function sampleLutTrilinear(
   data: Float32Array,
   size: number,

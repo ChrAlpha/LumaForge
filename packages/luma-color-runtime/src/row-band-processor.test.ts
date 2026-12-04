@@ -175,6 +175,38 @@ describe('createRowBandProcessor', () => {
     ).toEqual(rgb8.processUint16Rows(codes, 1))
   })
 
+  it('rounds the clamped signal to RGB8 at every code, black through past white', () => {
+    // Grays every 128 float32 steps from below the first code to twice
+    // white, so each code boundary has inputs on both sides of it, plus
+    // values outside the curve.
+    const step = new Float32Array(1)
+    const stepBits = new Uint32Array(step.buffer)
+    step[0] = 2 ** -16
+    const first = stepBits[0]
+    step[0] = 2
+    const ramp = Math.ceil((stepBits[0] - first) / 128)
+    const linear = new Float32Array((ramp + 6) * 3)
+    for (let pixel = 0; pixel < ramp; pixel += 1) {
+      stepBits[0] = first + pixel * 128
+      linear.fill(step[0], pixel * 3, pixel * 3 + 3)
+    }
+    linear.set(
+      [-1, -0, 0, Number.NaN, Infinity, 1e30].flatMap((v) => [v, v, v]),
+      ramp * 3,
+    )
+    const settings = { width: ramp + 6, rowBandRows: 1, graph: noLutGraph }
+    const expected = Uint8Array.from(
+      createRowBandProcessor({
+        ...settings,
+        output: 'srgb-f64',
+      }).processFloatRows(linear, 1),
+      (value) => Math.round(value * 255),
+    )
+    const rgb8 = createRowBandProcessor(settings).processFloatRows(linear, 1)
+    const mismatch = expected.findIndex((code, index) => code !== rgb8[index])
+    expect(mismatch, `input ${linear[mismatch]}`).toBe(-1)
+  })
+
   it('changes no-lut output when user exposure changes', () => {
     const processor = createRowBandProcessor({
       width: 1,

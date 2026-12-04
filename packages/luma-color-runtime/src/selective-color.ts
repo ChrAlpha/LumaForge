@@ -6,14 +6,7 @@ import {
 } from './oklab'
 
 export type HSLBandId =
-  | 'red'
-  | 'orange'
-  | 'yellow'
-  | 'green'
-  | 'aqua'
-  | 'blue'
-  | 'purple'
-  | 'magenta'
+  'red' | 'orange' | 'yellow' | 'green' | 'aqua' | 'blue' | 'purple' | 'magenta'
 
 /** The HSL bands in hue-wheel order, starting at red. */
 export const HSL_BAND_IDS = Object.freeze([
@@ -315,8 +308,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 export function resolveSelectiveColorParams(
   params:
-    | Partial<LumaColorSelectiveColorParams>
-    | LumaColorSelectiveColorParams,
+    Partial<LumaColorSelectiveColorParams> | LumaColorSelectiveColorParams,
   outBuffer?: Float32Array,
 ): { step: UserSelectiveColorGraphStep; prepared: PreparedSelectiveColorLut } {
   const bands = normalizeSelectiveColorParams(params)
@@ -395,6 +387,7 @@ export function applySelectiveColorRow(
   }
   const buffer = prepared.buffer
   const lutSize = LUT_SIZE
+  const denom = chromaClampHigh - chromaClampLow
   const lab = new Float32Array(3)
   const labShifted = new Float32Array(3)
   const rgbScratch = new Float32Array(3)
@@ -423,7 +416,6 @@ export function applySelectiveColorRow(
     const satMul = oneMinusT * buffer[base0 + 1] + t * buffer[base1 + 1]
     const lightAdd = oneMinusT * buffer[base0 + 2] + t * buffer[base1 + 2]
 
-    const denom = chromaClampHigh - chromaClampLow
     let strength: number
     if (denom <= 0) {
       strength = C < chromaClampLow ? 0 : 1
@@ -436,8 +428,9 @@ export function applySelectiveColorRow(
     const delta = strength * hueShift
     const scale = 1 + strength * (satMul - 1)
     const addL = strength * lightAdd
-    const cosD = Math.cos(delta)
-    const sinD = Math.sin(delta)
+    // cos(±0) is 1 and sin(±0) is ±0 exactly, so an unrotated pixel skips both.
+    const cosD = delta === 0 ? 1 : Math.cos(delta)
+    const sinD = delta === 0 ? delta : Math.sin(delta)
     labShifted[0] = L + addL
     labShifted[1] = (a * cosD - b * sinD) * scale
     labShifted[2] = (a * sinD + b * cosD) * scale

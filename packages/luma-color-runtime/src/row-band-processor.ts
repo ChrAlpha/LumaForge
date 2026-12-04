@@ -23,10 +23,10 @@ import {
 import { isHdrTransfer } from './log-encoding'
 import { writeBaseDisplayLinear } from './look'
 import { compressLutInputToDomain } from './lut-domain'
-import { clamp01, mix, sampleLutTrilinear } from './lut3d'
+import { clamp01, mix, roundNonNegative, sampleLutTrilinear } from './lut3d'
 import { getGamutMatrix } from './matrix'
 import { getTransferFunction } from './registry'
-import { applyUserSaturationTo } from './saturation'
+import { applyUserSaturationRow } from './saturation'
 import {
   applySelectiveColorRow,
   isSelectiveColorNeutral,
@@ -50,6 +50,79 @@ function linearToSrgb(linear: number) {
   return clamped <= 0.0031308
     ? clamped * 12.92
     : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055
+}
+
+/** The RGB8 code of linear display light. */
+function srgbCode(linear: number) {
+  return Math.round(255 * clamp01(linearToSrgb(linear)))
+}
+
+type SrgbCoder = (linear: number) => number
+
+let srgbCoder: SrgbCoder | undefined
+
+/** `srgbCode`, from a table when this engine's arithmetic allows one. */
+function resolveSrgbCoder(): SrgbCoder {
+  srgbCoder ??= buildSrgbCodeTable() ?? srgbCode
+  return srgbCoder
+}
+
+const SRGB_CODE_BUCKETS = 4096
+const SRGB_CODE_CHECKED_NEIGHBORS = 64
+
+/**
+ * Looks `srgbCode` up from the least input of each code. The code never
+ * falls as its input rises: the sRGB curve rises, and `Math.pow` stays within
+ * an ulp of it, so its rounding can only reorder inputs a few ulps apart.
+ * Bisection with `srgbCode` itself finds each least input, and the table is
+ * kept only if the 64 inputs on either side of every one of them fall on its
+ * side; farther out the curve has risen past what the rounding can undo.
+ */
+function buildSrgbCodeTable(): SrgbCoder | null {
+  if (srgbCode(0) !== 0 || srgbCode(1) !== 255) return null
+  // leastInput[code] is the least input whose code is at least `code`.
+  const leastInput = new Float64Array(257)
+  leastInput[256] = Infinity
+  for (let code = 1; code <= 255; code++) {
+    let below = leastInput[code - 1]
+    let atOrAbove = 1
+    if (srgbCode(below) >= code) atOrAbove = below
+    for (;;) {
+      const middle = below + (atOrAbove - below) / 2
+      if (middle === below || middle === atOrAbove) break
+      if (srgbCode(middle) >= code) atOrAbove = middle
+      else below = middle
+    }
+    leastInput[code] = atOrAbove
+  }
+
+  const bits = new Float64Array(1)
+  const word = new BigUint64Array(bits.buffer)
+  for (let code = 1; code <= 255; code++) {
+    bits[0] = leastInput[code]
+    for (let step = 0; step <= SRGB_CODE_CHECKED_NEIGHBORS; step++) {
+      if (srgbCode(bits[0]) < code) return null
+      word[0] += 1n
+    }
+    bits[0] = leastInput[code]
+    for (let step = 0; step < SRGB_CODE_CHECKED_NEIGHBORS; step++) {
+      word[0] -= 1n
+      if (srgbCode(bits[0]) >= code) return null
+    }
+  }
+
+  const bucketCode = new Uint8Array(SRGB_CODE_BUCKETS)
+  for (let bucket = 0, code = 0; bucket < SRGB_CODE_BUCKETS; bucket++) {
+    while (bucket / SRGB_CODE_BUCKETS >= leastInput[code + 1]) code++
+    bucketCode[bucket] = code
+  }
+  return (linear) => {
+    if (!(linear > 0)) return 0
+    if (linear >= 1) return 255
+    let code = bucketCode[(linear * SRGB_CODE_BUCKETS) | 0]
+    while (linear >= leastInput[code + 1]) code++
+    return code
+  }
 }
 
 const LEGAL_RANGE_SCALE = (940 - 64) / 1023
@@ -119,62 +192,12 @@ function getUserExposureMultiplier(step: StepOfKind<'user-exposure'>) {
 
 type MutableRgb = [number, number, number]
 
-function applyUserContrastScalarTo(
-  r: number,
-  g: number,
-  b: number,
-  step: StepOfKind<'user-contrast'>,
-  out: MutableRgb,
-) {
-  if (step.amount === 0) {
-    out[0] = r
-    out[1] = g
-    out[2] = b
-    return out
-  }
-
-  const positiveR = Math.max(r, 0)
-  const positiveG = Math.max(g, 0)
-  const positiveB = Math.max(b, 0)
-  const y =
-    step.luminanceCoefficients[0] * positiveR +
-    step.luminanceCoefficients[1] * positiveG +
-    step.luminanceCoefficients[2] * positiveB
-  const scale = contrastScaleFromLuminance(y, step.factor, step.pivot)
-  out[0] = positiveR * scale
-  out[1] = positiveG * scale
-  out[2] = positiveB * scale
-  return out
-}
-
-function applyUserRegionalToneScalarTo(
-  r: number,
-  g: number,
-  b: number,
-  step: StepOfKind<'user-regional-tone'>,
-  out: MutableRgb,
-) {
-  if (!hasRegionalTone(step)) {
-    out[0] = r
-    out[1] = g
-    out[2] = b
-    return out
-  }
-
-  const positiveR = Math.max(r, 0)
-  const positiveG = Math.max(g, 0)
-  const positiveB = Math.max(b, 0)
-  const y =
-    step.luminanceCoefficients[0] * positiveR +
-    step.luminanceCoefficients[1] * positiveG +
-    step.luminanceCoefficients[2] * positiveB
-  const scale = regionalToneScaleFromLuminance(y, step)
-
-  out[0] = positiveR * scale
-  out[1] = positiveG * scale
-  out[2] = positiveB * scale
-  return out
-}
+/**
+ * The channels (256 pixels) the color stage renders through its scratch rows
+ * at once: each pass over a block stays small enough to compile without
+ * boxing its numbers.
+ */
+const BLOCK_LENGTH = 256 * CHANNELS_PER_PIXEL
 
 /** Applies a step in place to the first `length` values of `sceneScratch`. */
 type SceneScratchStep = (sceneScratch: Float32Array, length: number) => void
@@ -202,166 +225,224 @@ function compileSelectiveColor(
 }
 
 /**
+ * The RAW render exposure, color balance, exposure, contrast and regional
+ * tone, from the linear input to `sceneScratch`. Each pixel stays in double
+ * precision until it is stored.
+ */
+function compileToneStage(
+  steps: PlainSteps | LutSteps | HdrLutSteps,
+): (linear: Float32Array, sceneScratch: Float32Array) => void {
+  const rawRenderExposureMultiplier = getRawRenderExposureMultiplier(steps[1])
+  const [gainR, gainG, gainB] = getUserColorBalanceGain(steps[2])
+  const exposureMultiplier = getUserExposureMultiplier(steps[3])
+  const contrastStep = steps[4]
+  const regionalToneStep = steps[5]
+  const contrast = contrastStep.amount !== 0
+  const regionalTone = hasRegionalTone(regionalToneStep)
+  if (
+    rawRenderExposureMultiplier === 1 &&
+    exposureMultiplier === 1 &&
+    gainR === 1 &&
+    gainG === 1 &&
+    gainB === 1 &&
+    !contrast &&
+    !regionalTone
+  ) {
+    return (linear, sceneScratch) => sceneScratch.set(linear)
+  }
+
+  const { factor, pivot } = contrastStep
+  const [contrastWeightR, contrastWeightG, contrastWeightB] =
+    contrastStep.luminanceCoefficients
+  const [regionalWeightR, regionalWeightG, regionalWeightB] =
+    regionalToneStep.luminanceCoefficients
+
+  return (linear, sceneScratch) => {
+    const length = linear.length
+    for (let index = 0; index < length; index += 3) {
+      let r =
+        (linear[index] ?? 0) *
+        rawRenderExposureMultiplier *
+        gainR *
+        exposureMultiplier
+      let g =
+        (linear[index + 1] ?? 0) *
+        rawRenderExposureMultiplier *
+        gainG *
+        exposureMultiplier
+      let b =
+        (linear[index + 2] ?? 0) *
+        rawRenderExposureMultiplier *
+        gainB *
+        exposureMultiplier
+      if (contrast) {
+        const positiveR = Math.max(r, 0)
+        const positiveG = Math.max(g, 0)
+        const positiveB = Math.max(b, 0)
+        const scale = contrastScaleFromLuminance(
+          contrastWeightR * positiveR +
+            contrastWeightG * positiveG +
+            contrastWeightB * positiveB,
+          factor,
+          pivot,
+        )
+        r = positiveR * scale
+        g = positiveG * scale
+        b = positiveB * scale
+      }
+      if (regionalTone) {
+        const positiveR = Math.max(r, 0)
+        const positiveG = Math.max(g, 0)
+        const positiveB = Math.max(b, 0)
+        const scale = regionalToneScaleFromLuminance(
+          regionalWeightR * positiveR +
+            regionalWeightG * positiveG +
+            regionalWeightB * positiveB,
+          regionalToneStep,
+        )
+        r = positiveR * scale
+        g = positiveG * scale
+        b = positiveB * scale
+      }
+      sceneScratch[index] = r
+      sceneScratch[index + 1] = g
+      sceneScratch[index + 2] = b
+    }
+  }
+}
+
+/**
  * The scene steps both graphs share, from the RAW render exposure through
  * selective color, written to `sceneScratch` in linear ProPhoto.
  */
 function compileSceneStage(
   steps: PlainSteps | LutSteps | HdrLutSteps,
 ): (linear: Float32Array, sceneScratch: Float32Array) => void {
-  const rawRenderExposureMultiplier = getRawRenderExposureMultiplier(steps[1])
-  const colorBalanceGain = getUserColorBalanceGain(steps[2])
-  const exposureMultiplier = getUserExposureMultiplier(steps[3])
-  const contrastStep = steps[4]
-  const regionalToneStep = steps[5]
-  const saturationStep = steps[6]
-  const isSatIdentity =
-    saturationStep.saturation === 0 && saturationStep.vibrance === 0
-  const neutralExposureBalanceAndTone =
-    rawRenderExposureMultiplier === 1 &&
-    exposureMultiplier === 1 &&
-    colorBalanceGain.every((gain) => gain === 1) &&
-    contrastStep.amount === 0 &&
-    !hasRegionalTone(regionalToneStep)
+  const applyTone = compileToneStage(steps)
+  const { saturation, vibrance } = steps[6]
   const applySelectiveColor = compileSelectiveColor(steps[7])
-  const toneScratch: MutableRgb = [0, 0, 0]
 
   return (linear, sceneScratch) => {
-    const length = linear.length
-    if (neutralExposureBalanceAndTone) {
-      sceneScratch.set(linear)
-    } else {
-      for (let index = 0; index < length; index += 3) {
-        const baseR = (linear[index] ?? 0) * rawRenderExposureMultiplier
-        const baseG = (linear[index + 1] ?? 0) * rawRenderExposureMultiplier
-        const baseB = (linear[index + 2] ?? 0) * rawRenderExposureMultiplier
-        const exposedR = baseR * colorBalanceGain[0] * exposureMultiplier
-        const exposedG = baseG * colorBalanceGain[1] * exposureMultiplier
-        const exposedB = baseB * colorBalanceGain[2] * exposureMultiplier
-        const contrasted = applyUserContrastScalarTo(
-          exposedR,
-          exposedG,
-          exposedB,
-          contrastStep,
-          toneScratch,
-        )
-        const scene = applyUserRegionalToneScalarTo(
-          contrasted[0],
-          contrasted[1],
-          contrasted[2],
-          regionalToneStep,
-          toneScratch,
-        )
-        sceneScratch[index] = scene[0]
-        sceneScratch[index + 1] = scene[1]
-        sceneScratch[index + 2] = scene[2]
-      }
-    }
-
-    if (!isSatIdentity) {
-      for (let index = 0; index < length; index += 3) {
-        applyUserSaturationTo(
-          sceneScratch,
-          index,
-          saturationStep.saturation,
-          saturationStep.vibrance,
-        )
-      }
-    }
-
-    applySelectiveColor(sceneScratch, length)
+    applyTone(linear, sceneScratch)
+    applyUserSaturationRow(sceneScratch, linear.length, saturation, vibrance)
+    applySelectiveColor(sceneScratch, linear.length)
   }
 }
 
 type SdrBand = Uint8Array | Float64Array
 
-function setEncodedSrgb(
-  encoded: Float64Array,
-  offset: number,
-  red: number,
-  green: number,
-  blue: number,
-) {
-  encoded[offset] = clamp01(red)
-  encoded[offset + 1] = clamp01(green)
-  encoded[offset + 2] = clamp01(blue)
-}
-
-/** Write clamped, encoded sRGB for `length` channels starting at `start` in the scene. */
+/**
+ * Writes `length` channels (at most a block) of the graph's SDR output for
+ * the scene from `start` to `out` from `offset`.
+ */
 type RenderSdrBlock = (
   scene: Float32Array,
   start: number,
   length: number,
-  encoded: Float64Array,
+  out: Float64Array,
+  offset: number,
 ) => void
-type SdrGraphStages = {
-  prepareScene: ReturnType<typeof compileSceneStage>
+
+/**
+ * The graph's SDR output: linear display light for the output to encode as
+ * sRGB when it `writesDisplayLinear`, and otherwise encoded sRGB, clamped.
+ */
+type SdrRenderer = {
   renderBlock: RenderSdrBlock
+  writesDisplayLinear: boolean
+}
+type SdrGraphStages = SdrRenderer & {
+  prepareScene: ReturnType<typeof compileSceneStage>
 }
 
-/** RGB8 quantizes cache-sized blocks of the same signal the float output receives directly. */
+/** RGB8 quantizes each block of the same signal the float output receives directly. */
 function bindSdrOutput(
-  { prepareScene, renderBlock }: SdrGraphStages,
+  { prepareScene, renderBlock, writesDisplayLinear }: SdrGraphStages,
   output: SdrBand,
 ) {
   if (output instanceof Float64Array) {
     return (linear: Float32Array, scene: Float32Array) => {
       prepareScene(linear, scene)
-      renderBlock(scene, 0, linear.length, output)
+      for (let start = 0; start < linear.length; start += BLOCK_LENGTH) {
+        const end = Math.min(start + BLOCK_LENGTH, linear.length)
+        renderBlock(scene, start, end - start, output, start)
+        if (!writesDisplayLinear) continue
+        for (let index = start; index < end; index += 1) {
+          output[index] = clamp01(linearToSrgb(output[index]))
+        }
+      }
     }
   }
-  const block = new Float64Array(
-    Math.min(256 * CHANNELS_PER_PIXEL, output.length),
-  )
+  const block = new Float64Array(BLOCK_LENGTH)
+  if (writesDisplayLinear) {
+    const toCode = resolveSrgbCoder()
+    return (linear: Float32Array, scene: Float32Array) => {
+      prepareScene(linear, scene)
+      for (let start = 0; start < linear.length; start += BLOCK_LENGTH) {
+        const length = Math.min(BLOCK_LENGTH, linear.length - start)
+        renderBlock(scene, start, length, block, 0)
+        for (let i = 0; i < length; i += 1) output[start + i] = toCode(block[i])
+      }
+    }
+  }
   return (linear: Float32Array, scene: Float32Array) => {
     prepareScene(linear, scene)
-    for (let start = 0; start < linear.length; start += block.length) {
-      const length = Math.min(block.length, linear.length - start)
-      renderBlock(scene, start, length, block)
-      for (let i = 0; i < length; i += 3) {
-        const dest = start + i
-        output[dest] = Math.round(255 * block[i])
-        output[dest + 1] = Math.round(255 * block[i + 1])
-        output[dest + 2] = Math.round(255 * block[i + 2])
+    for (let start = 0; start < linear.length; start += BLOCK_LENGTH) {
+      const length = Math.min(BLOCK_LENGTH, linear.length - start)
+      renderBlock(scene, start, length, block, 0)
+      for (let i = 0; i < length; i += 1) {
+        output[start + i] = roundNonNegative(255 * block[i])
       }
     }
   }
 }
 
-function compilePlainSdr(): RenderSdrBlock {
-  const base: MutableRgb = [0, 0, 0]
-  return (sceneScratch, start, length, encoded) => {
-    for (let i = 0; i < length; i += 3) {
-      const index = start + i
-      const sceneR = sceneScratch[index]
-      const sceneG = sceneScratch[index + 1]
-      const sceneB = sceneScratch[index + 2]
-      writeBaseDisplayLinear(sceneR, sceneG, sceneB, base)
-      setEncodedSrgb(
-        encoded,
-        i,
-        linearToSrgb(base[0]),
-        linearToSrgb(base[1]),
-        linearToSrgb(base[2]),
-      )
-    }
+const basePixel: MutableRgb = [0, 0, 0]
+
+/**
+ * The SDR display light (linear sRGB, at or above zero) of `length` channels
+ * of the scene from `start`, written to `base` from `offset`.
+ */
+function writeBaseDisplayBlock(
+  scene: Float32Array,
+  start: number,
+  length: number,
+  base: Float64Array,
+  offset: number,
+) {
+  for (let i = 0; i < length; i += 3) {
+    const index = start + i
+    writeBaseDisplayLinear(
+      scene[index],
+      scene[index + 1],
+      scene[index + 2],
+      basePixel,
+    )
+    base[offset + i] = basePixel[0]
+    base[offset + i + 1] = basePixel[1]
+    base[offset + i + 2] = basePixel[2]
   }
 }
 
+const PLAIN_SDR: SdrRenderer = {
+  renderBlock: writeBaseDisplayBlock,
+  writesDisplayLinear: true,
+}
+
 /**
- * Carries one pixel of the edited scene (linear ProPhoto) and its SDR display
+ * Carries a block of the edited scene (linear ProPhoto) and its SDR display
  * light to the look's input: its gamut, transfer and range, compressed into
  * the table's domain and normalized as the table sampler reads it, each
  * channel in [0, 1]. A display look reads the display light; every other
- * role reads the scene in its input gamut.
+ * role reads the scene in its input gamut. `base` and `coordinates` hold the
+ * block from their start.
  */
 type LutInputReader = (
-  sceneR: number,
-  sceneG: number,
-  sceneB: number,
-  baseDisplayLinearR: number,
-  baseDisplayLinearG: number,
-  baseDisplayLinearB: number,
-  coordinates: MutableRgb,
+  scene: Float32Array,
+  start: number,
+  length: number,
+  base: Float64Array,
+  coordinates: Float64Array,
 ) => void
 
 function compileLutInput(
@@ -370,9 +451,10 @@ function compileLutInput(
   lutStep: StepOfKind<'lut3d'>,
   readsDisplay: boolean,
 ): LutInputReader {
-  const inputMatrix = inputStep.matrix
+  const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = inputStep.matrix
   const encodeTransfer = getTransferFunction(encodeStep.transfer)
   if (!encodeTransfer) throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
+  const encode = encodeTransfer.encode
   const inputIsLegalRange = encodeStep.range === 'legal'
   const domainMin = lutStep.domainMin
   const domainMax = lutStep.domainMax
@@ -385,108 +467,115 @@ function compileLutInput(
   const lutInputEncoded: MutableRgb = [0, 0, 0]
   const lutInputDomain: MutableRgb = [0, 0, 0]
 
-  return (
-    sceneR,
-    sceneG,
-    sceneB,
-    baseDisplayLinearR,
-    baseDisplayLinearG,
-    baseDisplayLinearB,
-    coordinates,
-  ) => {
-    const r = readsDisplay ? baseDisplayLinearR : sceneR
-    const g = readsDisplay ? baseDisplayLinearG : sceneG
-    const b = readsDisplay ? baseDisplayLinearB : sceneB
-    const lutInputLinearR =
-      inputMatrix[0] * r + inputMatrix[1] * g + inputMatrix[2] * b
-    const lutInputLinearG =
-      inputMatrix[3] * r + inputMatrix[4] * g + inputMatrix[5] * b
-    const lutInputLinearB =
-      inputMatrix[6] * r + inputMatrix[7] * g + inputMatrix[8] * b
-
-    lutInputEncoded[0] = applySignalRangeForLutInput(
-      encodeTransfer.encode(lutInputLinearR),
-      inputIsLegalRange,
-    )
-    lutInputEncoded[1] = applySignalRangeForLutInput(
-      encodeTransfer.encode(lutInputLinearG),
-      inputIsLegalRange,
-    )
-    lutInputEncoded[2] = applySignalRangeForLutInput(
-      encodeTransfer.encode(lutInputLinearB),
-      inputIsLegalRange,
-    )
-    compressLutInputToDomain(
-      lutInputEncoded,
-      domainMin,
-      domainMax,
-      lutInputDomain,
-    )
-    coordinates[0] = normalizeLutSample(
-      lutInputDomain[0],
-      domainMin[0],
-      inverseDomainSpanR,
-    )
-    coordinates[1] = normalizeLutSample(
-      lutInputDomain[1],
-      domainMin[1],
-      inverseDomainSpanG,
-    )
-    coordinates[2] = normalizeLutSample(
-      lutInputDomain[2],
-      domainMin[2],
-      inverseDomainSpanB,
-    )
+  return (scene, start, length, base, coordinates) => {
+    for (let i = 0; i < length; i += 3) {
+      const index = start + i
+      const r = readsDisplay ? base[i] : scene[index]
+      const g = readsDisplay ? base[i + 1] : scene[index + 1]
+      const b = readsDisplay ? base[i + 2] : scene[index + 2]
+      lutInputEncoded[0] = applySignalRangeForLutInput(
+        encode(m0 * r + m1 * g + m2 * b),
+        inputIsLegalRange,
+      )
+      lutInputEncoded[1] = applySignalRangeForLutInput(
+        encode(m3 * r + m4 * g + m5 * b),
+        inputIsLegalRange,
+      )
+      lutInputEncoded[2] = applySignalRangeForLutInput(
+        encode(m6 * r + m7 * g + m8 * b),
+        inputIsLegalRange,
+      )
+      compressLutInputToDomain(
+        lutInputEncoded,
+        domainMin,
+        domainMax,
+        lutInputDomain,
+      )
+      coordinates[i] = normalizeLutSample(
+        lutInputDomain[0],
+        domainMin[0],
+        inverseDomainSpanR,
+      )
+      coordinates[i + 1] = normalizeLutSample(
+        lutInputDomain[1],
+        domainMin[1],
+        inverseDomainSpanG,
+      )
+      coordinates[i + 2] = normalizeLutSample(
+        lutInputDomain[2],
+        domainMin[2],
+        inverseDomainSpanB,
+      )
+    }
   }
 }
 
-/** Samples the LUT at a pixel's input, writing its output signal with the range removed. */
-type LutSampler = LutInputReader
+/**
+ * Samples the LUT at the first `length` input coordinates, writing its output
+ * signal with the range removed.
+ */
+type LutSampler = (
+  coordinates: Float64Array,
+  length: number,
+  samples: Float64Array,
+) => void
 
 function compileLutSampler(
-  inputStep: StepOfKind<'gamut-to-lut-input'>,
-  encodeStep: StepOfKind<'encode-lut-transfer'>,
   lutStep: StepOfKind<'lut3d'>,
   outputStep: StepOfKind<'lut-output-to-srgb' | 'lut-hdr-output-to-srgb'>,
 ): LutSampler {
+  const { data, size } = lutStep
+  const outputIsLegalRange = outputStep.range === 'legal'
+  const sample: MutableRgb = [0, 0, 0]
+
+  return (coordinates, length, samples) => {
+    for (let i = 0; i < length; i += 3) {
+      sampleLutTrilinear(
+        data,
+        size,
+        coordinates[i],
+        coordinates[i + 1],
+        coordinates[i + 2],
+        sample,
+      )
+      samples[i] = removeSignalRangeFromLutOutput(sample[0], outputIsLegalRange)
+      samples[i + 1] = removeSignalRangeFromLutOutput(
+        sample[1],
+        outputIsLegalRange,
+      )
+      samples[i + 2] = removeSignalRangeFromLutOutput(
+        sample[2],
+        outputIsLegalRange,
+      )
+    }
+  }
+}
+
+/**
+ * The stages before a LUT graph's output: `render` writes a block's SDR
+ * display light to `base` and its LUT output signal to `samples`, each from
+ * their start.
+ */
+function compileLutBlockStages(steps: LutSteps | HdrLutSteps) {
+  const outputStep = steps[11]
   const readInput = compileLutInput(
-    inputStep,
-    encodeStep,
-    lutStep,
+    steps[8],
+    steps[9],
+    steps[10],
     outputStep.role === 'display-look',
   )
-  const outputIsLegalRange = outputStep.range === 'legal'
-  const coordinates: MutableRgb = [0, 0, 0]
-
-  return (
-    sceneR,
-    sceneG,
-    sceneB,
-    baseDisplayLinearR,
-    baseDisplayLinearG,
-    baseDisplayLinearB,
-    out,
-  ) => {
-    readInput(
-      sceneR,
-      sceneG,
-      sceneB,
-      baseDisplayLinearR,
-      baseDisplayLinearG,
-      baseDisplayLinearB,
-      coordinates,
-    )
-    sampleLutTrilinear(
-      lutStep.data,
-      lutStep.size,
-      coordinates[0],
-      coordinates[1],
-      coordinates[2],
-      out,
-    )
-    out[0] = removeSignalRangeFromLutOutput(out[0], outputIsLegalRange)
-    out[1] = removeSignalRangeFromLutOutput(out[1], outputIsLegalRange)
-    out[2] = removeSignalRangeFromLutOutput(out[2], outputIsLegalRange)
+  const sampleLut = compileLutSampler(steps[10], outputStep)
+  const base = new Float64Array(BLOCK_LENGTH)
+  const coordinates = new Float64Array(BLOCK_LENGTH)
+  const samples = new Float64Array(BLOCK_LENGTH)
+  return {
+    base,
+    samples,
+    render(scene: Float32Array, start: number, length: number) {
+      writeBaseDisplayBlock(scene, start, length, base, 0)
+      readInput(scene, start, length, base, coordinates)
+      sampleLut(coordinates, length, samples)
+    },
   }
 }
 
@@ -527,68 +616,49 @@ function writeLookSceneAt(
 }
 
 /**
- * The LUT graph's applier. With `writeLookScene` a scene-creative LUT also
+ * The LUT graph's applier. A scene-creative LUT mixes its output with the
+ * edited scene in display light, which the output encodes; any other role
+ * mixes the two encoded. With `writeLookScene` a scene-creative LUT also
  * leaves the scene its look renders in `sceneScratch`: the edited scene
  * mixed by the look strength with the LUT output in linear ProPhoto,
  * unclamped, as the SDR bytes mix them in display light.
  */
-function compileLutSdr(
-  steps: LutSteps,
-  writeLookScene: boolean,
-): RenderSdrBlock {
+function compileLutSdr(steps: LutSteps, writeLookScene: boolean): SdrRenderer {
   const outputStep = steps[11]
-  const sampleLut = compileLutSampler(steps[8], steps[9], steps[10], outputStep)
-  const outputMatrix = outputStep.matrix
   const decodeTransfer = getTransferFunction(outputStep.transfer)
   if (!decodeTransfer) throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
-  const role = outputStep.role
+  const decode = decodeTransfer.decode
+  const [o0, o1, o2, o3, o4, o5, o6, o7, o8] = outputStep.matrix
+  const sceneCreative = outputStep.role === 'scene-creative'
   const intensity = outputStep.intensity
-  if (writeLookScene && role !== 'scene-creative') {
+  if (writeLookScene && !sceneCreative) {
     throw new Error('HDR_GAIN_MAP_UNSUPPORTED_PIPELINE')
   }
-  const base: MutableRgb = [0, 0, 0]
-  const lutSample: MutableRgb = [0, 0, 0]
+  const { base, samples, render } = compileLutBlockStages(steps)
 
-  return (sceneScratch, start, length, encoded) => {
+  const renderBlock: RenderSdrBlock = (
+    sceneScratch,
+    start,
+    length,
+    out,
+    offset,
+  ) => {
+    render(sceneScratch, start, length)
     for (let i = 0; i < length; i += 3) {
-      const index = start + i
-      const sceneR = sceneScratch[index]
-      const sceneG = sceneScratch[index + 1]
-      const sceneB = sceneScratch[index + 2]
-      writeBaseDisplayLinear(sceneR, sceneG, sceneB, base)
-      const baseDisplayLinearR = base[0]
-      const baseDisplayLinearG = base[1]
-      const baseDisplayLinearB = base[2]
-      sampleLut(
-        sceneR,
-        sceneG,
-        sceneB,
-        baseDisplayLinearR,
-        baseDisplayLinearG,
-        baseDisplayLinearB,
-        lutSample,
-      )
-
-      const lutOutputLinearR = decodeTransfer.decode(lutSample[0])
-      const lutOutputLinearG = decodeTransfer.decode(lutSample[1])
-      const lutOutputLinearB = decodeTransfer.decode(lutSample[2])
+      const lutOutputLinearR = decode(samples[i])
+      const lutOutputLinearG = decode(samples[i + 1])
+      const lutOutputLinearB = decode(samples[i + 2])
       const lutDisplayLinearR =
-        outputMatrix[0] * lutOutputLinearR +
-        outputMatrix[1] * lutOutputLinearG +
-        outputMatrix[2] * lutOutputLinearB
+        o0 * lutOutputLinearR + o1 * lutOutputLinearG + o2 * lutOutputLinearB
       const lutDisplayLinearG =
-        outputMatrix[3] * lutOutputLinearR +
-        outputMatrix[4] * lutOutputLinearG +
-        outputMatrix[5] * lutOutputLinearB
+        o3 * lutOutputLinearR + o4 * lutOutputLinearG + o5 * lutOutputLinearB
       const lutDisplayLinearB =
-        outputMatrix[6] * lutOutputLinearR +
-        outputMatrix[7] * lutOutputLinearG +
-        outputMatrix[8] * lutOutputLinearB
+        o6 * lutOutputLinearR + o7 * lutOutputLinearG + o8 * lutOutputLinearB
 
       if (writeLookScene) {
         writeLookSceneAt(
           sceneScratch,
-          index,
+          start + i,
           lutDisplayLinearR,
           lutDisplayLinearG,
           lutDisplayLinearB,
@@ -596,40 +666,36 @@ function compileLutSdr(
         )
       }
 
+      const baseDisplayLinearR = base[i]
+      const baseDisplayLinearG = base[i + 1]
+      const baseDisplayLinearB = base[i + 2]
       const styledDisplayLinearR = clampMin0(lutDisplayLinearR)
       const styledDisplayLinearG = clampMin0(lutDisplayLinearG)
       const styledDisplayLinearB = clampMin0(lutDisplayLinearB)
+      const o = offset + i
 
-      if (role === 'scene-creative') {
-        setEncodedSrgb(
-          encoded,
-          i,
-          linearToSrgb(
-            mix(baseDisplayLinearR, styledDisplayLinearR, intensity),
-          ),
-          linearToSrgb(
-            mix(baseDisplayLinearG, styledDisplayLinearG, intensity),
-          ),
-          linearToSrgb(
-            mix(baseDisplayLinearB, styledDisplayLinearB, intensity),
-          ),
-        )
+      if (sceneCreative) {
+        out[o] = mix(baseDisplayLinearR, styledDisplayLinearR, intensity)
+        out[o + 1] = mix(baseDisplayLinearG, styledDisplayLinearG, intensity)
+        out[o + 2] = mix(baseDisplayLinearB, styledDisplayLinearB, intensity)
         continue
       }
 
-      setEncodedSrgb(
-        encoded,
-        i,
+      out[o] = clamp01(
         mix(
           linearToSrgb(baseDisplayLinearR),
           linearToSrgb(styledDisplayLinearR),
           intensity,
         ),
+      )
+      out[o + 1] = clamp01(
         mix(
           linearToSrgb(baseDisplayLinearG),
           linearToSrgb(styledDisplayLinearG),
           intensity,
         ),
+      )
+      out[o + 2] = clamp01(
         mix(
           linearToSrgb(baseDisplayLinearB),
           linearToSrgb(styledDisplayLinearB),
@@ -638,6 +704,7 @@ function compileLutSdr(
       )
     }
   }
+  return { renderBlock, writesDisplayLinear: sceneCreative }
 }
 
 /**
@@ -651,7 +718,7 @@ function compileLutSdr(
 function compileHdrLutSdr(
   steps: HdrLutSteps,
   writeLookScene: boolean,
-): RenderSdrBlock {
+): SdrRenderer {
   const outputStep = steps[11]
   if (
     outputStep.referenceWhiteNits !== HDR_REFERENCE_WHITE_NITS ||
@@ -662,45 +729,38 @@ function compileHdrLutSdr(
   ) {
     throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
   }
-  const sampleLut = compileLutSampler(steps[8], steps[9], steps[10], outputStep)
   const outputMatrix = outputStep.matrix
+  const [o0, o1, o2, o3, o4, o5, o6, o7, o8] = outputMatrix
   const decodeDisplayLight = createHdrDisplayLightDecoder(
     outputStep.transfer,
     outputMatrix,
   )
   const intensity = outputStep.intensity
-  const base: MutableRgb = [0, 0, 0]
-  const lutSample: MutableRgb = [0, 0, 0]
+  const { base, samples, render } = compileLutBlockStages(steps)
   const lutLight: MutableRgb = [0, 0, 0]
   const sdrLook: MutableRgb = [0, 0, 0]
 
-  return (sceneScratch, start, length, encoded) => {
+  const renderBlock: RenderSdrBlock = (
+    sceneScratch,
+    start,
+    length,
+    out,
+    offset,
+  ) => {
+    render(sceneScratch, start, length)
     for (let i = 0; i < length; i += 3) {
-      const index = start + i
-      const sceneR = sceneScratch[index]
-      const sceneG = sceneScratch[index + 1]
-      const sceneB = sceneScratch[index + 2]
-      writeBaseDisplayLinear(sceneR, sceneG, sceneB, base)
-      sampleLut(sceneR, sceneG, sceneB, base[0], base[1], base[2], lutSample)
-      decodeDisplayLight(lutSample[0], lutSample[1], lutSample[2], lutLight)
-
-      const lutDisplayLinearR =
-        outputMatrix[0] * lutLight[0] +
-        outputMatrix[1] * lutLight[1] +
-        outputMatrix[2] * lutLight[2]
-      const lutDisplayLinearG =
-        outputMatrix[3] * lutLight[0] +
-        outputMatrix[4] * lutLight[1] +
-        outputMatrix[5] * lutLight[2]
-      const lutDisplayLinearB =
-        outputMatrix[6] * lutLight[0] +
-        outputMatrix[7] * lutLight[1] +
-        outputMatrix[8] * lutLight[2]
+      decodeDisplayLight(samples[i], samples[i + 1], samples[i + 2], lutLight)
+      const lightR = lutLight[0]
+      const lightG = lutLight[1]
+      const lightB = lutLight[2]
+      const lutDisplayLinearR = o0 * lightR + o1 * lightG + o2 * lightB
+      const lutDisplayLinearG = o3 * lightR + o4 * lightG + o5 * lightB
+      const lutDisplayLinearB = o6 * lightR + o7 * lightG + o8 * lightB
 
       if (writeLookScene) {
         writeLookSceneAt(
           sceneScratch,
-          index,
+          start + i,
           lutDisplayLinearR,
           lutDisplayLinearG,
           lutDisplayLinearB,
@@ -714,15 +774,13 @@ function compileHdrLutSdr(
         clampMin0(lutDisplayLinearB),
         sdrLook,
       )
-      setEncodedSrgb(
-        encoded,
-        i,
-        linearToSrgb(mix(base[0], sdrLook[0], intensity)),
-        linearToSrgb(mix(base[1], sdrLook[1], intensity)),
-        linearToSrgb(mix(base[2], sdrLook[2], intensity)),
-      )
+      const o = offset + i
+      out[o] = mix(base[i], sdrLook[0], intensity)
+      out[o + 1] = mix(base[i + 1], sdrLook[1], intensity)
+      out[o + 2] = mix(base[i + 2], sdrLook[2], intensity)
     }
   }
+  return { renderBlock, writesDisplayLinear: true }
 }
 
 /**
@@ -738,20 +796,20 @@ function compileGraphStages(
     throw new Error('HDR_GAIN_MAP_UNSUPPORTED_PIPELINE')
   }
   const { steps } = graph
-  let renderBlock: RenderSdrBlock
+  let renderer: SdrRenderer
   if (
     graph.lookContract === null &&
     hasStepKinds(steps, EXPORT_PLAIN_STEP_KINDS)
   ) {
-    renderBlock = compilePlainSdr()
+    renderer = PLAIN_SDR
   } else if (hasStepKinds(steps, EXPORT_HDR_LUT_STEP_KINDS)) {
-    renderBlock = compileHdrLutSdr(steps, hdr)
+    renderer = compileHdrLutSdr(steps, hdr)
   } else if (hasStepKinds(steps, EXPORT_LUT_STEP_KINDS)) {
-    renderBlock = compileLutSdr(steps, hdr)
+    renderer = compileLutSdr(steps, hdr)
   } else {
     throw new Error('FULL_RES_EXPORT_UNSUPPORTED_PIPELINE')
   }
-  return { prepareScene: compileSceneStage(steps), renderBlock }
+  return { ...renderer, prepareScene: compileSceneStage(steps) }
 }
 
 /**
@@ -783,27 +841,13 @@ export function readLookInput(
   const sceneScratch = new Float32Array(scene.length)
   compileSceneStage(lut)(scene, sceneScratch)
   const out = new Float64Array(scene.length)
-  const base: MutableRgb = [0, 0, 0]
-  const coordinates: MutableRgb = [0, 0, 0]
-  for (let i = 0; i < scene.length; i += CHANNELS_PER_PIXEL) {
-    writeBaseDisplayLinear(
-      sceneScratch[i],
-      sceneScratch[i + 1],
-      sceneScratch[i + 2],
-      base,
-    )
-    readInput(
-      sceneScratch[i],
-      sceneScratch[i + 1],
-      sceneScratch[i + 2],
-      base[0],
-      base[1],
-      base[2],
-      coordinates,
-    )
-    out[i] = coordinates[0]
-    out[i + 1] = coordinates[1]
-    out[i + 2] = coordinates[2]
+  const base = new Float64Array(BLOCK_LENGTH)
+  const coordinates = new Float64Array(BLOCK_LENGTH)
+  for (let start = 0; start < scene.length; start += BLOCK_LENGTH) {
+    const length = Math.min(BLOCK_LENGTH, scene.length - start)
+    writeBaseDisplayBlock(sceneScratch, start, length, base, 0)
+    readInput(sceneScratch, start, length, base, coordinates)
+    out.set(coordinates.subarray(0, length), start)
   }
   return out
 }

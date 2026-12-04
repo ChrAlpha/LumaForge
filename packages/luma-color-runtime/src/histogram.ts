@@ -1,4 +1,5 @@
 import type { SupportedExportColorGraphDescriptor } from './color-graph'
+import { roundNonNegative } from './lut3d'
 import { createRowBandProcessor } from './row-band-processor'
 
 export type PreviewHistogramSource = 'quick' | 'bounded-hq'
@@ -58,7 +59,7 @@ function expectedRowLength(width: number, rowCount: number) {
 }
 
 function lumaByte(red: number, green: number, blue: number) {
-  return Math.round(0.2126 * red + 0.7152 * green + 0.0722 * blue)
+  return roundNonNegative(0.2126 * red + 0.7152 * green + 0.0722 * blue)
 }
 
 function copyBins(bins: ReadyPreviewHistogram['bins']) {
