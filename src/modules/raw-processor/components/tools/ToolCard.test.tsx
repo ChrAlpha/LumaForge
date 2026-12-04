@@ -79,9 +79,10 @@ describe('toolCard', () => {
     const trigger = screen.getByRole('button', { name: 'Adjust' })
     await user.click(trigger)
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    // The fold plays before the body hides and its effects stop.
+    // The fold plays before the body hides and its effects stop; the timer
+    // that hides it runs outside act, so the cleanup lands on its own.
     await waitFor(() => expect(screen.getByText('count 1')).not.toBeVisible())
-    expect(effects).toEqual(['mount', 'unmount'])
+    await waitFor(() => expect(effects).toEqual(['mount', 'unmount']))
 
     await user.click(trigger)
     expect(screen.getByRole('button', { name: 'count 1' })).toBeVisible()
