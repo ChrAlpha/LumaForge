@@ -22,7 +22,6 @@ import {
   LOOK_INTENSITY_BOUNDS,
   LumixPhotoStyleError,
 } from '@lumaforge/luma-color-runtime'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 import { writeFileAtomic } from '../workspace/atomic-fs'
@@ -38,6 +37,7 @@ import {
 import { repairAction, requireCubeFormat } from './look'
 import { loadStoredLook, prepareCompileLook, storeLook } from './look-store'
 import { deliverProfile } from './profile-delivery'
+import { sha256Hex } from './sha256'
 
 interface CompileRequest {
   cwd: string

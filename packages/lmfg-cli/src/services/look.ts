@@ -36,7 +36,6 @@ import {
   isSupportedLUT,
 } from '@lumaforge/luma-color-runtime'
 import type { LookRecord } from '@lumaforge/render-engine/manifest'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
 
 import { LmfgError } from '../protocol/errors'
 import type {
@@ -44,6 +43,7 @@ import type {
   LutProfileOutput,
   LutResolutionOutput,
 } from '../schemas/results'
+import { sha256Hex } from './sha256'
 
 /** A parsed look source and the path it was read from. */
 export type LoadedLookFile = ParsedLookSource & { absolutePath: string }

@@ -10,7 +10,6 @@ import type {
   ColorGraphDescriptor,
   RenderEnvironment,
 } from '@lumaforge/render-engine/manifest'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
 import {
   BOUNDED_HQ_PREVIEW_MAX_PIXELS,
   encodePreviewFrameToJpeg,
@@ -37,6 +36,7 @@ import {
   percentToQuality,
   toSourceIdentity,
 } from './manifest'
+import { sha256Hex } from './sha256'
 
 /** The row band the engine's CPU preview renders a frame in. */
 export const PREVIEW_ROW_SLICE = 32

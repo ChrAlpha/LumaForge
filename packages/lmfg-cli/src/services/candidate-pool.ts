@@ -2,7 +2,6 @@ import { availableParallelism } from 'node:os'
 import { Worker } from 'node:worker_threads'
 
 import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-runtime'
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
 import type { PreviewJpegEncoderFactory } from '@lumaforge/render-engine/preview'
 import {
   encodePreviewFrameToJpeg,
@@ -14,6 +13,7 @@ import type { MemoryProfile } from '../runtime/versions'
 import type { Metrics } from '../schemas/results'
 import { downsampleRgba } from './contact-sheet'
 import { computeImageMetrics } from './metrics'
+import { sha256Hex } from './sha256'
 
 export const MAX_CONCURRENCY = 64
 const AUTO_CONCURRENCY_CAP = 8

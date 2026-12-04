@@ -1,10 +1,9 @@
 import process from 'node:process'
 
-import { sha256Hex } from '@lumaforge/render-engine/manifest'
-
 import { LmfgError } from '../protocol/errors'
 import { writeFileAtomic } from '../workspace/atomic-fs'
 import { readLookSourceBytes } from './look'
+import { sha256Hex } from './sha256'
 
 export const DEFAULT_LUT_MAX_BYTES = 64 * 1024 * 1024
 export const DEFAULT_LUT_TIMEOUT_MS = 120_000

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { FileHandle } from 'node:fs/promises'
 import { open, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -13,7 +13,6 @@ import {
   planJpegMetadataInjection,
   verifyGainMapJpeg,
 } from '@lumaforge/render-engine/export'
-import { createStreamingSha256 } from '@lumaforge/render-engine/manifest'
 
 import type { CleanupFailure } from '../protocol/errors'
 import {
@@ -123,7 +122,7 @@ export function createStreamingJpegFileWriter(input: {
   gainMap?: boolean
 }): StreamingJpegFileWriter {
   const tmp = `${input.path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
-  const hasher = createStreamingSha256()
+  const hasher = createHash('sha256')
   let handle: FileHandle | null = null
   let head: Uint8Array[] = []
   let headLength = 0
@@ -272,13 +271,13 @@ export function createStreamingJpegFileWriter(input: {
       return bytes
     }
     await verifyGainMapJpeg({ byteLength, read })
-    const fileHasher = createStreamingSha256()
+    const fileHasher = createHash('sha256')
     for (let start = 0; start < byteLength; start += HASH_READ_BYTES) {
       fileHasher.update(
         await read(start, Math.min(byteLength, start + HASH_READ_BYTES)),
       )
     }
-    return fileHasher.digestHex()
+    return fileHasher.digest('hex')
   }
 
   /** Closes and removes the partial file, recording the steps that fail. */
@@ -320,7 +319,7 @@ export function createStreamingJpegFileWriter(input: {
           await completeGainMapFile(gainMapHead, trailer.gainMapContainer)
           sha256 = await hashWrittenFile(target)
         } else {
-          sha256 = hasher.digestHex()
+          sha256 = hasher.digest('hex')
         }
         // A failed close is not retried: the descriptor is gone either way.
         handle = null
