@@ -58,29 +58,69 @@ async function sameBytes(file: File, bytes: Uint8Array) {
   return held.every((byte, index) => byte === bytes[index])
 }
 
-/** A file handle for a root entry, or null when the entry is a folder or gone. */
-async function fileEntry(root: FileSystemDirectoryHandle, name: string) {
+function domErrorNamed(error: unknown, ...names: string[]) {
+  return error instanceof DOMException && names.includes(error.name)
+}
+
+/** What a root entry is: a file, a folder, or nothing under the name. */
+async function entryAt(
+  root: FileSystemDirectoryHandle,
+  name: string,
+): Promise<FileSystemFileHandle | 'folder' | null> {
   try {
     return await root.getFileHandle(name)
   } catch (error) {
-    if (
-      error instanceof DOMException &&
-      (error.name === 'TypeMismatchError' || error.name === 'NotFoundError')
-    )
-      return null
+    if (domErrorNamed(error, 'TypeMismatchError')) return 'folder'
+    if (domErrorNamed(error, 'NotFoundError')) return null
+    throw error
+  }
+}
+
+/** Whether a file holds the bytes; a file this page cannot read holds others. */
+async function holdsBytes(handle: FileSystemFileHandle, bytes: Uint8Array) {
+  try {
+    return await sameBytes(await handle.getFile(), bytes)
+  } catch (error) {
+    if (domErrorNamed(error, 'NotReadableError', 'NotAllowedError'))
+      return false
     throw error
   }
 }
 
 /**
+ * Where a card name stands on the root, as `lmfg` probes a card: free, the
+ * file already there, or occupied. The root's listing and the name as the
+ * volume resolves it must agree: a volume may resolve the name to an entry
+ * no ASCII spelling of it lists (a normalization-insensitive disk), and
+ * two spellings, a folder, or a file that is not the listed one occupy it.
+ */
+async function probeCardName(
+  root: FileSystemDirectoryHandle,
+  names: readonly string[],
+  filename: string,
+): Promise<'free' | 'occupied' | FileSystemFileHandle> {
+  const spelled = cardEntriesNamed(names, filename)
+  if (spelled.length > 1) return 'occupied'
+  const resolved = await entryAt(root, filename)
+  if (resolved === 'folder') return 'occupied'
+  if (!spelled.length) return resolved ? 'occupied' : 'free'
+  const listed = await entryAt(root, spelled[0])
+  if (!listed || listed === 'folder') return 'occupied'
+  if (resolved && !(await resolved.isSameEntry(listed))) return 'occupied'
+  return listed
+}
+
+/**
  * Write a LUMIX card file to a card's root, as `lmfg look compile --out`
  * delivers one: each name the rule gives the title, in order, is probed
- * under a lock of its own across this browser's tabs. A name no entry
- * spells is free; a file already holding the bytes is reused; another
- * file, a folder or two spellings leave the name to the next. The library
- * claims the name for the artifact before anything is written, and a name
- * another artifact holds is passed over too. No file is ever replaced, and
- * a written file is read back.
+ * under a lock of its own across this browser's tabs. A free name is
+ * written; a file already holding the bytes is reused; anything else under
+ * the name leaves it to the next. The library claims the name for the
+ * artifact before anything is written, and a name another artifact holds
+ * is passed over too. No file the probe finds is replaced, and a written
+ * file is read back. The lock fences this browser's tabs only: the File
+ * System Access API cannot create a file only if it is absent, so a writer
+ * outside this browser at the same moment is not fenced.
  */
 export async function writeCardFile(
   root: FileSystemDirectoryHandle,
@@ -89,22 +129,20 @@ export async function writeCardFile(
   claim: (filename: string, sha256: string) => Promise<boolean>,
   locks: LockManager = navigator.locks,
 ): Promise<CardWrite> {
-  let dcim = false
-  for await (const [name, handle] of root.entries())
-    if (handle.kind === 'directory' && name.toUpperCase() === 'DCIM')
-      dcim = true
-
   return assignCardFilename(title, artifact.sha256, (filename) =>
     locks.request(`lumaforge.card.${filename}`, async () => {
       // Read under the lock: another tab may have just written this name.
       const names: string[] = []
-      for await (const name of root.keys()) names.push(name)
-      const spelled = cardEntriesNamed(names, filename)
-      if (spelled.length > 1) return null
-      if (spelled.length === 1) {
-        const held = await fileEntry(root, spelled[0])
-        if (!held || !(await sameBytes(await held.getFile(), artifact.bytes)))
-          return null
+      let dcim = false
+      for await (const [name, handle] of root.entries()) {
+        names.push(name)
+        if (handle.kind === 'directory' && name.toUpperCase() === 'DCIM')
+          dcim = true
+      }
+      const found = await probeCardName(root, names, filename)
+      if (found === 'occupied') return null
+      if (found !== 'free') {
+        if (!(await holdsBytes(found, artifact.bytes))) return null
         if (!(await claim(filename, artifact.sha256))) return null
         return { filename, written: false, dcim }
       }

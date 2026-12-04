@@ -193,6 +193,19 @@ describe('compiling a kept look', () => {
       },
     })
     expect(await named(full)).toBe(cardFile.filename)
+    // A compile cancelled while its report is stored claims no name.
+    const cancelled = new AbortController()
+    const late = libraryFake({
+      storeReport: async () => cancelled.abort(),
+    })
+    await expect(
+      compileKeptLook(
+        lumix,
+        { looks: access(late), compile },
+        cancelled.signal,
+      ),
+    ).rejects.toThrow()
+    expect(late.claimCardName).not.toHaveBeenCalled()
     // A Camera Raw profile claims nothing.
     const profile = libraryFake()
     await compileKeptLook(order, {
@@ -258,11 +271,12 @@ describe('compiling a kept look', () => {
       await writeCompiledToCard(outcome, { looks: access(null) }, pick),
     ).toEqual({ kind: 'refused', reason: 'library' })
     vi.mocked(writeCardFile).mockRejectedValueOnce(
-      new CardReadBackError('WARMFADE.CUBE'),
+      new CardReadBackError('WARMBBBB.CUBE'),
     )
     expect(await writeCompiledToCard(outcome, { looks }, pick)).toEqual({
       kind: 'refused',
       reason: 'read-back',
+      filename: 'WARMBBBB.CUBE',
     })
   })
 

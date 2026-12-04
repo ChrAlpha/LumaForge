@@ -498,7 +498,7 @@
   "raw.look.compile.card.noDcim": "That folder has no DCIM folder; the camera reads looks from the card's root.",
   "raw.look.compile.card.refused.library": "Writing to a card needs the look library, which is not open in this browser.",
   "raw.look.compile.card.refused.folder": "The browser did not allow writing to that folder.",
-  "raw.look.compile.card.refused.readBack": "The card did not keep the file as written. Check the card and write again.",
+  "raw.look.compile.card.refused.readBack": "The card did not keep {{filename}} as written. Check the card and write again.",
   "raw.look.compile.card.failed": "The write stopped: {{message}}",
   "raw.look.compile.cameraRawInstall": "Camera Raw loads profiles from its Settings folder: /Library/Application Support/Adobe/CameraRaw/Settings on macOS, C:\\ProgramData\\Adobe\\CameraRaw\\Settings on Windows. Its Profile Browser can also import the file (Import Profiles and Presets).",
   "raw.look.sentence": "{{text}}.",

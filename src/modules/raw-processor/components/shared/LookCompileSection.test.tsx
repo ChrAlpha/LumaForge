@@ -283,11 +283,34 @@ describe('the compile section', () => {
       await settleCard({ kind: 'cancelled' })
       expect(card()).toBeNull()
       fireEvent.click(action('card')!)
-      await settleCard({ kind: 'refused', reason: 'read-back' })
+      await settleCard({
+        kind: 'refused',
+        reason: 'read-back',
+        filename: 'WARMBBBB.CUBE',
+      })
       expect(card()).toHaveAttribute('data-raw-look-compile-card', 'read-back')
       expect(card()).toHaveTextContent(
-        'The card did not keep the file as written. Check the card and write again.',
+        'The card did not keep WARMBBBB.CUBE as written. Check the card and write again.',
       )
+
+      // A write disables its button, which drops focus (as a browser
+      // does); the button takes it back when the write ends.
+      action('card')!.focus()
+      fireEvent.click(action('card')!)
+      expect(action('card')).toBeDisabled()
+      action('card')!.blur()
+      await settleCard({
+        kind: 'written',
+        filename: 'WARMFADE.CUBE',
+        written: false,
+        dcim: true,
+      })
+      expect(action('card')).toHaveFocus()
+      expect(card()).toHaveTextContent('The card already holds WARMFADE.CUBE.')
+
+      // The status goes with the file: another strength drops both.
+      act(() => setColorIntent((intent) => ({ ...intent, intensity: 0.4 })))
+      expect(card()).toBeNull()
     } finally {
       vi.unstubAllGlobals()
     }

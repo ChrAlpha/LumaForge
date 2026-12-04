@@ -149,7 +149,13 @@ function cardWriteCopy(t: Translate, card: CardWriteView): string[] {
         !outcome.dcim && t('raw.look.compile.card.noDcim'),
       ].filter((line): line is string => typeof line === 'string')
     case 'refused':
-      return [t(CARD_REFUSAL_COPY[outcome.reason])]
+      return [
+        outcome.reason === 'read-back'
+          ? t(CARD_REFUSAL_COPY[outcome.reason], {
+              filename: outcome.filename,
+            })
+          : t(CARD_REFUSAL_COPY[outcome.reason]),
+      ]
     case 'failed':
       return [t('raw.look.compile.card.failed', { message: outcome.message })]
   }
@@ -197,6 +203,7 @@ export function LookCompileSection({
   const cancelRef = useRef<HTMLButtonElement>(null)
   const downloadRef = useRef<HTMLButtonElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const cardRef = useRef<HTMLButtonElement>(null)
   const targetRefs = useRef(new Map<PageCompileTarget, HTMLButtonElement>())
   const { target } = compile
   // Only a step's own swap loses focus: the section mounting finds focus
@@ -223,6 +230,12 @@ export function LookCompileSection({
     // fold, so it comes into view where focus goes.
     resultRef.current?.scrollIntoView({ block: 'nearest' })
   }, [step, target])
+  // A write disables its button, which loses focus; the button takes it
+  // back once the write ends, unless the user has moved on.
+  const cardStatus = compile.card?.status
+  useLayoutEffect(() => {
+    if (cardStatus === 'done') handLostFocusTo(cardRef.current)
+  }, [cardStatus])
 
   const segment = (active: boolean) =>
     clsxm(
@@ -332,6 +345,7 @@ export function LookCompileSection({
               cancel: cancelRef,
               download: downloadRef,
               confirm: confirmRef,
+              card: cardRef,
               result: resultRef,
             }}
           />
@@ -355,7 +369,7 @@ function CompileResult({
   disabled: boolean
   paint: LookSectionPaint
   refs: Record<
-    'compile' | 'cancel' | 'download' | 'confirm',
+    'compile' | 'cancel' | 'download' | 'confirm' | 'card',
     Ref<HTMLButtonElement>
   > & { result: Ref<HTMLDivElement> }
 }) {
@@ -530,6 +544,7 @@ function CompileResult({
             </button>
             {compile.cardWritable && (
               <button
+                ref={refs.card}
                 type="button"
                 data-raw-look-compile-action="card"
                 disabled={disabled || compile.card?.status === 'writing'}

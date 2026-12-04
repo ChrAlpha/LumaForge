@@ -95,7 +95,7 @@ export async function compileKeptLook(
     ...answer,
     artifact: {
       ...answer.artifact,
-      filename: await claimCardName(library, answer.artifact),
+      filename: await claimCardName(library, answer.artifact, signal),
     },
     order,
   }
@@ -105,23 +105,28 @@ export async function compileKeptLook(
  * Claim the card name a LUMIX file is offered under, as `lmfg` claims one
  * when it compiles: the title's stem, or the stem with a digest suffix when
  * another artifact holds it. Claimed before it is offered, the file saves
- * under the name its button shows, at once on the click. A library that
- * cannot write the claim leaves the rule's own name.
+ * under the name its button shows, at once on the click. A compile
+ * cancelled before its offer claims no further name; a library that cannot
+ * write the claim leaves the rule's own name.
  */
 async function claimCardName(
   library: Pick<LookLibrary, 'claimCardName'>,
   artifact: CompiledArtifact,
+  signal: AbortSignal | undefined,
 ) {
   try {
     return await assignCardFilename(
       artifact.title,
       artifact.sha256,
-      async (filename) =>
-        (await library.claimCardName(filename, artifact.sha256))
+      async (filename) => {
+        signal?.throwIfAborted()
+        return (await library.claimCardName(filename, artifact.sha256))
           ? filename
-          : null,
+          : null
+      },
     )
   } catch {
+    signal?.throwIfAborted()
     return artifact.filename
   }
 }
@@ -178,12 +183,14 @@ export type CardWriteOutcome =
   | { readonly kind: 'cancelled' }
   | {
       readonly kind: 'refused'
-      /**
-       * The library is not open to claim the name; the browser did not let
-       * the page write to the folder; or the card gave back other bytes
-       * than it was given.
-       */
-      readonly reason: 'library' | 'folder' | 'read-back'
+      /** The library is not open to claim the name, or the browser did not let the page write to the folder. */
+      readonly reason: 'library' | 'folder'
+    }
+  /** The card gave back other bytes than it was given for `filename`. */
+  | {
+      readonly kind: 'refused'
+      readonly reason: 'read-back'
+      readonly filename: string
     }
   | { readonly kind: 'failed'; readonly message: string }
 
@@ -221,7 +228,7 @@ export async function writeCompiledToCard(
     )
   } catch (error) {
     if (error instanceof CardReadBackError)
-      return { kind: 'refused', reason: 'read-back' }
+      return { kind: 'refused', reason: 'read-back', filename: error.filename }
     if (domErrorName(error) === 'NotAllowedError')
       return { kind: 'refused', reason: 'folder' }
     return {

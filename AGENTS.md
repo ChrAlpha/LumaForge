@@ -355,7 +355,10 @@ image-editor assumptions.
   user picks where the browser has the File System Access API, as
   `lmfg look compile --out` delivers one: each name the rule gives, under a
   Web Lock of its own, is free, already the file, or passed to the next,
-  claimed before it is written, never replacing a file, and read back.
+  claimed before it is written, never replacing a file it finds, and read
+  back. The lock fences this browser's tabs; the File System Access API
+  cannot create a file only if it is absent, so a writer outside this
+  browser at the same moment is not fenced.
   `src/lib/looks/look-compile.ts` compiles a stored look: it rebuilds the
   look from its record and source, runs `compileLook` (an approximate
   artifact is returned for the user to accept) and names the file as its

@@ -103,6 +103,10 @@ export function useLookCompile(
     run?.status === 'done' && run.outcome.kind === 'compiled'
       ? run.outcome
       : null
+  // A write's status goes with the file it wrote: once that result is gone,
+  // so is the status and its hold on the file's bytes.
+  if (card && card.of !== compiled) setCard(null)
+
   const act = (action: CompiledAction) => {
     if (!compiled) return
     if (compiled.report.verdict === 'approximate' && confirming !== action) {
@@ -141,7 +145,7 @@ export function useLookCompile(
     cardWritable:
       compiled?.artifact.delivery === 'card-root' && canWriteCards(),
     writeToCard: () => act('card'),
-    card: card && card.of === compiled ? card.view : null,
+    card: card?.of === compiled ? card.view : null,
     confirm: () => {
       if (confirming) act(confirming)
     },
