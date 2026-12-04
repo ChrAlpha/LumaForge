@@ -1,7 +1,8 @@
 import { getGamutMatrix, mat3Invert } from './matrix'
 import {
   linearProPhotoToOklab,
-  oklabToLinearProPhoto,
+  linearProPhotoToOklabRow,
+  oklabToLinearProPhotoRow,
   oklabToOklch,
 } from './oklab'
 
@@ -362,14 +363,13 @@ export function resolveSelectiveColorParams(
   return { step, prepared }
 }
 
-interface RowOut {
-  [index: number]: number
-  length: number
-}
+/** The channels (256 pixels) converted to OKLab and back at once. */
+const BLOCK_LENGTH = 256 * 3
+const labBlock = new Float32Array(BLOCK_LENGTH)
 
 export function applySelectiveColorRow(
-  rgbIn: ArrayLike<number>,
-  rgbOut: RowOut,
+  rgbIn: Float32Array,
+  rgbOut: Float32Array,
   prepared: PreparedSelectiveColorLut,
   chromaClampLow: number = CHROMA_CLAMP_LOW,
   chromaClampHigh: number = CHROMA_CLAMP_HIGH,
@@ -385,20 +385,35 @@ export function applySelectiveColorRow(
       `rgbIn length ${length} is not divisible by 3 (interleaved RGB row)`,
     )
   }
-  const buffer = prepared.buffer
+  // Each block is read whole before it is written, so `rgbOut` may be `rgbIn`.
+  for (let start = 0; start < length; start += BLOCK_LENGTH) {
+    const blockLength = Math.min(BLOCK_LENGTH, length - start)
+    linearProPhotoToOklabRow(rgbIn, start, blockLength, labBlock)
+    shiftBands(
+      labBlock,
+      blockLength,
+      prepared.buffer,
+      chromaClampLow,
+      chromaClampHigh,
+    )
+    oklabToLinearProPhotoRow(labBlock, blockLength, rgbOut, start)
+  }
+}
+
+/** Shifts `length` interleaved OKLab values in place by their hue's bands. */
+function shiftBands(
+  lab: Float32Array,
+  length: number,
+  buffer: Float32Array,
+  chromaClampLow: number,
+  chromaClampHigh: number,
+): void {
   const lutSize = LUT_SIZE
   const denom = chromaClampHigh - chromaClampLow
-  const lab = new Float32Array(3)
-  const labShifted = new Float32Array(3)
-  const rgbScratch = new Float32Array(3)
   for (let p = 0; p < length; p += 3) {
-    rgbScratch[0] = rgbIn[p + 0]
-    rgbScratch[1] = rgbIn[p + 1]
-    rgbScratch[2] = rgbIn[p + 2]
-    linearProPhotoToOklab(rgbScratch, lab)
-    const L = lab[0]
-    const a = lab[1]
-    const b = lab[2]
+    const L = lab[p]
+    const a = lab[p + 1]
+    const b = lab[p + 2]
     const C = Math.sqrt(a * a + b * b)
     const h = Math.atan2(b, a)
     const hNormRaw = h / TWO_PI + 1.0
@@ -431,13 +446,8 @@ export function applySelectiveColorRow(
     // cos(±0) is 1 and sin(±0) is ±0 exactly, so an unrotated pixel skips both.
     const cosD = delta === 0 ? 1 : Math.cos(delta)
     const sinD = delta === 0 ? delta : Math.sin(delta)
-    labShifted[0] = L + addL
-    labShifted[1] = (a * cosD - b * sinD) * scale
-    labShifted[2] = (a * sinD + b * cosD) * scale
-
-    oklabToLinearProPhoto(labShifted, rgbScratch)
-    rgbOut[p + 0] = rgbScratch[0]
-    rgbOut[p + 1] = rgbScratch[1]
-    rgbOut[p + 2] = rgbScratch[2]
+    lab[p] = L + addL
+    lab[p + 1] = (a * cosD - b * sinD) * scale
+    lab[p + 2] = (a * sinD + b * cosD) * scale
   }
 }

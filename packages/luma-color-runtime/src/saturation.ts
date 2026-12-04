@@ -1,4 +1,4 @@
-import { linearProPhotoToOklab, oklabToLinearProPhoto } from './oklab'
+import { linearProPhotoToOklabRow, oklabToLinearProPhotoRow } from './oklab'
 
 export interface LumaColorSaturationParams {
   readonly userSaturation: number
@@ -44,12 +44,14 @@ export function normalizeSaturationParams(
 
 const RAD_TO_DEG = 180 / Math.PI
 
-const oklabScratch = new Float32Array(3)
-const rgbScratch = new Float32Array(3)
+/** The channels (256 pixels) converted to OKLab and back at once. */
+const BLOCK_LENGTH = 256 * 3
+const labBlock = new Float32Array(BLOCK_LENGTH)
 
 /**
  * Applies user saturation and vibrance in place to the first `length` values
- * of interleaved linear ProPhoto RGB, one pixel at a time through OKLab.
+ * of interleaved linear ProPhoto RGB through OKLab, a block of pixels at a
+ * time.
  */
 export function applyUserSaturationRow(
   scratch: Float32Array,
@@ -65,15 +67,25 @@ export function applyUserSaturationRow(
   )
   const vibranceAmount = (vibrance / 100) * USER_VIBRANCE_MAX_FACTOR
 
-  for (let offset = 0; offset < length; offset += 3) {
-    rgbScratch[0] = scratch[offset]
-    rgbScratch[1] = scratch[offset + 1]
-    rgbScratch[2] = scratch[offset + 2]
+  for (let start = 0; start < length; start += BLOCK_LENGTH) {
+    const blockLength = Math.min(BLOCK_LENGTH, length - start)
+    linearProPhotoToOklabRow(scratch, start, blockLength, labBlock)
+    scaleChroma(labBlock, blockLength, satFactor, vibrance, vibranceAmount)
+    oklabToLinearProPhotoRow(labBlock, blockLength, scratch, start)
+  }
+}
 
-    linearProPhotoToOklab(rgbScratch, oklabScratch)
-    const L = oklabScratch[0]
-    const a = oklabScratch[1]
-    const b = oklabScratch[2]
+/** Scales the chroma of `length` interleaved OKLab values in place. */
+function scaleChroma(
+  lab: Float32Array,
+  length: number,
+  satFactor: number,
+  vibrance: number,
+  vibranceAmount: number,
+): void {
+  for (let offset = 0; offset < length; offset += 3) {
+    const a = lab[offset + 1]
+    const b = lab[offset + 2]
 
     // Without vibrance the factor is exactly 1: the weights below are finite
     // unless a or b is not a number, and then every output channel is NaN
@@ -100,13 +112,7 @@ export function applyUserSaturationRow(
     }
     const chromaFactor = Math.max(0, satFactor * vibFactor)
 
-    oklabScratch[0] = L
-    oklabScratch[1] = a * chromaFactor
-    oklabScratch[2] = b * chromaFactor
-
-    oklabToLinearProPhoto(oklabScratch, rgbScratch)
-    scratch[offset] = rgbScratch[0]
-    scratch[offset + 1] = rgbScratch[1]
-    scratch[offset + 2] = rgbScratch[2]
+    lab[offset + 1] = a * chromaFactor
+    lab[offset + 2] = b * chromaFactor
   }
 }

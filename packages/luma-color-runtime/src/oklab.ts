@@ -99,6 +99,61 @@ export function oklabToLinearProPhoto(
   )
 }
 
+/**
+ * Converts `length` interleaved linear ProPhoto values of `rgb` from `offset`
+ * to OKLab in `lab` from 0: the values `linearProPhotoToOklab` writes to a
+ * Float32Array, bit for bit, in one pass over a block of pixels.
+ */
+export function linearProPhotoToOklabRow(
+  rgb: Float32Array,
+  offset: number,
+  length: number,
+  lab: Float32Array,
+): void {
+  const [p0, p1, p2, p3, p4, p5, p6, p7, p8] = M_PROPHOTO_TO_LMS
+  const [k0, k1, k2, k3, k4, k5, k6, k7, k8] = M_LMS_TO_OKLAB
+  for (let i = 0; i < length; i += 3) {
+    const r = rgb[offset + i]
+    const g = rgb[offset + i + 1]
+    const b = rgb[offset + i + 2]
+    const l = signedCbrt(p0 * r + p1 * g + p2 * b)
+    const m = signedCbrt(p3 * r + p4 * g + p5 * b)
+    const s = signedCbrt(p6 * r + p7 * g + p8 * b)
+    lab[i] = k0 * l + k1 * m + k2 * s
+    lab[i + 1] = k3 * l + k4 * m + k5 * s
+    lab[i + 2] = k6 * l + k7 * m + k8 * s
+  }
+}
+
+/**
+ * Converts `length` interleaved OKLab values of `lab` from 0 to linear
+ * ProPhoto in `rgb` from `offset`: the values `oklabToLinearProPhoto` writes
+ * to a Float32Array, bit for bit, in one pass over a block of pixels.
+ */
+export function oklabToLinearProPhotoRow(
+  lab: Float32Array,
+  length: number,
+  rgb: Float32Array,
+  offset: number,
+): void {
+  const [q0, q1, q2, q3, q4, q5, q6, q7, q8] = M_OKLAB_TO_LMS
+  const [r0, r1, r2, r3, r4, r5, r6, r7, r8] = M_LMS_TO_PROPHOTO
+  for (let i = 0; i < length; i += 3) {
+    const L = lab[i]
+    const a = lab[i + 1]
+    const b = lab[i + 2]
+    const l = q0 * L + q1 * a + q2 * b
+    const m = q3 * L + q4 * a + q5 * b
+    const s = q6 * L + q7 * a + q8 * b
+    const l3 = l * l * l
+    const m3 = m * m * m
+    const s3 = s * s * s
+    rgb[offset + i] = r0 * l3 + r1 * m3 + r2 * s3
+    rgb[offset + i + 1] = r3 * l3 + r4 * m3 + r5 * s3
+    rgb[offset + i + 2] = r6 * l3 + r7 * m3 + r8 * s3
+  }
+}
+
 const TWO_PI = Math.PI * 2
 
 function wrapHueNorm(value: number): number {

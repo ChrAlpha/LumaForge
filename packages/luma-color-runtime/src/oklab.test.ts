@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   linearProPhotoToOklab,
+  linearProPhotoToOklabRow,
   oklabToLinearProPhoto,
+  oklabToLinearProPhotoRow,
   oklabToOklch,
   oklchToOklab,
   signedCbrt,
@@ -42,7 +44,7 @@ const M_LMS_TO_OKLAB_F64: Mat3F64 = [
 ]
 
 function mat3MultiplyF64(a: Mat3F64, b: Mat3F64): Mat3F64 {
-  const result = Array.from({length: 9})
+  const result = Array.from({ length: 9 })
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) {
       result[row * 3 + col] =
@@ -272,6 +274,54 @@ describe('linearProPhotoToOklab / oklabToLinearProPhoto round-trip', () => {
         `negative-LMS sample ${index} round-trip`,
       )
     })
+  })
+})
+
+describe('linearProPhotoToOklabRow / oklabToLinearProPhotoRow', () => {
+  it('write the values the per-pixel conversions write to a Float32Array, bit for bit', () => {
+    const specials = [
+      0,
+      -0,
+      Number.NaN,
+      Infinity,
+      -Infinity,
+      1e-30,
+      -1e-3,
+      65504,
+    ]
+    const pixels = 4096
+    const offset = 6
+    const rgb = new Float32Array(offset + pixels * 3)
+    let seed = 1
+    for (let i = offset; i < rgb.length; i++) {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      rgb[i] =
+        i % 97 === 0
+          ? specials[(i / 97) % specials.length]
+          : (seed / 2147483648) * 1.6 - 0.2
+    }
+
+    const lab = new Float32Array(pixels * 3)
+    linearProPhotoToOklabRow(rgb, offset, lab.length, lab)
+    const back = new Float32Array(rgb.length)
+    oklabToLinearProPhotoRow(lab, lab.length, back, offset)
+
+    // toEqual compares numbers with Object.is: -0 and NaN count.
+    const expectedLab = new Float32Array(lab.length)
+    const expectedBack = new Float32Array(back.length)
+    for (let p = 0; p < pixels; p++) {
+      const at = offset + p * 3
+      linearProPhotoToOklab(
+        rgb.subarray(at, at + 3),
+        expectedLab.subarray(p * 3, p * 3 + 3),
+      )
+      oklabToLinearProPhoto(
+        lab.subarray(p * 3, p * 3 + 3),
+        expectedBack.subarray(at, at + 3),
+      )
+    }
+    expect(lab).toEqual(expectedLab)
+    expect(back).toEqual(expectedBack)
   })
 })
 
