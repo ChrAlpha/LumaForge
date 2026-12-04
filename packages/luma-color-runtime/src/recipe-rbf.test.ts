@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { describe, expect, it } from 'vitest'
 
 import type { RecipeControlPoint, RecipeRbfParams, RecipeRgb } from './index'
@@ -29,20 +31,105 @@ function node(size: number, r: number, g: number, b: number) {
   return 3 * ((b * size + g) * size + r)
 }
 
+function seeded(seed: number) {
+  return () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+}
+
+const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+// Recipes whose reach runs from a small sphere to the whole cube: many
+// nudges, lightness moves along gray up to black to white and back, and
+// sources on the cube's faces, edges and corners, one given twice.
+const reaching: Record<string, RecipeRbfParams> = {
+  'nudges at 256 colors': (() => {
+    const next = seeded(7)
+    return {
+      controlPoints: Array.from(
+        { length: RECIPE_RBF_MAX_POINTS },
+        (): RecipeControlPoint => {
+          const source: RecipeRgb = [next(), next(), next()]
+          return {
+            source,
+            target: source.map((value) =>
+              clamp(value + (next() - 0.5) * 0.1),
+            ) as unknown as RecipeRgb,
+          }
+        },
+      ),
+    }
+  })(),
+  'lightness moves along gray': (() => {
+    const next = seeded(11)
+    return {
+      controlPoints: [
+        { source: [0, 0, 0], target: [1, 1, 1] },
+        { source: [1, 1, 1], target: [0, 0, 0] },
+        ...Array.from({ length: 12 }, (): RecipeControlPoint => {
+          const gray = next()
+          const lifted = clamp(gray + (next() - 0.5) * 1.6)
+          return {
+            source: [gray, clamp(gray + (next() - 0.5) * 0.04), gray],
+            target: [lifted, lifted, lifted],
+          }
+        }),
+      ],
+    }
+  })(),
+  'sources on the cube’s faces, edges and corners': (() => {
+    const next = seeded(13)
+    const controlPoints = Array.from({ length: 24 }, (): RecipeControlPoint => {
+      const source = [next(), next(), next()].map((value) =>
+        value < 0.35 ? 0 : value > 0.65 ? 1 : next(),
+      ) as unknown as RecipeRgb
+      return {
+        source,
+        target: source.map((value) =>
+          clamp(value + (next() - 0.5) * 0.2),
+        ) as unknown as RecipeRgb,
+      }
+    })
+    return { controlPoints: [...controlPoints, controlPoints[3]] }
+  })(),
+}
+
+// SHA-256 of each recipe's 33³ table, as version 1 bakes it.
+const VERSION_1_TABLES: Record<string, string> = {
+  'nudges at 256 colors':
+    '69ccc122aba338b3ca952c2365bc9f363ffef3de3d8462e94b77b592baa4e91f',
+  'lightness moves along gray':
+    'e5e6f384359fc4522a8999901dda9b55f27e1d098ed0bd336cd6d4ae8c101517',
+  'sources on the cube’s faces, edges and corners':
+    'f7fc3a5177dda63521202f168f9fd8401d2596edac91f9b9361ac8ce8a583ef0',
+}
+
 describe('the recipe-rbf operator', () => {
-  it('bakes its transform at every lattice node, red fastest', () => {
-    const size = 9
-    const data = bakeRecipeRbf(params, size)
-    const transform = recipeRbfTransform(params)
-    for (let b = 0; b < size; b++)
-      for (let g = 0; g < size; g++)
-        for (let r = 0; r < size; r++) {
-          const expected = transform([r / 8, g / 8, b / 8])
-          const at = node(size, r, g, b)
-          for (let c = 0; c < 3; c++)
-            expect(data[at + c]).toBe(Math.fround(expected[c]))
-        }
-  })
+  it.each([
+    ['four points', 9, params],
+    ...Object.entries(reaching).flatMap(([name, recipe]) =>
+      ([2, 17, 33] as const).map((size) => [name, size, recipe] as const),
+    ),
+  ] as const)(
+    'bakes its transform at every lattice node, red fastest (%s, %i³)',
+    (_name, size, recipe) => {
+      const data = bakeRecipeRbf(recipe, size)
+      const transform = recipeRbfTransform(recipe)
+      const last = size - 1
+      const differing: number[] = []
+      for (let b = 0; b < size; b++)
+        for (let g = 0; g < size; g++)
+          for (let r = 0; r < size; r++) {
+            const expected = transform([r / last, g / last, b / last])
+            const at = node(size, r, g, b)
+            for (let c = 0; c < 3; c++)
+              if (!Object.is(data[at + c], Math.fround(expected[c])))
+                differing.push(at + c)
+          }
+      expect(differing).toEqual([])
+    },
+  )
 
   it('is the identity without control points', () => {
     const data = bakeRecipeRbf({ controlPoints: [] }, 3)
@@ -208,28 +295,17 @@ describe('the recipe-rbf operator', () => {
     }
   })
 
-  it('bakes 256 points to the same table every time', () => {
-    let seed = 7
-    const next = () => {
-      seed = (seed * 1103515245 + 12345) % 2147483648
-      return seed / 2147483648
-    }
-    const controlPoints = Array.from(
-      { length: RECIPE_RBF_MAX_POINTS },
-      (): RecipeControlPoint => {
-        const source: RecipeRgb = [next(), next(), next()]
-        return {
-          source,
-          target: source.map((value) =>
-            Math.min(1, Math.max(0, value + (next() - 0.5) * 0.1)),
-          ) as unknown as RecipeRgb,
-        }
-      },
-    )
-    expect(bakeRecipeRbf({ controlPoints }, 33)).toEqual(
-      bakeRecipeRbf({ controlPoints }, 33),
-    )
-  })
+  // The version's own tables: a change to any literal or to the order of
+  // its arithmetic moves them.
+  it.each(Object.entries(reaching))(
+    'bakes the version 1 table (%s)',
+    (name, recipe) => {
+      const table = bakeRecipeRbf(recipe, 33)
+      expect(
+        createHash('sha256').update(new Uint8Array(table.buffer)).digest('hex'),
+      ).toBe(VERSION_1_TABLES[name])
+    },
+  )
 
   it('refuses out-of-range values, too many points and unsupported sizes', () => {
     expect(

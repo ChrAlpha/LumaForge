@@ -115,6 +115,127 @@ function chromaOf(rgb: ArrayLike<number>): readonly [number, number] {
   ]
 }
 
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
+
+/** A distinct point, with the constants of its move. */
+interface ReachingPoint {
+  readonly source0: number
+  readonly source1: number
+  readonly source2: number
+  readonly lift: number
+  readonly level: number
+  readonly shrink: number
+  readonly from0: number
+  readonly from1: number
+  readonly fromChroma: number
+  readonly turn0: number
+  readonly turn1: number
+}
+
+function reachingPoints(params: RecipeRbfParams): ReachingPoint[] {
+  // A point given again is the same point: it counts once, so repeating a
+  // pick never shifts the blend toward it.
+  const seen = new Set<string>()
+  const points: ReachingPoint[] = []
+  for (const { source, target } of params.controlPoints) {
+    const key = `${source.join()};${target.join()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const lift =
+      target[0] - source[0] + (target[1] - source[1]) + (target[2] - source[2])
+    const stretched = Math.max(
+      RADIUS_SQUARED,
+      KAPPA_SQUARED * GRAY_PER_MOVE * lift * lift,
+    )
+    const [from0, from1] = chromaOf(source)
+    const [to0, to1] = chromaOf(target)
+    points.push({
+      source0: source[0],
+      source1: source[1],
+      source2: source[2],
+      lift,
+      level: lift / 3,
+      shrink: (1 - RADIUS_SQUARED / stretched) * GRAY_PER_MOVE,
+      from0,
+      from1,
+      fromChroma: Math.sqrt(from0 * from0 + from1 * from1),
+      turn0: to0 - from0,
+      turn1: to1 - from1,
+    })
+  }
+  return points
+}
+
+// What the points that reach a color add up to, kept per color: their
+// weight, their weighted move on each channel, and the color's own chroma
+// (two coordinates and their length), recorded when the first one reaches it.
+const SUMS_STRIDE = 7
+
+/**
+ * Add what one point does to the colors (reds[r], green, blue), r from
+ * `first` to `last`, to their sums, `SUMS_STRIDE` apart from r = 0. A color
+ * beyond the point's reach gets nothing.
+ */
+function addMoves(
+  point: ReachingPoint,
+  reds: Float64Array,
+  first: number,
+  last: number,
+  green: number,
+  blue: number,
+  sums: Float64Array,
+): void {
+  const { source0, source1, source2, lift, level, shrink } = point
+  const { from0, from1, fromChroma, turn0, turn1 } = point
+  const dg = green - source1
+  const db = blue - source2
+  for (let r = first; r <= last; r++) {
+    const red = reds[r]
+    const dr = red - source0
+    const gray = dr + dg + db
+    let squared = dr * dr + dg * dg + db * db - OFF_GRAY * gray * gray
+    // Toward where its move goes, a point reaches further along gray.
+    if (gray * lift > 0) squared -= shrink * gray * gray
+    if (squared >= RADIUS_SQUARED) continue
+    const at = r * SUMS_STRIDE
+    if (sums[at] === 0) {
+      const own0 = (red - green) / ROOT_TWO
+      const own1 = (red + green - 2 * blue) / ROOT_SIX
+      sums[at + 4] = own0
+      sums[at + 5] = own1
+      sums[at + 6] = Math.sqrt(own0 * own0 + own1 * own1)
+    }
+    // Products only, not `**`, whose result each engine approximates.
+    const left = 1 - squared / RADIUS_SQUARED
+    const fade = left * left * left
+    const near = fade / (EPSILON_SQUARED + squared)
+    sums[at] += near
+    // The chroma move as it acts on this color: the change from the
+    // source's chroma to the target's, times this color's chroma over the
+    // source's (a complex ratio, its length capped at 1).
+    const own0 = sums[at + 4]
+    const own1 = sums[at + 5]
+    const scale =
+      fromChroma * Math.max(sums[at + 6], fromChroma) + GRAY_CHROMA_SQUARED
+    const along = (own0 * from0 + own1 * from1 + GRAY_CHROMA_SQUARED) / scale
+    const across = (own1 * from0 - own0 * from1) / scale
+    const re = turn0 * along - turn1 * across
+    const im = turn0 * across + turn1 * along
+    const share = fade * near
+    // A quotient's sign is its dividend's, so -re / √2 is -(re / √2) exactly.
+    const reShare = re / ROOT_TWO
+    const imShare = im / ROOT_SIX
+    sums[at + 1] += share * (level + (reShare + imShare))
+    sums[at + 2] += share * (level + (-reShare + imShare))
+    sums[at + 3] += share * (level + (-2 * im) / ROOT_SIX)
+  }
+}
+
+/** A channel moved by the blend of its sums; untouched when no point reaches it. */
+function blend(channel: number, move: number, weight: number): number {
+  return weight === 0 ? channel : clamp01(channel + move / weight)
+}
+
 /**
  * The version 1 transform of these parameters, for one sRGB display color.
  * Each point's move fades with the color's distance from its source to
@@ -135,94 +256,95 @@ function chromaOf(rgb: ArrayLike<number>): readonly [number, number] {
 export function recipeRbfTransform(
   params: RecipeRbfParams,
 ): (rgb: RecipeRgb) => [number, number, number] {
-  // A point given again is the same point: it counts once, so repeating a
-  // pick never shifts the blend toward it.
-  const seen = new Set<string>()
-  const distinct = params.controlPoints.filter(({ source, target }) => {
-    const key = `${source.join()};${target.join()}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
-  const points = distinct.map(({ source, target }) => {
-    const lift =
-      target[0] - source[0] + (target[1] - source[1]) + (target[2] - source[2])
-    const stretched = Math.max(
-      RADIUS_SQUARED,
-      KAPPA_SQUARED * GRAY_PER_MOVE * lift * lift,
-    )
-    const from = chromaOf(source)
-    const to = chromaOf(target)
-    return {
-      source,
-      lift,
-      shrink: (1 - RADIUS_SQUARED / stretched) * GRAY_PER_MOVE,
-      from,
-      fromChroma: Math.sqrt(from[0] * from[0] + from[1] * from[1]),
-      turn: [to[0] - from[0], to[1] - from[1]] as const,
-    }
-  })
-  const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
-  return (rgb) => {
-    const own = chromaOf(rgb)
-    const ownChroma = Math.sqrt(own[0] * own[0] + own[1] * own[1])
-    let weight = 0
-    let r = 0
-    let g = 0
-    let b = 0
-    for (const { source, lift, shrink, from, fromChroma, turn } of points) {
-      const dr = rgb[0] - source[0]
-      const dg = rgb[1] - source[1]
-      const db = rgb[2] - source[2]
-      const gray = dr + dg + db
-      let squared = dr * dr + dg * dg + db * db - OFF_GRAY * gray * gray
-      // Toward where its move goes, a point reaches further along gray.
-      if (gray * lift > 0) squared -= shrink * gray * gray
-      if (squared >= RADIUS_SQUARED) continue
-      // Products only, not `**`, whose result each engine approximates.
-      const left = 1 - squared / RADIUS_SQUARED
-      const fade = left * left * left
-      const near = fade / (EPSILON_SQUARED + squared)
-      weight += near
-      // The chroma move as it acts on this color: the change from the
-      // source's chroma to the target's, times this color's chroma over the
-      // source's (a complex ratio, its length capped at 1).
-      const scale =
-        fromChroma * Math.max(ownChroma, fromChroma) + GRAY_CHROMA_SQUARED
-      const along =
-        (own[0] * from[0] + own[1] * from[1] + GRAY_CHROMA_SQUARED) / scale
-      const across = (own[1] * from[0] - own[0] * from[1]) / scale
-      const re = turn[0] * along - turn[1] * across
-      const im = turn[0] * across + turn[1] * along
-      const share = fade * near
-      const level = lift / 3
-      r += share * (level + (re / ROOT_TWO + im / ROOT_SIX))
-      g += share * (level + (-re / ROOT_TWO + im / ROOT_SIX))
-      b += share * (level + (-2 * im) / ROOT_SIX)
-    }
-    if (weight === 0) return [rgb[0], rgb[1], rgb[2]]
+  const points = reachingPoints(params)
+  // One color is a row of one.
+  const red = new Float64Array(1)
+  const sums = new Float64Array(SUMS_STRIDE)
+  return ([r, g, b]) => {
+    red[0] = r
+    sums.fill(0)
+    for (const point of points) addMoves(point, red, 0, 0, g, b, sums)
     return [
-      clamp01(rgb[0] + r / weight),
-      clamp01(rgb[1] + g / weight),
-      clamp01(rgb[2] + b / weight),
+      blend(r, sums[1], sums[0]),
+      blend(g, sums[2], sums[0]),
+      blend(b, sums[3], sums[0]),
     ]
   }
 }
 
-/** Sample the transform on a `size`³ lattice, red fastest, as a LUT table. */
+// A point's reach bounded a little wide, so that no rounding in its metric
+// reaches a node the bound leaves out.
+const REACH_BOUND = RADIUS_SQUARED + 1e-9
+
+/**
+ * Sample the transform on a `size`³ lattice, red fastest, as a LUT table.
+ * Row by row, each point whose reach may cross the row adds its move, in
+ * the transform's order and arithmetic, to the nodes there. The bound on
+ * its reach is its metric with the gray stretch on both sides, k = OFF_GRAY
+ * + shrink: an ellipsoid around its source, √(bound · (1 + k / (1 - 3k)))
+ * from it along each axis, that meets a row (with c = dg + db) where
+ * (1 - k)·dr² - 2k·c·dr + dg² + db² - k·c² < bound. A node no point
+ * reaches keeps its own color.
+ */
 export function bakeRecipeRbf(
   params: RecipeRbfParams,
   size: LUTGridSize,
 ): Float32Array {
-  const transform = recipeRbfTransform(params)
-  const data = new Float32Array(lutTableSampleCount(size))
   const last = size - 1
-  let index = 0
-  for (let b = 0; b < size; b++)
-    for (let g = 0; g < size; g++)
-      for (let r = 0; r < size; r++) {
-        data.set(transform([r / last, g / last, b / last]), index)
-        index += 3
+  const axis = Float64Array.from({ length: size }, (_, index) => index / last)
+  const reach = reachingPoints(params).map((point) => {
+    const k = OFF_GRAY + point.shrink
+    const extent = Math.sqrt(REACH_BOUND * (1 + k / (1 - 3 * k)))
+    const bounds = (source: number) =>
+      [
+        Math.max(0, Math.floor((source - extent) * last)),
+        Math.min(last, Math.ceil((source + extent) * last)),
+      ] as const
+    const [firstG, lastG] = bounds(point.source1)
+    const [firstB, lastB] = bounds(point.source2)
+    return { point, k, firstG, lastG, firstB, lastB }
+  })
+  const sums = new Float64Array(size * SUMS_STRIDE)
+  const data = new Float32Array(lutTableSampleCount(size))
+  let node = 0
+  for (let b = 0; b < size; b++) {
+    const crossing = reach.filter(
+      ({ firstB, lastB }) => firstB <= b && b <= lastB,
+    )
+    for (let g = 0; g < size; g++) {
+      // The sums hold this row's once a point's bound meets it.
+      let reached = false
+      for (const { point, k, firstG, lastG } of crossing) {
+        if (g < firstG || g > lastG) continue
+        const dg = axis[g] - point.source1
+        const db = axis[b] - point.source2
+        const c = dg + db
+        const half = k * c
+        const discriminant =
+          half * half - (1 - k) * (dg * dg + db * db - k * c * c - REACH_BOUND)
+        if (discriminant < 0) continue
+        const root = Math.sqrt(discriminant)
+        const firstR = Math.max(
+          0,
+          Math.floor((point.source0 + (half - root) / (1 - k)) * last),
+        )
+        const lastR = Math.min(
+          last,
+          Math.ceil((point.source0 + (half + root) / (1 - k)) * last),
+        )
+        if (firstR > lastR) continue
+        if (!reached) sums.fill(0)
+        reached = true
+        addMoves(point, axis, firstR, lastR, axis[g], axis[b], sums)
       }
+      for (let r = 0; r < size; r++) {
+        const at = r * SUMS_STRIDE
+        const weight = reached ? sums[at] : 0
+        data[node++] = blend(axis[r], sums[at + 1], weight)
+        data[node++] = blend(axis[g], sums[at + 2], weight)
+        data[node++] = blend(axis[b], sums[at + 3], weight)
+      }
+    }
+  }
   return data
 }
