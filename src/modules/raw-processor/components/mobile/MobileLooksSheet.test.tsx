@@ -174,6 +174,29 @@ describe('mobileLooksSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('tells same-title looks apart by the identity their pages show', async () => {
+    const entry = (id: string, title: string) =>
+      ({
+        lookSha256: id.repeat(64),
+        title,
+        state: 'ok',
+        record: { title },
+        addedAt: 1,
+      }) as never
+    const look = mobileLookControlsFixture({
+      library: {
+        status: 'ready',
+        entries: [entry('a', 'Warm'), entry('b', 'Warm'), entry('c', 'Cool')],
+      },
+    })
+    render(<MobileLooksSheet {...baseProps} look={look} />)
+    await userEvent.click(
+      screen.getByRole('button', { name: `Warm ${'b'.repeat(12)}` }),
+    )
+    expect(look.onLookOpen).toHaveBeenCalledWith('b'.repeat(64))
+    expect(screen.getByRole('button', { name: 'Cool' })).toBeInTheDocument()
+  })
+
   it('opens a big source in full, loads a look from it, and closes so the photo shows it', async () => {
     const onClose = vi.fn()
     const loadEntry = vi.fn().mockResolvedValue('loaded' as const)

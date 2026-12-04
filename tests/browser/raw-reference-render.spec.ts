@@ -439,6 +439,12 @@ for (const surface of ['desktop', 'mobile'] as const) {
     const unavailable = lab.getByText('The reference scene could not load.')
     await expect(unavailable).toBeVisible()
     expect(await uncovered(unavailable)).toBe(true)
+    // The line spans the stage, so it never wraps at half its width.
+    const widths = await unavailable.evaluate((line) => ({
+      line: line.getBoundingClientRect().width,
+      stage: (line as HTMLElement).offsetParent!.getBoundingClientRect().width,
+    }))
+    expect(widths.line).toBeGreaterThan(widths.stage * 0.9)
     await expect(track(lab)).toHaveCount(0)
 
     // A look file still lands and is kept; with nothing to draw it on, the

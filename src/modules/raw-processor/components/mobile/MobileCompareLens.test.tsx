@@ -301,15 +301,17 @@ describe('mobileCompareLens', () => {
     expect(() => renderLens()).not.toThrow()
   })
 
-  it('keeps a hint beside the lens while the photo has room, else below it', () => {
+  it('keeps a hint beside the lens while the photo has room, else below it, and below it over the scene', () => {
     // Unmeasured: the side, with the CSS cap doing the work.
-    expect(getLensHintPlacement(0)).toBe('side')
-    expect(getLensHintPlacement(393)).toBe('side')
+    expect(getLensHintPlacement(0, 'photo')).toBe('side')
+    expect(getLensHintPlacement(393, 'photo')).toBe('side')
     // 2:3 portrait in Adjust on a 393x660 phone.
-    expect(getLensHintPlacement(226.7)).toBe('side')
+    expect(getLensHintPlacement(226.7, 'photo')).toBe('side')
     // 58px of lens column leaves under 150px beside it.
-    expect(getLensHintPlacement(207)).toBe('below')
-    expect(getLensHintPlacement(191)).toBe('below')
+    expect(getLensHintPlacement(207, 'photo')).toBe('below')
+    expect(getLensHintPlacement(191, 'photo')).toBe('below')
+    // The reference scene's caption holds the lens's row.
+    expect(getLensHintPlacement(393, 'scene')).toBe('below')
   })
 
   it('caps a side hint by the room left of the lens on the photo', () => {

@@ -48,6 +48,56 @@ export function fidelityVerdict(
   ]
 }
 
+type FidelityGate = (typeof FIDELITY_GATES)[number]
+/** A gate by its group and statistic, as `skin.p95`. */
+export type FidelityGateKey = FidelityGate extends infer G
+  ? G extends { group: infer A extends string; stat: infer B extends string }
+    ? `${A}.${B}`
+    : never
+  : never
+
+/** A gate a measured layer misses: the value measured and the gate's limit. */
+export interface FidelityShortfall {
+  readonly gate: FidelityGateKey
+  readonly value: number
+  readonly limit: number
+}
+
+/**
+ * What kept a report below the verdict one step stricter than its own:
+ * each of that verdict's gates the pipeline or the encoding misses, at the
+ * worse of the two values. An exact report, and a refusal with nothing
+ * measured, miss nothing.
+ */
+export function fidelityShortfalls(report: {
+  readonly verdict: FidelityVerdict
+  readonly pipeline: PipelineFidelity | null
+  readonly encoding: FidelityStats | null
+}): FidelityShortfall[] {
+  const column = VERDICTS.indexOf(report.verdict) - 1
+  if (column < 0 || !report.pipeline) return []
+  const layers = [report.pipeline, report.encoding].filter(
+    (layer): layer is FidelityStats => layer !== null,
+  )
+  const shortfalls: FidelityShortfall[] = []
+  for (const { group, stat, limits } of FIDELITY_GATES) {
+    const limit = limits[column]
+    if (limit === null) continue
+    const value = Math.max(
+      ...layers.map((layer) =>
+        group === 'overall' ? layer.overall[stat] : layer.classes[group][stat],
+      ),
+    )
+    if (value > limit)
+      shortfalls.push({
+        gate: `${group}.${stat}` as FidelityGateKey,
+        value,
+        limit,
+      })
+  }
+  return shortfalls
+}
+
 export function formatFidelityVerdict(report: {
   readonly pipeline: PipelineFidelity | null
   readonly verdict: FidelityVerdict

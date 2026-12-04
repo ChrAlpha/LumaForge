@@ -72,7 +72,7 @@ export function ReferenceRenderStage({
     return (
       <p
         data-raw-reference-render="unavailable"
-        className="absolute left-1/2 top-[clamp(18px,4vw,36px)] z-[6] -translate-x-1/2 text-xs text-[var(--color-on-stage-soft)]"
+        className="absolute inset-x-4 top-[clamp(18px,4vw,36px)] z-[6] text-center text-xs text-[var(--color-on-stage-soft)]"
       >
         {t('raw.reference.unavailable')}
       </p>

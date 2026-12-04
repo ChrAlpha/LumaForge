@@ -3,6 +3,8 @@ import type {
   FidelityVerdict,
   LookFidelityReport,
 } from '@lumaforge/look-compiler'
+import type { FidelityGateKey } from '@lumaforge/look-compiler/verdict'
+import { fidelityShortfalls } from '@lumaforge/look-compiler/verdict'
 
 import type { MessageKey } from '~/lib/i18n'
 
@@ -62,7 +64,16 @@ const ARTIFACT_NOTE_COPY = new Map<string, MessageKey>([
 /** Something to know about a file before taking it. */
 export interface CompileNote {
   readonly key: MessageKey
-  readonly values?: Readonly<Record<string, number>>
+  readonly values?: Readonly<Record<string, number | string>>
+}
+
+// Each gate a verdict is held to, as the page names what it measures.
+const SHORTFALL_COPY: Record<FidelityGateKey, MessageKey> = {
+  'overall.p50': 'raw.look.compile.shortfall.overallP50',
+  'overall.p95': 'raw.look.compile.shortfall.overallP95',
+  'overall.max': 'raw.look.compile.shortfall.overallMax',
+  'gray.p95': 'raw.look.compile.shortfall.grayP95',
+  'skin.p95': 'raw.look.compile.shortfall.skinP95',
 }
 
 /** What a report says: its verdict, how far, and how its model is known. */
@@ -96,6 +107,14 @@ export function compileReportFacts(
   order: CompileOrder,
 ): CompileReportFacts {
   const notes: CompileNote[] = []
+  // An approximate or refused file says what kept it from the next verdict:
+  // the overall figures alone can pass while a class misses.
+  if (report.verdict === 'approximate' || report.verdict === 'refused')
+    for (const { gate, value, limit } of fidelityShortfalls(report))
+      notes.push({
+        key: SHORTFALL_COPY[gate],
+        values: { value: value.toFixed(2), limit: limit.toFixed(2) },
+      })
   // A refused report makes no file to say anything about.
   if (report.verdict !== 'refused') {
     // A look whose own nodes fit the table keeps them, whichever grid was asked.

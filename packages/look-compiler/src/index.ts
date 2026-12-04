@@ -92,7 +92,13 @@ export {
   type TestSetClass,
 } from './test-set'
 export type { FidelityVerdict } from './verdict'
-export { fidelityVerdict, formatFidelityVerdict } from './verdict'
+export {
+  type FidelityGateKey,
+  type FidelityShortfall,
+  fidelityShortfalls,
+  fidelityVerdict,
+  formatFidelityVerdict,
+} from './verdict'
 export {
   ArtifactRecognitionError,
   prepareArtifactVerification,

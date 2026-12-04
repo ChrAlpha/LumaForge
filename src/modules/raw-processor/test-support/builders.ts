@@ -411,9 +411,14 @@ export function testFidelityReport({
     verdict,
     target: { id: targetId, version: 1, options },
     labels,
+    encoding: null,
     pipeline: {
       overall: { n: 847, p50, p95, p99: p95, max: p95, mean: p50 },
-      classes: {},
+      // The classes a verdict gates, measured as the whole set.
+      classes: {
+        gray: { n: 64, p50, p95, p99: p95, max: p95, mean: p50 },
+        skin: { n: 64, p50, p95, p99: p95, max: p95, mean: p50 },
+      },
       model: { id: 'acr-rgbtable-display', version: 1, validation: 'spec' },
     },
   } as unknown as LookFidelityReport

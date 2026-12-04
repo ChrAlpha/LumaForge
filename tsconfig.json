@@ -12,6 +12,9 @@
       "@lumaforge/look-compiler/card-names": [
         "./packages/look-compiler/src/card-names.ts"
       ],
+      "@lumaforge/look-compiler/verdict": [
+        "./packages/look-compiler/src/verdict.ts"
+      ],
       "@lumaforge/luma-color-runtime": [
         "./packages/luma-color-runtime/src/index.ts"
       ],

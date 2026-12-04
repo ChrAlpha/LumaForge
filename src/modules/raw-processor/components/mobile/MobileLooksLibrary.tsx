@@ -5,6 +5,7 @@ import { useI18n } from '~/lib/i18n'
 
 import type { LookStanding } from '../../services/look/active-look'
 import { LOOK_STANDING_COPY } from '../../services/look/active-look'
+import { sharedTitleIdentities } from '../../services/look/look-page-facts'
 import { isActiveLookListed } from './mobile-look-strip'
 import type { MobileLookControls } from './MobileLookDeck'
 
@@ -30,8 +31,32 @@ export function MobileLooksLibrary({
   const { t } = useI18n()
   const { page, library, disabled } = look
   const listed = isActiveLookListed(page, library)
+  const identities = sharedTitleIdentities(
+    library.status === 'ready' ? library.entries : [],
+  )
+  const identityOf = (lookSha256: string) => {
+    const identity = identities.get(lookSha256)
+    // A space, so the row's name reads title then identity.
+    return (
+      identity && (
+        <>
+          {' '}
+          <span
+            className="shrink-0 font-mono text-[0.7rem] text-lf-on-photo-ink/55"
+            data-mobile-looks-entry-identity
+          >
+            {identity}
+          </span>
+        </>
+      )
+    )
+  }
 
-  const appliedRow = (title: string, standing: LookStanding) => (
+  const appliedRow = (
+    title: string,
+    standing: LookStanding,
+    lookSha256: string | null,
+  ) => (
     <button
       type="button"
       data-mobile-looks-entry="applied"
@@ -45,6 +70,7 @@ export function MobileLooksLibrary({
       <span className="min-w-0 flex-1 truncate" title={title}>
         {title}
       </span>
+      {lookSha256 && identityOf(lookSha256)}
       <span
         className={clsxm(
           'shrink-0 text-[0.72rem] font-semibold',
@@ -70,14 +96,20 @@ export function MobileLooksLibrary({
         {t('raw.library.aria')}
       </h3>
       <ul className="m-0 grid list-none gap-1 p-0">
-        {page && !listed && <li>{appliedRow(page.title, page.standing)}</li>}
+        {page && !listed && (
+          <li>{appliedRow(page.title, page.standing, null)}</li>
+        )}
         {library.status === 'ready' &&
           library.entries.map((entry) => {
             if (entry.state === 'ok') {
               if (page && entry.lookSha256 === page.libraryId)
                 return (
                   <li key={entry.lookSha256}>
-                    {appliedRow(entry.record.title, page.standing)}
+                    {appliedRow(
+                      entry.record.title,
+                      page.standing,
+                      entry.lookSha256,
+                    )}
                   </li>
                 )
               return (
@@ -101,6 +133,7 @@ export function MobileLooksLibrary({
                     >
                       {entry.record.title}
                     </span>
+                    {identityOf(entry.lookSha256)}
                   </button>
                 </li>
               )

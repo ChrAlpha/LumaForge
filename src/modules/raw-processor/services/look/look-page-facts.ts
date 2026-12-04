@@ -32,6 +32,27 @@ function shortDigest(sha256: string): string {
 }
 
 /**
+ * The short identity of each listed look whose title another listed look
+ * shares, as its page shows it: what tells same-title rows apart. A title
+ * no other row has needs none.
+ */
+export function sharedTitleIdentities(
+  entries: readonly {
+    readonly lookSha256: string
+    readonly title: string | null
+  }[],
+): ReadonlyMap<string, string> {
+  const counts = new Map<string, number>()
+  for (const { title } of entries)
+    if (title !== null) counts.set(title, (counts.get(title) ?? 0) + 1)
+  return new Map(
+    entries
+      .filter(({ title }) => title !== null && counts.get(title)! > 1)
+      .map(({ lookSha256 }) => [lookSha256, shortDigest(lookSha256)]),
+  )
+}
+
+/**
  * What the look page states about the active look, one fact per row so
  * none is cut off: where it comes from (a file, its format and bytes; or a
  * catalog entry, its version, license and catalog), its identity and its

@@ -318,6 +318,8 @@ export function MobileLabChrome(props: {
     topbarHeight,
   ])
 
+  const lensSubject = props.hasImage ? 'photo' : 'scene'
+
   return (
     <div
       ref={chromeRef}
@@ -345,7 +347,7 @@ export function MobileLabChrome(props: {
               splitOn={
                 compareMode === 'original' ? originalShown : compareSplitOpen
               }
-              subject={props.hasImage ? 'photo' : 'scene'}
+              subject={lensSubject}
               refusal={lensRefusal}
               onToggle={
                 compareMode === 'original'
@@ -354,7 +356,7 @@ export function MobileLabChrome(props: {
               }
               onPeekStart={startLensPeek}
               onPeekEnd={endLensPeek}
-              hintPlacement={getLensHintPlacement(photoWidth)}
+              hintPlacement={getLensHintPlacement(photoWidth, lensSubject)}
             />
           )}
         </AnimatePresence>

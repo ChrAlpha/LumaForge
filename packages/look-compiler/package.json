@@ -13,6 +13,10 @@
     "./card-names": {
       "types": "./dist/card-names.d.ts",
       "import": "./dist/card-names.js"
+    },
+    "./verdict": {
+      "types": "./dist/verdict.d.ts",
+      "import": "./dist/verdict.js"
     }
   },
   "scripts": {
