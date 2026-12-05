@@ -212,6 +212,7 @@ describe('publishing', () => {
         state.set(name, integrity)
       },
       log: () => {},
+      wait: async () => {},
     }
   }
 
@@ -246,6 +247,39 @@ describe('publishing', () => {
       throw new Error('socket hang up')
     }
     await expect(publishEntries([entry('engine')], npm)).resolves.toBeUndefined()
+  })
+
+  it('waits for a new version the registry does not show at once', async () => {
+    const npm = registry()
+    const reads = []
+    let shown = 0
+    npm.upload = async ({ name }) => {
+      npm.uploads.push(name)
+    }
+    npm.registryIntegrity = async (name) => {
+      reads.push(name)
+      // The registry shows an upload only after it has been asked twice.
+      if (npm.uploads.includes(name) && ++shown > 2) return integrity
+      return null
+    }
+    await publishEntries([entry('engine')], npm)
+    expect(npm.uploads).toEqual(['engine'])
+    expect(reads).toEqual(['engine', 'engine', 'engine', 'engine'])
+  })
+
+  it('stops waiting after its attempts', async () => {
+    const npm = registry()
+    let reads = 0
+    npm.upload = async () => {}
+    npm.registryIntegrity = async () => {
+      reads += 1
+      return null
+    }
+    await expect(publishEntries([entry('engine')], { ...npm, attempts: 3 })).rejects.toThrow(
+      /reports no version after the upload/,
+    )
+    // One read before the upload, then three after it.
+    expect(reads).toBe(4)
   })
 
   it('fails when the registry does not report the packed bytes after an upload', async () => {

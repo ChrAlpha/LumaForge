@@ -152,10 +152,14 @@ export function integrityOf(bytes) {
 /**
  * Uploads each planned version in order. A version whose integrity the
  * registry already reports as the packed one is there (a rerun after a lost
- * answer); after every upload, answered or not, the registry must report the
- * packed integrity.
+ * answer); after every upload, answered or not, the registry must come to
+ * report the packed integrity. A new version can take a while to show, so
+ * the read-back asks again, `attempts` times, `interval` apart.
  */
-export async function publishEntries(entries, { upload, registryIntegrity, log }) {
+export async function publishEntries(
+  entries,
+  { upload, registryIntegrity, log, wait = sleep, attempts = 30, interval = 10_000 },
+) {
   for (const entry of entries.filter((candidate) => candidate.publish)) {
     const before = await registryIntegrity(entry.name, entry.version)
     if (before === entry.integrity) {
@@ -172,7 +176,11 @@ export async function publishEntries(entries, { upload, registryIntegrity, log }
     } catch (error) {
       failure = error
     }
-    const after = await registryIntegrity(entry.name, entry.version)
+    let after = await registryIntegrity(entry.name, entry.version)
+    for (let attempt = 1; after === null && attempt < attempts; attempt += 1) {
+      await wait(interval)
+      after = await registryIntegrity(entry.name, entry.version)
+    }
     if (after !== entry.integrity)
       throw new Error(
         `${entry.name} ${entry.version}: npm reports ${after ?? 'no version'} after the upload, not the packed ${entry.integrity}.`,
@@ -182,15 +190,24 @@ export async function publishEntries(entries, { upload, registryIntegrity, log }
   }
 }
 
-/** The integrity npm reports for a version, or null when it has none. */
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * The integrity the registry reports for a version, or null when it has
+ * none. Asked of the registry itself, never npm's local cache, which can
+ * still hold the document from before an upload.
+ */
 async function npmIntegrity(name, version) {
-  try {
-    const { stdout } = await run('npm', ['view', `${name}@${version}`, 'dist.integrity', '--json'])
-    return stdout.trim() ? JSON.parse(stdout) : null
-  } catch (error) {
-    if (/E404|is not in this registry/.test(`${error.stdout}${error.stderr}`)) return null
-    throw error
-  }
+  const response = await fetch(
+    `https://registry.npmjs.org/${name.replace('/', '%2f')}/${version}`,
+    { headers: { 'cache-control': 'no-cache' } },
+  )
+  if (response.status === 404) return null
+  if (!response.ok)
+    throw new Error(`npm answered ${response.status} for ${name}@${version}.`)
+  return (await response.json()).dist?.integrity ?? null
 }
 
 async function pack(entry, destination) {
@@ -289,7 +306,8 @@ async function installAndRun(entries, log) {
       path.join(project, 'package.json'),
       `${JSON.stringify({ name: 'lumaforge-release-check', private: true, type: 'module' })}\n`,
     )
-    await run('npm', ['install', '--no-audit', '--no-fund', ...installSpecs(entries)], {
+    // Revalidated, so a version published moments ago resolves.
+    await run('npm', ['install', '--prefer-online', '--no-audit', '--no-fund', ...installSpecs(entries)], {
       cwd: project,
       maxBuffer: 64 * 1024 * 1024,
     })
@@ -368,10 +386,14 @@ async function main() {
   await publishEntries(entries, {
     log,
     registryIntegrity: npmIntegrity,
-    upload: (entry) =>
-      run('npm', ['publish', entry.tarball, '--access', 'public', '--provenance', '--tag', distTag(entry.version)], {
-        maxBuffer: 64 * 1024 * 1024,
-      }),
+    upload: async (entry) => {
+      const { stdout, stderr } = await run(
+        'npm',
+        ['publish', entry.tarball, '--access', 'public', '--provenance', '--tag', distTag(entry.version)],
+        { maxBuffer: 64 * 1024 * 1024 },
+      )
+      log(`${stdout}${stderr}`.trim())
+    },
   })
 }
 
