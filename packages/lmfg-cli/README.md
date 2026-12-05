@@ -415,7 +415,7 @@ the color graph over them with the engine's own strip code, while the main
 thread encodes the JPEG in strip order. A window decodes its crop afresh
 whichever session reads it, so the file is byte-identical to a one-session
 export: only `policy.concurrency` and the wall time change. Each worker holds
-a RAW session of its own, about 130 MB at 12 MP; `--memory-profile
+a RAW session of its own, about 100 MB at 12 MP; `--memory-profile
 low-memory` reads every strip on one. On a 16-thread machine a 12 MP export
 takes about 1.1 s instead of 1.5 s, and 1.4 s instead of 2.9 s with a 33³
 LUT. With `--hdr` a worker thread of its own encodes the gain map, with the

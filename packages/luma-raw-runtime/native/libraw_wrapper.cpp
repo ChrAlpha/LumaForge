@@ -521,6 +521,75 @@ WindowRect sourceCropForOutputRect(const WindowRect &output_rect,
   }
 }
 
+// Cuts output_rect out of the processed crop of expanded_rect and turns it
+// upright. Output pixel (x, y) is expanded pixel (ex, ey) =
+// (output_rect.x - expanded_rect.x + x, output_rect.y - expanded_rect.y + y),
+// which the orientation maps back to the crop LibRaw processed unrotated: one
+// output row walks one crop row or one crop column.
+std::vector<uint16_t> orientedWindow(const std::vector<uint16_t> &crop,
+                                     int crop_width,
+                                     const WindowRect &expanded_rect,
+                                     const WindowRect &output_rect,
+                                     int orientation) {
+  const size_t output_sample_count = checkedMultiply(
+      checkedMultiply(static_cast<size_t>(output_rect.width),
+                      static_cast<size_t>(output_rect.height),
+                      "Luma RAW processed-window pixel count"),
+      static_cast<size_t>(3), "Luma RAW processed-window sample count");
+  std::vector<uint16_t> output(output_sample_count);
+
+  const int64_t local_x = output_rect.x - expanded_rect.x;
+  const int64_t local_y = output_rect.y - expanded_rect.y;
+  const int64_t last_x = expanded_rect.width - 1;
+  const int64_t last_y = expanded_rect.height - 1;
+  const int64_t crop_row = static_cast<int64_t>(crop_width) * 3;
+  const size_t row_samples = static_cast<size_t>(output_rect.width) * 3;
+
+  for (int y = 0; y < output_rect.height; ++y) {
+    const int64_t ey = local_y + y;
+    // The crop sample of the row's first output pixel, and the step to the
+    // next pixel.
+    int64_t first = 0;
+    int64_t step = 3;
+    switch (orientation) {
+      case 1:
+        first = ey * crop_row + local_x * 3;
+        break;
+      case 3:
+        first = (last_y - ey) * crop_row + (last_x - local_x) * 3;
+        step = -3;
+        break;
+      case 5:
+      case 8:
+        first = local_x * crop_row + (last_y - ey) * 3;
+        step = crop_row;
+        break;
+      case 6:
+        first = (last_x - local_x) * crop_row + ey * 3;
+        step = -crop_row;
+        break;
+      default:
+        throw std::runtime_error(
+            "LibRaw processed-window orientation is unsupported.");
+    }
+
+    uint16_t *target = output.data() + static_cast<size_t>(y) * row_samples;
+    if (step == 3) {
+      std::copy(crop.data() + first, crop.data() + first + row_samples,
+                target);
+      continue;
+    }
+    for (int x = 0; x < output_rect.width; ++x, target += 3) {
+      const uint16_t *source = crop.data() + first + step * x;
+      target[0] = source[0];
+      target[1] = source[1];
+      target[2] = source[2];
+    }
+  }
+
+  return output;
+}
+
 void applyStrictExportProcessingSettings(libraw_output_params_t &params) {
   params.half_size = 0;
   params.use_camera_wb = 1;
@@ -830,9 +899,25 @@ class LumaCalibrationLibRaw : public LibRaw {
   using LibRaw::cam_xyz_coeff;
 };
 
+// The LibRaw processed windows come from: one dcraw_process pass per window
+// over one unpack. convert_to_rgb allocates a new output profile on every
+// pass and LibRaw frees it only on recycle, so a pass's profile goes with
+// its image; left behind, the profiles fill LibRaw's allocation table and
+// fail a later pass.
+class LumaWindowLibRaw : public LibRaw {
+ public:
+  void releasePass() {
+    free_image();
+    free(libraw_internal_data.output_data.oprof);
+    libraw_internal_data.output_data.oprof = nullptr;
+  }
+};
+
 class LumaRawProcessor {
  public:
   val loadBuffer(val data) {
+    // The window processor reads the buffer it was opened on.
+    window_processor_.reset();
     const double copy_start = nowMs();
     input_buffer_ = copyInputBytes(data);
     const double copy_end = nowMs();
@@ -1233,15 +1318,9 @@ class LumaRawProcessor {
   val readProcessedWindow(val request) {
     const double total_start = nowMs();
     const double setup_start = total_start;
-    ensureUnpacked();
-
-    const libraw_data_t &imgdata = processor_.imgdata;
-    const libraw_image_sizes_t &sizes = imgdata.sizes;
-    if (!supportsRepeatableCropProcess(imgdata)) {
-      throw std::runtime_error(
-          "LibRaw cropbox processed-window access is unavailable.");
-    }
-
+    // The geometry the session opened with: a decode pass rewrites
+    // imgdata.sizes (a half-size pass halves them), rawdata keeps them.
+    const libraw_image_sizes_t &sizes = processor_.imgdata.rawdata.sizes;
     const WindowRect output_rect = parseOutputRect(request);
     const WindowHalo halo = parseWindowHalo(request);
     const int orientation = normalizedOrientationCode(sizes.flip);
@@ -1265,151 +1344,97 @@ class LumaRawProcessor {
           "bounds.");
     }
 
-    auto crop_processor = std::make_unique<LibRaw>();
-    libraw_output_params_t &params = crop_processor->imgdata.params;
-    applyStrictExportProcessingSettings(params);
     const double setup_end = nowMs();
 
-    const double open_start = setup_end;
-    requireLibRawSuccess(
-        "LibRaw cropbox open_buffer",
-        crop_processor->open_buffer(input_buffer_.data(), input_buffer_.size()));
-    const double open_end = nowMs();
+    double open_ms = 0;
+    double unpack_ms = 0;
+    LumaWindowLibRaw &window_processor =
+        ensureWindowProcessor(open_ms, unpack_ms);
 
-    const double unpack_start = open_end;
-    requireLibRawSuccess("LibRaw cropbox unpack", crop_processor->unpack());
-    const double unpack_end = nowMs();
-
-    const double process_start = unpack_end;
-    params.cropbox[0] = static_cast<unsigned>(source_crop.x);
-    params.cropbox[1] = static_cast<unsigned>(source_crop.y);
-    params.cropbox[2] = static_cast<unsigned>(source_crop.width);
-    params.cropbox[3] = static_cast<unsigned>(source_crop.height);
-
-    requireLibRawSuccess("LibRaw dcraw_process",
-                         crop_processor->dcraw_process());
-    const double process_end = nowMs();
-
+    double process_ms = 0;
     double output_copy_ms = 0;
-    const double libraw_copy_start = process_end;
-    int crop_width = 0;
-    int crop_height = 0;
-    int colors = 0;
-    int bits_per_sample = 0;
-    crop_processor->get_mem_image_format(&crop_width, &crop_height, &colors,
-                                         &bits_per_sample);
+    double orientation_ms = 0;
+    int window_warning_mask = 0;
+    std::vector<uint16_t> output_data;
+    try {
+      const double process_start = nowMs();
+      libraw_output_params_t &params = window_processor.imgdata.params;
+      params.cropbox[0] = static_cast<unsigned>(source_crop.x);
+      params.cropbox[1] = static_cast<unsigned>(source_crop.y);
+      params.cropbox[2] = static_cast<unsigned>(source_crop.width);
+      params.cropbox[3] = static_cast<unsigned>(source_crop.height);
+      // LibRaw only ever adds warnings; a window reports the ones its own
+      // open, unpack and process raise.
+      window_processor.imgdata.process_warnings = window_unpack_warnings_;
 
-    if (colors != 3 || bits_per_sample != 16 || crop_width <= 0 ||
-        crop_height <= 0) {
-      throw std::runtime_error(
-          "LibRaw cropbox output is not the expected RGB16 bitmap image.");
-    }
+      requireLibRawSuccess("LibRaw dcraw_process",
+                           window_processor.dcraw_process());
+      const double process_end = nowMs();
+      process_ms = process_end - process_start;
 
-    const int expected_crop_width =
-        orientationSwapsAxes(orientation) ? expanded_output_rect.height
-                                         : expanded_output_rect.width;
-    const int expected_crop_height =
-        orientationSwapsAxes(orientation) ? expanded_output_rect.width
-                                         : expanded_output_rect.height;
-    if (crop_width != expected_crop_width ||
-        crop_height != expected_crop_height) {
-      throw std::runtime_error(
-          "LibRaw cropbox output dimensions do not match requested window.");
-    }
+      const double libraw_copy_start = process_end;
+      int crop_width = 0;
+      int crop_height = 0;
+      int colors = 0;
+      int bits_per_sample = 0;
+      window_processor.get_mem_image_format(&crop_width, &crop_height, &colors,
+                                            &bits_per_sample);
 
-    const size_t crop_pixel_count =
-        checkedMultiply(static_cast<size_t>(crop_width),
-                        static_cast<size_t>(crop_height),
-                        "LibRaw cropbox RGB16 pixel count");
-    const size_t crop_sample_count =
-        checkedMultiply(crop_pixel_count, static_cast<size_t>(3),
-                        "LibRaw cropbox RGB16 sample count");
-    std::vector<uint16_t> crop_data(crop_sample_count);
-    const int crop_stride = crop_width * 3 * static_cast<int>(sizeof(uint16_t));
-    requireLibRawSuccess("LibRaw copy_mem_image",
-                         crop_processor->copy_mem_image(crop_data.data(),
-                                                        crop_stride, 0));
-    crop_processor->free_image();
-    const double libraw_copy_end = nowMs();
-    output_copy_ms += libraw_copy_end - libraw_copy_start;
-
-    const double orientation_start = libraw_copy_end;
-    const size_t expanded_pixel_count =
-        checkedMultiply(static_cast<size_t>(expanded_output_rect.width),
-                        static_cast<size_t>(expanded_output_rect.height),
-                        "Luma RAW expanded processed-window pixel count");
-    const size_t expanded_sample_count =
-        checkedMultiply(expanded_pixel_count, static_cast<size_t>(3),
-                        "Luma RAW expanded processed-window sample count");
-    std::vector<uint16_t> expanded_data(expanded_sample_count);
-
-    for (int y = 0; y < expanded_output_rect.height; ++y) {
-      for (int x = 0; x < expanded_output_rect.width; ++x) {
-        int sx = x;
-        int sy = y;
-
-        switch (orientation) {
-          case 1:
-            break;
-          case 3:
-            sx = expanded_output_rect.width - 1 - x;
-            sy = expanded_output_rect.height - 1 - y;
-            break;
-          case 5:
-          case 8:
-            sx = expanded_output_rect.height - 1 - y;
-            sy = x;
-            break;
-          case 6:
-            sx = y;
-            sy = expanded_output_rect.width - 1 - x;
-            break;
-          default:
-            throw std::runtime_error(
-                "LibRaw processed-window orientation is unsupported.");
-        }
-
-        const size_t src = (static_cast<size_t>(sy) * crop_width + sx) * 3;
-        const size_t dst =
-            (static_cast<size_t>(y) * expanded_output_rect.width + x) * 3;
-        expanded_data[dst] = crop_data[src];
-        expanded_data[dst + 1] = crop_data[src + 1];
-        expanded_data[dst + 2] = crop_data[src + 2];
+      if (colors != 3 || bits_per_sample != 16 || crop_width <= 0 ||
+          crop_height <= 0) {
+        throw std::runtime_error(
+            "LibRaw cropbox output is not the expected RGB16 bitmap image.");
       }
+
+      const int expected_crop_width =
+          orientationSwapsAxes(orientation) ? expanded_output_rect.height
+                                           : expanded_output_rect.width;
+      const int expected_crop_height =
+          orientationSwapsAxes(orientation) ? expanded_output_rect.width
+                                           : expanded_output_rect.height;
+      if (crop_width != expected_crop_width ||
+          crop_height != expected_crop_height) {
+        throw std::runtime_error(
+            "LibRaw cropbox output dimensions do not match requested window.");
+      }
+
+      const size_t crop_pixel_count =
+          checkedMultiply(static_cast<size_t>(crop_width),
+                          static_cast<size_t>(crop_height),
+                          "LibRaw cropbox RGB16 pixel count");
+      const size_t crop_sample_count =
+          checkedMultiply(crop_pixel_count, static_cast<size_t>(3),
+                          "LibRaw cropbox RGB16 sample count");
+      std::vector<uint16_t> crop_data(crop_sample_count);
+      const int crop_stride =
+          crop_width * 3 * static_cast<int>(sizeof(uint16_t));
+      requireLibRawSuccess("LibRaw copy_mem_image",
+                           window_processor.copy_mem_image(crop_data.data(),
+                                                           crop_stride, 0));
+      window_processor.releasePass();
+      window_warning_mask = window_processor.imgdata.process_warnings;
+      const double libraw_copy_end = nowMs();
+      output_copy_ms += libraw_copy_end - libraw_copy_start;
+
+      const double orientation_start = libraw_copy_end;
+      output_data = orientedWindow(crop_data, crop_width, expanded_output_rect,
+                                   output_rect, orientation);
+      orientation_ms = nowMs() - orientation_start;
+    } catch (...) {
+      // A failed pass can leave LibRaw recycled or holding what the pass
+      // allocated; the next window opens and unpacks afresh.
+      window_processor_.reset();
+      throw;
     }
-    const double orientation_end = nowMs();
 
-    const double output_copy_start = orientation_end;
-    const size_t output_pixel_count =
-        checkedMultiply(static_cast<size_t>(output_rect.width),
-                        static_cast<size_t>(output_rect.height),
-                        "Luma RAW processed-window pixel count");
-    const size_t output_sample_count =
-        checkedMultiply(output_pixel_count, static_cast<size_t>(3),
-                        "Luma RAW processed-window sample count");
-    std::vector<uint16_t> output_data(output_sample_count);
-    const int local_x = output_rect.x - expanded_output_rect.x;
-    const int local_y = output_rect.y - expanded_output_rect.y;
-
-    for (int y = 0; y < output_rect.height; ++y) {
-      const size_t src =
-          (static_cast<size_t>(local_y + y) * expanded_output_rect.width +
-           local_x) *
-          3;
-      const size_t dst = static_cast<size_t>(y) * output_rect.width * 3;
-      std::copy(expanded_data.data() + src,
-                expanded_data.data() + src + output_rect.width * 3,
-                output_data.data() + dst);
-    }
-
-    const int warning_mask = processor_.imgdata.process_warnings;
-    const int crop_warning_mask = crop_processor->imgdata.process_warnings;
+    const double output_copy_start = nowMs();
+    const int warning_mask =
+        processor_.imgdata.process_warnings | window_warning_mask;
 
     val warnings = val::array();
-    if ((warning_mask | crop_warning_mask) != 0) {
-      warnings.set(
-          0, std::string("libraw-process-warnings:") +
-                 std::to_string(warning_mask | crop_warning_mask));
+    if (warning_mask != 0) {
+      warnings.set(0, std::string("libraw-process-warnings:") +
+                          std::to_string(warning_mask));
     }
 
     val data = copiedUint16Array(output_data.data(), output_data.size());
@@ -1429,10 +1454,8 @@ class LumaRawProcessor {
     output.set("warnings", warnings);
     const double total_end = nowMs();
     output.set("timings",
-               timingObject(setup_end - setup_start, open_end - open_start,
-                            unpack_end - unpack_start,
-                            process_end - process_start, output_copy_ms,
-                            orientation_end - orientation_start,
+               timingObject(setup_end - setup_start, open_ms, unpack_ms,
+                            process_ms, output_copy_ms, orientation_ms,
                             total_end - total_start));
     return output;
   }
@@ -1467,6 +1490,52 @@ class LumaRawProcessor {
 
     requireLibRawSuccess("LibRaw unpack", processor_.unpack());
     unpacked_ = true;
+  }
+
+  // Every processed window is a cropbox pass of one LibRaw opened with the
+  // strict export settings and unpacked once per buffer. dcraw_process
+  // restores color, sizes and filters from the unpacked raw data and rebuilds
+  // the image from it on every pass, so a window reads the same pixels in any
+  // order as a fresh LibRaw would. The session's own processor keeps the
+  // settings its stages open it with; it supplies the frame geometry the
+  // capability reports, which opening alone records. Raw data it unpacked
+  // for a probe would only sit beside the window processor's, so it is
+  // reopened without it first: a session holds one unpacked RAW while it
+  // serves windows.
+  LumaWindowLibRaw &ensureWindowProcessor(double &open_ms,
+                                          double &unpack_ms) {
+    if (window_processor_) {
+      return *window_processor_;
+    }
+
+    const double open_start = nowMs();
+    if (unpacked_) {
+      processor_.recycle();
+      unpacked_ = false;
+      processed_ = false;
+      requireLibRawSuccess(
+          "LibRaw open_buffer",
+          processor_.open_buffer(input_buffer_.data(), input_buffer_.size()));
+    }
+
+    auto window_processor = std::make_unique<LumaWindowLibRaw>();
+    applyStrictExportProcessingSettings(window_processor->imgdata.params);
+    requireLibRawSuccess("LibRaw cropbox open_buffer",
+                         window_processor->open_buffer(input_buffer_.data(),
+                                                       input_buffer_.size()));
+    const double open_end = nowMs();
+    requireLibRawSuccess("LibRaw cropbox unpack", window_processor->unpack());
+    unpack_ms = nowMs() - open_end;
+    open_ms = open_end - open_start;
+
+    if (!supportsRepeatableCropProcess(window_processor->imgdata)) {
+      throw std::runtime_error(
+          "LibRaw cropbox processed-window access is unavailable.");
+    }
+
+    window_unpack_warnings_ = window_processor->imgdata.process_warnings;
+    window_processor_ = std::move(window_processor);
+    return *window_processor_;
   }
 
   void ensureProcessed() {
@@ -1564,6 +1633,10 @@ class LumaRawProcessor {
 
   LumaCalibrationLibRaw processor_;
   std::vector<unsigned char> input_buffer_;
+  // Opened and unpacked on the first processed window; it holds the unpacked
+  // raw data, and nothing of a pass, between windows.
+  std::unique_ptr<LumaWindowLibRaw> window_processor_;
+  int window_unpack_warnings_ = 0;
   // Phase 1: stashed for a future post-process tone-curve pass. Not yet
   // consumed by dcraw_process; see applyCalibration() for the deferred
   // implementation note.

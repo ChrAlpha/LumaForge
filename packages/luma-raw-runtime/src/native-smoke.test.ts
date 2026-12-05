@@ -1,5 +1,6 @@
 /// <reference types="node" />
 
+import { Buffer } from 'node:buffer'
 import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -227,6 +228,73 @@ describe('native RAW runtime smoke test', () => {
     },
     smokeTimeoutMs,
   )
+
+  for (const memoryProfile of ['desktop', 'low-memory'] as const) {
+    it(
+      `reads a session's processed windows from one unpack (${memoryProfile})`,
+      async () => {
+        const runtime = await createNodeRuntime(memoryProfile)
+
+        try {
+          await runtime.init()
+          const session = await runtime.openSession(
+            await readRawSource(publicRawFixturePath),
+            { maxOutputPixels: quickDecodeMaxOutputPixels },
+          )
+
+          try {
+            const capability = await session.probeExportCapability()
+            expect(capability.supported, JSON.stringify(capability)).toBe(true)
+            const strip = (y: number) => ({
+              outputRect: { x: 0, y, width: capability.width, height: 256 },
+              halo: { left: 2, top: 2, right: 2, bottom: 2 },
+            })
+            const top = await session.readProcessedWindow(strip(0))
+            const bottom = await session.readProcessedWindow(
+              strip(capability.height - 256),
+            )
+            // More passes than LibRaw's 512-entry allocation table holds: a
+            // pass that leaves an allocation behind fails a later one.
+            for (let index = 0; index < 600; index += 1) {
+              await session.readProcessedWindow({
+                outputRect: {
+                  x: (index % 100) * 20,
+                  y: Math.floor(index / 100) * 20,
+                  width: 16,
+                  height: 16,
+                },
+                halo: { left: 2, top: 2, right: 2, bottom: 2 },
+              })
+            }
+            // A decode on the session does not move the windows' frame.
+            await session.decodeQuick({
+              maxOutputPixels: quickDecodeMaxOutputPixels,
+            })
+            const bottomAgain = await session.readProcessedWindow(
+              strip(capability.height - 256),
+            )
+            const topAgain = await session.readProcessedWindow(strip(0))
+            const bytes = ({ data }: LumaRawProcessedWindow) =>
+              Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+
+            // Only the first window opens and unpacks the RAW.
+            expect(top.timings?.unpack).toBeGreaterThan(0)
+            for (const later of [bottom, bottomAgain, topAgain]) {
+              expect(later.timings).toMatchObject({ open: 0, unpack: 0 })
+            }
+            // A window reads the same after other windows were processed.
+            expect(bytes(topAgain).equals(bytes(top))).toBe(true)
+            expect(bytes(bottomAgain).equals(bytes(bottom))).toBe(true)
+          } finally {
+            session.dispose()
+          }
+        } finally {
+          runtime.dispose()
+        }
+      },
+      smokeTimeoutMs,
+    )
+  }
 
   for (const fixture of localCompatibilityFixtures) {
     const local = resolveLocalCompatibilityFixture(fixture)
