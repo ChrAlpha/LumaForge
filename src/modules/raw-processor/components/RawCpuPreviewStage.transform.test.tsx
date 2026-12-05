@@ -1,8 +1,5 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
-import {
-  NEUTRAL_SELECTIVE_COLOR,
-  pickColorGraphIntent,
-} from '@lumaforge/luma-color-runtime'
+import { NEUTRAL_SELECTIVE_COLOR } from '@lumaforge/luma-color-runtime'
 import type { ExportGeometry } from '@lumaforge/render-engine/export'
 import type {
   CpuPreviewRequest,
@@ -27,7 +24,9 @@ import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
 import { useRawTransformFeature } from '../hooks/useRawTransformFeature'
 import type { UseRawWorkflowReturn } from '../hooks/useRawWorkflow.types'
 import { captureTransformSource } from '../services/preview/capture-transform-source'
+import { setColorIntent } from '../state/workflow.atoms'
 import { createTestDecodedImage } from '../test-support/builders'
+import { resetToDefaults } from '../test-support/workflow-store'
 import { RawCpuPreviewStage } from './RawCpuPreviewStage'
 
 vi.mock(
@@ -196,18 +195,23 @@ const latest: {
   geometry: null,
 }
 
-/** The CPU stage handing its processed frames to Transform, as /raw wires it. */
+/** A colour edit, as the Adjust controls write it into the store. */
+function editTemperature(userTemperature: number) {
+  act(() => setColorIntent({ ...baseParams, userTemperature }))
+}
+
+/**
+ * The CPU stage handing its processed frames to Transform, as /raw wires it;
+ * both read the colour from the store.
+ */
 function CpuTransformHarness({
-  userTemperature,
   decodedImage = image,
   decodedFrame = quickFrame,
 }: {
-  userTemperature: number
   decodedImage?: DecodedImage
   decodedFrame?: DecodedPreviewFrame
 }) {
   const { transform, geometry } = useTransformSessionFixture('one')
-  const params = { ...baseParams, userTemperature }
   const feature = useRawTransformFeature(
     {
       hasImage: true,
@@ -218,7 +222,6 @@ function CpuTransformHarness({
       decodedFrame,
       pipelineRef: { current: null },
       viewMode: 'processed',
-      params,
       previewSuspended: false,
       transform,
       setViewMode: () => {},
@@ -231,7 +234,6 @@ function CpuTransformHarness({
     <RawCpuPreviewStage
       image={decodedImage}
       decodedFrame={decodedFrame}
-      color={pickColorGraphIntent(params)}
       lut={null}
       fallbackThumbnailUrl={null}
       onProcessedFrame={feature.setCpuFrame}
@@ -241,12 +243,14 @@ function CpuTransformHarness({
 }
 
 beforeEach(() => {
+  setColorIntent(baseParams)
   vi.useFakeTimers()
   FakeWorker.instances = []
   vi.stubGlobal('Worker', FakeWorker)
   vi.mocked(captureTransformSource).mockResolvedValue(captured)
 })
 afterEach(() => {
+  resetToDefaults()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -254,13 +258,13 @@ afterEach(() => {
 
 describe('cPU preview frames handed to Transform', () => {
   it('solves a first Transform on the newest colour, not a frame still being replaced', async () => {
-    const view = render(<CpuTransformHarness userTemperature={0} />)
+    const view = render(<CpuTransformHarness />)
     finishCpuRender(cpuRenders().at(-1)!)
 
     // A colour edit renders, and a second one waits behind it.
-    view.rerender(<CpuTransformHarness userTemperature={10} />)
+    editTemperature(10)
     const older = cpuRenders().at(-1)!
-    view.rerender(<CpuTransformHarness userTemperature={20} />)
+    editTemperature(20)
     expect(cpuRenders()).toHaveLength(2)
 
     act(() => {
@@ -293,7 +297,7 @@ describe('cPU preview frames handed to Transform', () => {
   })
 
   it('keeps Transform available, and the same feature, while the next colour renders', async () => {
-    const view = render(<CpuTransformHarness userTemperature={0} />)
+    const view = render(<CpuTransformHarness />)
     expect(latest.feature!.available).toBe(false)
     finishCpuRender(cpuRenders().at(-1)!)
     expect(latest.feature!.available).toBe(true)
@@ -302,7 +306,7 @@ describe('cPU preview frames handed to Transform', () => {
     // The stage keeps showing the earlier frame while the edit renders, so
     // the tool neither disables its controls nor hands its surfaces a new
     // feature; nothing reads that frame back.
-    view.rerender(<CpuTransformHarness userTemperature={10} />)
+    editTemperature(10)
     expect(cpuRenders()).toHaveLength(2)
     expect(latest.feature).toBe(settled)
     act(() => {
@@ -322,7 +326,7 @@ describe('cPU preview frames handed to Transform', () => {
   })
 
   it('hands Transform frames named by the CPU source the accepted frame loaded', async () => {
-    const view = render(<CpuTransformHarness userTemperature={0} />)
+    const view = render(<CpuTransformHarness />)
     const loads = () =>
       cpuWorker().posted.filter((message) => message.type === 'loadSource')
     expect(loads()).toEqual([
@@ -345,7 +349,6 @@ describe('cPU preview frames handed to Transform', () => {
     // frames Transform reads keep naming it.
     view.rerender(
       <CpuTransformHarness
-        userTemperature={0}
         decodedImage={hqImage}
         decodedFrame={acceptedFrame({
           frameId: 'decoded-frame-2',
@@ -370,7 +373,6 @@ describe('cPU preview frames handed to Transform', () => {
       .calls.length
     view.rerender(
       <CpuTransformHarness
-        userTemperature={0}
         decodedImage={{ ...hqImage }}
         decodedFrame={replacement}
       />,

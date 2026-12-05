@@ -14,6 +14,8 @@ import {
   NO_IMAGE_HISTOGRAM,
   previewHistogramStateAtom,
 } from '../state/histogram.atoms'
+import { getProcessingParams, setColorIntent } from '../state/workflow.atoms'
+import { resetToDefaults } from '../test-support/workflow-store'
 import { usePreviewHistogram } from './usePreviewHistogram'
 import type { PreviewHistogramSource } from './usePublishedPreviewHistogram'
 import { usePublishedPreviewHistogram } from './usePublishedPreviewHistogram'
@@ -33,7 +35,6 @@ function source(
   return {
     decodedImageRef: { current: null },
     decodedFrame: null,
-    params,
     lutData: null,
     displaySource: 'none',
     ...overrides,
@@ -46,12 +47,14 @@ function measures(state: PreviewHistogramState) {
 
 afterEach(() => {
   jotaiStore.set(previewHistogramStateAtom, NO_IMAGE_HISTOGRAM)
+  resetToDefaults()
   vi.mocked(usePreviewHistogram).mockReset()
 })
 
 describe('usePublishedPreviewHistogram', () => {
-  it('measures the workflow frame descriptor itself, with its look', () => {
+  it('measures the workflow frame descriptor itself, with the stored intent and its look', () => {
     measures(NO_IMAGE_HISTOGRAM)
+    setColorIntent(params)
     const frame = { sessionId: 'session-a' } as DecodedPreviewFrame
     const input = source({ decodedFrame: frame, displaySource: 'quick' })
 
@@ -59,7 +62,8 @@ describe('usePublishedPreviewHistogram', () => {
 
     const call = vi.mocked(usePreviewHistogram).mock.lastCall?.[0]
     expect(call?.frame).toBe(frame)
-    expect(call?.params).toBe(params)
+    expect(call?.params).toBe(getProcessingParams())
+    expect(call?.params).toEqual(params)
     expect(call?.imageRef).toBe(input.decodedImageRef)
     expect(call?.displaySource).toBe('quick')
   })

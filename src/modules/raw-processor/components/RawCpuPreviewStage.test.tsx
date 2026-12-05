@@ -1,11 +1,13 @@
 import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
-import { fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
+import { setColorIntent } from '../state/workflow.atoms'
+import { resetToDefaults } from '../test-support/workflow-store'
 import { RawCpuPreviewStage } from './RawCpuPreviewStage'
 
 interface CpuPreviewOptions {
@@ -64,7 +66,6 @@ function renderStage(
     <RawCpuPreviewStage
       image={image}
       decodedFrame={decodedFrame}
-      color={color}
       lut={null}
       fallbackThumbnailUrl={null}
       {...props}
@@ -78,11 +79,15 @@ function lastVariant() {
 
 describe('rawCpuPreviewStage', () => {
   beforeEach(() => {
+    setColorIntent(color)
     useCpuPreview.mockReset()
     useCpuPreview.mockReturnValue({
       frame: null,
       inFlight: false,
       failureReason: null,
+    })
+    afterEach(() => {
+      resetToDefaults()
     })
   })
 
@@ -110,7 +115,6 @@ describe('rawCpuPreviewStage', () => {
       <RawCpuPreviewStage
         image={image}
         decodedFrame={decodedFrame}
-        color={color}
         lut={null}
         fallbackThumbnailUrl={null}
         variant="neutral"
@@ -124,7 +128,7 @@ describe('rawCpuPreviewStage', () => {
     expect(lastVariant()).toBe('processed')
   })
 
-  it('renders the color intent alone, with the RAW render exposure', () => {
+  it('renders the stored color intent alone, with the RAW render exposure', () => {
     const exposedImage = {
       ...image,
       renderExposure: {
@@ -133,11 +137,13 @@ describe('rawCpuPreviewStage', () => {
         source: 'image-statistics',
       },
     } as unknown as DecodedImage
-    renderStage({
-      image: exposedImage,
-      // A record that still carries view fields must not leak them.
-      color: { ...color, viewMode: 'compare', compareSplit: 0.8 } as never,
-    })
+    // A record that still carries view fields must not leak them.
+    setColorIntent({
+      ...color,
+      viewMode: 'compare',
+      compareSplit: 0.8,
+    } as never)
+    renderStage({ image: exposedImage })
 
     const { params } = useCpuPreview.mock.calls.at(-1)![0]
     expect(params).toEqual({
@@ -147,6 +153,16 @@ describe('rawCpuPreviewStage', () => {
     })
     expect(params).not.toHaveProperty('viewMode')
     expect(params).not.toHaveProperty('compareSplit')
+  })
+
+  it('renders an intent write as it lands, without a render from above', () => {
+    renderStage()
+
+    act(() => setColorIntent({ ...color, userTemperature: 12 }))
+
+    expect(useCpuPreview.mock.calls.at(-1)![0].params).toMatchObject({
+      userTemperature: 12,
+    })
   })
 
   it('hands only processed frames to the Transform capture', () => {
@@ -171,7 +187,6 @@ describe('rawCpuPreviewStage', () => {
       <RawCpuPreviewStage
         image={image}
         decodedFrame={decodedFrame}
-        color={color}
         lut={null}
         fallbackThumbnailUrl={null}
         onProcessedFrame={onProcessedFrame}

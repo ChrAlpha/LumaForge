@@ -530,6 +530,20 @@ describe('usePreviewHistogram', () => {
       },
     )
 
+    it('holds one stale state while changes outrun the run that answers them', async () => {
+      const { view, first } = await settledView()
+
+      view.setParams({ userExposureEv: 0.1 })
+      const stale = view.result.current
+      expect(stale).toEqual({ state: 'stale', previous: first })
+      const rendered = view.states.length
+      view.setParams({ userExposureEv: 0.2 })
+
+      // The change renders once, and the bins on screen keep their state.
+      expect(view.states.length - rendered).toBe(1)
+      expect(view.result.current).toBe(stale)
+    })
+
     it('keeps feedback live through a continuous scrub, at most one run per interval', async () => {
       const { view, first } = await settledView()
       const createdBefore = tracker.created.length

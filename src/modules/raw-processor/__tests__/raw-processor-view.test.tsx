@@ -1,4 +1,3 @@
-import { NEUTRAL_SELECTIVE_COLOR } from '@lumaforge/luma-color-runtime'
 import type { LumaRawRuntime } from '@lumaforge/luma-raw-runtime'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -33,21 +32,6 @@ function rawProcessorViewState(
   overrides: Partial<UseRawWorkflowReturn> = {},
 ): UseRawWorkflowReturn {
   return {
-    params: {
-      userExposureEv: 0,
-      userContrast: 0,
-      userHighlights: 0,
-      userShadows: 0,
-      userWhites: 0,
-      userBlacks: 0,
-      userTemperature: 0,
-      userTint: 0,
-      userSaturation: 0,
-      userVibrance: 0,
-      intensity: 0.7,
-
-      selectiveColor: NEUTRAL_SELECTIVE_COLOR,
-    },
     loadedImage: { file: null, metadata: null },
     decodedImageRef: { current: null },
     decodedFrame: null,

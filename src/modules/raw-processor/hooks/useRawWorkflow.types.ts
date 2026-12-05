@@ -1,5 +1,4 @@
 import type {
-  ColorGraphIntent,
   HSLBandId,
   HSLBandShift,
   Look,
@@ -63,12 +62,6 @@ export interface UseRawWorkflowReturn {
     state: TransformState | null
     dispatch: (event: TransformEvent) => void
   }
-  /**
-   * The color the photo renders with: the user's color and the strength of
-   * the active look. View state is never part of it; it is published as
-   * `viewMode` and `compareSplit`.
-   */
-  params: ColorGraphIntent
   loadedImage: { file: File | null; metadata: ImageMetadata | null }
   decodedImageRef: RefObject<DecodedImage | null>
   /**

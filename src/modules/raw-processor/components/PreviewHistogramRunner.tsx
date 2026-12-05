@@ -5,8 +5,9 @@ import { usePublishedPreviewHistogram } from '../hooks/usePublishedPreviewHistog
 
 /**
  * Hosts the preview histogram beside the stage. It draws nothing; its own
- * renders (one per histogram result) stop here instead of rerendering the
- * workspace, and it rerenders from above only when its inputs change.
+ * renders (one per intent change or histogram result) stop here instead of
+ * rerendering the workspace, and it rerenders from above only when its
+ * inputs change.
  */
 export const PreviewHistogramRunner = memo((props: PreviewHistogramSource) => {
   usePublishedPreviewHistogram(props)

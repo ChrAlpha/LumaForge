@@ -1,50 +1,38 @@
-import type { PreviewHistogramState } from '@lumaforge/luma-color-runtime'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { useLayoutEffect } from 'react'
 
 import { jotaiStore } from '~/lib/jotai'
 
+import { isSameHistogramState } from '../services/preview/histogram-state'
 import {
   NO_IMAGE_HISTOGRAM,
   previewHistogramEnabledAtom,
   previewHistogramStateAtom,
 } from '../state/histogram.atoms'
+import { useProcessingParamsValue } from '../state/workflow.atoms'
 import { usePreviewHistogram } from './usePreviewHistogram'
 import type { UseRawWorkflowReturn } from './useRawWorkflow.types'
 
 export type PreviewHistogramSource = Pick<
   UseRawWorkflowReturn,
-  'decodedImageRef' | 'decodedFrame' | 'params' | 'lutData' | 'displaySource'
+  'decodedImageRef' | 'decodedFrame' | 'lutData' | 'displaySource'
 >
 
-/** A rebuilt stale or computing state over the same bins says nothing new. */
-function isSameHistogramState(
-  current: PreviewHistogramState,
-  next: PreviewHistogramState,
-) {
-  if (current === next) return true
-  if (current.state === 'stale' && next.state === 'stale') {
-    return current.previous === next.previous
-  }
-  if (current.state === 'computing' && next.state === 'computing') {
-    return current.previous === next.previous
-  }
-  return false
-}
-
 /**
- * Runs the preview histogram over the workflow's decoded frame and look
- * while a surface shows it, and publishes each result to
- * `previewHistogramStateAtom`. Its runs and results stay out of the
- * workflow's own renders, so a result rerenders only what reads the atom.
+ * Runs the preview histogram over the workflow's decoded frame, the stored
+ * color intent and the look while a surface shows it, and publishes each
+ * result to `previewHistogramStateAtom`. Its runs and results stay out of
+ * the workflow's own renders, so a result rerenders only what reads the
+ * atom, and a scrub step renders the runner, not the workspace.
  */
 export function usePublishedPreviewHistogram(source: PreviewHistogramSource) {
   const enabled = useAtomValue(previewHistogramEnabledAtom)
+  const params = useProcessingParamsValue()
   const histogram = usePreviewHistogram({
     enabled,
     imageRef: source.decodedImageRef,
     frame: source.decodedFrame,
-    params: source.params,
+    params,
     lutData: source.lutData,
     displaySource: source.displaySource,
   })

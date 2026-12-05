@@ -1,6 +1,9 @@
+import type { ColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import type { CpuPreviewFrame } from '@lumaforge/render-engine/preview'
+import { atom, useAtomValue } from 'jotai'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { jotaiStore } from '~/lib/jotai'
 import { decodedPreviewFrameKey } from '~/lib/preview/preview-frame'
 import type { UprightMode } from '~/lib/transform/geometry/types'
 import type { PreviewSource } from '~/lib/transform/preview-types'
@@ -22,6 +25,7 @@ import {
   heldTransformGeometry,
   isNeutralTransformIntent,
 } from '../services/transform/transform-state'
+import { processingParamsAtom } from '../state/workflow.atoms'
 import type { UseRawWorkflowReturn } from './useRawWorkflow.types'
 import type { TransformPreviewObserver } from './useTransformPreview'
 import { useTransformPreview } from './useTransformPreview'
@@ -36,6 +40,9 @@ interface CapturedFrame {
 
 /** The intent shown while no RAW is loaded; nothing can edit it. */
 const NO_SOURCE_INTENT = createNeutralTransformIntent()
+
+/** What the frame key reads of the colour while no frame is needed. */
+const NO_FRAME_COLOR = atom<ColorGraphIntent | null>(null)
 
 function geometryOf(request: TransformRenderRequest) {
   return {
@@ -181,9 +188,19 @@ export function useRawTransformFeature(
   // workflow minted for it. Switching executor is a new source as well.
   const decodedFrame = workflow.decodedFrame
   const decodedKey = `${sourceId}|${isCpuMode ? `cpu:${cpuFrame?.sourceId ?? 'none'}` : `gpu:${decodedPreviewFrameKey(decodedFrame)}`}`
-  const colorKey = sourceId
-    ? transformInputKey(decodedFrame, workflow.lutData, workflow.params)
-    : ''
+  // The colour is read from the store only while a frame is needed. Until
+  // then nothing captures or compares the key, so a colour edit renders
+  // neither this hook nor the view that holds it.
+  const frameColor = useAtomValue(
+    needed ? processingParamsAtom : NO_FRAME_COLOR,
+    {
+      store: jotaiStore,
+    },
+  )
+  const colorKey =
+    sourceId && frameColor
+      ? transformInputKey(decodedFrame, workflow.lutData, frameColor)
+      : ''
   const key = `${decodedKey}|${colorKey}|${isCpuMode ? (settledCpuFrame?.requestId ?? 'none') : 'gpu'}`
   const previewSuspended = workflow.previewSuspended === true
   const available = Boolean(

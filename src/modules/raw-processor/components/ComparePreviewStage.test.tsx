@@ -1,4 +1,3 @@
-import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { getDefaultStore } from 'jotai'
@@ -59,10 +58,6 @@ function stage(
       hasSource
       imageRef={{ current: null }}
       decodedFrame={null}
-      color={{
-        intensity: 0.7,
-        ...NEUTRAL_USER_COLOR_INTENT,
-      }}
       viewMode="compare"
       lutData={null}
       displaySource="quick"

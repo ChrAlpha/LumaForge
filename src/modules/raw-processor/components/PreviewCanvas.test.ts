@@ -14,7 +14,9 @@ import { RawProcessingPipeline } from '~/lib/webgpu/raw-processing-pipeline'
 import { stubResizeObserver } from '~/test/resize-observer'
 
 import type { OriginalReferenceSnapshot } from '../services/compare/original-reference-snapshot'
+import { setColorIntent } from '../state/workflow.atoms'
 import { createTestDecodedImage } from '../test-support/builders'
+import { resetToDefaults } from '../test-support/workflow-store'
 import { PreviewCanvas } from './PreviewCanvas'
 
 const gpu = vi.hoisted(() => {
@@ -102,7 +104,6 @@ function renderCanvas(overrides: Partial<CanvasProps> = {}) {
   let props: CanvasProps = {
     imageRef: { current: decodedImage },
     decodedFrame: acceptedFrame,
-    color: defaultColor,
     viewMode: 'processed',
     lutData: null,
     onStatsUpdate: vi.fn(),
@@ -152,9 +153,10 @@ describe('previewCanvas', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    resetToDefaults()
   })
 
-  it('draws the color it is given and never redraws for a zoom or pan', async () => {
+  it('draws the stored color intent and never redraws for a zoom or pan', async () => {
     const color: ColorGraphIntent = {
       ...defaultColor,
       selectiveColor: {
@@ -162,7 +164,8 @@ describe('previewCanvas', () => {
         red: { hue: 50, saturation: 0, lightness: 0 },
       },
     }
-    const view = renderCanvas({ color })
+    setColorIntent(color)
+    const view = renderCanvas()
     await waitFor(() => expect(view.onStatsUpdate).toHaveBeenCalledOnce())
     const pipeline = processedPipeline()
     expect(pipeline.setParams).toHaveBeenLastCalledWith({
@@ -177,14 +180,24 @@ describe('previewCanvas', () => {
     expect(pipeline.render).not.toHaveBeenCalled()
   })
 
+  it('draws an intent write as it lands, without a render from above', async () => {
+    const view = renderCanvas()
+    await waitFor(() => expect(view.onStatsUpdate).toHaveBeenCalledOnce())
+    const pipeline = processedPipeline()
+
+    act(() => setColorIntent((prev) => ({ ...prev, userExposureEv: 1.5 })))
+
+    await waitFor(() => expect(view.onStatsUpdate).toHaveBeenCalledTimes(2))
+    expect(pipeline.setParams).toHaveBeenLastCalledWith(
+      expect.objectContaining({ userExposureEv: 1.5, output: 'processed' }),
+    )
+  })
+
   it('keeps a LUT upload failure inside the component until a replacement LUT uploads', async () => {
     const initialized = deferred()
     gpu.initialize.mockReturnValueOnce(initialized.promise)
     const failedLut = createTestLut()
-    const view = renderCanvas({
-      color: { ...defaultColor },
-      lutData: failedLut,
-    })
+    const view = renderCanvas({ lutData: failedLut })
     const pipeline = processedPipeline()
     pipeline.uploadLUT.mockImplementationOnce(() => {
       throw new Error('Failed to create LUT texture')

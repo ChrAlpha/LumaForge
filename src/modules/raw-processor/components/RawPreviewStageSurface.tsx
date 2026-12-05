@@ -1,4 +1,3 @@
-import { pickColorGraphIntent } from '@lumaforge/luma-color-runtime'
 import type {
   CpuPreviewFrame,
   CpuPreviewVariant,
@@ -60,8 +59,6 @@ export function RawPreviewStageSurface({
    */
   cpuVariant?: CpuPreviewVariant
 }) {
-  // The stages draw the color intent; the view reaches them on its own.
-  const color = pickColorGraphIntent(workflow.params)
   // Either stage shows its split handle where the surface's action policy
   // allows a split: the photo's, or before a source the reference scene's.
   const { toolAvailability } = useRawWorkflowContext()
@@ -78,7 +75,6 @@ export function RawPreviewStageSurface({
         key={workflow.transform.state?.sourceId ?? null}
         image={workflow.decodedImageRef.current}
         decodedFrame={workflow.decodedFrame}
-        color={color}
         lut={workflow.lutData}
         fallbackThumbnailUrl={workflow.embeddedPreviewUrl}
         onProcessedFrame={onCpuProcessedFrame}
@@ -97,7 +93,6 @@ export function RawPreviewStageSurface({
       hasSource={workflow.loadedImage.file !== null}
       imageRef={workflow.decodedImageRef}
       decodedFrame={workflow.decodedFrame}
-      color={color}
       viewMode={workflow.viewMode}
       hdrOutput={hdrOutput}
       lutData={workflow.lutData}

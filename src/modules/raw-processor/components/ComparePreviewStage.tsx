@@ -1,4 +1,4 @@
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { Look } from '@lumaforge/luma-color-runtime'
 import { Check, Upload } from 'lucide-react'
 
 import { clsxm } from '~/lib/cn'
@@ -44,7 +44,6 @@ export interface ComparePreviewStageProps {
    * Required so no composition can leave the frame out.
    */
   decodedFrame: DecodedPreviewFrame | null
-  color: ColorGraphIntent
   /** How the photo is shown; compare layers the original at the split. */
   viewMode: PreviewViewMode
   /** The HDR view the processed photo shows in place of SDR, if any. */
@@ -215,7 +214,6 @@ export function ComparePreviewStage({
   hasSource,
   imageRef,
   decodedFrame,
-  color,
   viewMode,
   hdrOutput,
   lutData,
@@ -298,7 +296,6 @@ export function ComparePreviewStage({
               <PreviewCanvas
                 imageRef={imageRef}
                 decodedFrame={decodedFrame}
-                color={color}
                 viewMode={viewMode}
                 hdrOutput={hdrOutput}
                 lutData={lutData}

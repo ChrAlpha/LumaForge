@@ -218,7 +218,6 @@ function RawProcessorViewInner({
             <PreviewHistogramRunner
               decodedImageRef={workflow.decodedImageRef}
               decodedFrame={workflow.decodedFrame}
-              params={workflow.params}
               lutData={workflow.lutData}
               displaySource={workflow.displaySource}
             />

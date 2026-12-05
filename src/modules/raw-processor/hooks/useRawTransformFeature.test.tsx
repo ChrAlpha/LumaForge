@@ -18,6 +18,8 @@ import type {
 } from '~/lib/transform/worker-protocol'
 
 import { captureTransformSource } from '../services/preview/capture-transform-source'
+import { DEFAULT_COLOR_INTENT, setColorIntent } from '../state/workflow.atoms'
+import { resetToDefaults } from '../test-support/workflow-store'
 import { useTransformSessionFixture } from './transform-session.fixture'
 import { useRawTransformFeature } from './useRawTransformFeature'
 import type { UseRawWorkflowReturn } from './useRawWorkflow.types'
@@ -235,6 +237,7 @@ interface SessionInput {
   frame?: number | null
   /** The LUT record the store holds, by number; each number is one record. */
   lut?: number
+  /** The colour the store holds; unset fields are neutral, at full strength. */
   userExposureEv?: number
   userSaturation?: number
   intensity?: number
@@ -246,6 +249,9 @@ interface SessionInput {
   released?: boolean
 }
 
+/** How often the view holding the feature has rendered. */
+const harness = { renders: 0 }
+
 /**
  * The workflow side of the contract: one session per RAW, whose Transform
  * moves only through the events the feature dispatches.
@@ -254,14 +260,12 @@ function useSessionHarness({
   session = 'one',
   frame = 1,
   lut = 1,
-  userExposureEv = 0,
-  userSaturation = 0,
-  intensity = 1,
   viewMode = 'processed',
   status = 'ready',
   cpu = false,
   released = false,
 }: SessionInput) {
+  harness.renders += 1
   const { transform, geometry } = useTransformSessionFixture(session, commits)
   const feature = useRawTransformFeature(
     {
@@ -275,7 +279,6 @@ function useSessionHarness({
       pipelineRef,
       viewMode,
       compareSplit: 0.5,
-      params: { userExposureEv, userSaturation, intensity },
       previewSuspended: released,
       transform,
       setViewMode,
@@ -287,10 +290,34 @@ function useSessionHarness({
 
 type Hook = ReturnType<typeof renderSession>
 
+/** Writes the colour an input names into the store the feature reads. */
+function storeColor({
+  userExposureEv = 0,
+  userSaturation = 0,
+  intensity = 1,
+}: SessionInput) {
+  setColorIntent({
+    ...DEFAULT_COLOR_INTENT,
+    userExposureEv,
+    userSaturation,
+    intensity,
+  })
+}
+
+/** Each input lands as one render: its colour in the store and its props. */
 function renderSession(initial: SessionInput = {}) {
-  return renderHook((input: SessionInput) => useSessionHarness(input), {
+  storeColor(initial)
+  const hook = renderHook((input: SessionInput) => useSessionHarness(input), {
     initialProps: initial,
   })
+  return {
+    ...hook,
+    rerender: (input: SessionInput) =>
+      act(() => {
+        storeColor(input)
+        hook.rerender(input)
+      }),
+  }
 }
 
 const featureOf = (hook: Hook) => hook.result.current.feature
@@ -344,6 +371,7 @@ beforeEach(() => {
 afterEach(() => {
   // Unmounting resets the Transform, so it must land before the mocks clear.
   cleanup()
+  resetToDefaults()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -351,6 +379,19 @@ afterEach(() => {
 
 describe('useRawTransformFeature', () => {
   describe('frame capture', () => {
+    it('renders the view for a colour edit only while a frame is needed', async () => {
+      const hook = renderSession()
+      await settle()
+      const idle = harness.renders
+      act(() => setColorIntent({ ...DEFAULT_COLOR_INTENT, userExposureEv: 1 }))
+      expect(harness.renders).toBe(idle)
+
+      observe(hook)
+      const observed = harness.renders
+      act(() => setColorIntent({ ...DEFAULT_COLOR_INTENT, userExposureEv: 2 }))
+      expect(harness.renders).toBeGreaterThan(observed)
+    })
+
     it('captures only once observed, and analyses a neutral Transform again only for a new decoded frame', async () => {
       const hook = renderSession()
       await settle()

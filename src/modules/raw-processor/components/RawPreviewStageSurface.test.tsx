@@ -1,4 +1,3 @@
-import { NEUTRAL_USER_COLOR_INTENT } from '@lumaforge/luma-color-runtime'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,20 +42,6 @@ vi.mock('./CompareSplitHandle', () => ({
   },
 }))
 
-// Legacy params still carry view fields; the stages must not receive them.
-const mixedParams = {
-  intensity: 0.37,
-  ...NEUTRAL_USER_COLOR_INTENT,
-  userExposureEv: 0.5,
-  viewMode: 'compare',
-  compareSplit: 0.8,
-}
-const {
-  viewMode: _viewMode,
-  compareSplit: _split,
-  ...expectedColor
-} = mixedParams
-
 const acceptedFrame: DecodedPreviewFrame = {
   sessionId: 'session-1',
   frameId: 'decoded-frame-2',
@@ -78,7 +63,6 @@ function workflow(overrides: Partial<UseRawWorkflowReturn>) {
     status: 'ready',
     decodedImageRef: { current: null },
     decodedFrame: null,
-    params: {},
     lutData: null,
     embeddedPreviewUrl: null,
     displaySource: 'bounded-hq',
@@ -156,17 +140,17 @@ describe('rawPreviewStageSurface in CPU preview mode', () => {
     stageProps.splitHandle.length = 0
   })
 
-  it('hands the CPU stage the color intent and leaves its own toggle by default', () => {
-    renderSurface(workflow({ params: mixedParams as never }))
+  it('leaves the CPU stage its own toggle by default, and the color to the stage', () => {
+    renderSurface(workflow({}))
 
     const props = stageProps.cpu.at(-1)!
-    expect(props.color).toEqual(expectedColor)
-    expect(props).not.toHaveProperty('params')
+    // The stage reads the stored intent where it draws it.
+    expect(props).not.toHaveProperty('color')
     expect(props.variant).toBeUndefined()
   })
 
   it('passes a controlled CPU variant through unchanged', () => {
-    renderSurface(workflow({ params: mixedParams as never }), {
+    renderSurface(workflow({}), {
       cpuVariant: 'neutral',
     })
     expect(stageProps.cpu.at(-1)!.variant).toBe('neutral')
@@ -221,16 +205,13 @@ describe('rawPreviewStageSurface in GPU preview mode', () => {
     stageProps.splitHandle.length = 0
   })
 
-  it('hands the GPU stage the color intent apart from the explicit view', () => {
-    renderSurface(
-      workflow({ params: mixedParams as never, viewMode: 'original' }),
-      { isCpuMode: false },
-    )
+  it('hands the GPU stage the explicit view, and the color to the stage', () => {
+    renderSurface(workflow({ viewMode: 'original' }), { isCpuMode: false })
 
     const props = stageProps.gpu.at(-1)!
-    expect(props.color).toEqual(expectedColor)
     expect(props.viewMode).toBe('original')
-    expect(props).not.toHaveProperty('params')
+    // The canvas reads the stored intent where it draws it.
+    expect(props).not.toHaveProperty('color')
     // Only compare shows the split handle.
     expect(screen.queryByTestId('split-handle')).toBeNull()
   })

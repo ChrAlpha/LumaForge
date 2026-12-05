@@ -1,9 +1,4 @@
-import type {
-  ColorGraphIntent,
-  HdrPreviewView,
-  Look,
-} from '@lumaforge/luma-color-runtime'
-import { pickColorGraphIntent } from '@lumaforge/luma-color-runtime'
+import type { HdrPreviewView, Look } from '@lumaforge/luma-color-runtime'
 import type {
   CpuPreviewFrame,
   CpuPreviewVariant,
@@ -16,14 +11,13 @@ import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
 import type { DecodedImage } from '~/lib/raw/decoder'
 
 import { useCpuPreview } from '../hooks/useCpuPreview'
+import { useProcessingParamsValue } from '../state/workflow.atoms'
 import { CpuPreviewCanvas } from './CpuPreviewCanvas'
 
 export interface RawCpuPreviewStageProps {
   image: DecodedImage | null
   /** The descriptor the workflow accepted `image` under. */
   decodedFrame: DecodedPreviewFrame | null
-  /** The processed frame's color; the neutral frame ignores it. */
-  color: ColorGraphIntent
   lut: Look | null
   fallbackThumbnailUrl: string | null
   /**
@@ -48,7 +42,6 @@ export interface RawCpuPreviewStageProps {
 export function RawCpuPreviewStage({
   image,
   decodedFrame,
-  color,
   lut,
   fallbackThumbnailUrl,
   onProcessedFrame,
@@ -61,12 +54,16 @@ export function RawCpuPreviewStage({
   const [localVariant, setVariant] = useState<CpuPreviewVariant>('processed')
   const variantControlled = controlledVariant !== undefined
   const variant = controlledVariant ?? localVariant
+  // The processed frame draws the stored color intent, which carries no view
+  // state; the neutral frame ignores it. Read here, a scrub step renders this
+  // stage alone.
+  const color = useProcessingParamsValue()
   const cpuPreview = useCpuPreview({
     enabled: Boolean(image),
     image,
     decodedFrame,
     params: {
-      ...pickColorGraphIntent(color),
+      ...color,
       lut,
       rawRenderExposure: image?.renderExposure ?? {
         ev: 0,

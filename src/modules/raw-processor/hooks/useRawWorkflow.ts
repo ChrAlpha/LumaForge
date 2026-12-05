@@ -19,7 +19,6 @@ import {
   useConfirmedLookValue,
   useErrorMessageValue,
   usePipelineFactsValue,
-  useProcessingParamsValue,
   useProcessingStatusValue,
   useProgressValue,
   useSetPipelineStats,
@@ -55,7 +54,6 @@ function getCurrentSessionId(): string | null {
 export type { UseRawWorkflowReturn } from './useRawWorkflow.types'
 
 export function useRawWorkflow(): UseRawWorkflowReturn {
-  const colorIntent = useProcessingParamsValue()
   const detachedView = useDetachedPreviewViewValue()
   const setDetachedView = useSetDetachedPreviewView()
   const look = useConfirmedLookValue()
@@ -303,7 +301,6 @@ export function useRawWorkflow(): UseRawWorkflowReturn {
     ...exportResultActions,
     ...originalReference,
     transform,
-    params: colorIntent,
     decodedImageRef,
     decodedFrame,
     status,

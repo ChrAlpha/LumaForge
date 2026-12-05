@@ -419,7 +419,7 @@ async function loadForHqExport() {
     result.current.pipelineRef.current = {
       renderToHiddenCanvas,
       // The preview has drawn the look the workflow holds.
-      getParams: () => result.current.params,
+      getParams: getProcessingParams,
       getLutData: () => null,
     } as never
     result.current.updateStats({
@@ -976,7 +976,6 @@ describe('useRawWorkflow', () => {
       expect(result.current.compareSplit).toBe(0.3)
       // The strength belongs to the look the page applies, whatever photo.
       expect(lookStrength()).toBe(0.4)
-      expect(result.current.params.intensity).toBe(0.4)
       expect(getProcessingParams().intensity).toBe(0.4)
       expect(result.current.activeLook?.title).toBe('Client Look')
       // The replaced session and the detached view took none of the writes.
@@ -1050,8 +1049,10 @@ describe('useRawWorkflow', () => {
       await load(result, 'second.ARW')
 
       expect(result.current.activeLook?.title).toBe('Client Look')
-      expect(result.current.params.userContrast).toBe(12)
-      expect(result.current.params.intensity).toBe(0.33)
+      expect(getProcessingParams()).toMatchObject({
+        userContrast: 12,
+        intensity: 0.33,
+      })
       expect(session()).toMatchObject({
         // The next RAW keeps the detached split but always opens in compare.
         viewState: { mode: 'compare', compareSplit: 0.37 },

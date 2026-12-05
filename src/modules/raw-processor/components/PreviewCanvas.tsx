@@ -4,7 +4,7 @@
 
 import './preview-canvas.css'
 
-import type { ColorGraphIntent, Look } from '@lumaforge/luma-color-runtime'
+import type { Look } from '@lumaforge/luma-color-runtime'
 import { useCallback, useEffect, useRef } from 'react'
 
 import type { DecodedPreviewFrame } from '~/lib/preview/preview-frame'
@@ -34,6 +34,7 @@ import {
   DEFAULT_PREVIEW_VIEWPORT,
   normalizePreviewViewport,
 } from '../services/preview/preview-viewport'
+import { useProcessingParamsValue } from '../state/workflow.atoms'
 import { OriginalGpuLayer } from './OriginalGpuLayer'
 import { OriginalReferenceLayer } from './OriginalReferenceLayer'
 import { PreviewStageFrame } from './PreviewStageFrame'
@@ -48,8 +49,6 @@ export interface PreviewCanvasProps {
    * one.
    */
   decodedFrame: DecodedPreviewFrame | null
-  /** The color the processed surface draws; it carries no view state. */
-  color: ColorGraphIntent
   /** How the stage shows the photo; compare layers the original over it. */
   viewMode: PreviewViewMode
   /** The HDR view the processed surface draws in place of SDR, if any. */
@@ -92,7 +91,6 @@ function createProcessedPipeline(canvas: HTMLCanvasElement) {
 export function PreviewCanvas({
   imageRef,
   decodedFrame,
-  color,
   viewMode,
   hdrOutput,
   lutData,
@@ -122,6 +120,10 @@ export function PreviewCanvas({
   const imageHeight = image?.height ?? 0
   const hasImageData = decodedFrame !== null && Boolean(image?.data)
   const supportsCssClip = supportsLayeredCompareCss()
+  // The processed surface draws the stored color intent, which carries no
+  // view state. Read here, a scrub step renders the canvas, not the stage
+  // around it.
+  const color = useProcessingParamsValue()
 
   const processed = useProcessedPreview<RawProcessingPipeline>({
     imageRef,

@@ -43,7 +43,6 @@ import { previewHistogramStateAtom } from '../state/histogram.atoms'
 import { setCurrentSession } from '../state/session.atoms'
 import { toolCardOpenAtom } from '../state/tool-card.atoms'
 import {
-  DEFAULT_COLOR_INTENT,
   getProcessingParams,
   setPipelineStats,
   setProcessingParams,
@@ -79,7 +78,6 @@ const delivered = {
 /** A loaded, exportable workflow whose every command is a fresh spy. */
 function workflowFixture(overrides: Record<string, unknown> = {}) {
   return {
-    params: { ...DEFAULT_COLOR_INTENT },
     lutData: null,
     hasImage: true,
     sourceFileName: 'current.nef',
@@ -859,17 +857,18 @@ describe('rawWorkflowToolProvider render isolation', () => {
       </Harness>
     )
     const { rerender } = render(tree())
+    const mounted = { ...renders }
+    const since = () => ({
+      context: renders.context - mounted.context,
+      histogram: renders.histogram - mounted.histogram,
+      stats: renders.stats - mounted.stats,
+    })
 
-    // A scrub moves the photo, not the decisions and facts the context holds.
-    props = {
-      ...props,
-      workflow: {
-        ...props.workflow,
-        params: { ...props.workflow.params, userExposureEv: 1 },
-      },
-    }
+    // A workflow render that moves none of the decisions and facts the
+    // context holds leaves its readers alone.
+    props = { ...props, workflow: { ...props.workflow } }
     rerender(tree())
-    expect(renders).toEqual({ context: 1, histogram: 1, stats: 1 })
+    expect(since()).toEqual({ context: 0, histogram: 0, stats: 0 })
 
     act(() =>
       jotaiStore.set(previewHistogramStateAtom, {
@@ -884,7 +883,7 @@ describe('rawWorkflowToolProvider render isolation', () => {
         previewSize: { width: 1200, height: 800 },
       }),
     )
-    expect(renders).toEqual({ context: 1, histogram: 2, stats: 2 })
+    expect(since()).toEqual({ context: 0, histogram: 1, stats: 1 })
   })
 })
 

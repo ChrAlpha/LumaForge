@@ -31,6 +31,7 @@ import {
 import type { DecodedImage } from '~/lib/raw/decoder'
 
 import type { DisplaySource } from '../model/session'
+import { isSameHistogramState } from '../services/preview/histogram-state'
 import { lutRecordKey } from '../services/preview/lut-record-key'
 
 /**
@@ -308,7 +309,10 @@ export function usePreviewHistogram(
     stateRef.current = state
   }, [state])
 
+  // A scrub step over bins already stale keeps that state, so it renders
+  // nothing more than the change itself.
   const commitState = useCallback((nextState: PreviewHistogramState) => {
+    if (isSameHistogramState(stateRef.current, nextState)) return
     stateRef.current = nextState
     setState(nextState)
   }, [])
@@ -534,9 +538,10 @@ export function usePreviewHistogram(
   if (jobKeyRef.current !== job.key) {
     if (job.kind !== 'compute') return job.state
     const previous = getPreviousReady(state)
-    return previous
+    const pending: PreviewHistogramState = previous
       ? { state: 'stale', previous }
       : { state: 'computing', previous: null }
+    return isSameHistogramState(state, pending) ? state : pending
   }
 
   return state
