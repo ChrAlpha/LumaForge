@@ -1,10 +1,9 @@
 import type { PreviewHistogramState } from '@lumaforge/luma-color-runtime'
-import { useAtomValue } from 'jotai'
+import { atom } from 'jotai'
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useI18n } from '~/lib/i18n'
-import { jotaiStore } from '~/lib/jotai'
 
 import type { UseOnlineLutSourcesResult } from '../hooks/useOnlineLutSources'
 import type { RawTransformFeature } from '../hooks/useRawTransformFeature'
@@ -23,11 +22,12 @@ import {
   setHdrPreviewChoice,
 } from '../state/hdr-preview.atoms'
 import { previewHistogramStateAtom } from '../state/histogram.atoms'
-import { usePipelineStatsValue } from '../state/workflow.atoms'
+import { pipelineStatsAtom } from '../state/workflow.atoms'
 import type { CpuPreviewNotice } from './CpuPreviewBanner'
 import type { RawRuntimeReadinessState } from './raw-runtime-readiness'
 import type {
   ExportInterruptionNote,
+  RawPreviewStats,
   RawToolCommands,
   RawWorkflowSurfaceState,
 } from './RawWorkflowContext'
@@ -65,79 +65,9 @@ function getAspect(size: { width: number; height: number } | null | undefined) {
 const INTERRUPTED_NOTE: ExportInterruptionNote = { kind: 'interrupted' }
 
 /**
- * The preview stats as the surfaces show them, with the decoded preview's
- * size over the renderer's own. It reads the store itself, so a new frame
- * timing renders this gate and what names it, not the provider above it.
- */
-function PreviewStatsGate({
-  decodedPreviewSize,
-  children,
-}: {
-  decodedPreviewSize: { width: number; height: number } | null
-  children: ReactNode
-}) {
-  const stats = usePipelineStatsValue()
-  const shown = useMemo(
-    () =>
-      stats
-        ? {
-            processTime: stats.processTime,
-            inputSize: stats.inputSize,
-            previewSize: decodedPreviewSize ?? stats.previewSize,
-          }
-        : null,
-    [decodedPreviewSize, stats],
-  )
-  return (
-    <RawPreviewStatsContext value={shown}>{children}</RawPreviewStatsContext>
-  )
-}
-
-/**
- * The measured preview histogram, unless the preview on screen is not what
- * it measured: a committed Transform reframes the photo, and the CPU preview
- * runs no histogram. It reads the store itself, so a new histogram renders
- * this gate and what draws the histogram, not the provider above it.
- */
-function PreviewHistogramGate({
-  transformActive,
-  isCpuMode,
-  children,
-}: {
-  transformActive: boolean
-  isCpuMode: boolean
-  children: ReactNode
-}) {
-  const { t } = useI18n()
-  const measured = useAtomValue(previewHistogramStateAtom, {
-    store: jotaiStore,
-  })
-  const histogram = useMemo<PreviewHistogramState>(
-    () =>
-      transformActive
-        ? {
-            state: 'unsupported',
-            reason: t('raw.transform.histogramUnavailable'),
-          }
-        : isCpuMode
-          ? {
-              state: 'unsupported',
-              reason: t('raw.preview.cpuDegraded.banner'),
-            }
-          : measured,
-    [isCpuMode, measured, t, transformActive],
-  )
-  return (
-    <RawPreviewHistogramContext value={histogram}>
-      {children}
-    </RawPreviewHistogramContext>
-  )
-}
-
-/**
  * The previous context value while every field is the same one, so a
  * surface reading the context skips a provider render that moves nothing in
- * it (a scrub moves the photo, not the export decisions).
+ * it (export progress moves the stage, not the export decisions).
  */
 function useShallowStable<Value extends object>(value: Value): Value {
   const ref = useRef(value)
@@ -461,7 +391,7 @@ export function RawWorkflowToolProvider({
   }
   // The reasons and facts below are rebuilt only when what they say moves,
   // so the memoized export and file-facts tools skip a workflow render that
-  // leaves them alone (a scrub, a histogram result).
+  // leaves them alone (export progress, say).
   const disabledReason = useMemo(
     () => exportActionReason(fullExport, exportRefusal),
     [exportRefusal, fullExport],
@@ -543,17 +473,51 @@ export function RawWorkflowToolProvider({
     cpuPreviewNotice,
   })
 
+  // The preview stats as the surfaces show them, with the decoded preview's
+  // size over the renderer's own. Readers subscribe to this atom, so a new
+  // frame timing renders what names it, not the provider.
+  const previewStats = useMemo(
+    () =>
+      atom((get): RawPreviewStats | null => {
+        const stats = get(pipelineStatsAtom)
+        return stats
+          ? {
+              processTime: stats.processTime,
+              inputSize: stats.inputSize,
+              previewSize: decodedPreviewSize ?? stats.previewSize,
+            }
+          : null
+      }),
+    [decodedPreviewSize],
+  )
+  // The measured preview histogram, unless the preview on screen is not what
+  // it measured: a committed Transform reframes the photo, and the CPU
+  // preview runs no histogram. Readers subscribe to this atom, so a new
+  // histogram renders what draws it, not the provider.
+  const { t } = useI18n()
+  const unmeasuredReason = transformActive
+    ? t('raw.transform.histogramUnavailable')
+    : isCpuMode
+      ? t('raw.preview.cpuDegraded.banner')
+      : null
+  const previewHistogram = useMemo(
+    () =>
+      atom((get): PreviewHistogramState =>
+        unmeasuredReason === null
+          ? get(previewHistogramStateAtom)
+          : { state: 'unsupported', reason: unmeasuredReason },
+      ),
+    [unmeasuredReason],
+  )
+
   return (
     <RawWorkflowContext value={value}>
       <RawToolCommandsContext value={commands}>
-        <PreviewStatsGate decodedPreviewSize={decodedPreviewSize}>
-          <PreviewHistogramGate
-            transformActive={transformActive}
-            isCpuMode={isCpuMode}
-          >
+        <RawPreviewStatsContext value={previewStats}>
+          <RawPreviewHistogramContext value={previewHistogram}>
             {children}
-          </PreviewHistogramGate>
-        </PreviewStatsGate>
+          </RawPreviewHistogramContext>
+        </RawPreviewStatsContext>
       </RawToolCommandsContext>
     </RawWorkflowContext>
   )

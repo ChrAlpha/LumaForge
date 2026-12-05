@@ -5,9 +5,12 @@ import type {
   PreviewHistogramState,
   RecipeRgb,
 } from '@lumaforge/luma-color-runtime'
+import type { Atom } from 'jotai'
+import { atom, useAtomValue } from 'jotai'
 import { createContext, useContext } from 'react'
 
 import type { MessageKey } from '~/lib/i18n'
+import { jotaiStore } from '~/lib/jotai'
 import type { ImageMetadata } from '~/lib/raw/decoder'
 import type { PipelineStats } from '~/lib/webgpu/raw-processing-pipeline'
 
@@ -45,6 +48,7 @@ import type {
   HqExportActionReason,
   PreviewLookReason,
 } from '../services/surface/raw-reason'
+import { NO_IMAGE_HISTOGRAM } from '../state/histogram.atoms'
 import type { ColorValue } from './color-fields'
 import type { CpuPreviewNotice } from './CpuPreviewBanner'
 import type { RawRuntimeReadinessState } from './raw-runtime-readiness'
@@ -241,17 +245,18 @@ export const RawToolCommandsContext = createContext<RawToolCommands | null>(
 )
 /**
  * The preview histogram and the preview stats move with every preview
- * render, so each travels apart from the workflow context: a new histogram
- * or timing renders what names it, not every surface reading the workflow.
- * Without a provider there is no photo, so nothing to measure.
+ * render, so neither travels as a context value. Each context names the
+ * store atom its readers subscribe to, and changes only when what the atom
+ * derives from does: a new histogram or timing renders what names it,
+ * without React searching every surface for a reader. Without a provider
+ * there is no photo, so nothing to measure.
  */
-export const RawPreviewHistogramContext = createContext<PreviewHistogramState>({
-  state: 'unavailable',
-  reason: 'no-image',
-})
-export const RawPreviewStatsContext = createContext<RawPreviewStats | null>(
-  null,
-)
+export const RawPreviewHistogramContext = createContext<
+  Atom<PreviewHistogramState>
+>(atom(NO_IMAGE_HISTOGRAM))
+export const RawPreviewStatsContext = createContext<
+  Atom<RawPreviewStats | null>
+>(atom<RawPreviewStats | null>(null))
 
 export function useRawToolCommands(): RawToolCommands {
   const commands = useContext(RawToolCommandsContext)
@@ -270,10 +275,14 @@ export function useRawWorkflowContext(): RawWorkflowSurfaceState {
 }
 
 export function useRawPreviewHistogram(): PreviewHistogramState {
-  return useContext(RawPreviewHistogramContext)
+  return useAtomValue(useContext(RawPreviewHistogramContext), {
+    store: jotaiStore,
+  })
 }
 
 /** Null before the first preview render. */
 export function useRawPreviewStats(): RawPreviewStats | null {
-  return useContext(RawPreviewStatsContext)
+  return useAtomValue(useContext(RawPreviewStatsContext), {
+    store: jotaiStore,
+  })
 }

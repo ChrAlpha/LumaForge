@@ -5,9 +5,9 @@ import type {
 import { NEUTRAL_SELECTIVE_COLOR } from '@lumaforge/luma-color-runtime'
 import type { RenderResult } from '@testing-library/react'
 import { act, render } from '@testing-library/react'
-import { Provider } from 'jotai'
+import { atom, Provider } from 'jotai'
 import type { ReactNode } from 'react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { onTestFinished } from 'vitest'
 
 import { jotaiStore } from '~/lib/jotai'
@@ -250,6 +250,14 @@ function FixtureToolProviders({
   const latest = useRef(props)
   latest.current = props
   const [commands] = useState(() => createFixtureCommands(latest))
+  const stats = useMemo(() => atom(props.stats ?? null), [props.stats])
+  const histogram = useMemo(
+    () =>
+      atom<PreviewHistogramState>(
+        props.histogram ?? { state: 'unavailable', reason: 'no-image' },
+      ),
+    [props.histogram],
+  )
   return (
     <RawWorkflowContext
       value={{
@@ -260,12 +268,8 @@ function FixtureToolProviders({
       }}
     >
       <RawToolCommandsContext value={commands}>
-        <RawPreviewStatsContext value={props.stats ?? null}>
-          <RawPreviewHistogramContext
-            value={
-              props.histogram ?? { state: 'unavailable', reason: 'no-image' }
-            }
-          >
+        <RawPreviewStatsContext value={stats}>
+          <RawPreviewHistogramContext value={histogram}>
             <ReferenceSceneContext
               value={
                 props.referenceScene !== undefined

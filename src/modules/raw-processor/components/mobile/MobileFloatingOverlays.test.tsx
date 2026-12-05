@@ -1,5 +1,6 @@
 import type { PreviewHistogramState } from '@lumaforge/luma-color-runtime'
 import { render } from '@testing-library/react'
+import { atom } from 'jotai'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RawPreviewHistogramContext } from '../RawWorkflowContext'
@@ -18,7 +19,7 @@ function renderOverlays({
   histogram?: PreviewHistogramState
 } = {}) {
   return render(
-    <RawPreviewHistogramContext value={histogram}>
+    <RawPreviewHistogramContext value={atom(histogram)}>
       <MobileFloatingOverlays
         immersive={false}
         focusActive={false}

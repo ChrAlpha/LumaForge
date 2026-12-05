@@ -107,9 +107,9 @@ export const [, , useProgressValue, , , setProgress] =
 const basePipelineStatsAtom = atom<PipelineStats | null>(null)
 
 export const [
+  pipelineStatsAtom,
   ,
   ,
-  usePipelineStatsValue,
   useSetPipelineStats,
   getPipelineStats,
   setPipelineStats,
