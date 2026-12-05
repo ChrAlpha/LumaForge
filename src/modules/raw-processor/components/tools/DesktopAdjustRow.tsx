@@ -1,6 +1,6 @@
 import { useSetAtom } from 'jotai'
 import type { ReactNode } from 'react'
-import { useId, useRef } from 'react'
+import { useId, useMemo, useRef } from 'react'
 
 import { Slider } from '~/components/ui/slider'
 import { clsxm } from '~/lib/cn'
@@ -105,6 +105,11 @@ export function DesktopAdjustRow({
   })
   const fine = scrub.scrubbing && scrub.gain === 'fine'
   const formatted = formatValue(value)
+  // The row renders on every scrub step; its reset's name does not move.
+  const resetAriaLabel = useMemo(
+    () => t('raw.adjust.fieldResetAria', { label }),
+    [label, t],
+  )
 
   return (
     <div
@@ -157,7 +162,7 @@ export function DesktopAdjustRow({
           <button
             type="button"
             disabled={disabled || !dirty}
-            aria-label={t('raw.adjust.fieldResetAria', { label })}
+            aria-label={resetAriaLabel}
             onClick={reset}
             // The Slider root expands its hit area by 19px vertically so the
             // whole row is draggable. That pseudo-element covers this value,

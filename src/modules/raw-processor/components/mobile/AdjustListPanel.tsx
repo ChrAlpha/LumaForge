@@ -1,10 +1,7 @@
-import type {
-  HSLBandId,
-  HSLBandShift,
-  NormalizedSelectiveColorBands,
-} from '@lumaforge/luma-color-runtime'
+import type { HSLBandId, HSLBandShift } from '@lumaforge/luma-color-runtime'
 import { RotateCcw } from 'lucide-react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
+import type { ComponentProps } from 'react'
 import { memo, useCallback, useId, useState } from 'react'
 
 import { clsxm } from '~/lib/cn'
@@ -12,6 +9,11 @@ import { useI18n } from '~/lib/i18n'
 import { surfaceFade } from '~/lib/spring'
 import type { ManualTransform } from '~/lib/transform/transform-types'
 
+import type { RawToolAdjustments } from '../../hooks/useRawToolState'
+import {
+  useRawToolAdjustments,
+  useRawToolAdjustmentsSummary,
+} from '../../hooks/useRawToolState'
 import { DOCK_SPRING } from '../../motion'
 import type { ColorValue } from '../color-fields'
 import { isColorNeutral } from '../color-fields'
@@ -35,9 +37,6 @@ export type ScrubFieldId =
   | { kind: 'strength' }
 
 type AdjustListPanelProps = {
-  tone: ToneValue
-  color: ColorValue
-  selectiveColor: NormalizedSelectiveColorBands | undefined
   onToneChange: (patch: Partial<ToneValue>) => void
   onColorChange: (patch: Partial<ColorValue>) => void
   onSelectiveColorChange: (
@@ -60,15 +59,42 @@ const SECTIONS: {
   { id: 'hsl', labelKey: 'raw.adjust.hsl' },
 ]
 
+const SECTION_NEUTRAL: Record<
+  Section,
+  (adjustments: RawToolAdjustments) => boolean
+> = {
+  tone: (adjustments) => isToneNeutral(adjustments.tone),
+  color: (adjustments) => isColorNeutral(adjustments.color),
+  hsl: (adjustments) => isHSLNeutral(adjustments.selectiveColor),
+}
+
+// Each section reads what it shows from the store, below the motion that
+// fades it in, so a scrub step renders the list that moves and leaves the
+// panel, its section motion and its tabs alone.
+
+function ToneSection(
+  props: Omit<ComponentProps<typeof ToneListPanel>, 'tone'>,
+) {
+  const { tone } = useRawToolAdjustments()
+  return <ToneListPanel tone={tone} {...props} />
+}
+
+function ColorSection(
+  props: Omit<ComponentProps<typeof ColorListPanel>, 'color'>,
+) {
+  const { color } = useRawToolAdjustments()
+  return <ColorListPanel color={color} {...props} />
+}
+
+function HSLSection(props: Omit<ComponentProps<typeof HSLListPanel>, 'value'>) {
+  const { selectiveColor } = useRawToolAdjustments()
+  return <HSLListPanel value={selectiveColor} {...props} />
+}
+
 export function AdjustListPanel(props: AdjustListPanelProps) {
   const { t } = useI18n()
   const [section, setSection] = useState<Section>('tone')
-  const isNeutral =
-    section === 'tone'
-      ? isToneNeutral(props.tone)
-      : section === 'color'
-        ? isColorNeutral(props.color)
-        : isHSLNeutral(props.selectiveColor)
+  const isNeutral = useRawToolAdjustmentsSummary(SECTION_NEUTRAL[section])
   const onSectionReset =
     section === 'tone'
       ? props.onToneReset
@@ -116,8 +142,7 @@ export function AdjustListPanel(props: AdjustListPanelProps) {
               exit={{ opacity: 0 }}
               transition={surfaceFade}
             >
-              <ToneListPanel
-                tone={props.tone}
+              <ToneSection
                 onChange={props.onToneChange}
                 onScrubChange={(field) =>
                   props.onScrubChange(
@@ -135,8 +160,7 @@ export function AdjustListPanel(props: AdjustListPanelProps) {
               exit={{ opacity: 0 }}
               transition={surfaceFade}
             >
-              <ColorListPanel
-                color={props.color}
+              <ColorSection
                 onChange={props.onColorChange}
                 onScrubChange={(field) =>
                   props.onScrubChange(
@@ -154,8 +178,7 @@ export function AdjustListPanel(props: AdjustListPanelProps) {
               exit={{ opacity: 0 }}
               transition={surfaceFade}
             >
-              <HSLListPanel
-                value={props.selectiveColor}
+              <HSLSection
                 onChange={props.onSelectiveColorChange}
                 onScrubChange={(field) =>
                   props.onScrubChange(

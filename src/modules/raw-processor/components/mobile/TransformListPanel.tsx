@@ -28,6 +28,7 @@ import {
   isTransformResettable,
   resetTransformGroup,
   resolveTransformMessage,
+  TRANSFORM_FIELDS,
   TRANSFORM_GROUP_LABEL,
   transformFieldsIn,
   transformSliderValue,
@@ -36,6 +37,7 @@ import {
 } from '../transform-fields'
 import type { ScrubFieldId } from './AdjustListPanel'
 import { AdjustSliderRow } from './AdjustSliderRow'
+import { useAdjustRowCopy } from './useAdjustRowCopy'
 import { useAdjustRowHandlers } from './useAdjustRowHandlers'
 
 type Section = 'upright' | TransformGroup
@@ -318,7 +320,7 @@ function TransformFieldList({
   onChange: (manual: ManualTransform) => void
   onScrubChange: (field: ScrubFieldId | null) => void
 }) {
-  const { t } = useI18n()
+  const copy = useAdjustRowCopy(TRANSFORM_FIELDS)
   const [scrubbingKey, setScrubbingKey] = useState<string | null>(null)
   const handlersFor = useAdjustRowHandlers<TransformField['key']>({
     onChange: (key, value) => {
@@ -334,7 +336,7 @@ function TransformFieldList({
   return (
     <div className="grid gap-0.5">
       {fields.map((field) => {
-        const label = t(field.labelKey)
+        const { label, resetAriaLabel } = copy[field.key]
         const isActive = scrubbingKey === field.key
         return (
           <AdjustSliderRow
@@ -350,7 +352,7 @@ function TransformFieldList({
               field,
               transformSliderValue(field, manual),
             )}
-            resetAriaLabel={t('raw.adjust.fieldResetAria', { label })}
+            resetAriaLabel={resetAriaLabel}
             activeScrub={isActive}
             siblingScrubbing={scrubbingKey !== null && !isActive}
             onChange={handlersFor(field.key).onChange}

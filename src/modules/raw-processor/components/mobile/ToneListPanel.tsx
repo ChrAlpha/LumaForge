@@ -5,6 +5,7 @@ import { useI18n } from '~/lib/i18n'
 import type { ToneValue } from '../tone-fields'
 import { formatToneValue, TONE_FIELDS } from '../tone-fields'
 import { AdjustSliderRow } from './AdjustSliderRow'
+import { useAdjustRowCopy } from './useAdjustRowCopy'
 import { useAdjustRowHandlers } from './useAdjustRowHandlers'
 
 type ToneListPanelProps = {
@@ -32,6 +33,8 @@ export function ToneListPanel(props: ToneListPanelProps) {
     },
   })
 
+  const copy = useAdjustRowCopy(TONE_FIELDS)
+
   return (
     <div
       role="group"
@@ -39,7 +42,7 @@ export function ToneListPanel(props: ToneListPanelProps) {
       className="grid gap-0.5"
     >
       {TONE_FIELDS.map((field) => {
-        const label = t(field.labelKey)
+        const { label, resetAriaLabel } = copy[field.key]
         const isActive = scrubbingKey === field.key
         const isSibling = scrubbingKey !== null && !isActive
 
@@ -52,9 +55,7 @@ export function ToneListPanel(props: ToneListPanelProps) {
             max={field.max}
             step={field.step}
             formatValue={TONE_FORMAT[field.key]}
-            resetAriaLabel={t('raw.adjust.fieldResetAria', {
-              label,
-            })}
+            resetAriaLabel={resetAriaLabel}
             activeScrub={isActive}
             siblingScrubbing={isSibling}
             onChange={handlersFor(field.key).onChange}

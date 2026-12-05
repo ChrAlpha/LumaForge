@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode, RefObject } from 'react'
 
 import { surfaceFade } from '~/lib/spring'
 
-import { useRawToolAdjustments } from '../../hooks/useRawToolState'
 import type { RawTransformFeature } from '../../hooks/useRawTransformFeature'
 import type { ToolAvailability } from '../../services/surface/derive-tool-availability'
 import { useRawToolCommands } from '../RawWorkflowContext'
@@ -178,8 +177,9 @@ function MobileLabModePanel({
 }
 
 /**
- * The Adjust list over the adjustments it edits. It reads them itself, so a
- * scrub step renders the list and leaves the dock and the chrome alone.
+ * The Adjust list with the commands it edits through. The list reads the
+ * adjustments itself, so a scrub step renders the list and leaves the dock
+ * and the chrome alone.
  */
 function MobileAdjustPanel(
   props: Pick<
@@ -187,13 +187,9 @@ function MobileAdjustPanel(
     'onScrubChange' | 'scrubbing'
   >,
 ) {
-  const { tone, color, selectiveColor } = useRawToolAdjustments()
   const commands = useRawToolCommands()
   return (
     <AdjustListPanel
-      tone={tone}
-      color={color}
-      selectiveColor={selectiveColor}
       onToneChange={commands.onToneChange}
       onToneReset={commands.onToneReset}
       onColorChange={commands.onColorChange}

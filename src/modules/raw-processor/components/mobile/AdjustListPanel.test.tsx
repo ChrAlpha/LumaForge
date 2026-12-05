@@ -7,7 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import enMessages from '~/locales/en.json'
 import { stubResizeObserver } from '~/test/resize-observer'
 
+import {
+  DEFAULT_COLOR_INTENT,
+  setColorIntent,
+} from '../../state/workflow.atoms'
+import { resetToDefaults } from '../../test-support/workflow-store'
+import type { ColorValue } from '../color-fields'
 import { COLOR_NEUTRAL } from '../color-fields'
+import type { ToneValue } from '../tone-fields'
 import { TONE_NEUTRAL } from '../tone-fields'
 import { AdjustListPanel } from './AdjustListPanel'
 
@@ -24,19 +31,35 @@ function neutralBands(): Record<HSLBandId, HSLBandShift> {
   }
 }
 
+/** The adjustments the panel reads, as the store holds them. */
+function storeAdjustments({
+  tone = TONE_NEUTRAL,
+  color = COLOR_NEUTRAL,
+  selectiveColor = neutralBands(),
+}: {
+  tone?: ToneValue
+  color?: ColorValue
+  selectiveColor?: Record<HSLBandId, HSLBandShift>
+}) {
+  setColorIntent({ ...DEFAULT_COLOR_INTENT, ...tone, ...color, selectiveColor })
+}
+
 describe('adjustListPanel', () => {
   beforeEach(() => stubResizeObserver())
   afterEach(() => {
+    resetToDefaults()
     vi.unstubAllGlobals()
   })
 
-  function renderPanel(
-    overrides: Partial<React.ComponentProps<typeof AdjustListPanel>> = {},
-  ) {
+  function renderPanel({
+    tone = { ...TONE_NEUTRAL, userContrast: 10 },
+    color = { ...COLOR_NEUTRAL, userTemperature: 24 },
+    selectiveColor = neutralBands(),
+    ...overrides
+  }: Partial<React.ComponentProps<typeof AdjustListPanel>> &
+    Parameters<typeof storeAdjustments>[0] = {}) {
+    storeAdjustments({ tone, color, selectiveColor })
     const props = {
-      tone: { ...TONE_NEUTRAL, userContrast: 10 },
-      color: { ...COLOR_NEUTRAL, userTemperature: 24 },
-      selectiveColor: neutralBands(),
       onToneChange: vi.fn(),
       onColorChange: vi.fn(),
       onSelectiveColorChange: vi.fn(),
@@ -246,9 +269,6 @@ describe('adjustListPanel', () => {
   it('recedes the segment+reset row when scrubbing is true', () => {
     const { container, rerender } = render(
       <AdjustListPanel
-        tone={TONE_NEUTRAL}
-        color={COLOR_NEUTRAL}
-        selectiveColor={neutralBands()}
         onToneChange={vi.fn()}
         onColorChange={vi.fn()}
         onSelectiveColorChange={vi.fn()}
@@ -260,9 +280,6 @@ describe('adjustListPanel', () => {
     )
     rerender(
       <AdjustListPanel
-        tone={TONE_NEUTRAL}
-        color={COLOR_NEUTRAL}
-        selectiveColor={neutralBands()}
         onToneChange={vi.fn()}
         onColorChange={vi.fn()}
         onSelectiveColorChange={vi.fn()}

@@ -6,7 +6,7 @@ import type {
 import { makeNeutralBand } from '@lumaforge/luma-color-runtime'
 import { ChevronDown } from 'lucide-react'
 import { AnimatePresence, m, useReducedMotion } from 'motion/react'
-import { useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 
 import { clsxm } from '~/lib/cn'
 import { useI18n } from '~/lib/i18n'
@@ -26,6 +26,9 @@ import {
   hslSaturationTrack,
 } from '../shared/slider-tracks'
 import { AdjustSliderRow } from './AdjustSliderRow'
+import type { AdjustRowCopy } from './useAdjustRowCopy'
+import { useAdjustRowCopy } from './useAdjustRowCopy'
+import type { AdjustRowHandlers } from './useAdjustRowHandlers'
 import { useAdjustRowHandlers } from './useAdjustRowHandlers'
 
 type HSLScrubField = { band: HSLBandId; key: keyof HSLBandShift }
@@ -60,12 +63,123 @@ function trackForField(band: HSLBandId, key: keyof HSLBandShift): string {
   }
 }
 
+/**
+ * One band: its header and, while open, its three sliders. It takes its
+ * band's value and the scrub as it touches this band, so a scrub step
+ * renders the band that moves, not the seven beside it.
+ */
+const HSLBandRow = memo(
+  ({
+    band,
+    value,
+    label,
+    fieldCopy,
+    open,
+    activeKey,
+    scrubbing,
+    onToggle,
+    handlersFor,
+  }: {
+    band: HSLBandId
+    value: HSLBandShift
+    label: string
+    fieldCopy: Record<keyof HSLBandShift, AdjustRowCopy>
+    open: boolean
+    /** The field of this band being scrubbed, if any. */
+    activeKey: keyof HSLBandShift | null
+    /** Whether any HSL field is being scrubbed. */
+    scrubbing: boolean
+    onToggle: (band: HSLBandId) => void
+    handlersFor: (id: HSLFieldId) => AdjustRowHandlers
+  }) => {
+    const prefersReduced = useReducedMotion() ?? false
+    const isDirty = !isHSLBandNeutral(value)
+    return (
+      <div
+        data-hsl-band-row={band}
+        data-open={open || undefined}
+        data-dirty={isDirty || undefined}
+        className="grid gap-0.5"
+      >
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`hsl-band-fields-${band}`}
+          onClick={() => onToggle(band)}
+          className={clsxm(
+            'inline-grid min-h-11 grid-cols-[18px_minmax(0,1fr)_18px] items-center gap-3 rounded-md border border-transparent px-3 text-left transition-[background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-green/80',
+            open && 'border-lf-amber/55 bg-lf-on-photo-bg-strong',
+          )}
+        >
+          <span
+            aria-hidden="true"
+            data-hsl-band-swatch={band}
+            className="size-2.5 shrink-0 justify-self-center rounded-full ring-1 ring-[oklch(from_var(--color-lf-on-photo-ink)_l_c_h_/_0.32)]"
+            style={{ backgroundColor: HSL_BAND_SWATCH[band] }}
+          />
+          <span
+            className={clsxm(
+              'truncate text-[0.86rem] font-semibold leading-tight [text-shadow:0_1px_2px_oklch(0_0_0/0.45)]',
+              isDirty ? 'text-lf-amber-soft' : 'text-lf-on-photo-ink',
+            )}
+          >
+            {label}
+          </span>
+          <m.span
+            aria-hidden="true"
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={prefersReduced ? { duration: 0 } : { duration: 0.15 }}
+            className="inline-flex items-center justify-center text-lf-on-photo-ink/68"
+          >
+            <ChevronDown className="size-[14px]" />
+          </m.span>
+        </button>
+        <AnimatePresence initial={false}>
+          {open && (
+            <m.div
+              key={`hsl-band-fields-${band}`}
+              id={`hsl-band-fields-${band}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={surfaceFade}
+              className="grid gap-0.5 pb-1"
+            >
+              {HSL_FIELDS.map((field) => {
+                const isActive = activeKey === field.key
+                const handlers = handlersFor(`${band}:${field.key}`)
+                return (
+                  <AdjustSliderRow
+                    key={field.key}
+                    label={fieldCopy[field.key].label}
+                    value={value[field.key]}
+                    min={field.min}
+                    max={field.max}
+                    step={field.step}
+                    track={trackForField(band, field.key)}
+                    formatValue={HSL_FORMAT[field.key]}
+                    resetAriaLabel={fieldCopy[field.key].resetAriaLabel}
+                    activeScrub={isActive}
+                    siblingScrubbing={scrubbing && !isActive}
+                    onChange={handlers.onChange}
+                    onScrubChange={handlers.onScrubChange}
+                  />
+                )
+              })}
+            </m.div>
+          )}
+        </AnimatePresence>
+      </div>
+    )
+  },
+)
+
+const NEUTRAL_BAND = makeNeutralBand()
+
 export function HSLListPanel(props: HSLListPanelProps) {
   const { t } = useI18n()
   const [openBand, setOpenBand] = useState<HSLBandId | null>(null)
   const [scrub, setScrub] = useState<HSLScrubField | null>(null)
-  const prefersReduced = useReducedMotion() ?? false
-  const { onScrubChange: notifyParent } = props
   const handlersFor = useAdjustRowHandlers<HSLFieldId>({
     onChange: (id, value) => {
       const { band, key } = hslField(id)
@@ -77,22 +191,28 @@ export function HSLListPanel(props: HSLListPanelProps) {
       props.onScrubChange(next)
     },
   })
+  const bandLabels = useMemo(
+    () =>
+      Object.fromEntries(
+        HSL_BAND_ORDER.map((band) => [band, t(HSL_BAND_LABEL_KEY[band])]),
+      ) as Record<HSLBandId, string>,
+    [t],
+  )
+  const fieldCopy = useAdjustRowCopy(HSL_FIELDS)
 
-  const selectBand = (band: HSLBandId) => {
-    if (band === openBand) {
-      setOpenBand(null)
-      if (scrub) {
-        setScrub(null)
-        notifyParent(null)
-      }
-      return
-    }
-    if (scrub) {
+  // Opening or closing a band ends any scrub. The toggle keeps its identity
+  // and reads the scrub and the parent as they are when it is pressed, so the
+  // band rows it is handed to skip a scrub step.
+  const latest = useRef({ openBand, scrub, notifyParent: props.onScrubChange })
+  latest.current = { openBand, scrub, notifyParent: props.onScrubChange }
+  const [toggleBand] = useState(() => (band: HSLBandId) => {
+    const current = latest.current
+    if (current.scrub) {
       setScrub(null)
-      notifyParent(null)
+      current.notifyParent(null)
     }
-    setOpenBand(band)
-  }
+    setOpenBand(band === current.openBand ? null : band)
+  })
 
   return (
     <div
@@ -100,101 +220,20 @@ export function HSLListPanel(props: HSLListPanelProps) {
       aria-label={t('raw.mobile.adjustList.hslListAria')}
       className="grid gap-0.5"
     >
-      {HSL_BAND_ORDER.map((band) => {
-        const bandValue = props.value?.[band] ?? makeNeutralBand()
-        const isOpen = band === openBand
-        const isDirty = !isHSLBandNeutral(bandValue)
-        const label = t(HSL_BAND_LABEL_KEY[band])
-        return (
-          <div
-            key={band}
-            data-hsl-band-row={band}
-            data-open={isOpen || undefined}
-            data-dirty={isDirty || undefined}
-            className="grid gap-0.5"
-          >
-            <button
-              type="button"
-              aria-expanded={isOpen}
-              aria-controls={`hsl-band-fields-${band}`}
-              onClick={() => selectBand(band)}
-              className={clsxm(
-                'inline-grid min-h-11 grid-cols-[18px_minmax(0,1fr)_18px] items-center gap-3 rounded-md border border-transparent px-3 text-left transition-[background-color,border-color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lf-green/80',
-                isOpen && 'border-lf-amber/55 bg-lf-on-photo-bg-strong',
-              )}
-            >
-              <span
-                aria-hidden="true"
-                data-hsl-band-swatch={band}
-                className="size-2.5 shrink-0 justify-self-center rounded-full ring-1 ring-[oklch(from_var(--color-lf-on-photo-ink)_l_c_h_/_0.32)]"
-                style={{ backgroundColor: HSL_BAND_SWATCH[band] }}
-              />
-              <span
-                className={clsxm(
-                  'truncate text-[0.86rem] font-semibold leading-tight [text-shadow:0_1px_2px_oklch(0_0_0/0.45)]',
-                  isDirty ? 'text-lf-amber-soft' : 'text-lf-on-photo-ink',
-                )}
-              >
-                {label}
-              </span>
-              <m.span
-                aria-hidden="true"
-                animate={{ rotate: isOpen ? 180 : 0 }}
-                transition={
-                  prefersReduced ? { duration: 0 } : { duration: 0.15 }
-                }
-                className="inline-flex items-center justify-center text-lf-on-photo-ink/68"
-              >
-                <ChevronDown className="size-[14px]" />
-              </m.span>
-            </button>
-            <AnimatePresence initial={false}>
-              {isOpen && (
-                <m.div
-                  key={`hsl-band-fields-${band}`}
-                  id={`hsl-band-fields-${band}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={surfaceFade}
-                  className="grid gap-0.5 pb-1"
-                >
-                  {HSL_FIELDS.map((field) => {
-                    const fieldLabel = t(field.labelKey)
-                    const isActive =
-                      scrub !== null &&
-                      scrub.band === band &&
-                      scrub.key === field.key
-                    const isSibling = scrub !== null && !isActive
-                    const value = bandValue[field.key]
-                    return (
-                      <AdjustSliderRow
-                        key={field.key}
-                        label={fieldLabel}
-                        value={value}
-                        min={field.min}
-                        max={field.max}
-                        step={field.step}
-                        track={trackForField(band, field.key)}
-                        formatValue={HSL_FORMAT[field.key]}
-                        resetAriaLabel={t('raw.adjust.fieldResetAria', {
-                          label: fieldLabel,
-                        })}
-                        activeScrub={isActive}
-                        siblingScrubbing={isSibling}
-                        onChange={handlersFor(`${band}:${field.key}`).onChange}
-                        onScrubChange={
-                          handlersFor(`${band}:${field.key}`).onScrubChange
-                        }
-                      />
-                    )
-                  })}
-                </m.div>
-              )}
-            </AnimatePresence>
-          </div>
-        )
-      })}
+      {HSL_BAND_ORDER.map((band) => (
+        <HSLBandRow
+          key={band}
+          band={band}
+          value={props.value?.[band] ?? NEUTRAL_BAND}
+          label={bandLabels[band]}
+          fieldCopy={fieldCopy}
+          open={band === openBand}
+          activeKey={scrub?.band === band ? scrub.key : null}
+          scrubbing={scrub !== null}
+          onToggle={toggleBand}
+          handlersFor={handlersFor}
+        />
+      ))}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import {
   vibranceTrack,
 } from '../shared/slider-tracks'
 import { AdjustSliderRow } from './AdjustSliderRow'
+import { useAdjustRowCopy } from './useAdjustRowCopy'
 import { useAdjustRowHandlers } from './useAdjustRowHandlers'
 
 type ColorListPanelProps = {
@@ -47,6 +48,8 @@ export function ColorListPanel(props: ColorListPanelProps) {
     },
   })
 
+  const copy = useAdjustRowCopy(COLOR_FIELDS)
+
   return (
     <div
       role="group"
@@ -54,7 +57,7 @@ export function ColorListPanel(props: ColorListPanelProps) {
       className="grid gap-0.5"
     >
       {COLOR_FIELDS.map((field) => {
-        const label = t(field.labelKey)
+        const { label, resetAriaLabel } = copy[field.key]
         const isActive = scrubbingKey === field.key
         const isSibling = scrubbingKey !== null && !isActive
 
@@ -68,9 +71,7 @@ export function ColorListPanel(props: ColorListPanelProps) {
             step={field.step}
             track={COLOR_FIELD_TRACK[field.key]}
             formatValue={COLOR_FORMAT[field.key]}
-            resetAriaLabel={t('raw.adjust.fieldResetAria', {
-              label,
-            })}
+            resetAriaLabel={resetAriaLabel}
             activeScrub={isActive}
             siblingScrubbing={isSibling}
             onChange={handlersFor(field.key).onChange}
