@@ -40,9 +40,10 @@ import {
   withCleanupFailures,
 } from '../protocol/errors'
 import type { LmfgRuntime } from '../runtime/node-runtime'
-import type { RawWorker } from '../runtime/raw-worker'
 import { startRawWorker } from '../runtime/raw-worker'
 import type { LoadedSource } from '../runtime/source-loader'
+import type { StripWorker } from '../runtime/strip-worker'
+import { startStripWorker } from '../runtime/strip-worker'
 import { startLmfgWorker } from '../runtime/worker-client'
 import type { RenderParams } from '../schemas/params'
 import type { ExportResult, SessionRecord } from '../schemas/results'
@@ -70,6 +71,10 @@ import { captureResourceUsage } from './resource'
 
 const DEFAULT_EXPORT_STRIP_ROWS = 512
 const EXPORT_SESSION_OPTIONS = { maxOutputPixels: QUICK_PREVIEW_MAX_PIXELS }
+const FIRST_PIXEL: LumaRawProcessedWindowRequest = {
+  outputRect: { x: 0, y: 0, width: 1, height: 1 },
+  halo: { left: 0, top: 0, right: 0, bottom: 0 },
+}
 
 /** The RAW render exposure a verified manifest records, as the graph applies it. */
 export function exposureFromManifest(
@@ -252,14 +257,15 @@ async function resolveExportExposure(
   }
 }
 
-/** The sessions an export reads its source on, and how its strips are prepared. */
+/** The session an export reads its source on, and how its strips are prepared. */
 type ExportReader = {
-  /** The source as its sessions read it: metadata and DNG baseline exposure. */
+  /** The source as the session reads it: metadata and DNG baseline exposure. */
   probe: LumaRawProbe
-  /** The capability, which every session of the source shares. */
-  probeExportCapability: (
-    signal?: AbortSignal,
-  ) => Promise<LumaRawExportCapability>
+  /**
+   * The source's export capability, probed as the session opens: awaited
+   * beside the exposure, and dropped by an export that fails before then.
+   */
+  capability: Promise<LumaRawExportCapability>
   /** Strips prepared at once. */
   concurrency: number
   strips:
@@ -275,14 +281,15 @@ type ExportReader = {
 }
 
 /**
- * Opens the sessions an export reads. With worker threads to spare (the
+ * Opens the session an export reads. With worker threads to spare (the
  * candidate rule: `auto` keeps a core free, caps at eight, and stays on one
- * thread on the low-memory profile), each RAW worker opens a session of its
- * own and reads and colors whole strips there, so the strips decode at once
- * and only the JPEG encode stays on this thread. A window does not depend on
- * which session read it: each read decodes its crop afresh. Otherwise one
- * session reads every window, on the RAW worker when there is one, ahead of
- * the strip this thread colors.
+ * thread on the low-memory profile), a RAW worker of the export's own opens
+ * it and only reads windows there, so the RAW unpacks once, while as many
+ * strip workers color whole strips with the engine's strip code, each
+ * reading its windows from that session straight through a port of the RAW
+ * worker; only the JPEG encode stays on this thread. Otherwise the session
+ * reads every window, on the RAW worker when there is one, ahead of the
+ * strip this thread colors.
  */
 async function openExportReader(
   input: Pick<ExportRunInput, 'runtime' | 'source' | 'signal'>,
@@ -302,10 +309,11 @@ async function openExportReader(
       EXPORT_SESSION_OPTIONS,
       signal,
     )
+    const capability = session.probeExportCapability(signal)
+    capability.catch(() => undefined)
     return {
       probe: session.probe,
-      probeExportCapability: (probeSignal) =>
-        session.probeExportCapability(probeSignal),
+      capability,
       concurrency: 1,
       strips: {
         readProcessedWindow: session.readProcessedWindow,
@@ -316,30 +324,40 @@ async function openExportReader(
   }
 
   const { script } = runtime.workers
-  const workers: RawWorker[] = []
+  const reader = startRawWorker({
+    script,
+    memoryProfile: runtime.memoryProfile,
+  })
+  const stripWorkers: StripWorker[] = []
   const dispose = () => {
-    for (const worker of workers) worker.terminate()
+    for (const worker of stripWorkers) worker.terminate()
+    reader.terminate()
   }
   try {
     for (let started = 0; started < count; started += 1) {
-      workers.push(
-        startRawWorker({ script, memoryProfile: runtime.memoryProfile }),
-      )
+      stripWorkers.push(startStripWorker(script))
     }
-    const sessions = await Promise.all(
-      workers.map((worker) =>
-        worker.runtime.openSession(
-          source.input,
-          EXPORT_SESSION_OPTIONS,
-          signal,
-        ),
-      ),
+    // Probing unpacks the RAW, and so does a session's first window, for
+    // every window after it. The capability is probed on a session of the
+    // runtime's RAW worker, so the reading session never unpacks twice, and
+    // one pixel read on it unpacks it meanwhile; a source the probe refuses
+    // may fail that read, and the probe says why.
+    const capability = runtime.workers.probeExportCapability(
+      source.input,
+      EXPORT_SESSION_OPTIONS,
+      signal,
     )
+    capability.catch(() => undefined)
+    const session = await reader.runtime.openSession(
+      source.input,
+      EXPORT_SESSION_OPTIONS,
+      signal,
+    )
+    session.readProcessedWindow(FIRST_PIXEL).catch(() => undefined)
     let next = 0
     return {
-      probe: sessions[0].probe,
-      probeExportCapability: (probeSignal) =>
-        sessions[0].probeExportCapability(probeSignal),
+      probe: session.probe,
+      capability,
       concurrency: count,
       strips: {
         stripPreparers: {
@@ -349,7 +367,11 @@ async function openExportReader(
           create: (plan, stripSignal) => {
             const k = next % count
             next += 1
-            return workers[k].prepareStrips(sessions[k], plan, stripSignal)
+            return stripWorkers[k].prepareStrips(
+              plan,
+              { port: reader.connect(), sessionId: session.sessionId },
+              stripSignal,
+            )
           },
         },
       },
@@ -394,7 +416,6 @@ export async function runFullResolutionExport(
     if (hdrGainMap) gainMapSink = startGainMapSink(input.runtime)
     // The capability is probed while the exposure resolves; on RAW workers
     // the two run at once. An exposure failure is reported first.
-    const probing = reader.probeExportCapability(input.signal)
     const [resolved, probed] = await Promise.allSettled([
       input.exposure ??
         resolveExportExposure(
@@ -403,7 +424,7 @@ export async function runFullResolutionExport(
           reader.probe.baselineExposure,
           timings,
         ),
-      probing,
+      reader.capability,
     ])
     if (resolved.status === 'rejected') throw resolved.reason
     if (probed.status === 'rejected') throw probed.reason

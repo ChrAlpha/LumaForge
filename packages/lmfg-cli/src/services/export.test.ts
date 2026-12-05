@@ -31,6 +31,8 @@ import type { RawWorker } from '../runtime/raw-worker'
 import { startRawWorker } from '../runtime/raw-worker'
 import type { LoadedSource } from '../runtime/source-loader'
 import { loadSourceFile } from '../runtime/source-loader'
+import type { StripWorker } from '../runtime/strip-worker'
+import { startStripWorker } from '../runtime/strip-worker'
 import { parseRenderParams } from '../schemas/params'
 import {
   describeWithFixture,
@@ -52,6 +54,12 @@ vi.mock('@lumaforge/luma-jpeg-runtime/node', async (importOriginal) => {
 vi.mock('../runtime/raw-worker', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../runtime/raw-worker')>()
   return { ...actual, startRawWorker: vi.fn(actual.startRawWorker) }
+})
+
+vi.mock('../runtime/strip-worker', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../runtime/strip-worker')>()
+  return { ...actual, startStripWorker: vi.fn(actual.startStripWorker) }
 })
 
 vi.mock('node:os', async (importOriginal) => {
@@ -452,15 +460,18 @@ describeWithFixture('runFullResolutionExport on worker threads', () => {
   )
 })
 
-describe('runFullResolutionExport RAW worker start', () => {
+describe('runFullResolutionExport worker start', () => {
   it('ends the workers it started when a later one cannot start', async () => {
-    const started = { terminate: vi.fn() } as unknown as RawWorker
+    const reader = { terminate: vi.fn() } as unknown as RawWorker
+    const started = { terminate: vi.fn() } as unknown as StripWorker
     const failure = Object.assign(new Error('Worker initialization failure'), {
       code: 'ERR_WORKER_INIT_FAILED',
     })
-    // `auto` on four cores asks for three workers; the second cannot start.
+    // `auto` on four cores asks for three strip workers beside the RAW
+    // worker; the second cannot start.
     vi.mocked(availableParallelism).mockReturnValueOnce(4)
-    vi.mocked(startRawWorker)
+    vi.mocked(startRawWorker).mockReturnValueOnce(reader)
+    vi.mocked(startStripWorker)
       .mockReturnValueOnce(started)
       .mockImplementationOnce(() => {
         throw failure
@@ -488,8 +499,9 @@ describe('runFullResolutionExport RAW worker start', () => {
         outputPath: join(dir, 'exports', 'final.jpg'),
       }),
     ).rejects.toBe(failure)
-    expect(startRawWorker).toHaveBeenCalledTimes(2)
+    expect(startStripWorker).toHaveBeenCalledTimes(2)
     expect(started.terminate).toHaveBeenCalledOnce()
+    expect(reader.terminate).toHaveBeenCalledOnce()
   })
 })
 

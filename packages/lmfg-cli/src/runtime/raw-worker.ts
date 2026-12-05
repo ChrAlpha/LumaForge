@@ -1,3 +1,6 @@
+import type { MessagePort } from 'node:worker_threads'
+import { MessageChannel } from 'node:worker_threads'
+
 import type {
   LumaRawDecodeSession,
   LumaRawExportCapability,
@@ -8,10 +11,6 @@ import type {
   LumaRawNodeRuntime,
   LumaRawNodeSourceInput,
 } from '@lumaforge/luma-raw-runtime/node'
-import type {
-  ExportStripPlan,
-  ExportStripPreparer,
-} from '@lumaforge/render-engine/export'
 
 import type { MemoryProfile } from './versions'
 import { startLmfgWorker } from './worker-client'
@@ -46,16 +45,10 @@ export type RawWorker = {
     signal?: AbortSignal,
   ) => Promise<LumaRawExportCapability>
   /**
-   * The engine's strip preparer for an export attempt, on a session of this
-   * thread's runtime: each strip is read and colored there, as
-   * `createExportStripPreparer` does on the export's own thread. The signal
-   * is checked when a strip starts.
+   * A port another lmfg worker runs jobs on this thread through, in turn
+   * with this thread's own (see `connectJobPort`).
    */
-  prepareStrips: (
-    session: LumaRawDecodeSession,
-    plan: ExportStripPlan,
-    signal: AbortSignal,
-  ) => ExportStripPreparer
+  connect: () => MessagePort
   terminate: () => void
 }
 
@@ -134,15 +127,14 @@ export function startRawWorker(input: {
         options,
       })
     },
-    prepareStrips({ sessionId }, plan, signal) {
-      const planned = worker.run({ kind: 'raw.strips', sessionId, plan })
-      // A plan that fails rejects the strips that need it.
-      planned.catch(() => undefined)
-      return async (output, index) => {
-        ensureNotAborted(signal)
-        await planned
-        return worker.run({ kind: 'raw.strip', sessionId, output, index })
-      }
+    connect() {
+      const { port1, port2 } = new MessageChannel()
+      // Jobs sent through the port wait for the thread to serve it. A port
+      // a failed thread never took is closed here, so they fail.
+      worker
+        .run({ kind: 'serve', port: port1 }, [port1])
+        .catch(() => port1.close())
+      return port2
     },
     terminate: () => runtime.dispose(),
   }

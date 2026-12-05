@@ -1,8 +1,9 @@
 // An lmfg worker thread. It renders row bands of shared frames, encodes and
-// summarizes rendered frames, hosts the sessions of a RAW runtime, whose
-// export strips it reads and colors, and encodes the JPEG sessions it is
-// sent rows for (an export's gain map), one job at a time. Each job runs the
-// code the main thread runs without workers, so outputs stay byte-identical
+// summarizes rendered frames, hosts the sessions of a RAW runtime, colors
+// export strips whose windows another worker's RAW session reads, and
+// encodes the JPEG sessions it is sent rows for (an export's gain map), one
+// job at a time, whichever port the job came through. Each job runs the code
+// the main thread runs without workers, so outputs stay byte-identical
 // whichever thread produced them.
 
 import { parentPort } from 'node:worker_threads'
@@ -11,16 +12,13 @@ import type { LumaJpegNodeRuntime } from '@lumaforge/luma-jpeg-runtime/node'
 import { createLumaJpegRuntimeForNode } from '@lumaforge/luma-jpeg-runtime/node'
 import { createLumaRawRuntimeForNode } from '@lumaforge/luma-raw-runtime/node'
 
-import type {
-  WorkerJob,
-  WorkerReply,
-  WorkerRequest,
-} from '../runtime/worker-protocol'
-import { serializeError } from '../runtime/worker-protocol'
+import type { WorkerJob } from '../runtime/worker-protocol'
 import { finishFrame, renderBand } from '../services/candidate-pool'
+import type { JobOutcome } from './job-server'
+import { createJobServer } from './job-server'
 import { createJpegJobHost } from './jpeg-jobs'
-import type { JobOutcome } from './raw-jobs'
 import { createRawJobHost } from './raw-jobs'
+import { createStripJobHost } from './strip-jobs'
 
 const port = parentPort
 if (!port) {
@@ -32,6 +30,8 @@ const runRawJob = createRawJobHost((memoryProfile) =>
   createLumaRawRuntimeForNode({ memoryProfile }),
 )
 const runJpegJob = createJpegJobHost()
+const runStripJob = createStripJobHost()
+const serve = createJobServer(runJob)
 
 async function runJob(job: WorkerJob): Promise<JobOutcome> {
   switch (job.kind) {
@@ -59,30 +59,15 @@ async function runJob(job: WorkerJob): Promise<JobOutcome> {
     case 'jpeg.close':
     case 'jpeg.abort':
       return runJpegJob(job)
+    case 'serve':
+      serve(job.port)
+      return { result: null }
+    case 'strips.plan':
+    case 'strips.prepare':
+      return runStripJob(job)
     default:
       return runRawJob(job)
   }
 }
 
-let chain: Promise<void> = Promise.resolve()
-port.on('message', ({ id, job }: WorkerRequest) => {
-  chain = chain.then(async () => {
-    let outcome: JobOutcome
-    try {
-      outcome = await runJob(job)
-    } catch (error) {
-      port.postMessage({
-        id,
-        ok: false,
-        error: serializeError(error),
-      } satisfies WorkerReply)
-      return
-    }
-    port.postMessage(
-      { id, ok: true, result: outcome.result } satisfies WorkerReply,
-      outcome.transfer ?? [],
-    )
-    // Work after the reply (a strip read ahead) holds the next job back.
-    await outcome.after?.()
-  })
-})
+serve(port)

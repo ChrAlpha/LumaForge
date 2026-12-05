@@ -1,6 +1,6 @@
 import type { WorkerJob } from '../runtime/worker-protocol'
 import { createMemoryJpegRowSink } from '../services/jpeg-file-sink'
-import type { JobOutcome } from './raw-jobs'
+import type { JobOutcome } from './job-server'
 
 type JpegJob = Extract<WorkerJob, { kind: `jpeg.${string}` }>
 

@@ -1,8 +1,12 @@
+import type { MessagePort } from 'node:worker_threads'
+
 import type { SupportedExportColorGraphDescriptor } from '@lumaforge/luma-color-runtime'
 import type {
   LumaRawDecodeSession,
   LumaRawErrorCode,
   LumaRawExportCapability,
+  LumaRawProcessedWindow,
+  LumaRawProcessedWindowRequest,
   LumaRawQuickOptions,
   LumaRawRuntimeInfo,
   LumaRawSessionInfo,
@@ -43,6 +47,9 @@ export type RawSessionMethod = Exclude<
   undefined
 >
 
+/** A session of a RAW worker, read through a port that worker serves. */
+export type StripReader = { port: MessagePort; sessionId: string }
+
 /** A source a RAW worker opens a session on. */
 type RawSourceJob = {
   memoryProfile: MemoryProfile
@@ -82,15 +89,33 @@ export type WorkerJob =
     }
   | { kind: 'raw.close'; sessionId: string }
   | {
-      /** Prepare an export attempt's strips from `plan` on a session. */
-      kind: 'raw.strips'
+      /**
+       * Read a processed window of a session for export strip `strip`.
+       * Waiting window reads run in strip order, the order the export
+       * encodes the strips in, whichever thread asked first.
+       */
+      kind: 'raw.window'
       sessionId: string
-      plan: ExportStripPlan
+      request: LumaRawProcessedWindowRequest
+      strip: number
     }
   | {
-      /** Read and color the strip at `output` under the session's latest plan. */
-      kind: 'raw.strip'
-      sessionId: string
+      /** Run the jobs another thread sends through `port`, as the parent's. */
+      kind: 'serve'
+      port: MessagePort
+    }
+  | {
+      /**
+       * Prepare an export attempt's strips from `plan`, reading their
+       * windows from a session of the RAW worker serving `reader.port`.
+       */
+      kind: 'strips.plan'
+      plan: ExportStripPlan
+      reader: StripReader
+    }
+  | {
+      /** Read and color the strip at `output` under the latest plan. */
+      kind: 'strips.prepare'
       output: LumaRawWindowRect
       index: number
     }
@@ -120,8 +145,10 @@ export type WorkerResults = {
   'raw.probe': LumaRawExportCapability
   'raw.call': unknown
   'raw.close': null
-  'raw.strips': null
-  'raw.strip': PreparedExportStrip
+  'raw.window': LumaRawProcessedWindow
+  serve: null
+  'strips.plan': null
+  'strips.prepare': PreparedExportStrip
   'jpeg.open': number
   'jpeg.rows': null
   'jpeg.close': Uint8Array

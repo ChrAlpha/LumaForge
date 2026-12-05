@@ -1,20 +1,11 @@
-import {
-  NEUTRAL_USER_COLOR_INTENT,
-  resolveExportColorGraph,
-} from '@lumaforge/luma-color-runtime'
 import type {
   LumaRawProcessedWindow,
   LumaRawProcessedWindowRequest,
 } from '@lumaforge/luma-raw-runtime'
 import type { LumaRawNodeRuntime } from '@lumaforge/luma-raw-runtime/node'
-import type {
-  ExportStripPlan,
-  PreparedExportStrip,
-} from '@lumaforge/render-engine/export'
-import { createExportStripPreparer } from '@lumaforge/render-engine/export'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { JobOutcome } from './raw-jobs'
+import type { JobOutcome } from './job-server'
 import { createRawJobHost } from './raw-jobs'
 
 const HALO = { left: 2, top: 2, right: 2, bottom: 2 }
@@ -203,66 +194,9 @@ describe('createRawJobHost read-ahead', () => {
   })
 })
 
-/** A RAW runtime whose one session serves patterned processed windows. */
-function stripRuntime() {
-  const reads: LumaRawProcessedWindowRequest[] = []
-  const readProcessedWindow = async (
-    request: LumaRawProcessedWindowRequest,
-  ): Promise<LumaRawProcessedWindow> => {
-    reads.push(request)
-    const { width, height, x, y } = request.outputRect
-    const data = new Uint16Array(width * height * 3)
-    for (let index = 0; index < data.length; index += 1) {
-      data[index] = ((x + y) * 7919 + index * 104_729) % 65_536
-    }
-    return {
-      rect: request.outputRect,
-      workingSpace: 'linear-prophoto-rgb',
-      data,
-      width,
-      height,
-      stride: width * 3,
-      normalized: false,
-      orientationApplied: true,
-      colorApplied: true,
-      warnings: [],
-    }
-  }
-  const session = {
-    sessionId: 'session-1',
-    probe: {},
-    timings: {},
-    probeExportCapability: async () => ({ ...FRAME, reasons: [] }),
-    readProcessedWindow,
-    dispose: () => undefined,
-  }
-  const runtime = {
-    init: async () => ({}),
-    openSession: async () => session,
-    dispose: () => undefined,
-  } as unknown as LumaRawNodeRuntime
-  return { runtime, reads, readProcessedWindow }
-}
-
-describe('createRawJobHost export strips', () => {
-  const graph = resolveExportColorGraph({
-    ...NEUTRAL_USER_COLOR_INTENT,
-    intensity: 1,
-    look: null,
-    userExposureEv: 0.5,
-  })
-  if (!graph.supported) throw new Error(graph.message)
-  const plan: ExportStripPlan = {
-    source: FRAME,
-    graph,
-    geometry: null,
-    gainMap: true,
-    stripRows: 4,
-  }
-  const strips = [0, 4].map((y) => ({ x: 0, y, width: FRAME.width, height: 4 }))
-
-  it('prepares each strip on the session as the export prepares it, with no read ahead', async () => {
-    const fake = stripRuntime()
+describe('createRawJobHost strip windows', () => {
+  it('reads a window for an export strip on an unprobed session, with nothing ahead', async () => {
+    const fake = fakeRuntime()
     const run = createRawJobHost(async () => fake.runtime)
     await run({
       kind: 'raw.open',
@@ -270,57 +204,19 @@ describe('createRawJobHost export strips', () => {
       data: new Uint8Array(0),
       options: {},
     })
-    await run({
-      kind: 'raw.call',
+
+    const outcome = await run({
+      kind: 'raw.window',
       sessionId: 'session-1',
-      method: 'probeExportCapability',
-      args: [],
+      request: strip(0, 4),
+      strip: 0,
     })
-    await run({ kind: 'raw.strips', sessionId: 'session-1', plan })
+    const window = outcome.result as LumaRawProcessedWindow
 
-    const expected = createExportStripPreparer(
-      plan,
-      fake.readProcessedWindow,
-      new AbortController().signal,
-    )
-    for (const [index, output] of strips.entries()) {
-      const outcome = await run({
-        kind: 'raw.strip',
-        sessionId: 'session-1',
-        output,
-        index,
-      })
-      await outcome.after?.()
-      const prepared = outcome.result as PreparedExportStrip
-      expect(prepared.index).toBe(index)
-      expect(prepared.rows).toEqual((await expected(output, index)).rows)
-      expect(outcome.transfer).toEqual(
-        prepared.rows.flatMap((rows) => [
-          rows.bytes.buffer,
-          rows.gainMap!.buffer,
-        ]),
-      )
-    }
-    // Two reads per strip: the job's, then the reference preparer's.
-    expect(fake.reads.map((read) => read.outputRect.y)).toEqual([0, 0, 4, 4])
-  })
-
-  it('refuses a strip on a session without a plan', async () => {
-    const run = createRawJobHost(async () => stripRuntime().runtime)
-    await run({
-      kind: 'raw.open',
-      memoryProfile: 'desktop',
-      data: new Uint8Array(0),
-      options: {},
-    })
-
-    await expect(
-      run({
-        kind: 'raw.strip',
-        sessionId: 'session-1',
-        output: strips[0],
-        index: 0,
-      }),
-    ).rejects.toThrow('has no plan')
+    expect(window.rect).toEqual(strip(0, 4).outputRect)
+    // The pixels go to the thread that asked, not a copy of them.
+    expect(outcome.transfer).toEqual([window.data.buffer])
+    expect(outcome.after).toBeUndefined()
+    expect(fake.reads).toEqual([strip(0, 4)])
   })
 })
